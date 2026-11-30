@@ -5,6 +5,11 @@ export const common = {
   test: {
     echo: "{{value}}",
   },
+  apiConnection: {
+    reconnecting: "Reconnecting to the server…",
+    unreachable:
+      "Can't reach the server. Reload from the menu or check the service status.",
+  },
   routeError: {
     title: "This screen couldn't be shown",
     description:

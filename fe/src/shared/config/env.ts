@@ -2,6 +2,11 @@ const tourMeetingId = import.meta.env.VITE_DEMO_TOUR_MEETING_ID?.trim();
 
 export const env = {
   apiBaseUrl: import.meta.env.VITE_API_BASE_URL ?? "http://localhost:3000/api",
+  /**
+   * 패키지된 데스크톱 앱 빌드(`VITE_API_BASE_URL=desktop`, 이슈 122). 화면은 damwha://app에서 뜨고
+   * API base를 런타임에 `damwha://app/__api`로 받는다 — `shared/api/api-base.ts`.
+   */
+  desktopApi: import.meta.env.VITE_API_BASE_URL === "desktop",
   /** 공개 데모 빌드. 읽기 전용 인터셉터와 첫 방문 안내 모달을 켠다(설계 §3.6). */
   demoMode: import.meta.env.VITE_DEMO_MODE === "true",
   /**

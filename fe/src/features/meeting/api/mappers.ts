@@ -1,4 +1,4 @@
-import { env } from "@/shared/config/env";
+import { apiBase } from "@/shared/api/api-base";
 import type { LensWireItem } from "@/features/lens/model/types";
 import type {
   ClusterInfo,
@@ -60,9 +60,9 @@ function buildTimeRange(startIso: string, durationMs: number | null): string {
   return `${base} – ${localTime(end)}`;
 }
 
-/** 회의 오디오 스트리밍 URL. */
+/** 회의 오디오 스트리밍 URL. 데스크톱은 런타임 base — 바뀌면 쿼리 무효화로 새 URL이 된다(이슈 122). */
 export function meetingAudioUrl(id: string): string {
-  return `${env.apiBaseUrl}/meetings/${id}/audio`;
+  return `${apiBase.current()}/meetings/${id}/audio`;
 }
 
 const titleOf = (title: string | null) => title ?? "제목 없는 회의";
