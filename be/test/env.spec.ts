@@ -41,6 +41,11 @@ describe('loadEnv access lists', () => {
     expect(() => loadEnv()).not.toThrow();
   });
 
+  it('accepts the packaged desktop origin damwha://app — the value desktop passes (issue 122)', () => {
+    process.env.ALLOWED_ORIGINS = 'damwha://app';
+    expect(loadEnv().ALLOWED_ORIGINS).toBe('damwha://app');
+  });
+
   it.each([
     'http://localhost:5173/',      // 끝 슬래시
     'http://localhost:5173/app',   // 경로

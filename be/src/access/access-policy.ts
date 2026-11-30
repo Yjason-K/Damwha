@@ -19,8 +19,15 @@ function splitList(raw: string): string[] {
   return raw.split(',').map((s) => s.trim()).filter((s) => s !== '');
 }
 
+/**
+ * 패키지된 데스크톱 앱의 화면 origin (이슈 122). 화면은 이 커스텀 스킴에서 뜨고 API를 http로 직접 부른다.
+ * Node URL은 비특수 스킴의 origin을 "null"로 주므로 아래 일반 규칙으로는 받을 수 없다 — 정확히 이 문자열만 예외다.
+ */
+export const DESKTOP_APP_ORIGIN = 'damwha://app';
+
 export function parseAllowedOrigins(raw: string): string[] {
   return splitList(raw).map((item) => {
+    if (item === DESKTOP_APP_ORIGIN) return item;
     let origin: string;
     try {
       origin = new URL(item).origin;
