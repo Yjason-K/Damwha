@@ -1,5 +1,5 @@
 import type { SystemAudioSession } from "../process/system-audio";
-import { originOf } from "./origin";
+import { isAllowedOrigin, originOf } from "./origin";
 
 /**
  * 렌더러가 시스템 오디오를 받는 **유일한** 렌더러 → main 경로 (스펙 §6.11의 예외, 2026-10-26).
@@ -36,6 +36,11 @@ export const SYSTEM_AUDIO_MAX_QUEUED_BYTES = 1024 * 1024;
 
 export interface SystemAudioProtocolDeps {
   allowedOrigins: () => string[];
+  /**
+   * Origin도 referrer도 없는 요청의 origin (이슈 122). packaged 화면 `damwha://app`의 fetch는 둘 다 싣지 않는다(실측,
+   * Electron 44.3). main의 webRequest 관문(`maySystemAudioCaller`)이 호출 프레임을 먼저 보므로 그 뒤에만 쓸 수 있다.
+   */
+  headerlessOrigin?: () => string | null;
   start: () => Promise<SystemAudioSession>;
   log: (line: string) => void;
 }
@@ -55,6 +60,14 @@ function json(status: number, body: unknown, origin: string | null): Response {
       ...(origin === null ? {} : { "Access-Control-Allow-Origin": origin }),
     },
   });
+}
+
+/**
+ * webRequest `onBeforeRequest` 관문의 판단 (이슈 122). 요청을 낸 프레임의 URL이 허용 origin일 때만 통과 —
+ * 프레임이 없으면(서비스 워커 등) 거부한다. 처리기의 `headerlessOrigin`은 이 관문 덕에 성립한다.
+ */
+export function maySystemAudioCaller(frameUrl: string | undefined, allowed: readonly string[]): boolean {
+  return frameUrl !== undefined && isAllowedOrigin(frameUrl, allowed);
 }
 
 export function createSystemAudioProtocol(deps: SystemAudioProtocolDeps): SystemAudioProtocol {
@@ -140,7 +153,7 @@ export function createSystemAudioProtocol(deps: SystemAudioProtocolDeps): System
       // 실측(2026-10-26, Electron 44.3): 렌더러의 fetch는 이 스킴에 Origin 헤더를 싣지 않고 referrer만 준다
       // (`http://localhost:5173/`). 페이지는 fetch의 referrer를 자기 origin 밖으로 바꿀 수 없으므로 그 origin을 쓴다.
       // 그래서 fe가 `referrerPolicy: "no-referrer"`로 부르면 여기서 403이 난다.
-      const origin = request.headers.get("origin") ?? originOf(request.referrer);
+      const origin = request.headers.get("origin") ?? originOf(request.referrer) ?? deps.headerlessOrigin?.() ?? null;
       if (origin === null || !deps.allowedOrigins().includes(origin)) return json(403, { code: "forbidden" }, null);
       const url = new URL(request.url);
       if (request.method !== "GET" || url.host !== "system") return json(404, { code: "not_found" }, origin);

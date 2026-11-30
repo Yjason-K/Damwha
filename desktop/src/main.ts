@@ -1,4 +1,4 @@
-import { app, BrowserWindow, dialog, nativeTheme, powerMonitor, protocol, screen, shell } from "electron";
+import { app, BrowserWindow, dialog, nativeTheme, powerMonitor, protocol, screen, session, shell } from "electron";
 import { execFile } from "child_process";
 import * as fs from "fs";
 import * as net from "net";
@@ -115,11 +115,16 @@ import { micWatchHelperPath, startMicWatch } from "./process/mic-watch";
 import { startSystemAudio, systemAudioHelperPath } from "./process/system-audio";
 import {
   createSystemAudioProtocol,
+  maySystemAudioCaller,
   stopOnRendererReset,
   SYSTEM_AUDIO_PRIVILEGES,
   SYSTEM_AUDIO_SCHEME,
 } from "./windows/system-audio-protocol";
 import { VITE_ORIGIN } from "./dev/vite-origin";
+import { APP_ORIGIN, APP_SCHEME } from "./windows/origin";
+import { createAppProtocol, type ApiTarget } from "./windows/app-protocol";
+import { migrationWindowDeps } from "./windows/migration-window";
+import { runUiOriginMigration } from "./app/ui-origin-migration";
 import type {
   LaunchContext,
   LaunchResult,
@@ -331,7 +336,38 @@ function feedApiFile(statuses: ServiceStatus[]): void {
   void apiFileSync.update(statuses.find((s) => s.id === "api"), launch).catch(() => undefined);
 }
 
+/**
+ * 화면이 부를 API (이슈 122, `damwha://app/__api`). api가 running이고 런타임 결과에 origin·instance가 있을 때만.
+ */
+function currentApiTarget(): ApiTarget | null {
+  const status = supervisor?.statuses().find((s) => s.id === "api");
+  const result = supervisor?.runtimeOf("api")?.result;
+  if (status?.process !== "running" || result?.origin === undefined || result.instance === undefined) return null;
+  return { base: `${result.origin}/api`, instance: result.instance };
+}
+
+/** 옛 origin의 화면 설정을 옮기는 동안만 `__migrate`를 연다. */
+let uiMigrating = false;
+/** 이번 실행에서 한 번만 — 첫 화면 로드 전에 끝까지 기다린다(실패해도 화면은 띄운다). */
+let uiMigration: Promise<unknown> | null = null;
+function migrateUiOriginOnce(): Promise<unknown> {
+  uiMigration ??= runUiOriginMigration({
+    ...migrationWindowDeps({ userData: app.getPath("userData"), setMigrating: (on) => (uiMigrating = on) }),
+    api: () => {
+      const result = supervisor?.runtimeOf("api")?.result;
+      return currentApiTarget() === null || result?.origin === undefined || result.instance === undefined
+        ? null
+        : { origin: result.origin, instance: result.instance };
+    },
+    log: appendSupervisorLog,
+    timeoutMs: 5_000,
+  }).catch(() => undefined);
+  return uiMigration;
+}
+
 function allowedOrigins(): string[] {
+  // packaged 화면은 API 포트와 무관한 damwha://app에서 뜬다 (이슈 122).
+  if (app.isPackaged) return [APP_ORIGIN];
   const list: string[] = [];
   const origin = currentApiOrigin();
   if (origin !== null) list.push(origin);
@@ -949,7 +985,10 @@ readinessTimer.unref?.();
  * API origin이 포트 폴백으로 바뀌면 VITE_API_BASE_URL이 낡으므로 그때만 재기동한다.
  */
 async function rendererTarget(apiBase: string): Promise<{ url: string } | { error: string }> {
-  if (app.isPackaged) return { url: `${apiBase}/` };
+  if (app.isPackaged) {
+    await migrateUiOriginOnce();
+    return { url: `${APP_ORIGIN}/` };
+  }
   if (repoRoot === null) return { error: "저장소 폴더를 확인하지 못해 개발 서버를 띄울 수 없어요." };
 
   const wanted = `${apiBase}/api`;
@@ -1726,9 +1765,15 @@ async function createSupervisorFor(mine: number): Promise<boolean> {
 }
 
 // 시스템 오디오 스킴(스펙 §6.11의 예외 — windows/system-audio-protocol.ts). 특권 등록은 ready **전에**만 된다.
-protocol.registerSchemesAsPrivileged([{ scheme: SYSTEM_AUDIO_SCHEME, privileges: SYSTEM_AUDIO_PRIVILEGES }]);
+// 화면 스킴 damwha://app(이슈 122)도 같은 특권 — standard·secure라 localStorage와 CORS fetch가 된다. 한 호출로 등록한다.
+protocol.registerSchemesAsPrivileged([
+  { scheme: SYSTEM_AUDIO_SCHEME, privileges: SYSTEM_AUDIO_PRIVILEGES },
+  { scheme: APP_SCHEME, privileges: SYSTEM_AUDIO_PRIVILEGES },
+]);
 const systemAudio = createSystemAudioProtocol({
   allowedOrigins,
+  // damwha://app의 fetch는 Origin·referrer가 없다 — 호출 프레임은 아래 webRequest 관문이 본다(이슈 122).
+  headerlessOrigin: () => (app.isPackaged ? APP_ORIGIN : null),
   start: () => startSystemAudio(systemAudioHelperPath(bundleDir("system-audio"))),
   log: appendSupervisorLog,
 });
@@ -1788,6 +1833,19 @@ if (!app.requestSingleInstanceLock()) {
     });
     applyPermissionBoundary(allowedOrigins);
     protocol.handle(SYSTEM_AUDIO_SCHEME, (request) => systemAudio.handle(request));
+    // 시스템 오디오 관문 — 호출 프레임이 허용 origin이 아니면(프레임이 없으면) 처리기에 닿기 전에 끊는다(이슈 122).
+    // webRequest의 이벤트마다 세션당 리스너가 하나뿐이다: onBeforeRequest를 다른 곳에서 또 걸면 이 관문이 조용히 덮인다.
+    session.defaultSession.webRequest.onBeforeRequest({ urls: [`${SYSTEM_AUDIO_SCHEME}://*/*`] }, (details, callback) => {
+      callback({ cancel: !maySystemAudioCaller(details.frame?.url, allowedOrigins()) });
+    });
+    if (app.isPackaged) {
+      const appProtocol = createAppProtocol({
+        root: path.join(process.resourcesPath, "api", "dist", "public"),
+        apiTarget: currentApiTarget,
+        migrating: () => uiMigrating,
+      });
+      protocol.handle(APP_SCHEME, (request) => appProtocol.handle(request));
+    }
     menuHandlers = {
       onRetry: () => {
         // 판정(종료 중이면 무시, 창이 없으면 창부터)은 window-flow.ts의 decideMenuRetry에 있다.

@@ -66,9 +66,9 @@ fs.rmSync(path.join(desktop, "dist"), { recursive: true, force: true });
 run("pnpm", ["--filter", "damwha-desktop", "run", "compile"]);
 
 run("pnpm", ["--filter", "damwha-be", "run", "build"]);
-// fe/.env 의 VITE_API_BASE_URL 은 절대 URL이다. 셸 환경변수가 .env 파일을 이기므로
-// 여기서 덮어 단일 origin 빌드를 만든다 (스펙 §11).
-run("pnpm", ["--filter", "damwha-fe", "run", "build"], repo, { VITE_API_BASE_URL: "/api" });
+// fe/.env 의 VITE_API_BASE_URL 은 절대 URL이다. 셸 환경변수가 .env 파일을 이기므로 여기서 덮는다.
+// "desktop"은 화면이 damwha://app에서 뜨고 API base를 damwha://app/__api로 받는다는 뜻이다 (이슈 122 스펙 §6).
+run("pnpm", ["--filter", "damwha-fe", "run", "build"], repo, { VITE_API_BASE_URL: "desktop" });
 
 fs.rmSync(apiTree, { recursive: true, force: true });
 // Task 2가 실측으로 확정한 형태다. 맨 `--prod deploy`는 pnpm 10.26.0에서

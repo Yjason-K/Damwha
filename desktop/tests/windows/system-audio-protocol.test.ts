@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { SystemAudioSession } from "../../src/process/system-audio";
 import {
   createSystemAudioProtocol,
+  maySystemAudioCaller,
   stopOnRendererReset,
   SYSTEM_AUDIO_MAX_QUEUED_BYTES,
 } from "../../src/windows/system-audio-protocol";
@@ -44,6 +45,30 @@ describe("system audio protocol", () => {
     expect((await p.handle(fromApp)).status).toBe(200);
     const fromElsewhere = new Request("damwha-audio://system/status", { referrer: "http://evil.example/x" });
     expect((await p.handle(fromElsewhere)).status).toBe(403);
+  });
+
+  // 이슈 122 실측(Electron 44.3): damwha://app 문서의 fetch는 이 스킴에 Origin도 referrer도 싣지 않는다.
+  // 호출 프레임은 main의 webRequest 관문(maySystemAudioCaller)이 보고, 처리기는 그 관문을 지난 요청만 받는다.
+  it("headers carry nothing from damwha://app — the gated origin answers, and without one it stays 403", async () => {
+    const bare = () => new Request("damwha-audio://system/status");
+    const gated = createSystemAudioProtocol({
+      allowedOrigins: () => ["damwha://app"],
+      headerlessOrigin: () => "damwha://app",
+      start: vi.fn(),
+      log: () => undefined,
+    });
+    const res = await gated.handle(bare());
+    expect(res.status).toBe(200);
+    expect(res.headers.get("access-control-allow-origin")).toBe("damwha://app");
+    expect((await protocolWith(vi.fn()).handle(bare())).status).toBe(403);
+  });
+
+  it("the webRequest gate lets only frames of an allowed origin through", () => {
+    const allowed = ["damwha://app"];
+    expect(maySystemAudioCaller("damwha://app/meetings", allowed)).toBe(true);
+    expect(maySystemAudioCaller("http://127.0.0.1:3000/", allowed)).toBe(false);
+    expect(maySystemAudioCaller("file:///x/shell/status.html", allowed)).toBe(false);
+    expect(maySystemAudioCaller(undefined, allowed)).toBe(false);
   });
 
   it("answers status so the renderer can tell it runs inside the desktop app", async () => {

@@ -2,6 +2,8 @@ import axios from "axios";
 import type { AxiosError } from "axios";
 import { env } from "@/shared/config/env";
 import { installDemoReadOnly } from "@/shared/api/demo-read-only";
+import { apiBase } from "@/shared/api/api-base";
+import { installDesktopApiBase } from "@/shared/api/desktop-api-base";
 import { toast } from "@/shared/ui/use-toast";
 
 /** 정규화된 API 에러 — 인터셉터가 모든 실패를 이 형태로 reject한다. */
@@ -72,6 +74,9 @@ export const apiClient = axios.create({
   headers: { "Content-Type": "application/json" },
 });
 
+// 데스크톱 표식 빌드: 런타임 base와 연결 오류 재전송. 정규화보다 **먼저** 건다(이슈 122 스펙 §6).
+if (env.desktopApi) installDesktopApiBase(apiClient, apiBase);
+
 apiClient.interceptors.response.use(
   (response) => response,
   (
@@ -82,6 +87,8 @@ apiClient.interceptors.response.use(
       needed?: number | null;
     }>,
   ) => {
+    // 이미 ApiError다(재전송한 요청이 정규화돼 돌아왔거나, 데모 읽기 전용이 요청 단계에서 끊었다) — 두 번 감싸지 않는다.
+    if (error instanceof ApiError) return Promise.reject(error);
     const status = error.response?.status ?? 0;
     const data = error.response?.data;
 

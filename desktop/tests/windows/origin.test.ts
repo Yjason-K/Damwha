@@ -70,3 +70,22 @@ describe("isPermissionGranted", () => {
     expect(isPermissionGranted("media", "https://example.com/", allowed)).toBe(false);
   });
 });
+
+describe("화면 origin damwha://app (이슈 122)", () => {
+  // Node URL은 비특수 스킴의 .origin을 "null"로 준다 — 스킴과 호스트로 직접 만든다.
+  it("originOf가 damwha://app을 돌려준다", () => {
+    expect(originOf("damwha://app/meetings/mtg_5?lang=ko")).toBe("damwha://app");
+    expect(originOf("damwha://app/")).toBe("damwha://app");
+  });
+
+  it("권한·이동 경계·시스템 오디오가 그 origin을 허용 목록으로 판정한다", () => {
+    expect(isAllowedOrigin("damwha://app/meetings", ["damwha://app"])).toBe(true);
+    expect(isPermissionGranted("media", "damwha://app/", ["damwha://app"])).toBe(true);
+    expect(isAllowedOrigin("damwha://other/", ["damwha://app"])).toBe(false);
+  });
+
+  it("다른 비특수 스킴은 여전히 origin이 없다", () => {
+    expect(originOf("damwha-audio://system/status")).toBe(null);
+    expect(originOf("other://app/")).toBe(null);
+  });
+});

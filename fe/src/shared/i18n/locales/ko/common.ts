@@ -4,6 +4,12 @@ export const common = {
     /** 인프라 테스트 전용 — 보간이 이스케이프되지 않는지 본다. */
     echo: "{{value}}",
   },
+  /** 데스크톱 앱의 API 연결(이슈 122, `shared/api/api-base.ts`). */
+  apiConnection: {
+    reconnecting: "서버에 다시 연결하는 중…",
+    unreachable:
+      "서버에 연결할 수 없어요. 메뉴에서 다시 불러오거나 서비스 상태를 확인해 주세요.",
+  },
   /** 라우트 렌더 예외 화면(`app/route-error.tsx`). */
   routeError: {
     title: "화면을 그리지 못했어요",
