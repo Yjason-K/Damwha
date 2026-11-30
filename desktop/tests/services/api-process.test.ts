@@ -37,14 +37,15 @@ describe("apiChildEnv", () => {
     expect("ALLOWED_HOSTS" in env).toBe(false);
   });
 
-  it("packaged: neither key survives — the renderer is same-origin with the API", () => {
+  it("packaged: ALLOWED_ORIGINS is exactly the app screen origin, ALLOWED_HOSTS is gone (이슈 122)", () => {
     const env = apiChildEnv(
       { ...LIVE, ALLOWED_ORIGINS: "https://evil.example" },
       "packaged",
       { ALLOWED_ORIGINS: "https://shell.example", ALLOWED_HOSTS: "shell.example" },
       EXTRA,
     );
-    expect("ALLOWED_ORIGINS" in env).toBe(false);
+    // 화면은 damwha://app에서 뜨고 API를 http로 직접 부른다 — be는 이 Origin만 CORS로 받는다.
+    expect(env.ALLOWED_ORIGINS).toBe("damwha://app");
     expect("ALLOWED_HOSTS" in env).toBe(false);
     expect(env.HOST).toBe("127.0.0.1");
   });
@@ -145,7 +146,7 @@ describe("launchPackaged", () => {
     expect(env.PORT).toBe("3001");
     expect(env.DATABASE_URL).toBe(LIVE.DATABASE_URL);
     expect(env.HOST).toBe("127.0.0.1");
-    expect("ALLOWED_ORIGINS" in env).toBe(false);
+    expect(env.ALLOWED_ORIGINS).toBe("damwha://app");
     // packaged도 상속 env를 준다 — env를 주면 환경이 통째로 대체된다(PATH 없는 API가 sysctl을 못 찾았다).
     expect(env.PATH).toBe(process.env.PATH);
     child.emit("exit", 0);
