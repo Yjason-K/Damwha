@@ -1,5 +1,5 @@
 import { openAsBlob } from 'node:fs';
-import { basename } from 'node:path';
+import { basename, extname } from 'node:path';
 import {
   DEVICES,
   PRESET_NAMES,
@@ -156,6 +156,35 @@ export function buildUploadFields(
   return fields;
 }
 
+/**
+ * 확장자 → 오디오 MIME (이슈 155). 타입 없는 Blob은 multipart에서 application/octet-stream이 되고, be는 `audio/*`가
+ * 아니면 거절한다(`meetings.service.ts`의 AUDIO_MIME). 브라우저 업로드는 OS가 파일 타입을 붙여 주지만 Node는 그렇지 않다.
+ * 영상 컨테이너(.mp4 등)는 브라우저도 video/*로 보내 거절되므로 넣지 않는다.
+ */
+const AUDIO_TYPES: Readonly<Record<string, string>> = {
+  '.wav': 'audio/wav',
+  '.mp3': 'audio/mpeg',
+  '.m4a': 'audio/mp4',
+  '.aac': 'audio/aac',
+  '.flac': 'audio/flac',
+  '.ogg': 'audio/ogg',
+  '.oga': 'audio/ogg',
+  '.opus': 'audio/ogg',
+  '.webm': 'audio/webm',
+};
+
+function audioTypeOf(filePath: string): string {
+  const ext = extname(filePath).toLowerCase();
+  const type = AUDIO_TYPES[ext];
+  if (type === undefined) {
+    // 파일은 옵션이 아니라 위치 인자라 invalidOption(--{option}) 문구를 쓰지 않는다.
+    throw new UsageError(
+      `not an audio file: '${basename(filePath)}' (supported: ${Object.keys(AUDIO_TYPES).join(', ')})`,
+    );
+  }
+  return type;
+}
+
 export async function buildUploadForm(
   filePath: string,
   opts: UploadOptions,
@@ -165,7 +194,7 @@ export async function buildUploadForm(
   const form = new FormData();
   for (const [k, v] of Object.entries(buildUploadFields(opts, folderId, fileMtime))) form.set(k, v);
   // openAsBlob은 파일을 메모리에 올리지 않고 읽는 시점에 스트리밍한다. 이름은 원래 파일 이름 그대로.
-  form.set('audio', await openAsBlob(filePath), basename(filePath));
+  form.set('audio', await openAsBlob(filePath, { type: audioTypeOf(filePath) }), basename(filePath));
   return form;
 }
 

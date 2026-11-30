@@ -15,6 +15,38 @@ async function formOf(raw: Record<string, unknown>, folderId?: string) {
 }
 
 describe('buildUploadForm', () => {
+  // 이슈 155: 타입 없는 Blob은 multipart에서 application/octet-stream이 되고 be가 file must be audio/*로 거절했다.
+  async function audioPart(name: string) {
+    const dir = mkdtempSync(join(tmpdir(), 'damwha-cli-'));
+    const file = join(dir, name);
+    writeFileSync(file, 'audio-bytes');
+    return (await buildUploadForm(file, parseUploadOptions({}), undefined, mtime)).get('audio') as File;
+  }
+
+  it.each([
+    ['meeting.wav', 'audio/wav'],
+    ['meeting.m4a', 'audio/mp4'],
+    ['meeting.MP3', 'audio/mpeg'],
+    ['meeting.flac', 'audio/flac'],
+    ['meeting.ogg', 'audio/ogg'],
+    ['meeting.opus', 'audio/ogg'],
+    ['meeting.webm', 'audio/webm'],
+    ['meeting.aac', 'audio/aac'],
+  ])('%s의 audio 파트는 %s — 파일 이름은 그대로', async (name, type) => {
+    const part = await audioPart(name);
+    expect(part.type).toBe(type);
+    expect(part.name).toBe(name);
+  });
+
+  it.each(['notes.txt', 'meeting', 'clip.mp4'])('오디오 확장자가 아니면(%s) 올리기 전에 UsageError', async (name) => {
+    const e = await audioPart(name).catch((x: unknown) => x);
+    expect(e).toBeInstanceOf(UsageError);
+    expect((e as UsageError).message).toBe(
+      `not an audio file: '${name}' (supported: .wav, .mp3, .m4a, .aac, .flac, .ogg, .oga, .opus, .webm)`,
+    );
+    expect((e as UsageError).option).toBeUndefined();
+  });
+
   it('--speakers 3 -> speakers {"min":3,"max":3}', async () => {
     const f = await formOf({ speakers: '3' });
     expect(JSON.parse(f.get('speakers') as string)).toEqual({ min: 3, max: 3 });
