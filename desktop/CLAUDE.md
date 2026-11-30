@@ -46,7 +46,7 @@ bash desktop/scripts/build-icon.sh                             # build-resources
 **시스템 오디오 (2026-10-26).** 실시간 녹음에 화상회의 상대 목소리를 섞는다. 헬퍼는 CoreAudio Process Tap(macOS 14.2+)으로
 이 맥에서 나는 소리(담화 자신은 뺀다)를 16 kHz·mono·int16 LE로 stdout에 흘리고, stdin EOF·SIGTERM에 tap을 지우고 끝난다.
 렌더러는 커스텀 스킴 `damwha-audio://system/{status,pcm}`를 fetch해 받는다(`windows/system-audio-protocol.ts`) — **스펙
-§6.11(렌더러 → main 경로 없음)의 유일한 예외**다. preload·IPC는 여전히 없다. 허용 origin만 받고, 한 번에 헬퍼 하나,
+§6.11(렌더러 → main 경로 없음)의 첫 예외**다(둘째는 `damwha://app/__api`, 아래 "화면 origin"). preload·IPC는 여전히 없다. 허용 origin만 받고(packaged 화면 `damwha://app`의 fetch는 Origin·referrer를 싣지 않아 main의 `webRequest.onBeforeRequest` 관문이 호출 프레임의 origin을 본다 — `maySystemAudioCaller`, 이슈 122), 한 번에 헬퍼 하나,
 본문을 cancel하면 헬퍼가 꺼진다. 새로고침·창 파괴에서 Electron이 본문을 cancel한다는 보장이 없어 main이
 `did-start-navigation`(메인 프레임·다른 문서)·`render-process-gone`·`destroyed`에서 `stopAll()`을 부르고
 (`stopOnRendererReset`), `beginQuit`도 부른다. 시작 중이던 헬퍼도 그때 꺼진다. 렌더러가 읽지 않아 본문 큐가
@@ -59,6 +59,24 @@ backpressure는 쓰지 않는다(쓰기에서 막힌 헬퍼는 stop() 뒤에도 
   `NSAudioCaptureUsageDescription`이 없거나 권한이 거부되면 tap은 **오류 없이 0만** 흘린다 — 알려진 한계다.
 - Electron의 `setDisplayMediaRequestHandler` loopback을 쓰지 않는 이유: 화면 소스를 같이 요청해야 하고, 앱이 픽커를
   쥐면(`useSystemPicker: false`) 오디오 트랙이 `ended`로만 나오는 버그가 열려 있다(electron/electron#52738).
+
+## 화면 origin — `damwha://app` (이슈 122, 2026-11-30)
+
+packaged 화면은 API 포트가 아니라 고정 origin `damwha://app`에서 뜬다 — 예전처럼 `http://127.0.0.1:<API 포트>/`에서 띄우면
+3000이 막혀 포트가 바뀔 때마다 localStorage(테마·최근 회의 등)가 갈렸고, API가 재시작해 포트가 바뀌면 창이 옛 포트에 남아
+모든 요청이 실패했다. 스펙 `docs/superpowers/specs/2026-11-30-issue-122-stable-ui-origin-design.md`.
+
+- **스킴은 정적 서빙만 한다** (`windows/app-protocol.ts`). SPA 산출물은 `Resources/api/dist/public`. API는 화면이 http로
+  **직접** 부른다(CORS, be가 정확히 `damwha://app`만 예외로 받는다 — `be/src/access/access-policy.ts`). 프록시는 Electron
+  44.3에서 취소·호출자 판별·메모리가 성립하지 않아 버렸다(스펙 §2).
+- **`damwha://app/__api`가 §6.11의 두 번째 예외다** — 읽기 전용, 본문 없음. api가 running이고 origin·instance가 있으면
+  `{base, instance}`, 아니면 503 `API_NOT_READY`. fe(`VITE_API_BASE_URL=desktop` 빌드, `fe/src/shared/api/api-base.ts`)가
+  이것을 5초(숨김 30초)마다·포커스 때 보고, 바뀌면 쿼리 전체를 무효화한다. main → 렌더러로 미는 통로는 없다.
+- **옛 설정 1회 이전** (`app/ui-origin-migration.ts` 판단, `windows/migration-window.ts` 숨은 창). 첫 화면 로드 전, 앱의 api가
+  정확히 `http://127.0.0.1:3000`일 때만 옛 origin의 다섯 키를 읽어 새 저장소에 **없는 키만** 쓴다. 성공하면
+  `<userData>/ui-origin-migration.json`, 실패·시간 초과(5초)면 표시 없이 로그만 남기고 다음 기동에 다시. 언어 키는 옮기지 않는다.
+- 두 스킴은 한 `registerSchemesAsPrivileged` 호출로 등록한다(ready 전에만 된다). packaged의 `allowedOrigins()`는 `[damwha://app]`이다.
+- packaged be도 `dist/public`을 `http://127.0.0.1:<포트>/`에서 여전히 서빙하지만, 그 번들은 `damwha://app/__api`를 찾으므로 일반 브라우저로 열면 동작하지 않는다 — 지원하지 않는 사용이다.
 
 ## 회의 감지 (2026-11-01)
 
@@ -339,5 +357,5 @@ dev와 packaged가 같은 클러스터라 버려도 되는 "dev 클러스터"가
 - `desktop/package.json`의 `dependencies`는 비어 있다(번들 위생). DB에는 번들 `psql`·`pg_controldata`와 `migrate.js`로만 묻는다.
 - 셸 페이지(`shell/*.html`)는 fe 토큰을 **같은 이름으로** 옮겨 적고, macOS 다크를 `@media (prefers-color-scheme: dark)` 블록으로 따른다(fe의 `.dark` 값 사용) — CSP상 fe의 CSS를 못 불러오고, localStorage를 못 읽어 앱 안 테마 선택은 반영되지 않는다. 색은 `:root`와 다크 `@media` 블록의 `:root`에만 나타나고, 그 밖에는 없다. `tests/windows/shell-html.test.ts`가 값이 `fe/src/index.css`와 같은지 본다. 시작 화면은 packaged에서 서비스 줄을 숨긴다(`shellStatusFrom`의 `packaged`) — 진행 상황은 상태 창 몫이다.
 - **앱은 HF 토큰을 쓰지 않는다** (스펙 2026-09-30). 화자 분리 모델은 `Resources/models/`에 실려 `DIARIZATION_MODEL_DIR`로 worker에 간다. `childEnv`·`nodeChildEnv`는 셸에서 물려받은 `HF_TOKEN`도 버린다. 번들 파일은 pickle 가능한 체크포인트라 `models-checksums.txt`가 빌드·`check-bundle` 양쪽의 기준이다.
-- **API 자식의 HOST와 허용 Origin은 앱이 정한다** (spec 2026-10-08 §3.6). `services/api-process.ts`의 `apiChildEnv`가 `HOST=127.0.0.1`을 마지막에 덮고, `ALLOWED_ORIGINS`·`ALLOWED_HOSTS`는 상속 env나 `config.json`에 있어도 지운 뒤 다시 정한다: dev는 `ALLOWED_ORIGINS=http://localhost:5173`(`src/dev/vite-origin.ts`의 `VITE_ORIGIN`), packaged는 둘 다 없다(렌더러가 API와 같은 origin). `SHARE_API_URL`도 packaged에서는 상속값을 지워 be의 기본값(`https://damwha-share.0kimjae.dev`)을 쓰고, dev는 그대로 통과한다. 헬스 프로브는 헤더를 싣지 않는다 — be가 헤더 없는 요청을 통과시키는 것이 그 계약이고, `tests/process/readiness.test.ts`가 고정한다.
+- **API 자식의 HOST와 허용 Origin은 앱이 정한다** (spec 2026-10-08 §3.6). `services/api-process.ts`의 `apiChildEnv`가 `HOST=127.0.0.1`을 마지막에 덮고, `ALLOWED_ORIGINS`·`ALLOWED_HOSTS`는 상속 env나 `config.json`에 있어도 지운 뒤 다시 정한다: dev는 `ALLOWED_ORIGINS=http://localhost:5173`(`src/dev/vite-origin.ts`의 `VITE_ORIGIN`), packaged는 `ALLOWED_ORIGINS=damwha://app`(위 "화면 origin")이고 `ALLOWED_HOSTS`는 없다. `SHARE_API_URL`도 packaged에서는 상속값을 지워 be의 기본값(`https://damwha-share.0kimjae.dev`)을 쓰고, dev는 그대로 통과한다. 헬스 프로브는 헤더를 싣지 않는다 — be가 헤더 없는 요청을 통과시키는 것이 그 계약이고, `tests/process/readiness.test.ts`가 고정한다.
 - `main.ts`는 electron을 값으로 import해 vitest가 부를 수 없다. 판단은 테스트 가능한 모듈로 빼고 `main.ts`에는 배선만 남긴다.
