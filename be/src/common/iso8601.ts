@@ -13,11 +13,15 @@
 // Fractions stop at 6 digits (Postgres keeps microseconds): with more, Postgres
 // rounds while Date.parse truncates, so '…59.9999995Z' would pass here and be
 // stored in year 10000. Within 6 digits Postgres stores the value as given.
+// A value without a zone is read by Date.parse as UTC (date) or server-local
+// (date-time) but by Postgres in the session zone; the two can differ by up to
+// ~32 h, so such a value must sit two days inside the bounds.
 const ISO_8601_RE =
-  /^(\d{4})-(\d{2})-(\d{2})(?:[Tt ]\d{2}:\d{2}(?::\d{2}(?:\.\d{1,6})?)?(?:[Zz]|[+-](\d{2}):?(\d{2}))?)?$/;
+  /^(\d{4})-(\d{2})-(\d{2})(?:[Tt ]\d{2}:\d{2}(?::\d{2}(?:\.\d{1,6})?)?([Zz]|[+-](\d{2}):?(\d{2}))?)?$/;
 const ISO_DATE_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
 const MIN_INSTANT = Date.parse('0001-01-01T00:00:00Z');
 const MAX_INSTANT = Date.parse('9999-12-31T23:59:59.999Z');
+const DAY_MS = 86_400_000;
 
 function isCalendarDate(year: number, month: number, day: number): boolean {
   if (year < 1 || month < 1 || month > 12 || day < 1) return false;
@@ -29,9 +33,10 @@ function isCalendarDate(year: number, month: number, day: number): boolean {
 export function isIso8601(v: string): boolean {
   const m = ISO_8601_RE.exec(v);
   if (!m || !isCalendarDate(Number(m[1]), Number(m[2]), Number(m[3]))) return false;
-  if (m[4] !== undefined && (Number(m[4]) > 15 || Number(m[5]) > 59)) return false;
+  if (m[5] !== undefined && (Number(m[5]) > 15 || Number(m[6]) > 59)) return false;
   const t = Date.parse(v);
-  return !Number.isNaN(t) && t >= MIN_INSTANT && t <= MAX_INSTANT;
+  const margin = m[4] === undefined ? 2 * DAY_MS : 0;
+  return !Number.isNaN(t) && t >= MIN_INSTANT + margin && t <= MAX_INSTANT - margin;
 }
 
 /** Bare `YYYY-MM-DD` that exists on the calendar and that Postgres `date` accepts (year ≥ 1). */
