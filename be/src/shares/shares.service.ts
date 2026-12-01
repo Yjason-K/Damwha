@@ -6,6 +6,7 @@ import { z } from 'zod';
 import { DEFAULT_SHARE_DURATION_DAYS, SHARE_CONSENT_VERSION, UI_LANGUAGES, isShareDurationDays, type ShareDurationDays } from '@damwha/contracts';
 import { encryptShare, generateShareKey, newDeleteToken, newShareId, type ShareScope } from '@damwha/share-format';
 import { DatabaseService } from '../database/database.service';
+import { formatZodIssues } from '../common/zod-issues';
 import { ShareClient, ShareServiceError, ShareTooLargeError } from './share-client';
 import { buildPayload, SummaryNotReadyError } from './share-payload';
 import { readSnapshot } from './share-snapshot';
@@ -47,7 +48,7 @@ const bad = (code: string, message: string) => new BadRequestException({ statusC
 
 function parse<S extends z.ZodTypeAny>(schema: S, body: unknown): z.output<S> {
   const r = schema.safeParse(body);
-  if (!r.success) throw bad('BAD_REQUEST', r.error.issues.map((i) => `${i.path.join('.') || '(body)'}: ${i.message}`).join('; '));
+  if (!r.success) throw bad('BAD_REQUEST', formatZodIssues(r.error));
   return r.data;
 }
 

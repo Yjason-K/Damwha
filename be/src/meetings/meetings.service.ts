@@ -18,6 +18,7 @@ import { SpeakerBounds, SpeakerBoundsSchema } from './speaker-bounds';
 import { loadEnv } from '../config/env';
 import { nextId } from '../common/id';
 import { isIso8601 } from '../common/iso8601';
+import { formatZodIssues } from '../common/zod-issues';
 import { LensExtractionService } from '../lenses/lens-extraction.service';
 import { SummaryService } from '../summary/summary.service';
 import { TagsRepository } from '../tags/tags.repository';
@@ -180,7 +181,7 @@ export class MeetingsService {
   private parseSpeakers(raw: unknown): SpeakerBounds | undefined {
     if (raw === undefined) return undefined;
     const r = SpeakerBoundsSchema.safeParse(raw);
-    if (!r.success) throw new BadRequestException(r.error.issues.map((i) => i.message).join('; '));
+    if (!r.success) throw new BadRequestException(formatZodIssues(r.error));
     return r.data;
   }
 
@@ -189,7 +190,7 @@ export class MeetingsService {
     let raw: unknown;
     try { raw = JSON.parse(s); } catch { throw new BadRequestException('processing must be a valid JSON string'); }
     const r = ProcessingOverrideSchema.safeParse(raw);
-    if (!r.success) throw new BadRequestException(r.error.issues.map((i) => i.message).join('; '));
+    if (!r.success) throw new BadRequestException(formatZodIssues(r.error));
     return r.data;
   }
 
@@ -336,7 +337,7 @@ export class MeetingsService {
     let override: ProcessingOverride | undefined;
     if (body?.processing !== undefined) {
       const r = ProcessingOverrideSchema.safeParse(body.processing);
-      if (!r.success) throw new BadRequestException(r.error.issues.map((i) => i.message).join('; '));
+      if (!r.success) throw new BadRequestException(formatZodIssues(r.error));
       override = r.data;
     }
     const speakers = this.parseSpeakers(body?.speakers);

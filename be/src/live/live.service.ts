@@ -11,6 +11,7 @@ import { ProcessingOverride, ProcessingOverrideSchema, resolveProcessingConfig }
 import { SpeakerBounds, SpeakerBoundsSchema } from '../meetings/speaker-bounds';
 import { buildLiveSessionPayload } from '../contracts/job-payload.schema';
 import { nextId } from '../common/id';
+import { formatZodIssues } from '../common/zod-issues';
 import { LiveRepository } from './live.repository';
 import { FoldersRepository } from '../folders/folders.repository';
 import { assertFolderExists, parseFolderId } from '../folders/folder-id';
@@ -216,14 +217,14 @@ export class LiveService {
   private parseOverride(v: unknown): ProcessingOverride | undefined {
     if (v === undefined) return undefined;
     const r = ProcessingOverrideSchema.safeParse(v);
-    if (!r.success) throw new BadRequestException(r.error.issues.map((i) => i.message).join('; '));
+    if (!r.success) throw new BadRequestException(formatZodIssues(r.error));
     return r.data;
   }
 
   private parseSpeakers(v: unknown): SpeakerBounds | undefined {
     if (v === undefined) return undefined;
     const r = SpeakerBoundsSchema.safeParse(v);
-    if (!r.success) throw new BadRequestException(r.error.issues.map((i) => i.message).join('; '));
+    if (!r.success) throw new BadRequestException(formatZodIssues(r.error));
     return r.data;
   }
 
