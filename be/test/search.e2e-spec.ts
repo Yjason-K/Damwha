@@ -123,6 +123,9 @@ describe('search', () => {
       { filters: { dateFrom: '2026/07/03' } }, // 슬래시 구분자 (비 ISO-8601)
       { q: 'x', filters: { dateTo: 'July 3 2026' } }, // Date.parse는 통과하나 비 ISO-8601
       { filters: { dateFrom: '2026-07-01T00:00:00Z', dateTo: '2026-06-01T00:00:00Z' } }, // from >= to
+      { filters: { dateFrom: '0000-01-01' } }, // 0년 — PG가 거부 (이슈 116)
+      { filters: { dateTo: '2026-02-31' } }, // 달력에 없는 날 (이슈 116)
+      { filters: { dateFrom: '2026-07-01T00:00+16:00' } }, // PG 범위 밖 오프셋 (이슈 116)
       { filters: { meetingIds: ['bad-id'] } }, // 잘못된 회의 ID 형식
       { filters: { speakerIds: ['spk_0'] } }, // 잘못된 화자 ID 형식
       { q: 'a'.repeat(501) }, // 검색어 최대 길이 초과

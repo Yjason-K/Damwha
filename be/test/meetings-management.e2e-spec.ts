@@ -73,6 +73,10 @@ describe('meetings management (PATCH / DELETE)', () => {
     const mid = (await upload()).body.id;
     expect((await request(srv()).patch(`/meetings/${mid}`).send({ recorded_at: 'not-a-date' })).status).toBe(400);
     expect((await request(srv()).patch(`/meetings/${mid}`).send({ recorded_at: '2026-13-40' })).status).toBe(400);
+    // 달력에 없는 날·0년·PG 범위 밖 오프셋 — 예전엔 Date.parse를 통과해 timestamptz 캐스트에서 500 (이슈 116)
+    expect((await request(srv()).patch(`/meetings/${mid}`).send({ recorded_at: '2026-04-31 10:00' })).status).toBe(400);
+    expect((await request(srv()).patch(`/meetings/${mid}`).send({ recorded_at: '0000-01-01' })).status).toBe(400);
+    expect((await request(srv()).patch(`/meetings/${mid}`).send({ recorded_at: '2026-07-03T09:00+16:00' })).status).toBe(400);
     expect((await request(srv()).patch(`/meetings/${mid}`).send({ recorded_at: 12345 })).status).toBe(400);
     expect((await request(srv()).patch(`/meetings/${mid}`).send({ title: 123 })).status).toBe(400);
     // unchanged after rejected patches
