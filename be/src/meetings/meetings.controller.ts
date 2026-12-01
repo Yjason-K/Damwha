@@ -1,14 +1,15 @@
 import {
-  Body, Controller, Delete, Get, Headers, HttpCode, Param, Patch, Post, Put, Query, Res, UploadedFile, UseInterceptors,
+  Body, Controller, Delete, Get, Headers, HttpCode, Param, Patch, Post, Put, Query, Req, Res, UploadedFile, UseInterceptors,
 } from '@nestjs/common';
 import { ApiBody, ApiConsumes, ApiOperation, ApiParam, ApiProduces, ApiQuery, ApiTags } from '@nestjs/swagger';
 import { FileInterceptor } from '@nestjs/platform-express';
-import { Response } from 'express';
+import { Request, Response } from 'express';
 import type { ReadStream } from 'fs';
 import { MeetingsService } from './meetings.service';
 import { uploadInterceptorOptions } from '../storage/upload-options';
 import { SummaryService } from '../summary/summary.service';
 import { audioContentType } from '../storage/content-type';
+import { parseByteRange } from './byte-range';
 
 @ApiTags('meetings')
 @Controller('meetings')
@@ -240,20 +241,23 @@ export class MeetingsController {
   async audio(
     @Param('id') id: string,
     @Headers('range') range: string | undefined,
+    @Headers('if-range') ifRange: string | undefined,
+    @Req() req: Request,
     @Res() res: Response,
   ) {
     const { key, size } = await this.service.getAudioDescriptor(id);
     res.setHeader('Accept-Ranges', 'bytes');
     res.setHeader('Content-Type', audioContentType(key));
 
-    if (range) {
-      const m = /^bytes=(\d*)-(\d*)$/.exec(range);
-      const start = m && m[1] ? parseInt(m[1], 10) : 0;
-      const end = m && m[2] ? parseInt(m[2], 10) : size - 1;
-      if (start > end || end >= size) {
-        res.status(416).setHeader('Content-Range', `bytes */${size}`);
-        return res.end();
-      }
+    // HEAD는 GET 핸들러로 들어온다 — Range를 무시하고 전체 표현의 헤더를 준다.
+    // If-Range: 이 응답은 검증자(ETag·Last-Modified)를 주지 않으므로 일치를 확인할 수 없다 → 전체를 준다 (RFC 9110 §13.1.5).
+    const parsed = range && req.method === 'GET' && ifRange === undefined ? parseByteRange(range, size) : null;
+    if (parsed === 'unsatisfiable') {
+      res.status(416).setHeader('Content-Range', `bytes */${size}`);
+      return res.end();
+    }
+    if (parsed) {
+      const { start, end } = parsed;
       res.status(206);
       res.setHeader('Content-Range', `bytes ${start}-${end}/${size}`);
       res.setHeader('Content-Length', String(end - start + 1));
