@@ -44,7 +44,8 @@ export const StoredProcessingValueSchema = z.union([
 export type StoredProcessingValue = z.infer<typeof StoredProcessingValueSchema>;
 
 // 쓰기(PUT body) — custom은 전 필드 필수. 이름 프리셋은 이름+언어+요약 언어만(개별 노브 혼입 400).
-export const PutProcessingValueSchema = z.union([
+// discriminatedUnion: preset으로 가지를 골라 실패를 그 필드 경로로 낸다. 평범한 union은 경로 없는 Invalid input 하나뿐이다 (이슈 115).
+export const PutProcessingValueSchema = z.discriminatedUnion('preset', [
   z.object({
     preset: z.literal('custom'),
     language: putLanguageSchema,
