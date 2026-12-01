@@ -10,6 +10,9 @@
 // stay inside UTC years 0001–9999: stored values come back out as cursors through
 // toISOString(), which writes year 0 or '+010000' past those ends — and Postgres
 // refuses both, so a value just inside the input rules could break pagination.
+// The upper bound is exclusive: Date.parse truncates the fraction to milliseconds
+// while Postgres rounds it to microseconds, so '…59.9999995Z' would be stored in
+// year 10000. Below .999 the rounding cannot cross the year.
 const ISO_8601_RE =
   /^(\d{4})-(\d{2})-(\d{2})(?:[Tt ]\d{2}:\d{2}(?::\d{2}(?:\.\d{1,9})?)?(?:[Zz]|[+-](\d{2}):?(\d{2}))?)?$/;
 const ISO_DATE_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
@@ -28,7 +31,7 @@ export function isIso8601(v: string): boolean {
   if (!m || !isCalendarDate(Number(m[1]), Number(m[2]), Number(m[3]))) return false;
   if (m[4] !== undefined && (Number(m[4]) > 15 || Number(m[5]) > 59)) return false;
   const t = Date.parse(v);
-  return !Number.isNaN(t) && t >= MIN_INSTANT && t <= MAX_INSTANT;
+  return !Number.isNaN(t) && t >= MIN_INSTANT && t < MAX_INSTANT;
 }
 
 /** Bare `YYYY-MM-DD` that exists on the calendar and that Postgres `date` accepts (year ≥ 1). */
