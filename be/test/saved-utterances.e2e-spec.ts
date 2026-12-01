@@ -217,6 +217,15 @@ describe('saved utterances api', () => {
     expect(result.body.utterance_ids.slice().sort()).toEqual(ids.slice().sort());
   });
 
+  it('rejects a cursor whose timestamp is not on the calendar (이슈 116)', async () => {
+    const cursor = Buffer.from(JSON.stringify({
+      meeting_at: '2026-07-14T00:00:00.000Z', meeting_id: 'mtg_1', created_at: '0000-01-01T00:00:00.000Z', id: 'sav_1',
+    })).toString('base64url');
+    const res = await request(srv()).get(`/saved-utterances?cursor=${cursor}`);
+    expect(res.status).toBe(400);
+    expect(res.body.message).toBe('cursor is invalid');
+  });
+
   it('rejects a missing or malformed meeting_id', async () => {
     expect((await request(srv()).get('/saved-utterances/ids')).status).toBe(400);
     expect((await request(srv()).get('/saved-utterances/ids').query({ meeting_id: 'utt_1' })).status).toBe(400);

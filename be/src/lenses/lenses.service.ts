@@ -2,6 +2,7 @@ import { BadRequestException, ConflictException, Injectable, NotFoundException }
 import { Pool, PoolClient } from 'pg';
 import { DatabaseService } from '../database/database.service';
 import { FOLDER_ID_RE } from '../folders/folder-id';
+import { isIso8601, isIsoDate } from '../common/iso8601';
 import { LensExtractionRepository } from './lens-extraction.repository';
 import { LensesRepository } from './lenses.repository';
 import {
@@ -15,15 +16,8 @@ const MEETING_ID_RE = /^mtg_[1-9][0-9]*$/;
 const LENS_ID_RE = /^lens_[1-9][0-9]*$/;
 const SPEAKER_ID_RE = /^spk_[1-9][0-9]*$/;
 const UTTERANCE_ID_RE = /^utt_[1-9][0-9]*$/;
-const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const DEFAULT_LIMIT = 20;
 const MAX_LIMIT = 100;
-
-function isValidDate(s: string): boolean {
-  if (!DATE_RE.test(s)) return false;
-  const d = new Date(`${s}T00:00:00Z`);
-  return !isNaN(d.getTime()) && d.toISOString().slice(0, 10) === s;
-}
 
 function trimText(value: unknown): string {
   if (typeof value !== 'string') throw new BadRequestException('text must be a string');
@@ -42,8 +36,9 @@ function encodeCursor(row: LensItemRow): string {
   return Buffer.from(JSON.stringify(payload)).toString('base64url');
 }
 
+// 커서도 그대로 ::timestamptz로 간다 — Postgres가 받는 값만 통과시킨다 (이슈 116).
 function isTimestamp(value: unknown): value is string {
-  return typeof value === 'string' && !Number.isNaN(Date.parse(value));
+  return typeof value === 'string' && isIso8601(value);
 }
 
 function decodeCursor(raw: string): LensCursor {
@@ -368,7 +363,7 @@ export class LensesService {
 
   private parseDue(value: unknown): string | null {
     if (value === undefined || value === null) return null;
-    if (typeof value !== 'string' || !isValidDate(value)) {
+    if (typeof value !== 'string' || !isIsoDate(value)) {
       throw new BadRequestException('due_at must be a valid YYYY-MM-DD date');
     }
     return value;
@@ -393,7 +388,7 @@ export class LensesService {
 
   private parseDateFilter(value: string | undefined, field: string): string | undefined {
     if (value === undefined) return undefined;
-    if (!isValidDate(value)) throw new BadRequestException(`${field} must be a valid YYYY-MM-DD date`);
+    if (!isIsoDate(value)) throw new BadRequestException(`${field} must be a valid YYYY-MM-DD date`);
     return value;
   }
 

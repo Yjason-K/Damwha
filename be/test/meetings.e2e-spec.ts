@@ -75,6 +75,16 @@ describe('meetings', () => {
     expect(rows.rows[0].n).toBe(0);
   });
 
+  it('POST /meetings → 400 for a recorded_at that is not on the calendar (이슈 116)', async () => {
+    const res = await request(srv())
+      .post('/meetings')
+      .field('recorded_at', '2026-02-31')
+      .attach('audio', Buffer.from('fake-audio'), { filename: 'rec.m4a', contentType: 'audio/mp4' });
+    expect(res.status).toBe(400);
+    const rows = await db.pool.query('SELECT count(*)::int AS n FROM meeting');
+    expect(rows.rows[0].n).toBe(0);
+  });
+
   it('POST /meetings treats an empty recorded_at as unset', async () => {
     // multipart 필드는 비워도 ''로 도착한다 — 정규화하지 않으면 ''::timestamptz가 500이다.
     const res = await request(srv())

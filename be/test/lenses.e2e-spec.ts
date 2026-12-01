@@ -320,6 +320,24 @@ describe('lenses api', () => {
     expect(seen.slice().sort()).toEqual([first, second].sort());
   });
 
+  it('rejects year 0 in due_at on PATCH and in date filters — Postgres date has no year 0 (이슈 116)', async () => {
+    const mid = await mkMeeting();
+    const created = await request(srv()).post('/lenses').send({ meeting_id: mid, kind: 'action', text: 'x' });
+    expect(created.status).toBe(201);
+    expect((await request(srv()).patch(`/lenses/${created.body.id}`).send({ due_at: '0000-01-01' })).status).toBe(400);
+    expect((await request(srv()).get('/lenses?date_from=0000-01-01')).status).toBe(400);
+    expect((await request(srv()).get('/lenses?date_to=0000-01-01')).status).toBe(400);
+  });
+
+  it('rejects a cursor whose timestamp is not on the calendar (이슈 116)', async () => {
+    const cursor = Buffer.from(JSON.stringify({
+      meeting_at: '2026-02-31T00:00:00.000Z', meeting_id: 'mtg_1', updated_at: '2026-07-14T00:00:00.000Z', id: 'lens_1',
+    })).toString('base64url');
+    const res = await request(srv()).get(`/lenses?cursor=${cursor}`);
+    expect(res.status).toBe(400);
+    expect(res.body.message).toBe('cursor is invalid');
+  });
+
   it('rejects a malformed cursor with 400', async () => {
     const res = await request(srv()).get('/lenses?cursor=%%%not-base64%%%');
     expect(res.status).toBe(400);
@@ -395,6 +413,7 @@ describe('lenses api', () => {
     const mid = await mkMeeting();
     expect((await request(srv()).post('/lenses').send({ meeting_id: mid, kind: 'topic', text: 'x' })).status).toBe(400);
     expect((await request(srv()).post('/lenses').send({ meeting_id: mid, kind: 'action', text: 'x', due_at: '2026-13-40' })).status).toBe(400);
+    expect((await request(srv()).post('/lenses').send({ meeting_id: mid, kind: 'action', text: 'x', due_at: '0000-01-01' })).status).toBe(400);
     expect((await request(srv()).post('/lenses').send({ meeting_id: mid, kind: 'action', text: '   ' })).status).toBe(400);
     expect((await request(srv()).post('/lenses').send({ meeting_id: mid, kind: 'action', text: 'a'.repeat(1001) })).status).toBe(400);
     expect((await request(srv()).post('/lenses').send({ meeting_id: 'bad', kind: 'action', text: 'x' })).status).toBe(400);
