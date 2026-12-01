@@ -2,6 +2,7 @@ import { BadRequestException, Injectable, NotFoundException } from '@nestjs/comm
 import { DatabaseService } from '../database/database.service';
 import { SavedUtterancesRepository } from './saved-utterances.repository';
 import { SavedCursor, SavedUtteranceRow } from './saved-utterances.types';
+import { isIso8601 } from '../common/iso8601';
 
 const UTTERANCE_ID_RE = /^utt_[1-9][0-9]*$/;
 const MEETING_ID_RE = /^mtg_[1-9][0-9]*$/;
@@ -19,8 +20,9 @@ function cursorEncode(row: SavedUtteranceRow) {
   return Buffer.from(JSON.stringify(payload)).toString('base64url');
 }
 
+// 커서도 그대로 ::timestamptz로 간다 — Postgres가 받는 값만 통과시킨다 (이슈 116).
 function isTimestamp(value: unknown): value is string {
-  return typeof value === 'string' && !Number.isNaN(Date.parse(value));
+  return typeof value === 'string' && isIso8601(value);
 }
 
 function cursorDecode(raw: string): SavedCursor {
