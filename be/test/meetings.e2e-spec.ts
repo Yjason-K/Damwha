@@ -176,7 +176,7 @@ describe('meetings', () => {
     // 실패한 색인 job → status/error 노출
     await db.pool.query(
       `INSERT INTO job(type, meeting_id, payload, status, error)
-       VALUES('index_meeting', $1, '{}', 'failed', '{"code":"uncategorized","message":"boom"}')`,
+       VALUES('index_meeting', $1, '{"processing_version":0}', 'failed', '{"code":"uncategorized","message":"boom"}')`,
       [mid],
     );
     res = await request(srv()).get(`/meetings/${mid}/status`);
@@ -188,12 +188,50 @@ describe('meetings', () => {
     // 재색인으로 더 새로운 job이 생기면 최신 것이 이긴다
     await db.pool.query(
       `INSERT INTO job(type, meeting_id, payload, status, created_at)
-       VALUES('index_meeting', $1, '{}', 'queued', now() + interval '1 second')`,
+       VALUES('index_meeting', $1, '{"processing_version":0}', 'queued', now() + interval '1 second')`,
       [mid],
     );
     res = await request(srv()).get(`/meetings/${mid}/status`);
     expect(res.body.search_index).toMatchObject({ status: 'queued' });
     expect(res.body.search_index.error ?? null).toBeNull();
+  });
+
+  it('GET /meetings/:id/status scopes lens_extraction and search_index to the current processing_version (이슈 118)', async () => {
+    const created = await request(srv()).post('/meetings').attach('audio', Buffer.from('a'), { filename: 'a.wav', contentType: 'audio/wav' });
+    const mid = created.body.id;
+    // v0에서 렌즈 실행과 색인이 실패한 뒤 재처리로 v1이 됐다 — v1의 실행·job은 아직 없다.
+    await db.pool.query(
+      `INSERT INTO lens_extraction_run(meeting_id, processing_version, status, model, error)
+       VALUES($1, 0, 'failed', 'qwen', '{"code":"uncategorized","message":"old"}')`, [mid],
+    );
+    await db.pool.query(
+      `INSERT INTO job(type, meeting_id, payload, status, error)
+       VALUES('index_meeting', $1, '{"processing_version":0}', 'failed', '{"code":"uncategorized","message":"old"}')`, [mid],
+    );
+    // 페이로드가 깨진 행이 있어도 상태 응답 전체가 실패하지 않는다.
+    await db.pool.query(
+      `INSERT INTO job(type, meeting_id, payload, status) VALUES('index_meeting', $1, '{"processing_version":"x"}', 'failed')`, [mid],
+    );
+    await db.pool.query(`UPDATE meeting SET processing_version=1 WHERE id=$1`, [mid]);
+
+    let res = await request(srv()).get(`/meetings/${mid}/status`);
+    expect(res.status).toBe(200);
+    expect(res.body.lens_extraction).toBeNull();
+    expect(res.body.search_index).toBeNull();
+
+    // 현재 버전 안에서는 가장 최근 것이 이긴다.
+    await db.pool.query(
+      `INSERT INTO lens_extraction_run(meeting_id, processing_version, status, model, created_at)
+       VALUES($1, 1, 'failed', 'qwen', now() + interval '1 second'), ($1, 1, 'running', 'qwen', now() + interval '2 second')`, [mid],
+    );
+    await db.pool.query(
+      `INSERT INTO job(type, meeting_id, payload, status, created_at)
+       VALUES('index_meeting', $1, '{"processing_version":1}', 'failed', now() + interval '1 second'),
+             ('index_meeting', $1, '{"processing_version":1}', 'queued', now() + interval '2 second')`, [mid],
+    );
+    res = await request(srv()).get(`/meetings/${mid}/status`);
+    expect(res.body.lens_extraction).toMatchObject({ status: 'running' });
+    expect(res.body.search_index).toMatchObject({ status: 'queued' });
   });
 
   it('POST /meetings forwards speakers bounds into the job payload', async () => {
