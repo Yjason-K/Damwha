@@ -285,17 +285,21 @@ export class MeetingsRepository {
               ) END AS search_index
        FROM meeting m
        LEFT JOIN job j ON j.id = m.current_job_id
+       -- 렌즈·색인도 stages·summary처럼 현재 processing_version으로 한정한다 (이슈 118) —
+       -- 재처리 뒤 새 실행이 생기기 전까지 이전 버전의 결과를 보이지 않는다.
        LEFT JOIN LATERAL (
          SELECT id, status, model, error, finished_at
          FROM lens_extraction_run
-         WHERE meeting_id=m.id
+         WHERE meeting_id=m.id AND processing_version = m.processing_version
          ORDER BY created_at DESC, id DESC
          LIMIT 1
        ) ler ON true
        LEFT JOIN LATERAL (
          SELECT id, status, error, updated_at
          FROM job
+         -- text로 비교한다: ::int 캐스트는 깨진 페이로드 한 행 때문에 상태 응답 전체를 실패시킨다.
          WHERE meeting_id=m.id AND type='index_meeting'
+           AND payload->>'processing_version' = m.processing_version::text
          ORDER BY created_at DESC, id DESC
          LIMIT 1
        ) ij ON true
