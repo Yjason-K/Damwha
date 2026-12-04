@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { isRendererAlive, runUntilGone, type LiveRenderer } from "../../src/windows/renderer-call";
+import { RENDERER_CALL_CAP_MS, isRendererAlive, runUntilGone, type LiveRenderer } from "../../src/windows/renderer-call";
 
 /**
  * 붙은 창의 렌더러 호출 (이슈 107 DCS-7). 죽은 렌더러의 executeJavaScript는 거부도 해결도 하지 않는다(#145) —
@@ -68,6 +68,25 @@ describe("runUntilGone", () => {
     const { target, listeners } = fakeRenderer({ run: () => Promise.reject(new Error("bridge")) });
     await expect(runUntilGone(target, "x")).rejects.toThrow("bridge");
     expect(listeners.size).toBe(0);
+  });
+
+  it("gives up after the cap on a renderer that hangs without dying, and detaches its listener", async () => {
+    // 멈춘(죽지 않은) 렌더러에는 거부도 gone도 오지 않는다. 호출자의 상한(최대 75초)이 지난 뒤에도 리스너가 남으면
+    // 2초 폴링마다 둘씩 쌓인다(Codex 리뷰 P2).
+    vi.useFakeTimers();
+    try {
+      const { target, listeners } = fakeRenderer();
+      const call = runUntilGone(target, "hang()");
+      const settled = expect(call).rejects.toThrow("응답하지 않아요");
+      await vi.advanceTimersByTimeAsync(RENDERER_CALL_CAP_MS - 1);
+      expect(listeners.size).toBe(1);
+      await vi.advanceTimersByTimeAsync(1);
+      await settled;
+      expect(listeners.size).toBe(0);
+      expect(RENDERER_CALL_CAP_MS).toBeGreaterThan(75_000); // finish(75초)·start(60초)보다 길어야 한다
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("turns a synchronous throw from run into a rejection", async () => {
