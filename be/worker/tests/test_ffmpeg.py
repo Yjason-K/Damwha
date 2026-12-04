@@ -395,3 +395,11 @@ def test_real_ffmpeg_failures_are_classified(tmp_path):
         ffmpeg.normalize(str(junk), str(tmp_path / "n2.flac"))
     assert ei.value.code == "corrupt_audio"
     assert not list(tmp_path.glob(".n*.flac.*"))
+
+
+def test_long_stderr_keeps_its_final_line(tmp_path):
+    """끝 줄들이 상한을 넘으면 앞을 잘라야 한다 — 마지막 진단 줄이 실제 원인이다."""
+    err = _normalize_err(tmp_path, b"A" * 2000 + b"\n" + b"final reason here\n")
+    assert err.message.startswith("ffmpeg normalize failed: ")
+    assert err.message.endswith("final reason here")
+    assert len(err.message) <= 500

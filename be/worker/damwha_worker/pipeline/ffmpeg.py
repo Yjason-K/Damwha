@@ -47,7 +47,13 @@ def _message(prefix: str, stderr: bytes | str | None) -> str:
     """사람이 읽을 메시지 — stderr 끝 몇 줄을 디코드해 붙이고 전체를 상한으로 자른다 (repr 아님)."""
     text = stderr.decode("utf-8", errors="replace") if isinstance(stderr, bytes) else stderr or ""
     tail = " | ".join([ln.strip() for ln in text.splitlines() if ln.strip()][-_STDERR_TAIL_LINES:])
-    return (f"{prefix}: {tail}" if tail else prefix)[:_MESSAGE_LIMIT]
+    if not tail:
+        return prefix[:_MESSAGE_LIMIT]
+    room = _MESSAGE_LIMIT - len(prefix) - 2
+    if len(tail) > room:
+        # 끝을 남긴다 — 마지막 줄이 실제 원인이고 앞은 대개 잡음이다.
+        tail = "…" + tail[-(room - 1) :]
+    return f"{prefix}: {tail}"
 
 
 def _invoke(runner: Runner, cmd: list[str], timeout: float) -> subprocess.CompletedProcess:
