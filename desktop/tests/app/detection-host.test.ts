@@ -8,6 +8,7 @@ import {
 } from "../../src/app/detection-host";
 import type { RecordingSnapshot, SuspendReason } from "../../src/app/meeting-detection";
 import type { MicWatchEvent } from "../../src/process/mic-watch";
+import { runUntilGone, type LiveRenderer } from "../../src/windows/renderer-call";
 
 const SNAPSHOT: RecordingSnapshot = {
   phase: "recording",
@@ -290,6 +291,24 @@ describe("createRendererCalls", () => {
     await expect(pending).resolves.toEqual({ started: true, meetingId: "m1" });
     expect(h.run.mock.calls[0][0]).toContain("startDetectedRecording");
     expect(h.run.mock.calls[0][1]).toBe(true);
+  });
+
+  it("start는 상한이 없어도 렌더러가 죽는 순간 거부된다 — 붙은 창의 run이 그렇게 만든다 (이슈 107 DCS-7)", async () => {
+    let gone: () => void = () => undefined;
+    const target: LiveRenderer = {
+      isDestroyed: () => false,
+      isCrashed: () => false,
+      run: () => new Promise(() => undefined), // 죽은 렌더러의 executeJavaScript는 끝나지 않는다
+      onGone: (l) => {
+        gone = l;
+        return () => undefined;
+      },
+    };
+    const h = callsHarness((script: string, gesture?: boolean) => runUntilGone(target, script, gesture));
+    const pending = h.calls.start();
+    await vi.advanceTimersByTimeAsync(1_000);
+    gone();
+    await expect(pending).rejects.toThrow("렌더러가 죽었어요");
   });
 
   it("snapshot은 묻기 상한을 쓴다", async () => {

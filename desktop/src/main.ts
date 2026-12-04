@@ -58,6 +58,8 @@ import {
   type RendererTarget,
 } from "./windows/recording-bridge";
 import { decideRendererGone, rendererGoneChoice, rendererGoneDialogOptions } from "./windows/renderer-recovery";
+import { isRendererAlive, runUntilGone, type LiveRenderer } from "./windows/renderer-call";
+import { describeChildGone, describeFailLoad, installMainErrorLogging } from "./diagnostics/main-errors";
 import { createDetectionControl, createRendererCalls, createWatchLoop, setTimer } from "./app/detection-host";
 import { makeDetectionStateStore } from "./app/detection-state";
 import { createMeetingDetection, DETECTION_TARGETS } from "./app/meeting-detection";
@@ -417,6 +419,14 @@ function createWindow(): BrowserWindow {
       detection.reevaluate();
     }
   });
+  // 화면 로드 실패·멈춤은 사용자에게 흰 화면·바람개비로만 보인다 — 로그에 남긴다 (이슈 107 DCS-7).
+  // 멈춤에는 자동으로 손대지 않는다: 긴 동기 작업이 끝나면 돌아오고, 다시 불러오면 그 작업을 잃는다.
+  created.webContents.on("did-fail-load", (_event, errorCode, errorDescription, validatedURL, isMainFrame) => {
+    const line = describeFailLoad({ errorCode, errorDescription, validatedURL, isMainFrame });
+    if (line !== null) appendSupervisorLog(line);
+  });
+  created.on("unresponsive", () => appendSupervisorLog("창이 응답하지 않아요 (unresponsive)."));
+  created.on("responsive", () => appendSupervisorLog("창이 다시 응답해요 (responsive)."));
   // 렌더러가 죽으면 창이 검은 화면으로 남는다 (#145). 판단은 windows/renderer-recovery.ts에 있다.
   let prompting = false;
   created.webContents.on("render-process-gone", (_event, details) => {
@@ -850,10 +860,33 @@ const languageBridge = createLanguageBridge<BrowserWindow>({
 /** 회의 감지 켜고 끄기. 첫 읽기는 메뉴를 그릴 때다. */
 const detectionStore = makeDetectionStateStore(app.getPath("userData"), appendSupervisorLog);
 
-/** 감지 호출의 대상은 담화 화면이 실제로 붙은 창이다. 없으면 거부 — 파괴된 창의 동기 예외도 여기서 거부가 된다. */
-async function runInAttached(script: string, userGesture = false): Promise<unknown> {
-  if (updateAttached === null || updateAttached.isDestroyed()) throw new Error("담화 화면이 붙어 있지 않아요.");
-  return updateAttached.webContents.executeJavaScript(script, userGesture);
+/**
+ * 붙은 창을 렌더러 호출의 대상으로 (이슈 107 DCS-7) — 판단은 windows/renderer-call.ts. `updateAttached`는 렌더러가
+ * 죽어도 내리지 않는다: 대화상자의 "다시 불러오기"가 같은 창을 되살리고 did-finish-load가 감지를 다시 판단한다.
+ */
+function attachedRenderer(): LiveRenderer | null {
+  const target = updateAttached;
+  if (target === null) return null;
+  return {
+    isDestroyed: () => target.isDestroyed(),
+    isCrashed: () => target.webContents.isCrashed(),
+    run: (js, userGesture) => target.webContents.executeJavaScript(js, userGesture),
+    onGone(listener) {
+      // 파괴된 창에서는 webContents 접근이 던진다 — 붙일 때 한 번 잡아 둔다(runUntilGone이 파괴를 먼저 걸렀다).
+      const contents = target.webContents;
+      contents.on("render-process-gone", listener);
+      contents.on("destroyed", listener);
+      return () => {
+        contents.off("render-process-gone", listener);
+        contents.off("destroyed", listener);
+      };
+    },
+  };
+}
+
+/** 감지 호출의 대상은 담화 화면이 실제로 붙은 창이다. 없거나 렌더러가 죽었으면, 또는 호출 도중 죽으면 거부. */
+function runInAttached(script: string, userGesture = false): Promise<unknown> {
+  return runUntilGone(attachedRenderer(), script, userGesture);
 }
 
 /**
@@ -863,7 +896,7 @@ async function runInAttached(script: string, userGesture = false): Promise<unkno
 const detection = createMeetingDetection({
   targets: DETECTION_TARGETS,
   setTimer,
-  ready: () => updateAttached !== null && !updateAttached.isDestroyed(),
+  ready: () => isRendererAlive(attachedRenderer()),
   now: Date.now,
   show: (view) => {
     if (view.kind === "prompt") pillWindow.forget();
@@ -1784,6 +1817,12 @@ const systemAudio = createSystemAudioProtocol({
 if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
+  // main의 예외·거부와 Chromium 자식(GPU·유틸리티)의 죽음은 어디에도 남지 않았다 (이슈 107 DCS-7).
+  installMainErrorLogging(process, appendSupervisorLog);
+  app.on("child-process-gone", (_event, details) => {
+    const line = describeChildGone(details);
+    if (line !== null) appendSupervisorLog(line);
+  });
   app.on("second-instance", () => {
     // activate와 같은 가드. 'closed'가 win을 null로 만들기 전에도 창은 파괴돼 있을 수 있고
     // (spawn-guard.ts), 그때 isMinimized()가 동기로 던지면 main의 uncaught exception이다.
@@ -1807,7 +1846,7 @@ if (!app.requestSingleInstanceLock()) {
       {
         check: () => checkForUpdate(app.getVersion(), { fetch: (url, init) => fetch(url, init), now: Date.now }),
         now: Date.now,
-        isAttached: () => updateAttached !== null && !updateAttached.isDestroyed() && updateAttached === attachedWindow,
+        isAttached: () => isRendererAlive(attachedRenderer()) && updateAttached === attachedWindow,
         isRecording: () => (updateAttached === null ? Promise.resolve(false) : isRecordingIn(updateAttached)),
         isShuttingDown: () => quitting || flows.running() !== null,
         isOtherModalOpen: () => modals.isOpen(),
