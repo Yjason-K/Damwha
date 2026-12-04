@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { LOG_GENERATIONS, LOG_MAX_BYTES, rotateIfNeeded, stripAnsi } from "../../src/diagnostics/logs";
+import { LOG_GENERATIONS, LOG_MAX_BYTES, rotate, rotateIfNeeded, stripAnsi } from "../../src/diagnostics/logs";
 
 function fakeIo(sizes: Record<string, number>) {
   const files = new Map(Object.entries(sizes));
@@ -88,5 +88,21 @@ describe("defaults", () => {
   it("are the values the spec records", () => {
     expect(LOG_MAX_BYTES).toBe(10 * 1024 * 1024);
     expect(LOG_GENERATIONS).toBe(3);
+  });
+});
+
+describe("rotate — 크기와 무관하게 한 세대씩 민다 (이슈 107 DCS-9)", () => {
+  it("성공하면 true, 가장 오래된 세대는 버린다", () => {
+    const { io, files } = fakeIo({ "/l/w.log": 1, "/l/w.log.1": 2, "/l/w.log.2": 3 });
+    expect(rotate("/l/w.log", 2, io)).toBe(true);
+    expect(Object.fromEntries(files)).toEqual({ "/l/w.log.1": 1, "/l/w.log.2": 2 });
+  });
+
+  it("이름 바꾸기가 실패하면 false — 던지지 않는다", () => {
+    const { io } = fakeIo({ "/l/w.log": 1 });
+    io.rename = () => {
+      throw new Error("EPERM");
+    };
+    expect(rotate("/l/w.log", 3, io)).toBe(false);
   });
 });

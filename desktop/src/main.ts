@@ -384,6 +384,8 @@ function appendSupervisorLog(line: string): void {
   try {
     const file = logPathOf("supervisor");
     fs.mkdirSync(path.dirname(file), { recursive: true });
+    // 앱은 몇 주씩 떠 있다 — 기동 때만 돌리면 끝없이 자란다 (이슈 107 DCS-9). 줄이 드물어 stat 한 번은 싸다.
+    rotateIfNeeded(file);
     fs.appendFileSync(file, `${new Date().toISOString()} ${line}\n`);
   } catch {
     // 로그를 못 쓰는 것은 앱이 죽을 이유가 아니다 (Phase 1의 makeSink와 같은 규칙).
@@ -1857,6 +1859,22 @@ if (!app.requestSingleInstanceLock()) {
         void start();
       },
       onShowStatus: () => statusWindow.open(),
+      onOpenLogs: () => {
+        // 진단 자료를 넘길 길 (이슈 107 DCS-8). 실패는 화면이 아니라 supervisor.log에 남긴다 — 열리지 않은 것이 곧 신호다.
+        const dir = path.dirname(logPathOf("supervisor"));
+        try {
+          fs.mkdirSync(dir, { recursive: true });
+        } catch (e) {
+          appendSupervisorLog(`로그 폴더를 만들지 못함 — ${reasonOf(e)}`);
+          return;
+        }
+        void shell
+          .openPath(dir)
+          .then((err) => {
+            if (err) appendSupervisorLog(`로그 폴더를 열지 못함 — ${err}`);
+          })
+          .catch((e: unknown) => appendSupervisorLog(`로그 폴더를 열지 못함 — ${reasonOf(e)}`));
+      },
       onCheckForUpdates: () => {
         void updateFlow?.manualCheck().catch((e: unknown) => {
           appendSupervisorLog(`업데이트 확인 중 예외 — ${reasonOf(e)}`);

@@ -19,6 +19,8 @@ export interface MenuHandlers {
   onRetry(): void;
   /** 서비스 상태 창을 연다 (status-window.ts). 이미 열려 있으면 앞으로 가져온다. */
   onShowStatus(): void;
+  /** 로그 폴더를 Finder로 연다 — 진단 자료를 넘길 길 (이슈 107 DCS-8). */
+  onOpenLogs(): void;
   /** 새 버전을 지금 확인한다 (update/update-flow.ts의 manualCheck). */
   onCheckForUpdates(): void;
   /** 업데이트 전으로 되돌리기 (Phase 6b-2 스펙 §7.1). */
@@ -72,6 +74,8 @@ export function buildMenuTemplate(
           accelerator: "CmdOrCtrl+Alt+R",
           click: () => handlers.onRetry(),
         },
+        { type: "separator" },
+        { label: t(lang, "menu.openLogs"), click: () => handlers.onOpenLogs() },
       ],
     },
     { role: "editMenu" },

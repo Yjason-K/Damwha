@@ -12,7 +12,7 @@ export interface RotateIo {
   remove(p: string): void;
 }
 
-const realIo: RotateIo = {
+export const realIo: RotateIo = {
   size: (p) => {
     try {
       return fs.statSync(p).size;
@@ -25,8 +25,25 @@ const realIo: RotateIo = {
 };
 
 /**
- * 기동 시점에 한 번 부른다. 스트림이 열린 뒤 파일을 옮기면 열린 핸들이 옮겨진 파일을 계속
- * 가리키므로, 회전은 자식을 띄우기 **전에** 해야 한다.
+ * 크기와 무관하게 한 세대씩 민다 — `file` → `file.1` → … → `file.<generations>`(가장 오래된 것은 버린다).
+ * 실패해도 던지지 않고 false — 로그를 못 돌리는 것은 앱이 죽을 이유가 아니다.
+ */
+export function rotate(file: string, generations: number = LOG_GENERATIONS, io: RotateIo = realIo): boolean {
+  try {
+    // 가장 오래된 것부터 지우고 뒤에서 앞으로 밀어야 덮어쓰지 않는다.
+    io.remove(`${file}.${generations}`);
+    for (let i = generations - 1; i >= 1; i -= 1) {
+      if (io.size(`${file}.${i}`) >= 0) io.rename(`${file}.${i}`, `${file}.${i + 1}`);
+    }
+    io.rename(file, `${file}.1`);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * 기동 시점과 supervisor.log의 줄마다 부른다. 자식의 로그는 실행 중에 makeSink가 직접 돌린다(이슈 107 DCS-9).
  */
 export function rotateIfNeeded(
   file: string,
@@ -34,19 +51,9 @@ export function rotateIfNeeded(
   generations: number = LOG_GENERATIONS,
   io: RotateIo = realIo,
 ): void {
-  try {
-    const size = io.size(file);
-    if (size < 0 || size < maxBytes) return;
-
-    // 가장 오래된 것부터 지우고 뒤에서 앞으로 밀어야 덮어쓰지 않는다.
-    io.remove(`${file}.${generations}`);
-    for (let i = generations - 1; i >= 1; i -= 1) {
-      if (io.size(`${file}.${i}`) >= 0) io.rename(`${file}.${i}`, `${file}.${i + 1}`);
-    }
-    io.rename(file, `${file}.1`);
-  } catch {
-    // 로그를 못 돌리는 것은 앱이 죽을 이유가 아니다. 다음 기동에 다시 시도한다.
-  }
+  const size = io.size(file);
+  if (size < 0 || size < maxBytes) return;
+  rotate(file, generations, io);
 }
 
 /**
