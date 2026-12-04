@@ -251,7 +251,7 @@ Developer ID로 서명하고 공증까지 마친 DMG로 배포한다. ad-hoc은 
 | `services/` | 서비스별 정책과 감독 — `supervisor`, api·worker·embed 스펙, `postgres/`(레이아웃·핸들·페어링·마이그레이션) |
 | `process/` | 서비스들이 함께 쓰는 실행·조회 도구 — 핸들 타입, 출력 싱크, python 런처(`python-launcher`: packaged는 번들 python, dev는 `uv run`), 번들 경로 판정(`runtime-paths`), 고아 회수(`orphans`), 도구 러너, 프로세스 트리·포트·실행 파일 탐색, 준비 프로브 |
 | `config/` | `config.json` 읽기·재로딩, DB URL 마스킹, 저장소 루트 판정 |
-| `diagnostics/` | 로그 회전, stderr 요약, 원인 목록(`causes`) |
+| `diagnostics/` | 로그 회전, stderr 요약, 원인 목록(`causes`), main 오류 기록(`main-errors`) |
 | `dev/` | dev 전용 — Vite 자식 |
 
 - 순수한가가 아니라 책임으로 나눈다. electron을 쓰는 `windows/shell-window.ts`와 순수 판단인 `windows/shell-url.ts`가 같은 폴더다. 테스트 가능성은 **파일** 단위 분리로 지킨다(아래 "지키는 것"의 마지막 줄).
@@ -341,6 +341,7 @@ dev와 packaged가 같은 클러스터라 버려도 되는 "dev 클러스터"가
 ## 디버깅
 
 - 내장 DB 접속: 상태 창(메뉴 → 서비스 → 서비스 상태)의 데이터베이스 줄에 명령이 있다 — `"<번들>/bin/psql" -h "<userData>/run" -U damwha damwha`.
+- 앱 자체의 오류도 `supervisor.log`에 남는다(이슈 107): main의 처리 안 된 예외(`uncaughtExceptionMonitor` — Electron의 오류 대화상자는 그대로)·거부, GPU·유틸리티 자식의 `child-process-gone`(정상 종료 제외), 담화 창의 `did-fail-load`(ERR_ABORTED·하위 프레임 제외, URL은 쿼리 없이)·`unresponsive`/`responsive`. 렌더러가 죽은 창은 감지·새 버전 알림이 "붙지 않음"으로 보고, 진행 중이던 감지 호출은 그 순간 거부된다(`windows/renderer-call.ts`).
 - 거부·실패 사유: 기동(`launch`) 실패는 `supervisor.log`에 `기동 실패 — …`로 남는다. 준비 판정(판정표 2) 거부는 화면에만 뜨고 로그에는 상태 줄만 남는다. 마이그레이션 러너의 출력 전체는 `supervisor.log`에 있다.
 - Docker 개발 DB에 붙여 재현: `config.json`에 `"DEBUG_EXTERNAL_DATABASE_URL": "postgres://postgres:postgres@localhost:5432/damwha"`. 내장 PG를 띄우지 않고, 마이그레이션은 **감지만** 하며, 상태 창에 `외부 DB(디버깅)`이 상시 뜬다. 모드 변경은 앱을 다시 켜야 반영된다. 이 모드에서도 worker는 기동하며 `app_setting.worker_capabilities`를 그 DB에 쓴다.
 

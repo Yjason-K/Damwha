@@ -59,6 +59,7 @@ import {
 } from "./windows/recording-bridge";
 import { decideRendererGone, rendererGoneChoice, rendererGoneDialogOptions } from "./windows/renderer-recovery";
 import { isRendererAlive, runUntilGone, type LiveRenderer } from "./windows/renderer-call";
+import { describeChildGone, describeFailLoad, installMainErrorLogging } from "./diagnostics/main-errors";
 import { createDetectionControl, createRendererCalls, createWatchLoop, setTimer } from "./app/detection-host";
 import { makeDetectionStateStore } from "./app/detection-state";
 import { createMeetingDetection, DETECTION_TARGETS } from "./app/meeting-detection";
@@ -418,6 +419,14 @@ function createWindow(): BrowserWindow {
       detection.reevaluate();
     }
   });
+  // 화면 로드 실패·멈춤은 사용자에게 흰 화면·바람개비로만 보인다 — 로그에 남긴다 (이슈 107 DCS-7).
+  // 멈춤에는 자동으로 손대지 않는다: 긴 동기 작업이 끝나면 돌아오고, 다시 불러오면 그 작업을 잃는다.
+  created.webContents.on("did-fail-load", (_event, errorCode, errorDescription, validatedURL, isMainFrame) => {
+    const line = describeFailLoad({ errorCode, errorDescription, validatedURL, isMainFrame });
+    if (line !== null) appendSupervisorLog(line);
+  });
+  created.on("unresponsive", () => appendSupervisorLog("창이 응답하지 않아요 (unresponsive)."));
+  created.on("responsive", () => appendSupervisorLog("창이 다시 응답해요 (responsive)."));
   // 렌더러가 죽으면 창이 검은 화면으로 남는다 (#145). 판단은 windows/renderer-recovery.ts에 있다.
   let prompting = false;
   created.webContents.on("render-process-gone", (_event, details) => {
@@ -1808,6 +1817,12 @@ const systemAudio = createSystemAudioProtocol({
 if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
+  // main의 예외·거부와 Chromium 자식(GPU·유틸리티)의 죽음은 어디에도 남지 않았다 (이슈 107 DCS-7).
+  installMainErrorLogging(process, appendSupervisorLog);
+  app.on("child-process-gone", (_event, details) => {
+    const line = describeChildGone(details);
+    if (line !== null) appendSupervisorLog(line);
+  });
   app.on("second-instance", () => {
     // activate와 같은 가드. 'closed'가 win을 null로 만들기 전에도 창은 파괴돼 있을 수 있고
     // (spawn-guard.ts), 그때 isMinimized()가 동기로 던지면 main의 uncaught exception이다.
