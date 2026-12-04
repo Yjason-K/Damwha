@@ -227,4 +227,13 @@ def fail_job(conn, job_id: str, worker_id: str, error: dict) -> bool:
 
 def peek_queued(conn) -> bool:
     """큐에 처리 대기 job이 있는지 읽기 전용 확인. 어떤 행도 claim하지 않는다."""
-    return conn.execute("SELECT 1 FROM job WHERE status='queued' LIMIT 1").fetchone() is not None
+    # 백오프 중인 job은 빼고 본다 (#104 WK-10). 빼지 않으면 백오프 한 번(최대 15분) 동안 poll마다
+    # `--once` 자식이 통째로 떴다가 claim할 게 없어 exit 3으로 끝났다. claim이 같은 조건을 여전히
+    # 강제하므로 여기서 걸러도 놓치는 job은 없다.
+    return (
+        conn.execute(
+            "SELECT 1 FROM job WHERE status='queued' "
+            "AND (next_attempt_at IS NULL OR next_attempt_at <= now()) LIMIT 1"
+        ).fetchone()
+        is not None
+    )
