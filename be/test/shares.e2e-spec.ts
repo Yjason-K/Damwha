@@ -302,6 +302,26 @@ describe('공유 API', () => {
       expect(fake.requests).toHaveLength(0);
       expect(await rows()).toEqual([]);
     });
+
+    it('봉투는 작아도 뷰어 한도(발화 20,000개)를 넘으면 413이고 기존 링크는 그대로다 (#129)', async () => {
+      const { meetingId } = await seedSharedMeeting(db.pool);
+      const first = (await request(srv()).post(`/meetings/${meetingId}/share`).send(body()).expect(201)).body.share;
+      const requestsBefore = fake.requests.length;
+      // 같은 짧은 문장의 반복(환각 루프)은 gzip으로 아주 작아진다 — 봉투 상한으로는 못 막는다.
+      await db.pool.query(
+        `INSERT INTO utterance(meeting_id,diar_label,start_ms,end_ms,text,order_index,processing_version)
+         SELECT $1,'SPEAKER_00',g*1000,g*1000+900,'감사합니다',g+10,1 FROM generate_series(1,20001) g`,
+        [meetingId],
+      );
+      const res = await request(srv())
+        .post(`/meetings/${meetingId}/share`)
+        .send(body({ scope: { ...SCOPE, transcript: true }, transcript_ack: true }))
+        .expect(413);
+      expect(res.body.code).toBe('SHARE_TOO_LARGE');
+      expect(fake.requests).toHaveLength(requestsBefore);
+      expect(fake.objects.size).toBe(1);
+      expect((await rows()).map((r) => [r.id, r.status])).toEqual([[first.id, 'active']]);
+    });
   });
 
   describe('조회·중지·목록', () => {
