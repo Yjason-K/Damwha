@@ -144,6 +144,9 @@ function ProcessingBanner({
     const noMic = meeting.error?.code === "audio_device_failed";
     // 앱에 실린 화자 분리 모델이 불완전하다 (worker errors.DIARIZATION_BUNDLE_MISSING, 스펙 2026-09-30 §5.2)
     const bundleMissing = meeting.error?.code === "diarization_bundle_missing";
+    // 처리 중 worker 자식 프로세스가 죽었다 (worker describe_exit, 이슈 104). SIGKILL만으로 OOM을 단정할 수
+    // 없어 가능성으로만 말한다.
+    const crashed = meeting.error?.code === "worker_crashed";
     // 토큰 시절(0.4.x) 화자 분리 실패. 이제 모델은 앱에 들어 있어 재처리만 하면 풀린다 — 토큰 이야기는 하지 않는다.
     const legacyToken =
       meeting.error?.code === "hf_token_invalid" ||
@@ -165,7 +168,9 @@ function ProcessingBanner({
               ? "앱에 포함된 화자 분리 모델을 찾을 수 없어요"
               : noMic
                 ? "마이크를 열지 못했어요"
-                : "처리에 실패했어요"}
+                : crashed
+                  ? "처리 중 작업이 중단됐어요"
+                  : "처리에 실패했어요"}
         </span>
         <span className="text-[color:var(--text-secondary)]">
           {cancelled
@@ -176,7 +181,9 @@ function ProcessingBanner({
                 ? "시스템 설정 › 개인정보 보호 및 보안 › 마이크에서 담화를 허용한 뒤 다시 녹음해 주세요."
                 : legacyToken
                   ? "재처리하면 앱에 포함된 모델로 다시 처리해요."
-                  : "다시 업로드하거나 잠시 후 시도해 주세요."}
+                  : crashed
+                    ? "메모리가 부족했을 수 있어요. 더 가벼운 프리셋으로 재처리해 보세요."
+                    : "다시 업로드하거나 잠시 후 시도해 주세요."}
         </span>
       </div>
     );

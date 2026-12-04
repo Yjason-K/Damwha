@@ -1440,6 +1440,29 @@ test("앱에 실린 화자 분리 모델이 깨졌으면 다시 설치를 안내
   expect(screen.getByText(/앱을 다시 설치해 주세요/)).toBeInTheDocument();
 });
 
+test("작업 프로세스가 죽어 실패했으면 메모리 가능성과 가벼운 프리셋을 안내한다 (#104)", async () => {
+  fx.setDetailOverride("m3", {
+    ...fx.detailOf("m3"),
+    status: "failed",
+    current_job_id: null,
+    error: {
+      code: "worker_crashed",
+      stage: "stt",
+      message: "worker process was terminated by SIGKILL",
+    },
+  });
+  renderShell("/meetings/m3");
+  expect(
+    await screen.findByText(/처리 중 작업이 중단됐어요/),
+  ).toBeInTheDocument();
+  expect(
+    screen.getByText(
+      /메모리가 부족했을 수 있어요. 더 가벼운 프리셋으로 재처리해 보세요./,
+    ),
+  ).toBeInTheDocument();
+  expect(screen.queryByText(/처리에 실패했어요/)).toBeNull();
+});
+
 test.each(["hf_token_invalid", "hf_gate_not_accepted"])(
   "예전 토큰 오류(%s)로 실패한 회의는 재처리를 안내한다",
   async (code) => {
