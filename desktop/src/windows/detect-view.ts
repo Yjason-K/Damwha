@@ -52,8 +52,15 @@ export function cardViewModel(view: CardOnlyView, lang: UiLanguage): CardViewMod
       };
     case "recording":
       return {
-        title: t(lang, view.micOnly ? "detect.recording.micOnly" : "detect.recording.title"),
-        detail: view.micSwitched ? t(lang, "detect.recording.micSwitched") : "",
+        title: t(
+          lang,
+          view.micOnly ? "detect.recording.micOnly" : view.stalled ? "detect.recording.stalled" : "detect.recording.title",
+        ),
+        detail: view.micSwitched
+          ? t(lang, "detect.recording.micSwitched")
+          : view.stalled
+            ? t(lang, "detect.recording.stalledDetail")
+            : "",
         buttons: [{ label: t(lang, "detect.stop"), action: "stop", primary: false }],
       };
     case "finished":

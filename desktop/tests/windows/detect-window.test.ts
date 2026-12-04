@@ -52,17 +52,30 @@ describe("cardViewModel", () => {
   });
 
   it("recording: 중지 버튼, micOnly면 마이크만 녹음 중", () => {
-    const both = cardViewModel({ kind: "recording", token: 2, micOnly: false, micSwitched: false }, "ko");
+    const both = cardViewModel({ kind: "recording", token: 2, micOnly: false, micSwitched: false, stalled: false }, "ko");
     expect(both.title).toBe("녹음 중");
     expect(both.buttons).toEqual([{ label: "중지", action: "stop", primary: false }]);
-    expect(cardViewModel({ kind: "recording", token: 2, micOnly: true, micSwitched: false }, "ko").title).toBe("마이크만 녹음 중");
+    expect(cardViewModel({ kind: "recording", token: 2, micOnly: true, micSwitched: false, stalled: false }, "ko").title).toBe("마이크만 녹음 중");
   });
 
   it("recording: 마이크가 바뀌면 이어서 녹음한다고 알린다", () => {
-    const model = cardViewModel({ kind: "recording", token: 2, micOnly: false, micSwitched: true }, "ko");
+    const model = cardViewModel({ kind: "recording", token: 2, micOnly: false, micSwitched: true, stalled: false }, "ko");
     expect(model.title).toBe("녹음 중");
     expect(model.detail).toBe("마이크가 바뀌어 기본 입력으로 녹음해요");
     expect(model.buttons).toEqual([{ label: "중지", action: "stop", primary: false }]);
+  });
+
+  it("recording: 시스템 소리가 끊기면 그렇다고 알린다 (이슈 107 DCS-6)", () => {
+    const model = cardViewModel({ kind: "recording", token: 2, micOnly: false, micSwitched: false, stalled: true }, "ko");
+    expect(model.title).toBe("시스템 소리가 들어오지 않아요");
+    expect(model.detail).toBe("출력 장치를 바꿨다면 녹음을 다시 시작해야 상대방 소리가 녹음돼요");
+    expect(cardViewModel({ kind: "recording", token: 2, micOnly: false, micSwitched: false, stalled: true }, "en").title).toBe(
+      "System audio isn't coming through",
+    );
+    // 마이크만 녹음 중(lost)이면 그 제목이 앞선다.
+    expect(cardViewModel({ kind: "recording", token: 2, micOnly: true, micSwitched: false, stalled: true }, "ko").title).toBe(
+      "마이크만 녹음 중",
+    );
   });
 
   it("finished: 변형마다 문구와 버튼이 정해져 있다", () => {
@@ -157,7 +170,7 @@ describe("createDetectWindow", () => {
     w.show(prompt);
     h.wins[0].loads[0]();
     await tick();
-    const rec: CardView = { kind: "recording", token: 2, micOnly: false, micSwitched: false };
+    const rec: CardView = { kind: "recording", token: 2, micOnly: false, micSwitched: false, stalled: false };
     w.show(rec);
     expect(h.wins).toHaveLength(1);
     expect(h.wins[0].scripts.at(-1)).toBe(detectRenderCall(rec, cardViewModel(rec, "ko")));
@@ -194,7 +207,7 @@ describe("createDetectWindow", () => {
     w.show(prompt);
     h.wins[0].loads[0]();
     await tick();
-    const rec: CardView = { kind: "recording", token: 2, micOnly: true, micSwitched: false };
+    const rec: CardView = { kind: "recording", token: 2, micOnly: true, micSwitched: false, stalled: false };
     w.show(rec);
     h.wins[0].loads[0](); // ⌘R — 같은 리스너가 다시 불린다
     await tick();
