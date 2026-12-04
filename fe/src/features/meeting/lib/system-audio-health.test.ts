@@ -58,7 +58,7 @@ describe("SystemAudioHealth", () => {
   it("clears the silence hint when a non-zero sample arrives", () => {
     const h = new SystemAudioHealth();
     h.start(0);
-    h.onBytes(zeros(320), SILENCE_HINT_MS);
+    for (let t = 0; t <= SILENCE_HINT_MS; t += 1_000) h.onBytes(zeros(320), t);
     expect(h.check(SILENCE_HINT_MS).silent).toBe(true);
     h.onBytes(sound(), SILENCE_HINT_MS + 1);
     expect(h.check(SILENCE_HINT_MS + 1).silent).toBe(false);
@@ -68,6 +68,16 @@ describe("SystemAudioHealth", () => {
     const h = new SystemAudioHealth();
     h.start(0);
     expect(h.check(SILENCE_HINT_MS)).toEqual({ stalled: true, silent: false });
+  });
+
+  it("restarts the silence interval when a stalled stream resumes (Codex 리뷰 P2)", () => {
+    // 1분 정체 뒤 0 청크가 오면, 받은 것이 없던 시간을 무음으로 세어 세션에 한 번뿐인 안내를 써 버렸다.
+    const h = new SystemAudioHealth();
+    h.start(0);
+    h.onBytes(zeros(320), SILENCE_HINT_MS);
+    expect(h.check(SILENCE_HINT_MS)).toEqual({ stalled: false, silent: false });
+    h.onBytes(zeros(320), SILENCE_HINT_MS * 2 - 1);
+    expect(h.check(SILENCE_HINT_MS * 2 - 1).silent).toBe(false);
   });
 
   it("counts any non-zero byte of an odd-length chunk as sound", () => {
