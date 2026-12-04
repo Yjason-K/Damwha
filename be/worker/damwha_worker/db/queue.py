@@ -131,7 +131,8 @@ _REAP_SQL = """
         -- 예산이 남아 있다(다 썼다면 dispatch가 이미 failed로 닫았다).
         requeued AS (
           UPDATE job SET status='queued', interruptions = interruptions + 1,
-                 locked_by=NULL, locked_at=NULL, next_attempt_at=NULL, updated_at=now()
+                 locked_by=NULL, locked_at=NULL, next_attempt_at={requeue_next}, updated_at=now()
+                 {requeue_error}
           WHERE id IN (
             SELECT id FROM stale
              WHERE interruptions + 1 < max_interruptions AND type <> 'live_session'
@@ -140,9 +141,7 @@ _REAP_SQL = """
         ),
         failed AS (
           UPDATE job j SET status='failed', interruptions = j.interruptions + 1, updated_at=now(),
-            error = jsonb_build_object('code','stale_worker',
-                                       'message','worker lock expired',
-                                       'stage', j.stage)
+            error = {fail_error}
           WHERE id IN (
             SELECT id FROM stale
              WHERE interruptions + 1 >= max_interruptions OR type = 'live_session'
@@ -170,16 +169,14 @@ _REAP_SQL = """
         -- current_job_id 가드: 밀려난 옛 job이 새 실행의 회의를 덮지 않는다 (스펙 §6.1).
         fail_meetings AS (
           UPDATE meeting m SET status='failed',
-            error = jsonb_build_object('code','stale_worker','message','processing worker lost')
+            error = {meeting_error}
           FROM failed f
           WHERE m.id = f.meeting_id AND m.current_job_id = f.id AND f.type = 'process_meeting'
           RETURNING m.id
         ),
         fail_speakers AS (
           UPDATE speaker s SET enrollment_status='failed',
-            enrollment_error = jsonb_build_object(
-              'code','stale_worker','message','enroll worker lost'
-            )
+            enrollment_error = {speaker_error}
           WHERE s.current_job_id IN (SELECT id FROM failed WHERE type='enroll_speaker')
           RETURNING s.id
         )
@@ -188,16 +185,45 @@ _REAP_SQL = """
 """
 
 
-def _reap(conn, selector: str, params: tuple) -> tuple[int, int]:
-    row = conn.execute(_REAP_SQL.format(selector=selector), params).fetchone()
+# 기본 회수(시간·소유자 기반)의 조각 — API의 두 회수와 같은 계약이고 grid.json이 고정한다.
+_DEFAULT_FRAGMENTS = {
+    "requeue_next": "NULL",
+    "requeue_error": "",
+    "fail_error": (
+        "jsonb_build_object('code','stale_worker','message','worker lock expired','stage', j.stage)"
+    ),
+    "meeting_error": "jsonb_build_object('code','stale_worker','message','processing worker lost')",
+    "speaker_error": "jsonb_build_object('code','stale_worker','message','enroll worker lost')",
+}
+
+# 자식 크래시 회수의 조각 (#104 WK-1). 원인을 아는 건 worker의 supervisor뿐이라 API 쪽 짝이 없다.
+# 재queue는 중단 횟수(증가 전)로 30s·60s…(상한 900s) 뒤로 미룬다 — 같은 자리에서 곧바로 또 죽지
+# 않게. 지수는 먼저 10으로 묶어 큰 값에서 넘치지 않게 한다. 원인은 job.error(재시도 배너가 읽는다)와
+# 소진됐을 때 딸린 행에 남는다. 딸린 행은 실패한 job의 오류를 그대로 받는다.
+_CRASH_FRAGMENTS = {
+    "requeue_next": (
+        "now() + make_interval(secs => least(30 * power(2, least(interruptions, 10)), 900))"
+    ),
+    "requeue_error": ", error = %(crash)s::jsonb || jsonb_build_object('stage', stage)",
+    "fail_error": "%(crash)s::jsonb || jsonb_build_object('stage', j.stage)",
+    "meeting_error": "f.error",
+    "speaker_error": "(SELECT error FROM failed WHERE id = s.current_job_id)",
+}
+
+
+def _reap(
+    conn, selector: str, params: dict, fragments: dict = _DEFAULT_FRAGMENTS
+) -> tuple[int, int]:
+    sql = _REAP_SQL.format(selector=selector, **fragments)
+    row = conn.execute(sql, params).fetchone()
     return int(row["requeued"]), int(row["failed"])
 
 
 def reap_stale(conn, stale_minutes: float) -> tuple[int, int]:
     return _reap(
         conn,
-        "status='running' AND locked_at < now() - (%s || ' minutes')::interval",
-        (str(stale_minutes),),
+        "status='running' AND locked_at < now() - (%(minutes)s || ' minutes')::interval",
+        {"minutes": str(stale_minutes)},
     )
 
 
@@ -213,7 +239,24 @@ def reap_own_orphans(conn, worker_id: str) -> tuple[int, int]:
     돌기 때문이다. 남는 것은 30분 reaper뿐이고 그동안 화면은 "처리하고 있어요"라는
     거짓을 말한다 (Phase 5 결과 §5, P5-C8).
     """
-    return _reap(conn, "status='running' AND locked_by=%s", (worker_id,))
+    return _reap(conn, "status='running' AND locked_by=%(worker)s", {"worker": worker_id})
+
+
+def reap_crashed_child(conn, worker_id: str, since, crash: dict) -> tuple[int, int]:
+    """방금 죽은 `--once` 자식이 claim한 행을 원인과 함께 되돌린다 (#104 WK-1).
+
+    그 자식이 claim한 행은 `locked_at`이 spawn 직전에 DB에서 읽은 `since` 이후다 — claim이
+    `locked_at=now()`를 찍고 heartbeat가 그 뒤로만 민다. 그 전부터 남은 고아(앞선 회수 실패)나
+    claim 전에 죽은 경우에는 원인을 붙일 행이 없으므로, 부르는 쪽이 이어서 `reap_own_orphans`로
+    나머지를 기본 회수한다. 상태 전이(재queue/실패, live_session, current_job_id 가드)는 기본
+    회수와 같고 원인·백오프만 더해진다.
+    """
+    return _reap(
+        conn,
+        "status='running' AND locked_by=%(worker)s AND locked_at >= %(since)s",
+        {"worker": worker_id, "since": since, "crash": Jsonb(crash)},
+        _CRASH_FRAGMENTS,
+    )
 
 
 def fail_job(conn, job_id: str, worker_id: str, error: dict) -> bool:
@@ -237,3 +280,8 @@ def peek_queued(conn) -> bool:
         ).fetchone()
         is not None
     )
+
+
+def db_now(conn):
+    """DB 시계의 지금. supervisor가 자식을 띄우기 직전에 읽어 크래시 귀속의 기준으로 쓴다."""
+    return conn.execute("SELECT now() AS t").fetchone()["t"]
