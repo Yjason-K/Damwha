@@ -2,7 +2,7 @@ import * as React from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router";
 
 import { Button } from "@/shared/ui/button";
-import { useToast } from "@/shared/ui/use-toast";
+import { toast as showToast, useToast } from "@/shared/ui/use-toast";
 
 import {
   useCancelExtraction,
@@ -47,6 +47,7 @@ import {
   adjacentUtterance,
   currentUtterance,
 } from "@/features/meeting/model/navigate";
+import { createPlaybackGuard } from "@/features/meeting/lib/playback-guard";
 import { PlayerBar } from "@/features/meeting/ui/player-bar";
 import { TranscriptPane } from "@/features/meeting/ui/transcript-pane";
 import { useProcessingSettings } from "@/features/settings/api/settings";
@@ -339,6 +340,17 @@ function MeetingView({ meetingId, speed, onSpeed }: MeetingViewProps) {
   const [metaReady, setMetaReady] = React.useState(false);
 
   const audioRef = React.useRef<HTMLAudioElement>(null);
+  // 재생 실패를 현재 시도에 한 번만 알린다 — 옛 시도·엘리먼트의 늦은 거절은 버린다 (이슈 100).
+  const [playbackGuard] = React.useState(() =>
+    createPlaybackGuard(() => {
+      setPlaying(false);
+      showToast({
+        variant: "error",
+        title: "오디오를 재생하지 못했어요.",
+        description: "잠시 후 다시 재생해 주세요.",
+      });
+    }),
+  );
 
   const {
     data: meeting,
@@ -362,7 +374,8 @@ function MeetingView({ meetingId, speed, onSpeed }: MeetingViewProps) {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setMetaReady(false);
     setPlaying(false);
-  }, [meetingStatus]);
+    playbackGuard.stop();
+  }, [meetingStatus, playbackGuard]);
 
   const { data: meetingLensData } = useMeetingLenses(
     meetingId,
@@ -501,9 +514,14 @@ function MeetingView({ meetingId, speed, onSpeed }: MeetingViewProps) {
   React.useEffect(() => {
     const a = audioRef.current;
     if (!a) return;
-    if (playing) a.play().catch(() => setPlaying(false));
-    else a.pause();
-  }, [playing]);
+    if (playing) {
+      const attempt = playbackGuard.start();
+      a.play().catch((e: unknown) => playbackGuard.rejected(attempt, e));
+    } else {
+      playbackGuard.stop();
+      a.pause();
+    }
+  }, [playing, playbackGuard]);
 
   // 매핑된 duration이 없으면(=null → 0) 실제 <audio>의 loadedmetadata duration으로
   // 대체해, duration_ms가 null인 회의도 플레이어를 렌더할 수 있게 한다.
@@ -821,6 +839,7 @@ function MeetingView({ meetingId, speed, onSpeed }: MeetingViewProps) {
             setTimeMs(a.currentTime * 1000);
           }}
           onEnded={() => setPlaying(false)}
+          onError={() => playbackGuard.mediaError()}
         />
       ) : null}
     </>
