@@ -3,10 +3,7 @@ import * as React from "react";
 import { Button } from "@/shared/ui/button";
 import { Card } from "@/shared/ui/card";
 import { useSamplePlayer } from "@/shared/lib/use-sample-player";
-import {
-  useSpeakers,
-  type SpeakerItem,
-} from "@/features/speaker/api/speakers";
+import { useSpeakers, type SpeakerItem } from "@/features/speaker/api/speakers";
 import { SpeakerRow } from "@/features/speaker/ui/speaker-row";
 import { EnrollSpeakerDialog } from "@/features/speaker/ui/enroll-speaker-dialog";
 import { toErrorMessage } from "@/features/speaker/ui/error";
@@ -189,7 +186,8 @@ export function SpeakersPage() {
 
         {speakers.isPending ? (
           <LoadingState />
-        ) : speakers.isError ? (
+        ) : !speakers.data ? (
+          // 데이터가 없을 때만 오류다 — 재조회 실패가 보이던 목록을 덮지 않는다 (이슈 100).
           <ErrorState
             message={toErrorMessage(speakers.error)}
             onRetry={() => {

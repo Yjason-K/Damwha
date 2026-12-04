@@ -102,14 +102,32 @@ function renderPage() {
       mutations: { retry: false },
     },
   });
-  return render(
+  const view = render(
     <QueryClientProvider client={client}>
       <MemoryRouter>
         <SpeakersPage />
       </MemoryRouter>
     </QueryClientProvider>,
   );
+  return Object.assign(view, { client });
 }
+
+// 이슈 100: 백그라운드 재조회 실패가 보이던 화자 목록을 오류 화면으로 덮지 않는다.
+test("재조회가 실패해도 보이던 화자 목록을 유지한다", async () => {
+  const { client } = renderPage();
+  expect(await screen.findByText("김영재")).toBeInTheDocument();
+
+  vi.mocked(apiClient.get).mockRejectedValueOnce(new Error("network down"));
+  await client.refetchQueries({ queryKey: ["speakers"] });
+  await waitFor(() =>
+    expect(client.getQueryState(["speakers"])?.status).toBe("error"),
+  );
+
+  expect(screen.getByText("김영재")).toBeInTheDocument();
+  expect(
+    screen.queryByRole("button", { name: /다시 시도/ }),
+  ).not.toBeInTheDocument();
+});
 
 test("화자 목록을 렌더한다", async () => {
   renderPage();
@@ -174,7 +192,9 @@ test("미확정 화자는 확인 필요 섹션에 모이고 등장 회의 링크
   expect(row.queryByRole("link", { name: "회고" })).not.toBeInTheDocument();
   expect(row.getByText("외 1개")).toBeInTheDocument();
   expect(row.getByText("유사도 64%")).toBeInTheDocument();
-  expect(row.getByRole("button", { name: "김영재에 병합" })).toBeInTheDocument();
+  expect(
+    row.getByRole("button", { name: "김영재에 병합" }),
+  ).toBeInTheDocument();
   expect(
     within(rowOf("이수민")).getByRole("button", { name: "기존 화자로 병합" }),
   ).toBeInTheDocument();
@@ -203,7 +223,9 @@ test("행 동작은 더보기 메뉴 하나에 모여 있다", async () => {
   await screen.findByText("김영재");
   const row = within(rowOf("김영재"));
   expect(row.queryByRole("button", { name: "삭제" })).not.toBeInTheDocument();
-  expect(row.queryByRole("button", { name: "이름 변경" })).not.toBeInTheDocument();
+  expect(
+    row.queryByRole("button", { name: "이름 변경" }),
+  ).not.toBeInTheDocument();
   openRowMenu("김영재");
   expect(menuItem("다른 화자로 병합")).toBeInTheDocument();
   expect(menuItem("이름 변경")).toBeInTheDocument();

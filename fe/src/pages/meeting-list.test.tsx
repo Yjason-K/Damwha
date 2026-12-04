@@ -3,6 +3,7 @@ import {
   fireEvent,
   render,
   screen,
+  waitFor,
   within,
 } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -63,6 +64,7 @@ vi.mock("@/shared/api/client", async (importOriginal) => ({
 }));
 
 const { MeetingListPage } = await import("@/pages/meeting-list");
+const { apiClient } = await import("@/shared/api/client");
 
 afterEach(() => {
   cleanup();
@@ -110,6 +112,11 @@ function renderList(path: string) {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   });
+  renderWith(client, path);
+  return client;
+}
+
+function renderWith(client: QueryClient, path: string) {
   render(
     <QueryClientProvider client={client}>
       <MemoryRouter initialEntries={[path]}>
@@ -420,13 +427,17 @@ test("비어 있는 요약 카드는 한 줄로 접히고, 남은 카드가 폭 
   };
   renderList("/meetings");
 
-  const actions = await screen.findByRole("region", { name: "진행 중인 할 일" });
+  const actions = await screen.findByRole("region", {
+    name: "진행 중인 할 일",
+  });
   expect(
     await within(actions).findByText("진행 중인 할 일이 없어요."),
   ).toBeInTheDocument();
   expect(within(actions).queryByRole("list")).not.toBeInTheDocument();
   const decisions = screen.getByRole("region", { name: "최근 결정" });
-  expect(await within(decisions).findByText("“출시는 5월”")).toBeInTheDocument();
+  expect(
+    await within(decisions).findByText("“출시는 5월”"),
+  ).toBeInTheDocument();
   expect(decisions.parentElement).toHaveClass("grid-cols-1");
 });
 
@@ -445,7 +456,9 @@ test("카드는 참석자를 아바타로 넷까지 그리고 나머지는 +N으
   fx.speakers = [];
   renderList("/meetings");
   const card = within(await screen.findByTestId("meeting-card"));
-  expect(card.getByLabelText(`참석자: ${names.join(", ")}`)).toBeInTheDocument();
+  expect(
+    card.getByLabelText(`참석자: ${names.join(", ")}`),
+  ).toBeInTheDocument();
   expect(card.getAllByRole("img")).toHaveLength(4);
   expect(card.getByText("+1")).toBeInTheDocument();
   // 클러스터 수(6)가 아니라 사람 수를 센다 — 병합 뒤에도 아바타와 맞는다.
@@ -556,4 +569,38 @@ test("카드는 메타 줄·집계 배지·미리보기를 그리고, 0인 배�
 
   expect(busy.getByText("처리 중")).toBeInTheDocument();
   expect(busy.queryByText("결정 1")).not.toBeInTheDocument();
+});
+
+// 이슈 100: 처리 중인 회의가 있으면 목록은 3초마다 다시 읽는다. 그 백그라운드 재조회가
+// 한 번 실패했다고 채워져 있던 목록이 오류 화면으로 바뀌면 안 된다.
+test.each([
+  ["/meetings", ["meetings"]],
+  ["/folders/fld_2", ["meetings"]],
+  ["/folders/fld_2", ["folders"]],
+] as const)(
+  "%s: %j 재조회가 실패해도 보이던 목록을 유지한다",
+  async (path, key) => {
+    fx.meetings = [row("m1", { folder_id: "fld_2" })];
+    fx.speakers = [];
+    const client = renderList(path);
+    expect(await screen.findByText("회의 m1")).toBeInTheDocument();
+
+    vi.mocked(apiClient.get).mockRejectedValueOnce(new Error("network down"));
+    await client.refetchQueries({ queryKey: key });
+    await waitFor(() =>
+      expect(client.getQueryState(key)?.status).toBe("error"),
+    );
+
+    expect(screen.getByText("회의 m1")).toBeInTheDocument();
+    expect(screen.queryByText(/불러오지 못했어요/)).not.toBeInTheDocument();
+  },
+);
+
+test("처음 불러오기가 실패하면 여전히 오류 화면을 보인다", async () => {
+  fx.speakers = [];
+  vi.mocked(apiClient.get).mockRejectedValueOnce(new Error("network down"));
+  renderList("/meetings");
+  expect(
+    await screen.findByText(/회의를 불러오지 못했어요/),
+  ).toBeInTheDocument();
 });

@@ -117,7 +117,12 @@ export function MeetingListPage() {
     );
   }
 
-  if (meetings.isError || (folderId && folders.isError)) {
+  // 보일 데이터가 없을 때만 오류 화면이다 — 처리 중이면 3초마다 다시 읽는데, 그 백그라운드
+  // 재조회 한 번의 실패가 채워져 있던 목록을 덮지 않게 한다 (이슈 100, meeting.tsx와 같은 원칙).
+  if (
+    (meetings.isError && !meetings.data) ||
+    (folderId && folders.isError && !folders.data)
+  ) {
     return (
       <CenterState className="col-start-2">
         <Icon
