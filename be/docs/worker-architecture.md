@@ -164,7 +164,7 @@ flowchart TD
 ### Claim과 순서
 
 - `SELECT ... FOR UPDATE SKIP LOCKED LIMIT 1`을 포함한 단일 `UPDATE ... RETURNING`으로 실행 가능(`next_attempt_at IS NULL OR <= now()`)한 `queued` job을 claim한다. claim은 부모가 아니라 자식이 수행한다(락 소유권이 프로세스 경계를 넘지 못하므로 부모는 가벼운 `peek`만 하고 claim은 자식에게 맡긴다).
-- 부모의 `peek_queued`는 `status='queued'` 존재만 확인하고 **`next_attempt_at`은 보지 않는다**(claim만 필터). 그래서 delayed transient-retry job만 남아 있으면 부모는 poll 간격마다 자식을 spawn하지만, 자식 claim이 아직 `next_attempt_at`이 안 지난 job을 건너뛰어 no-job(exit 3)으로 종료하므로 poll 간격으로 자연히 스로틀된다.
+- 부모의 `peek_queued`도 claim과 같은 조건(`next_attempt_at IS NULL OR <= now()`)으로 본다(#104 WK-10). 예전에는 `status='queued'` 존재만 봐서, 백오프 중인 job만 남아 있으면 poll 간격마다 자식이 통째로 떴다가 no-job(exit 3)으로 끝났다. 강제는 여전히 claim이 한다 — peek의 필터는 헛 spawn을 없앨 뿐이다.
 - claim 시 `status='running'`, `locked_by`, `locked_at`을 기록하고 `attempts`를 1 증가시킨다.
 - type별 priority는 없다. 실행 가능한 job은 `next_attempt_at NULLS FIRST, created_at` 순서로 같은 queue를 사용한다.
 - 자식 프로세스는 job을 정확히 1건만 처리한다. 부모는 자식 하나를 spawn하고 종료를 기다린 뒤에야 다음을 peek하므로, 동시 실행 없이 항상 직렬 1건이다.
@@ -202,7 +202,7 @@ flowchart TD
 ```
 
 - **초기 연결**: 부모의 DB 연결은 `_reconnect`로 capped 지수 backoff(1→30초)를 재시도한다. 연결 전에 종료 시그널을 받으면 job을 잡지 않고 즉시 종료한다. 자식은 이와 달리 `connect_fn()`을 직접 호출하는 fail-fast로, connect 실패를 nonzero exit로 전파한다.
-- **자식 크래시와 backoff**: 자식이 nonzero로 종료하면(connect 실패, import/config 오류, 미포착 예외) 부모는 크래시로 보고 poll 간격부터 capped exponential backoff(max 60초)로 재spawn을 스로틀한다. claim **후** 크래시면 `attempts`가 올라가 있어 reaper가 소진 시 fail + meeting/speaker 전파를 담당하고, claim **전** 크래시(결정적 오류)면 job이 `queued`로 남아 backoff가 무한 spawn을 막는다. **자식은 재접속하지 않는다** — 옛 poll-loop의 in-flight requeue는 제거됐고, DB 연결 상실은 자식 크래시→reaper와 부모 peek 예외→`_reconnect`로 나뉘어 처리된다.
+- **자식 크래시와 backoff**: 자식이 nonzero로 종료하면(connect 실패, import/config 오류, 미포착 예외) 부모는 크래시로 보고 poll 간격부터 capped exponential backoff(max 60초)로 재spawn을 스로틀한다. claim **후** 크래시면 `attempts`가 올라가 있어 reaper가 소진 시 fail + meeting/speaker 전파를 담당하고, claim **전** 크래시(결정적 오류)면 job이 `queued`로 남아 backoff가 무한 spawn을 막는다. claim 후 크래시한 행은 부모가 곧바로 `reap_crashed_child`로 되돌린다(#104 WK-1): spawn 직전에 읽은 DB 시각 이후에 잠긴 행만 골라 `worker_crashed`(종료 코드·시그널, `describe_exit`)를 job.error에 남기고 `least(30·2^interruptions, 900)`초 뒤로 미루며, 소진되면 그 오류가 meeting·speaker·요약·렌즈 행에도 간다. 그 전부터 남은 고아는 이어서 기본 회수(`reap_own_orphans`)로 원인 없이 돌아간다. SIGKILL만으로 OOM을 단정하지 않는다 — 메모리 가능성은 화면 문구가 안내한다. 크래시 회수 자체가 DB 오류로 실패하면 재접속 뒤 기본 회수가 원인 없이 되돌린다. **자식은 재접속하지 않는다** — 옛 poll-loop의 in-flight requeue는 제거됐고, DB 연결 상실은 자식 크래시→reaper와 부모 peek 예외→`_reconnect`로 나뉘어 처리된다.
 - **우아한 종료**: SIGINT/SIGTERM은 shutdown Event를 set한다. 각 pipeline은 stage 경계마다(`enter_stage`, `process_meeting`은 mark_processing/normalize 이전에도) 이를 확인해 `ShutdownRequested`를 던지고, `db.requeue_for_shutdown`으로 job을 `queued`로 되돌린다. 이때 attempts를 1 줄여(outcome `requeued_shutdown`) 우아한 정지가 시도를 소비하지 않게 한다. 우아한 정지로 job을 `queued`로 되돌린 자식은 정상 처리 경로를 거쳐 `exit 0`으로 종료하고(§1의 exit code 분류와 일치), 부모는 다음 peek로 넘어간다. 2차 시그널은 부모가 자식을 SIGKILL한 뒤 `os._exit(1)`로 종료하며, 미처 되돌리지 못한 job은 reaper가 복구한다. 대기(idle) 중 종료는 즉시 빠져나간다.
 - **stage 경계 소유권 guard**: `enter_stage`는 `process_meeting`뿐 아니라 `enroll_speaker`/`index_meeting`에도 job 소유권을 확인시킨다. 소유권을 잃으면 `lost_ownership`(TRANSIENT)로 처리된다.
 - **attempts 회계 요약**: crash/transient 오류 = 시도 1회 소비, 우아한 종료 = 소비하지 않음(attempts − 1로 복원), 소진된 in-flight = reaper에게 위임.
