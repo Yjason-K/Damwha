@@ -403,3 +403,16 @@ def test_long_stderr_keeps_its_final_line(tmp_path):
     assert err.message.startswith("ffmpeg normalize failed: ")
     assert err.message.endswith("final reason here")
     assert len(err.message) <= 500
+
+
+def test_missing_destination_dir_is_not_a_missing_source(monkeypatch, tmp_path):
+    """임시 파일 자리가 사라진 것은 원본 문제가 아니다 — source_missing으로 끝내지 않는다."""
+
+    def _mkstemp(**kw):
+        raise FileNotFoundError(2, "No such file or directory", kw.get("dir"))
+
+    monkeypatch.setattr(ffmpeg.tempfile, "mkstemp", _mkstemp)
+    with pytest.raises(FileNotFoundError):
+        ffmpeg.normalize(
+            _src(tmp_path), str(tmp_path / "gone" / "n.flac"), runner=lambda c, t: ok_proc()
+        )

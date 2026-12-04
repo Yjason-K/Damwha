@@ -141,14 +141,21 @@ def normalize(src_path: str, dst_path: str, runner: Runner = _run) -> None:
         # ffmpeg는 그 값도 EOF까지 읽지만, 원본을 그대로 재생하는 API와 다른 리더까지 정확한
         # 헤더를 보게 한다. 다른 파일에는 no-op.
         repair_streaming_header(src_path)
+    except FileNotFoundError as e:
+        # 확인과 복구 사이에 원본이 사라졌다.
+        raise WorkerError(SOURCE_MISSING, str(e), ErrorKind.PERMANENT) from e
+    except OSError as e:
+        if e.errno == errno.ENOSPC:
+            raise _disk_full(e) from e
+        raise
+    try:
         fd, temp_path = tempfile.mkstemp(
             prefix=f".{os.path.basename(dst_path)}.",
             suffix=".tmp",
             dir=os.path.dirname(dst_path) or ".",
         )
-    except FileNotFoundError as e:
-        raise WorkerError(SOURCE_MISSING, str(e), ErrorKind.PERMANENT) from e
     except OSError as e:
+        # 대상 쪽 실패는 원본 문제가 아니다 — 디스크 부족만 가르고 나머지는 그대로 올린다.
         if e.errno == errno.ENOSPC:
             raise _disk_full(e) from e
         raise
