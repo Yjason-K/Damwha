@@ -697,3 +697,28 @@ def test_supervisor_crash_before_claim_leaves_older_orphans_without_a_cause(
     ).fetchone()
     assert row["status"] == "queued"
     assert row["error"] is None and row["next_attempt_at"] is None
+
+
+def test_supervisor_falls_back_to_plain_reclaim_when_crash_reclaim_fails(
+    conn, pg_url, monkeypatch
+):
+    """크래시 회수가 일시 오류로 실패해도 job을 running에 두지 않는다 — 원인 없이라도 되돌린다."""
+    mid = seed_meeting(conn, status="processing")
+    jid = seed_job(conn, meeting_id=mid, attempts=0, max_attempts=5)
+
+    def _boom(*a, **k):
+        raise RuntimeError("transient")
+
+    monkeypatch.setattr(m.db, "reap_crashed_child", _boom)
+
+    def _spawn():
+        conn.execute(
+            "UPDATE job SET status='running', locked_by='w1', locked_at=now(), "
+            "attempts=attempts+1 WHERE id=%s",
+            (jid,),
+        )
+        return _StubProc(-9)
+
+    _run_once_with(pg_url, monkeypatch, _spawn)
+    row = conn.execute("SELECT status, locked_by FROM job WHERE id=%s", (jid,)).fetchone()
+    assert row["status"] == "queued" and row["locked_by"] is None
