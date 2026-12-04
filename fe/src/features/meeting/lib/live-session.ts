@@ -35,6 +35,10 @@ type ActiveCapture = LiveCapture & {
   /** 실패를 딱 한 번만 토스트한다 — onStatus는 상태가 바뀔 때마다 계속 불린다. */
   toasted: boolean;
   systemAudioLostToasted: boolean;
+  /** 지금 정체 구간을 이미 알렸다. 다시 `on`이 되면 내려서 다음 정체에 또 알린다. */
+  systemAudioStallToasted: boolean;
+  /** 무음 안내는 세션에 한 번 — 회의 내내 조용한 상대에게 반복하면 소음이다. */
+  systemAudioSilentToasted: boolean;
   /** 토스트로 알린 입력 전환 횟수. 전환이 또 일어나면 또 알린다. */
   micSwitchesToasted: number;
 };
@@ -82,6 +86,8 @@ export interface RecordingSnapshot {
   /** 실패가 기록됐다. 서버가 ACK해도 참으로 남는다. */
   failed: boolean;
   systemAudioLost: boolean;
+  /** 시스템 오디오 바이트가 끊겼다(이슈 107 DCS-6). 다시 오면 거짓으로 돌아간다. */
+  systemAudioStalled: boolean;
   /** 입력 장치가 사라져 기본 입력으로 옮겨 갔다. */
   micSwitched: boolean;
   end: RecordingEnd | null;
@@ -98,6 +104,7 @@ const IDLE_SNAPSHOT: RecordingSnapshot = {
   meetingId: null,
   failed: false,
   systemAudioLost: false,
+  systemAudioStalled: false,
   micSwitched: false,
   end: null,
 };
@@ -128,6 +135,7 @@ function snapshotOf(entry: ActiveCapture): RecordingSnapshot {
     meetingId: entry.meetingId,
     failed: status.failed !== null,
     systemAudioLost: status.systemAudio === "lost",
+    systemAudioStalled: status.systemAudio === "stalled",
     micSwitched: status.micSwitches > 0,
     end,
   };
@@ -256,6 +264,8 @@ export async function prepareLiveRecorder(
     pageListener: null,
     toasted: false,
     systemAudioLostToasted: false,
+    systemAudioStallToasted: false,
+    systemAudioSilentToasted: false,
     micSwitchesToasted: 0,
   };
   // 이 onStatus 슬롯은 여기서 딱 한 번만 세우고 절대 덮어쓰지 않는다 — 실패를 토스트로
@@ -278,6 +288,25 @@ export async function prepareLiveRecorder(
         title: "시스템 오디오 녹음이 끊겼어요",
         description:
           "마이크는 계속 녹음하고 있어요. 이제부터 상대방 목소리는 녹음되지 않아요.",
+      });
+    }
+    if (status.systemAudio === "stalled" && !entry.systemAudioStallToasted) {
+      entry.systemAudioStallToasted = true;
+      toast({
+        variant: "error",
+        title: "시스템 오디오가 들어오지 않아요",
+        description:
+          "마이크는 계속 녹음하고 있어요. 출력 장치를 바꿨다면 녹음을 다시 시작해야 상대방 목소리가 녹음돼요.",
+      });
+    } else if (status.systemAudio === "on") {
+      entry.systemAudioStallToasted = false;
+    }
+    if (status.systemAudioSilent && !entry.systemAudioSilentToasted) {
+      entry.systemAudioSilentToasted = true;
+      toast({
+        title: "시스템 오디오가 1분째 조용해요",
+        description:
+          "상대방 소리가 들리는데도 이 안내가 보이면 시스템 설정 › 개인정보 보호 및 보안 › 화면 및 시스템 오디오 녹음에서 담화를 허용했는지 확인하세요.",
       });
     }
     if (status.micSwitches > entry.micSwitchesToasted) {

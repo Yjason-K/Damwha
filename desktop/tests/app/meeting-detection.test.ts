@@ -10,7 +10,15 @@ import {
 const ZOOM = "us.zoom.xos";
 const CHROME = "com.google.Chrome";
 
-const idleSnap: RecordingSnapshot = { phase: "idle", meetingId: null, failed: false, systemAudioLost: false, micSwitched: false, end: null };
+const idleSnap: RecordingSnapshot = {
+  phase: "idle",
+  meetingId: null,
+  failed: false,
+  systemAudioLost: false,
+  systemAudioStalled: false,
+  micSwitched: false,
+  end: null,
+};
 const recSnap: RecordingSnapshot = { ...idleSnap, phase: "recording", meetingId: "m1" };
 type Snap = RecordingSnapshot | "timeout" | "gone";
 type StartResult = { started: boolean; meetingId?: string; reason?: string };
@@ -534,7 +542,7 @@ describe("끝 카드", () => {
     const t = await s.record();
     s.h.snap = async () => ({ ...recSnap, systemAudioLost: true });
     await s.advance(2000);
-    expect(s.last()).toEqual({ kind: "recording", token: t, micOnly: true, micSwitched: false });
+    expect(s.last()).toEqual({ kind: "recording", token: t, micOnly: true, micSwitched: false, stalled: false });
   });
 
   it("micSwitched면 마이크가 바뀐 카드로 다시 그린다", async () => {
@@ -542,7 +550,7 @@ describe("끝 카드", () => {
     const t = await s.record();
     s.h.snap = async () => ({ ...recSnap, micSwitched: true });
     await s.advance(2000);
-    expect(s.last()).toEqual({ kind: "recording", token: t, micOnly: false, micSwitched: true });
+    expect(s.last()).toEqual({ kind: "recording", token: t, micOnly: false, micSwitched: true, stalled: false });
   });
 
   it("낡은 token의 onCard는 무시한다", async () => {
@@ -778,7 +786,7 @@ describe("알약과 경고 카드", () => {
     const t = await s.record();
     s.h.snap = async () => warn;
     await s.advance(2000);
-    expect(s.last()).toEqual({ kind: "recording", token: t, micOnly: false, micSwitched: true });
+    expect(s.last()).toEqual({ kind: "recording", token: t, micOnly: false, micSwitched: true, stalled: false });
     await s.advance(10_000);
     expect(s.last()).toEqual({ kind: "pill", token: t, startedAt: 1_000, stopRetry: 0 });
   });
@@ -795,6 +803,64 @@ describe("알약과 경고 카드", () => {
     expect(s.deps.show.mock.calls.length).toBe(calls);
   });
 
+  describe("시스템 오디오 정체 (이슈 107 DCS-6)", () => {
+    const stalled = { ...recSnap, systemAudioStalled: true };
+
+    it("정체가 시작되면 카드를 펼치고 10초 뒤 알약으로 돌아온다", async () => {
+      const s = setup();
+      const t = await s.record();
+      s.h.snap = async () => stalled;
+      await s.advance(2000);
+      expect(s.last()).toEqual({ kind: "recording", token: t, micOnly: false, micSwitched: false, stalled: true });
+      await s.advance(10_000);
+      expect(s.last()).toEqual({ kind: "pill", token: t, startedAt: 1_000, stopRetry: 0 });
+    });
+
+    it("펼친 동안 회복하면 정체 표시를 지운다", async () => {
+      const s = setup();
+      const t = await s.record();
+      s.h.snap = async () => stalled;
+      await s.advance(2000);
+      s.h.snap = async () => recSnap;
+      await s.advance(2000);
+      expect(s.last()).toEqual({ kind: "recording", token: t, micOnly: false, micSwitched: false, stalled: false });
+    });
+
+    it("접힌 뒤 회복하면 아무것도 다시 그리지 않고, 다음 정체는 다시 펼친다", async () => {
+      const s = setup();
+      const t = await s.record();
+      s.h.snap = async () => stalled;
+      await s.advance(2000);
+      await s.advance(10_000);
+      const calls = s.deps.show.mock.calls.length;
+      s.h.snap = async () => recSnap;
+      await s.advance(2000);
+      expect(s.deps.show.mock.calls.length).toBe(calls);
+      s.h.snap = async () => stalled;
+      await s.advance(2000);
+      expect(s.last()).toEqual({ kind: "recording", token: t, micOnly: false, micSwitched: false, stalled: true });
+    });
+
+    it("끊김(lost)이 정체보다 앞선다", async () => {
+      const s = setup();
+      const t = await s.record();
+      s.h.snap = async () => stalled;
+      await s.advance(2000);
+      s.h.snap = async () => ({ ...stalled, systemAudioLost: true });
+      await s.advance(2000);
+      expect(s.last()).toEqual({ kind: "recording", token: t, micOnly: true, micSwitched: false, stalled: false });
+    });
+
+    it("필드가 없는 스냅숏(옛 화면)은 정체가 아니다", async () => {
+      const s = setup();
+      const t = await s.record();
+      const { systemAudioStalled: _, ...old } = recSnap;
+      s.h.snap = async () => old as RecordingSnapshot;
+      await s.advance(2000);
+      expect(s.last()).toEqual({ kind: "pill", token: t, startedAt: 1_000, stopRetry: 0 });
+    });
+  });
+
   it("펼친 동안 두 번째 경고가 오면 카드를 바꾸고 10초를 다시 잰다", async () => {
     const s = setup();
     const t = await s.record();
@@ -803,7 +869,7 @@ describe("알약과 경고 카드", () => {
     await s.advance(6000); // 경고 후 6초
     s.h.snap = async () => ({ ...warn, systemAudioLost: true });
     await s.advance(2000); // 두 번째 경고, 타이머 재시작
-    expect(s.last()).toEqual({ kind: "recording", token: t, micOnly: true, micSwitched: true });
+    expect(s.last()).toEqual({ kind: "recording", token: t, micOnly: true, micSwitched: true, stalled: false });
     await s.advance(6000);
     expect(s.last()?.kind).toBe("recording");
     await s.advance(4000);

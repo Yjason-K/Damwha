@@ -29,8 +29,8 @@ export type CardView =
   | { kind: "prompt"; token: number }
   /** 녹음 중 기본 표시. 화면 가장자리의 알약이다. */
   | { kind: "pill"; token: number; startedAt: number; stopRetry: number }
-  /** 녹음 중 경고(시스템 소리 끊김·마이크 전환)를 펼친 카드. */
-  | { kind: "recording"; token: number; micOnly: boolean; micSwitched: boolean }
+  /** 녹음 중 경고(시스템 소리 끊김·정체·마이크 전환)를 펼친 카드. */
+  | { kind: "recording"; token: number; micOnly: boolean; micSwitched: boolean; stalled: boolean }
   | {
       kind: "finished";
       token: number;
@@ -43,6 +43,11 @@ export interface RecordingSnapshot {
   meetingId: string | null;
   failed: boolean;
   systemAudioLost: boolean;
+  /**
+   * 시스템 오디오 바이트가 끊겼다(이슈 107 DCS-6, fe `live-session.ts`와 짝). 다시 오면 거짓이다. 이 필드가 없는 옛 화면의
+   * 답은 정체가 아닌 것으로 읽는다.
+   */
+  systemAudioStalled?: boolean;
   micSwitched: boolean;
   end: "acked" | "discarded" | "sealed" | "failed" | null;
 }
@@ -115,6 +120,7 @@ export function createMeetingDetection(deps: DetectionDeps) {
   let view: CardView | null = null;
   let micOnly = false;
   let micSwitched = false;
+  let stalled = false;
   let meetingId: string | null = null;
   let startedAt = 0;
   let finishCalled = false;
@@ -266,6 +272,7 @@ export function createMeetingDetection(deps: DetectionDeps) {
     meetingId = null;
     micOnly = false;
     micSwitched = false;
+    stalled = false;
     startCancel = deps.setTimer(() => {
       if (g !== gen) return;
       startCancel = null;
@@ -367,15 +374,22 @@ export function createMeetingDetection(deps: DetectionDeps) {
         return showFinished("interrupted", meetingId, t);
       }
     }
-    if ((r.systemAudioLost && !micOnly) || (r.micSwitched && !micSwitched)) {
+    // 끊김(lost)이 정체보다 앞선다 — 끊긴 스트림은 돌아오지 않으므로 "들어오지 않아요"보다 "마이크만"이 참이다.
+    const stalledNow = r.systemAudioStalled === true && !r.systemAudioLost;
+    if ((r.systemAudioLost && !micOnly) || (r.micSwitched && !micSwitched) || (stalledNow && !stalled)) {
       micOnly = r.systemAudioLost;
       micSwitched = r.micSwitched;
-      present({ kind: "recording", token, micOnly, micSwitched });
+      stalled = stalledNow;
+      present({ kind: "recording", token, micOnly, micSwitched, stalled });
       returnCancel = clear(returnCancel);
       returnCancel = deps.setTimer(() => {
         returnCancel = null;
         if (phase === "recording") presentPill();
       }, CARD_RETURN_MS);
+    } else if (stalled && !stalledNow) {
+      // 회복했다. 펼친 카드에 남은 정체 표시만 지운다 — 접힌 알약은 다시 그리지 않는다. 다음 정체는 다시 펼친다.
+      stalled = false;
+      if (returnCancel !== null) present({ kind: "recording", token, micOnly, micSwitched, stalled });
     }
   }
 

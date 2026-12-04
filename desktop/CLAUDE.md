@@ -51,7 +51,9 @@ bash desktop/scripts/build-icon.sh                             # build-resources
 `did-start-navigation`(메인 프레임·다른 문서)·`render-process-gone`·`destroyed`에서 `stopAll()`을 부르고
 (`stopOnRendererReset`), `beginQuit`도 부른다. 시작 중이던 헬퍼도 그때 꺼진다. 렌더러가 읽지 않아 본문 큐가
 `SYSTEM_AUDIO_MAX_QUEUED_BYTES`(1 MiB, 약 32초)에 닿으면 본문을 실패로 끝내고 헬퍼를 끈다(#85) — 헬퍼 stdout을 멈추는
-backpressure는 쓰지 않는다(쓰기에서 막힌 헬퍼는 stop() 뒤에도 끝나지 못한다). fe는 그것을 `lost`로 받는다.
+backpressure는 쓰지 않는다(쓰기에서 막힌 헬퍼는 stop() 뒤에도 끝나지 못한다). fe는 그것을 `lost`로 받는다. 헬퍼는 장치가 도는 동안 무음이어도 0을 흘리므로, 바이트가 5초 끊기면 fe가 `stalled`로 보고
+감지 카드가 "시스템 소리가 들어오지 않아요"를 10초 펼친다(`RecordingSnapshot.systemAudioStalled`, 이슈 107 DCS-6). 출력 장치 변경 때
+실제로 바이트가 멈추는지는 실측 전이다 — 헬퍼는 여전히 시작할 때의 출력 장치에 묶인다.
 - "담화 자신은 뺀다"는 Electron main **과 그 자식 전부**다 — Chromium은 소리를 오디오 서비스 utility 프로세스에서
   낸다. 제외 목록은 tap을 만들 때 한 번 정한다(돌고 있는 tap의 설명을 바꾸면 `'!hog'`로 거부됨, 실측). 녹음기가
   마이크를 연 뒤에 헬퍼를 띄우므로 그때 오디오 서비스는 이미 CoreAudio 프로세스다 — 이 순서를 바꾸지 않는다.

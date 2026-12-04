@@ -11,6 +11,7 @@ import type { WorkletCommand, WorkletEvent } from "./pcm-worklet-protocol";
 // 아니다). `pnpm fe build` 후 `dist/assets/`에 실제 .js 파일이 나오는지로 검증했다.
 import pcmWorkletUrl from "./pcm-worklet.ts?worker&url";
 import { SystemAudioUnavailable } from "./system-audio";
+import { SystemAudioHealth } from "./system-audio-health";
 
 export const BUFFER_LIMIT_MS = 60_000;
 export const BACKLOG_WARN_MS = 30_000;
@@ -176,8 +177,13 @@ function micConstraints(deviceId?: string): MediaTrackConstraints {
 /**
  * 시스템 오디오의 상태. `lost`는 녹음 도중 스트림이 끝났다는 뜻이다 — 마이크는 계속 녹음되므로
  * 캐처 실패(`failed`)로 올리지 않고, 상대 목소리가 빠지기 시작했다는 사실만 따로 알린다.
+ * `stalled`는 스트림은 열려 있는데 바이트가 끊긴 것이다(이슈 107 DCS-6) — 다시 오면 `on`으로 돌아간다.
+ * `lost`는 돌아가지 않는다.
  */
-export type SystemAudioState = "off" | "on" | "lost";
+export type SystemAudioState = "off" | "on" | "stalled" | "lost";
+
+/** 시스템 오디오 정체·무음 판정 간격. 마이크 프레임과 따로 돈다 — Worklet이 멈추면 판정도 멈추면 안 된다. */
+const SYSTEM_AUDIO_CHECK_MS = 1_000;
 
 /**
  * 레코더의 수명 (설계 §6). 실패는 어디서 나든 자원을 반납하고 stopped로 수렴한다.
@@ -203,6 +209,11 @@ export interface RecorderStatus {
   sealedByServer: boolean;
   phase: RecorderPhase;
   systemAudio: SystemAudioState;
+  /**
+   * 시스템 오디오가 1분째 정확한 0만 보낸다. 재생이 없거나 TCC 권한이 없을 때 같은 모양이라 장애가 아니라
+   * 확인 안내의 근거다 (system-audio-health.ts).
+   */
+  systemAudioSilent: boolean;
   /** 입력 장치가 사라져 기본 입력으로 옮겨 간 횟수. 사용자에게 알리는 근거다. */
   micSwitches: number;
   /**
@@ -266,6 +277,7 @@ export class LiveRecorder {
     sealedByServer: false,
     phase: "idle",
     systemAudio: "off",
+    systemAudioSilent: false,
     micSwitches: 0,
     stopSettled: false,
   };
@@ -283,6 +295,8 @@ export class LiveRecorder {
   private source: MediaStreamAudioSourceNode | null = null;
   private node: AudioWorkletNode | null = null;
   private mixer: SystemAudioMixer | null = null;
+  private readonly systemHealth = new SystemAudioHealth();
+  private systemCheck: ReturnType<typeof setInterval> | null = null;
   private systemReader: ReadableStreamDefaultReader<Uint8Array> | null = null;
   private readonly chunks = new ChunkAccumulator();
   /**
@@ -331,8 +345,14 @@ export class LiveRecorder {
       ) => Promise<PostResult>;
       retryDelayMs?: number;
       bufferLimitMs?: number;
+      /** 시스템 오디오 정체·무음 판정의 시계. 테스트가 준다. */
+      now?: () => number;
     },
   ) {}
+
+  private now(): number {
+    return this.deps.now ? this.deps.now() : performance.now();
+  }
 
   // ── 준비 ────────────────────────────────────────────────────────────────
 
@@ -501,6 +521,7 @@ export class LiveRecorder {
     this.captureTimer = setTimeout(() => void this.stop(), MAX_CAPTURE_MS);
     if (this.stream) this.watchMic(this.stream);
     this.setPhase("recording");
+    this.watchSystemAudio();
   }
 
   /**
@@ -622,19 +643,60 @@ export class LiveRecorder {
         const { done, value } = await reader.read();
         if (done) break;
         this.mixer?.pushBytes(value);
+        if (this.systemReader === reader)
+          this.systemHealth.onBytes(value, this.now());
       }
     } catch {
       /* 아래에서 끝난 것과 같게 다룬다 */
     }
     // release()가 거둔 것이 아니라 스트림이 스스로 끝났다 — 헬퍼가 죽었거나 연결이 끊겼다.
+    // phase와 무관하다: 준비 단계에서 끝나도 lost다 (설계 2026-12-04 §3).
     if (this.systemReader === reader) {
       this.systemReader = null;
-      this.setSystemAudio("lost");
+      this.stopSystemCheck();
+      this.setSystemAudio("lost", false);
     }
   }
 
-  private setSystemAudio(systemAudio: SystemAudioState) {
-    this.status = { ...this.status, systemAudio };
+  /**
+   * 녹음 시계가 0이 된 뒤 시스템 오디오의 정체·무음을 1초마다 본다 (이슈 107 DCS-6). 준비 단계의 바이트는 세지 않는다.
+   * 판정은 그 reader가 아직 현재이고 녹음 중이며 `lost`가 아닐 때만 상태를 바꾼다.
+   */
+  private watchSystemAudio() {
+    const reader = this.systemReader;
+    if (reader === null) return;
+    this.systemHealth.start(this.now());
+    this.systemCheck = setInterval(() => {
+      if (
+        reader !== this.systemReader ||
+        this.status.phase !== "recording" ||
+        this.status.systemAudio === "lost"
+      ) {
+        return;
+      }
+      const v = this.systemHealth.check(this.now());
+      const next: SystemAudioState = v.stalled ? "stalled" : "on";
+      if (
+        next !== this.status.systemAudio ||
+        v.silent !== this.status.systemAudioSilent
+      ) {
+        this.setSystemAudio(next, v.silent);
+      }
+    }, SYSTEM_AUDIO_CHECK_MS);
+  }
+
+  private stopSystemCheck() {
+    if (this.systemCheck !== null) {
+      clearInterval(this.systemCheck);
+      this.systemCheck = null;
+    }
+  }
+
+  private setSystemAudio(
+    systemAudio: SystemAudioState,
+    systemAudioSilent = this.status.systemAudioSilent,
+  ) {
+    this.status = { ...this.status, systemAudio, systemAudioSilent };
     this.onStatus(this.status);
   }
 
@@ -923,6 +985,9 @@ export class LiveRecorder {
       clearTimeout(this.captureTimer);
       this.captureTimer = null;
     }
+    this.stopSystemCheck();
+    if (this.status.systemAudioSilent)
+      this.setSystemAudio(this.status.systemAudio, false);
     // Worklet이 들고 있는 것을 먼저 받아 낸다. 설계 §7의 순서가 그대로다 —
     // "flushed까지 전달된 PCM을 모두 누적한 뒤 노드 disconnect, track.stop,
     // AudioContext.close". 이 순서가 뒤집혀 있어서 마지막 자투리가 매번 사라졌다.
