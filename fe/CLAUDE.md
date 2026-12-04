@@ -132,7 +132,11 @@ The shell (`AppShell`, `app/app-shell.tsx`) owns the nav rail `<nav>` (sized by 
   기억한다. 스트림은 `prepare()` 안에서, 회의를 만들기 **전에** 연다(위 "캐처를 먼저 준비" 규칙 그대로).
   **마이크가 시계다** — 섞인 프레임의 길이는 마이크 프레임과 같아 오프셋·경과 시간 규칙이 안 바뀐다. 시스템
   오디오 큐는 0.5초로 묶고(장치 시계 drift), `begin`에서 비운다. 녹음 도중 스트림이 끝나면 캡처 실패가
-  아니라 `status.systemAudio = "lost"`와 토스트 한 번이다 — 마이크는 계속 녹음된다. 자원 반납은 스트림을
+  아니라 `status.systemAudio = "lost"`와 토스트 한 번이다 — 마이크는 계속 녹음된다. 스트림이 열려 있는데 비어 있지 않은 청크가 5초
+  없으면 `stalled`(다시 오면 `on`, 정체 구간마다 토스트 한 번)이고, 0만 1분 오면 `systemAudioSilent`(세션에 한 번, 권한 확인
+  안내 — 재생 없음과 TCC 거부가 같은 모양이라 장애로 단정하지 않는다). 판정은 `lib/system-audio-health.ts`, 감시는 begin ACK 뒤
+  1초 타이머로 마이크 프레임과 따로 돈다(이슈 107 DCS-6, 스펙 2026-12-04). 정체는 `RecordingSnapshot.systemAudioStalled`로
+  데스크톱 카드에도 간다. 자원 반납은 스트림을
   cancel하고, 그것이 데스크톱 헬퍼를 끄는 유일한 신호다(`desktop/CLAUDE.md` "시스템 오디오").
 
 - **녹음 중 입력 장치가 사라지면 기본 입력으로 이어 간다** (`LiveRecorder.reopenMic`, 2026-11-02). Chromium은 기본 장치로 연
