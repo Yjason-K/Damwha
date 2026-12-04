@@ -25,6 +25,13 @@ describe('loadShare', () => {
     expect(calls).toEqual([`/api/shares/${ID}`]); // 키는 요청 URL에 실리지 않는다
   });
 
+  it('만료 헤더가 날짜로 읽히지 않으면 만료 시각만 버린다 (#129)', async () => {
+    const key = generateShareKey();
+    const env = (await encryptShare(payload, key)) as Uint8Array<ArrayBuffer>;
+    const r = await loadShare({ pathname: `/s/${ID}`, hash: `#${key}` }, respond(200, env, { 'X-Share-Expires-At': 'soon' }));
+    expect(r).toEqual({ kind: 'ok', payload, expiresAt: null });
+  });
+
   it('키가 없거나 id 형식이 틀리면 요청하지 않고 invalid', async () => {
     let called = false;
     const f = async () => ((called = true), new Response(null));

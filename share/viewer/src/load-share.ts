@@ -28,7 +28,9 @@ export async function loadShare(
   if (!res.ok) return { kind: 'error' };
   try {
     const payload = await decryptShare(new Uint8Array(await res.arrayBuffer()), key);
-    return { kind: 'ok', payload, expiresAt: res.headers.get('X-Share-Expires-At') };
+    // 뷰어가 날짜로 포맷하는 값이다 — 읽히지 않는 헤더는 만료 표시만 빼고 공유본은 보여 준다.
+    const expiresAt = res.headers.get('X-Share-Expires-At');
+    return { kind: 'ok', payload, expiresAt: expiresAt !== null && Number.isFinite(Date.parse(expiresAt)) ? expiresAt : null };
   } catch {
     return { kind: 'invalid' };
   }

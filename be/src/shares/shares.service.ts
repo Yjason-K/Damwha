@@ -4,7 +4,7 @@ import {
 } from '@nestjs/common';
 import { z } from 'zod';
 import { DEFAULT_SHARE_DURATION_DAYS, SHARE_CONSENT_VERSION, UI_LANGUAGES, isShareDurationDays, type ShareDurationDays } from '@damwha/contracts';
-import { encryptShare, generateShareKey, newDeleteToken, newShareId, type ShareScope } from '@damwha/share-format';
+import { encryptShare, generateShareKey, newDeleteToken, newShareId, ShareFormatError, type ShareScope } from '@damwha/share-format';
 import { DatabaseService } from '../database/database.service';
 import { formatZodIssues } from '../common/zod-issues';
 import { ShareClient, ShareServiceError, ShareTooLargeError } from './share-client';
@@ -57,6 +57,10 @@ function toHttp(e: unknown): unknown {
   if (e instanceof ShareInProgressError) return new ConflictException({ statusCode: 409, code: 'SHARE_IN_PROGRESS', message: e.message });
   if (e instanceof SummaryNotReadyError) return bad('SUMMARY_NOT_READY', e.message);
   if (e instanceof ShareTooLargeError) return new PayloadTooLargeException({ statusCode: 413, code: 'SHARE_TOO_LARGE', message: e.message });
+  // 봉투는 작아도 뷰어 한도(풀린 크기·항목 수)를 넘는 공유본 (#129) — 만들어도 받는 쪽이 열지 못한다.
+  if (e instanceof ShareFormatError && e.code === 'too_large') {
+    return new PayloadTooLargeException({ statusCode: 413, code: 'SHARE_TOO_LARGE', message: e.message });
+  }
   if (e instanceof ShareServiceError) {
     if (e.kind === 'unreachable') {
       return new HttpException({ statusCode: 502, code: 'SHARE_SERVICE_UNREACHABLE', message: 'the share service is unreachable' }, 502);
