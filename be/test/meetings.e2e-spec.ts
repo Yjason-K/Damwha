@@ -550,7 +550,7 @@ describe('meetings', () => {
     const c = await mk(); await utt(c, null, 'silence');
     // D: missing embedding BUT in-flight index job exists → skip
     const d = await mk(); await utt(d, 'x', 'ok');
-    await db.pool.query(`INSERT INTO job(type,meeting_id,payload,status) VALUES('index_meeting',$1,'{}'::jsonb,'queued')`, [d]);
+    await db.pool.query(`INSERT INTO job(type,meeting_id,payload,status) VALUES('index_meeting',$1,'{"processing_version":0}'::jsonb,'queued')`, [d]);
 
     const res = await request(srv()).post('/meetings/reindex-missing');
     expect(res.status).toBe(202);
@@ -560,6 +560,37 @@ describe('meetings', () => {
       `SELECT meeting_id FROM job WHERE type='index_meeting' AND meeting_id=ANY($1::text[])`, [[a, b, c]],
     )).rows.map((r: any) => r.meeting_id);
     expect(enq).toEqual([a]); // A enqueued; B/C not
+  });
+
+  it('POST /meetings/reindex-missing judges only the current processing_version (이슈 160)', async () => {
+    const zeros = '[' + Array(1024).fill(0).join(',') + ']';
+    const mk = async () =>
+      (await db.pool.query(`INSERT INTO meeting(audio_key,status,processing_version) VALUES('k','done',1) RETURNING id`)).rows[0].id;
+    const utt = async (m: string, pv: number) =>
+      (await db.pool.query(
+        `INSERT INTO utterance(meeting_id,diar_label,start_ms,end_ms,text,status,order_index,processing_version)
+         VALUES($1,'S',0,1,'말',  'ok',0,$2) RETURNING id`, [m, pv],
+      )).rows[0].id;
+    const embed = (u: string, pv: number) => db.pool.query(
+      `INSERT INTO utterance_embedding(utterance_id,embedding,model,dimension,processing_version) VALUES($1,$2::vector,'BAAI/bge-m3',1024,$3)`,
+      [u, zeros, pv],
+    );
+
+    // E: 재처리로 v1 — v0 발화는 임베딩이 없지만 v1은 다 색인됐다 → 건너뛴다(옛 발화는 worker가 채우지 않는다)
+    const e = await mk(); await utt(e, 0); await embed(await utt(e, 1), 1);
+    // F: v1 발화 임베딩 누락 + v0 색인 job 진행 중 → 그 job은 stale guard로 버려지므로 v1을 넣는다
+    const f = await mk(); await utt(f, 1);
+    await db.pool.query(`INSERT INTO job(type,meeting_id,payload,status) VALUES('index_meeting',$1,'{"processing_version":0}'::jsonb,'running')`, [f]);
+
+    const res = await request(srv()).post('/meetings/reindex-missing');
+    expect(res.status).toBe(202);
+    expect(res.body.enqueued).toBe(1);
+
+    const queued = (await db.pool.query(
+      `SELECT meeting_id, payload->>'processing_version' AS pv FROM job
+       WHERE type='index_meeting' AND status='queued' AND meeting_id=ANY($1::text[])`, [[e, f]],
+    )).rows;
+    expect(queued).toEqual([{ meeting_id: f, pv: '1' }]);
   });
 
   it('GET /meetings/:id includes speaker_name on utterances', async () => {
