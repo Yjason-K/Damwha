@@ -521,6 +521,9 @@ function MeetingView({ meetingId, speed, onSpeed }: MeetingViewProps) {
       playbackGuard.stop();
       a.pause();
     }
+    // 화면을 떠나면(언마운트) 걸려 있던 시도를 끝낸다 — 옛 엘리먼트의 늦은 거절이
+    // 다음 화면에 토스트로 뜨지 않게 (Codex 리뷰).
+    return () => playbackGuard.stop();
   }, [playing, playbackGuard]);
 
   // 매핑된 duration이 없으면(=null → 0) 실제 <audio>의 loadedmetadata duration으로
