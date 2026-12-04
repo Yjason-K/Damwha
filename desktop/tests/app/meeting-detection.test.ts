@@ -270,6 +270,19 @@ describe("시작", () => {
     expect(s.deps.show).toHaveBeenCalledTimes(1);
   });
 
+  it("시작 도중 렌더러가 죽어 거부되면 60초를 기다리지 않고 startFailed다 (이슈 107 DCS-7)", async () => {
+    const s = setup();
+    let die: (e: Error) => void = () => undefined;
+    s.h.start = () => new Promise((_, reject) => (die = reject));
+    s.md.onCard(await s.prompt(), "start");
+    await s.advance(1_000);
+    die(new Error("담화 화면의 렌더러가 죽었어요."));
+    await s.advance(0);
+    expect(s.last()).toMatchObject({ kind: "finished", variant: "startFailed" });
+    await s.advance(60_000);
+    expect(s.deps.cancelStart).not.toHaveBeenCalled();
+  });
+
   it("시작 60초 초과는 cancelStart를 부르고 startFailed다", async () => {
     const s = setup();
     s.h.start = () => new Promise(() => undefined);
