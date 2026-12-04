@@ -202,6 +202,10 @@ export function useRetryExtraction() {
       // 없으면 눌러도 화면이 그대로라 아무 일도 안 난 것처럼 보인다.
       qc.invalidateQueries({ queryKey: ["meeting-lenses"] });
     },
+    onError: (error) => {
+      if (isDemoBlocked(error)) return;
+      toast({ variant: "error", title: "렌즈 찾기를 시작하지 못했어요." });
+    },
   });
 }
 
@@ -214,6 +218,10 @@ export function useCancelExtraction() {
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["lens-extraction-status"] });
       qc.invalidateQueries({ queryKey: ["meeting-lenses"] });
+    },
+    onError: (error) => {
+      if (isDemoBlocked(error)) return;
+      toast({ variant: "error", title: "렌즈 찾기를 취소하지 못했어요." });
     },
   });
 }
