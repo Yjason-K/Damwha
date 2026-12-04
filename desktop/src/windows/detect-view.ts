@@ -56,10 +56,11 @@ export function cardViewModel(view: CardOnlyView, lang: UiLanguage): CardViewMod
           lang,
           view.micOnly ? "detect.recording.micOnly" : view.stalled ? "detect.recording.stalled" : "detect.recording.title",
         ),
-        detail: view.micSwitched
-          ? t(lang, "detect.recording.micSwitched")
-          : view.stalled
-            ? t(lang, "detect.recording.stalledDetail")
+        // 지금의 정체가 지난 마이크 전환보다 앞선다 — 할 일(녹음 다시 시작)이 있는 쪽이다.
+        detail: view.stalled
+          ? t(lang, "detect.recording.stalledDetail")
+          : view.micSwitched
+            ? t(lang, "detect.recording.micSwitched")
             : "",
         buttons: [{ label: t(lang, "detect.stop"), action: "stop", primary: false }],
       };

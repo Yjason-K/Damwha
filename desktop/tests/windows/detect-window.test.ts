@@ -72,6 +72,10 @@ describe("cardViewModel", () => {
     expect(cardViewModel({ kind: "recording", token: 2, micOnly: false, micSwitched: false, stalled: true }, "en").title).toBe(
       "System audio isn't coming through",
     );
+    // 마이크가 바뀐 적이 있어도 지금의 정체 안내가 앞선다 — 할 일(녹음 다시 시작)이 있는 쪽이다 (Codex 리뷰 P2).
+    expect(cardViewModel({ kind: "recording", token: 2, micOnly: false, micSwitched: true, stalled: true }, "ko").detail).toBe(
+      "출력 장치를 바꿨다면 녹음을 다시 시작해야 상대방 소리가 녹음돼요",
+    );
     // 마이크만 녹음 중(lost)이면 그 제목이 앞선다.
     expect(cardViewModel({ kind: "recording", token: 2, micOnly: true, micSwitched: false, stalled: true }, "ko").title).toBe(
       "마이크만 녹음 중",
