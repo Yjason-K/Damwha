@@ -5,6 +5,23 @@ import { toBase64Url } from './base64url.js';
 export const SHARE_MAX_ENVELOPE_BYTES = 5 * 1024 * 1024;
 
 /**
+ * 복호화한 공유본의 상한 (#129). 누구나 업로드할 수 있으므로 봉투 상한만으로는 받는 사람의 탭을 지키지 못한다 — 5MiB
+ * gzip이 수백 MiB로 풀리고, 작은 JSON에도 렌더할 항목이 수십만 개 들어간다. 뷰어는 넘으면 거절하고, be는 같은 한도로
+ * 생성 전에 막는다(413). 4시간 회의가 JSON 1~2MiB·발화 수천 개라 실제 회의에는 넉넉하다. noteChars는 be 메모 상한과 같다.
+ */
+export const SHARE_LIMITS = {
+  /** 풀린 JSON의 UTF-8 바이트. */
+  plainBytes: 16 * 1024 * 1024,
+  speakers: 1_000,
+  topics: 100,
+  segments: 500,
+  bulletsPerSegment: 50,
+  lenses: 2_000,
+  transcript: 20_000,
+  noteChars: 100_000,
+} as const;
+
+/**
  * `<기간>-<22자 base64url>`. 22자는 16바이트(128비트) 난수다. 공유 서버는 이 정규식을 통과한 id만 파일 이름으로
  * 쓴다 — 경로 탈출 문자가 들어갈 자리가 없다. 기간을 앞에 두면 로그·디렉터리에서 한눈에 보인다.
  */
