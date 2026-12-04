@@ -204,7 +204,9 @@ export function useDeleteMeeting() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (vars: { id: string }) => {
-      const { data } = await apiClient.delete<DeleteMeetingResult>(`/meetings/${vars.id}`);
+      const { data } = await apiClient.delete<DeleteMeetingResult>(
+        `/meetings/${vars.id}`,
+      );
       return data;
     },
     onSuccess: (_data, vars) => {
@@ -278,6 +280,11 @@ export function useCancelProcessing() {
       queryClient.invalidateQueries({ queryKey: ["meeting-status", id] });
       queryClient.invalidateQueries({ queryKey: ["meetings"] });
     },
+    // 처리 취소와 녹음 취소가 같은 훅이라 제목은 둘 다에 맞게 쓴다 (이슈 100).
+    onError: (error) => {
+      if (isDemoBlocked(error)) return;
+      toast({ variant: "error", title: "취소하지 못했어요." });
+    },
   });
 }
 
@@ -294,6 +301,10 @@ export function useReindexMeeting() {
     },
     onSuccess: (_data, id) => {
       queryClient.invalidateQueries({ queryKey: ["meeting-status", id] });
+    },
+    onError: (error) => {
+      if (isDemoBlocked(error)) return;
+      toast({ variant: "error", title: "다시 색인하지 못했어요." });
     },
   });
 }
@@ -334,6 +345,10 @@ export function useCancelSummary() {
     onSuccess: (_data, id) => {
       queryClient.invalidateQueries({ queryKey: ["meeting", id] });
       queryClient.invalidateQueries({ queryKey: ["meeting-status", id] });
+    },
+    onError: (error) => {
+      if (isDemoBlocked(error)) return;
+      toast({ variant: "error", title: "요약을 취소하지 못했어요." });
     },
   });
 }
