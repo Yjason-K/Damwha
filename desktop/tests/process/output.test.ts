@@ -108,3 +108,110 @@ describe("makeSink — 파일 쓰기 경로에서만 ANSI를 벗긴다 (Task 9)"
     expect(sink.tail()).toBe(`${RED}색상${RESET}\n`);
   });
 });
+
+describe("makeSink — 실행 중 크기 상한에서 회전한다 (이슈 107 DCS-9)", () => {
+  let dir: string;
+  afterEach(() => {
+    if (dir !== undefined) fs.rmSync(dir, { recursive: true, force: true });
+  });
+  const read = (p: string) => (fs.existsSync(p) ? fs.readFileSync(p, "utf8") : null);
+  const setup = () => {
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), "damwha-rotate-"));
+    return path.join(dir, "worker.log");
+  };
+
+  it("다음 쓰기가 상한을 넘으면 먼저 돌리고, 쓰기는 순서대로 하나도 잃지 않는다", () => {
+    const file = setup();
+    const sink = makeSink(file, { maxBytes: 10 });
+    sink.write("aaaa\n", false);
+    sink.write("bbbb\n", true);
+    sink.write("cccc\n", false); // 10 + 5 > 10 → 돌린 뒤 새 파일에
+    sink.close();
+    expect(read(`${file}.1`)).toBe("aaaa\nbbbb\n");
+    expect(read(file)).toBe("cccc\n");
+  });
+
+  it("쉬지 않고 여러 번 돌려도 세대가 시간순으로 남고, 상한을 넘은 가장 오래된 것만 버린다", () => {
+    const file = setup();
+    const sink = makeSink(file, { maxBytes: 10, generations: 3 });
+    for (const c of "abcdefgh") sink.write(`${c.repeat(4)}\n${c.repeat(4)}\n`, false);
+    sink.close();
+    expect(read(file)).toBe("hhhh\nhhhh\n");
+    expect(read(`${file}.1`)).toBe("gggg\ngggg\n");
+    expect(read(`${file}.2`)).toBe("ffff\nffff\n");
+    expect(read(`${file}.3`)).toBe("eeee\neeee\n");
+    expect(read(`${file}.4`)).toBeNull();
+  });
+
+  it("상한보다 큰 한 번의 쓰기는 쪼개지 않고 새 파일에 통째로 쓴다", () => {
+    const file = setup();
+    const sink = makeSink(file, { maxBytes: 10 });
+    sink.write("ab\n", false);
+    sink.write("x".repeat(25), false);
+    sink.write("cd\n", false);
+    sink.close();
+    expect(read(`${file}.2`)).toBe("ab\n");
+    expect(read(`${file}.1`)).toBe("x".repeat(25));
+    expect(read(file)).toBe("cd\n");
+  });
+
+  it("열 때 이미 상한을 넘은 파일이면 첫 쓰기 전에 돌린다", () => {
+    const file = setup();
+    fs.writeFileSync(file, "z".repeat(50));
+    const sink = makeSink(file, { maxBytes: 10 });
+    sink.write("new\n", false);
+    sink.close();
+    expect(read(`${file}.1`)).toBe("z".repeat(50));
+    expect(read(file)).toBe("new\n");
+  });
+
+  it("글자가 아니라 바이트로 센다 (한글 3바이트)", () => {
+    const file = setup();
+    const sink = makeSink(file, { maxBytes: 10 });
+    sink.write("가가가", false); // 9바이트
+    sink.write("나", false); // 9 + 3 > 10
+    sink.close();
+    expect(read(`${file}.1`)).toBe("가가가");
+    expect(read(file)).toBe("나");
+  });
+
+  it("회전이 실패해도 같은 파일에 계속 쓰고 아무것도 잃지 않는다", () => {
+    const file = setup();
+    const sink = makeSink(file, {
+      maxBytes: 10,
+      io: {
+        size: (p) => (fs.existsSync(p) ? fs.statSync(p).size : -1),
+        rename: () => {
+          throw new Error("EPERM");
+        },
+        remove: () => undefined,
+      },
+    });
+    sink.write("aaaa\nbbbb\n", false);
+    sink.write("cccc\n", false);
+    sink.close();
+    expect(read(file)).toBe("aaaa\nbbbb\ncccc\n");
+    expect(read(`${file}.1`)).toBeNull();
+  });
+
+  it("닫은 뒤의 쓰기는 파일에 닿지 않고 앱을 죽이지 않는다", () => {
+    const file = setup();
+    const sink = makeSink(file, { maxBytes: 10 });
+    sink.write("a\n", false);
+    sink.close();
+    sink.write("late\n", false);
+    sink.close();
+    expect(read(file)).toBe("a\n");
+  });
+
+  it("같은 경로의 다음 sink(서비스 재시작)는 앞 sink가 쓴 뒤에 이어 쓴다", () => {
+    const file = setup();
+    const first = makeSink(file, { maxBytes: 100 });
+    first.write("first\n", false);
+    first.close();
+    const second = makeSink(file, { maxBytes: 100 });
+    second.write("second\n", false);
+    second.close();
+    expect(read(file)).toBe("first\nsecond\n");
+  });
+});

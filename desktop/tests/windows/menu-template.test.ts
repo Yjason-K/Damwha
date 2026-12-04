@@ -3,7 +3,7 @@ import type { MenuItemConstructorOptions } from "electron";
 import { buildMenuTemplate, type MenuHandlers } from "../../src/windows/menu-template";
 
 function handlers() {
-  return { onRetry: vi.fn(), onShowStatus: vi.fn(), onCheckForUpdates: vi.fn(), onRestore: vi.fn(), onToggleMeetingDetection: vi.fn() };
+  return { onRetry: vi.fn(), onShowStatus: vi.fn(), onOpenLogs: vi.fn(), onCheckForUpdates: vi.fn(), onRestore: vi.fn(), onToggleMeetingDetection: vi.fn() };
 }
 
 describe("buildMenuTemplate", () => {
@@ -55,6 +55,7 @@ const restoreHandlers = (): MenuHandlers & { restored: number } => {
     restored: 0,
     onRetry: () => undefined,
     onShowStatus: () => undefined,
+    onOpenLogs: () => undefined,
     onCheckForUpdates: () => undefined,
     onRestore: () => {
       h.restored += 1;
@@ -114,5 +115,27 @@ describe("회의 감지 메뉴 항목", () => {
   it("en이면 영어 라벨이다", () => {
     const sub = buildMenuTemplate(handlers(), "Damwha", { restoreEnabled: false, language: "en" })[0].submenu as MenuItemConstructorOptions[];
     expect(sub.some((i) => i.label === "Meeting detection")).toBe(true);
+  });
+});
+
+describe("로그 폴더 열기 (이슈 107 DCS-8)", () => {
+  const item = (lang?: "ko" | "en") => {
+    const h = handlers();
+    const services = buildMenuTemplate(h, "Damwha", { restoreEnabled: false, language: lang })[2];
+    const entries = services.submenu as Array<{ label?: string; click?: () => void }>;
+    return { h, entries };
+  };
+
+  it("서비스 메뉴에 있고 누르면 onOpenLogs를 부른다", () => {
+    const { h, entries } = item();
+    const open = entries.find((e) => e.label === "로그 폴더 열기");
+    expect(open).toBeDefined();
+    open!.click!();
+    expect(h.onOpenLogs).toHaveBeenCalledTimes(1);
+  });
+
+  it("영어 화면에서는 영어 이름", () => {
+    const { entries } = item("en");
+    expect(entries.some((e) => e.label === "Open logs folder")).toBe(true);
   });
 });

@@ -275,7 +275,7 @@ Developer ID로 서명하고 공증까지 마친 DMG로 배포한다. ad-hoc은 
 | `restore-journal.json` | 되돌리기 진행 상태(Phase 6b-2) |
 | `restore-staging/` | 되돌리기 교체용 임시 사본(Phase 6b-2) |
 | `data.replaced-*` | 되돌리기가 옮겨 둔 그때의 `data/`(Phase 6b-2) — **앱은 지우지 않는다** |
-| `logs/` | `supervisor.log`·`api.log`·`worker.log`·`embed.log`·`postgres.log`(초기 stderr), `postgres/`(서버 로그) |
+| `logs/` | `supervisor.log`·`api.log`·`worker.log`·`embed.log`·`postgres.log`(초기 stderr), `postgres/`(서버 로그). 10 MB×3세대 — 기동 때와 실행 중 모두 돌린다(자식 로그는 `makeSink`가 동기 쓰기로, `supervisor.log`는 줄마다). 메뉴 서비스 › 로그 폴더 열기로 Finder에서 연다(이슈 107) |
 | `storage/` | Phase 1·2가 Docker DB와 쓴 파일. 앱은 읽지도 쓰지도 않는다 (Phase 5가 데이터 이전을 범위에서 뺐다 — 옮기는 주체가 없다) |
 | `config.json` | 사람이 고치는 설정. 앱은 다시 쓰지 않는다(`REPO_ROOT` 저장 제외). 손으로 고친 뒤 JSON이 유효한지 확인한다 |
 
