@@ -39,6 +39,13 @@ class ShutdownRequested(Exception):
 
 # Permanent codes
 CORRUPT_AUDIO = "corrupt_audio"
+# ffmpeg 실패의 원인별 코드 (#104 WK-9). 예전에는 0이 아닌 종료가 전부 corrupt_audio였다.
+SOURCE_MISSING = "source_missing"  # 원본 오디오 파일이 없다
+NO_AUDIO_TRACK = "no_audio_track"  # 오디오 트랙이 없는 파일(영상 등)
+FFMPEG_MISSING = "ffmpeg_missing"  # ffmpeg·ffprobe를 실행할 수 없다 — 설치·설정 문제
+# ffmpeg가 상한 안에 끝나지 않았다. TRANSIENT — 같은 파일이 다시 멈춘다는 근거가 없고, 재시도
+# 상한이 job을 무한히 쥐지 않게 막는다.
+FFMPEG_TIMEOUT = "ffmpeg_timeout"
 UNSUPPORTED_FORMAT = "unsupported_format"
 PROBE_FAILED = "probe_failed"
 UNSUPPORTED_PAYLOAD_VERSION = "unsupported_payload_version"

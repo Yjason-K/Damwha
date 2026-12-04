@@ -1,3 +1,4 @@
+import errno
 import json
 import os
 import subprocess
@@ -6,13 +7,34 @@ from collections.abc import Callable
 from dataclasses import dataclass
 
 from ..audio.wav_writer import repair_streaming_header
-from ..errors import CORRUPT_AUDIO, PROBE_FAILED, UNSUPPORTED_FORMAT, ErrorKind, WorkerError
+from ..errors import (
+    CORRUPT_AUDIO,
+    DISK_FULL,
+    FFMPEG_MISSING,
+    FFMPEG_TIMEOUT,
+    NO_AUDIO_TRACK,
+    PROBE_FAILED,
+    SOURCE_MISSING,
+    UNSUPPORTED_FORMAT,
+    ErrorKind,
+    WorkerError,
+)
 
-Runner = Callable[[list[str]], subprocess.CompletedProcess]
+Runner = Callable[[list[str], float], subprocess.CompletedProcess]
+
+# 벽시계 상한 (#104 WK-9). 없으면 멈춘 ffmpeg를 heartbeat가 계속 살려 job을 영원히 쥔다.
+# normalize는 디코드 + FLAC 인코드라 10시간 회의도 실시간의 몇 배로 끝난다 — 느린 기계·디스크에서도
+# 정상 파일을 실패시키지 않도록 넉넉히 둔다. 넘으면 TRANSIENT(재시도 상한이 있다).
+NORMALIZE_TIMEOUT_SECONDS = 6 * 3600
+PROBE_TIMEOUT_SECONDS = 300
+# job.error·meeting.error에 남기는 메시지 상한. stderr는 끝의 몇 줄만 — 앞은 대개 잡음이다.
+_MESSAGE_LIMIT = 500
+_STDERR_TAIL_LINES = 3
 
 
-def _run(cmd: list[str]) -> subprocess.CompletedProcess:
-    return subprocess.run(cmd, capture_output=True)
+def _run(cmd: list[str], timeout: float) -> subprocess.CompletedProcess:
+    # 시간이 넘으면 subprocess.run이 자식을 kill하고 거둔 뒤 TimeoutExpired를 던진다.
+    return subprocess.run(cmd, capture_output=True, timeout=timeout)
 
 
 def _bin(name: str) -> str:
@@ -21,16 +43,76 @@ def _bin(name: str) -> str:
     return os.environ.get(f"{name.upper()}_BIN") or name
 
 
+def _message(prefix: str, stderr: bytes | str | None) -> str:
+    """사람이 읽을 메시지 — stderr 끝 몇 줄을 디코드해 붙이고 전체를 상한으로 자른다 (repr 아님)."""
+    text = stderr.decode("utf-8", errors="replace") if isinstance(stderr, bytes) else stderr or ""
+    tail = " | ".join([ln.strip() for ln in text.splitlines() if ln.strip()][-_STDERR_TAIL_LINES:])
+    return (f"{prefix}: {tail}" if tail else prefix)[:_MESSAGE_LIMIT]
+
+
+def _invoke(runner: Runner, cmd: list[str], timeout: float) -> subprocess.CompletedProcess:
+    """프로세스 실행 자체의 실패를 분류한다. 실행 뒤의 종료 코드는 부르는 쪽이 본다."""
+    try:
+        return runner(cmd, timeout)
+    except (FileNotFoundError, PermissionError) as e:
+        # 실행 파일이 없거나 실행할 수 없다 — 다시 해도 같다. 설치·FFMPEG_BIN 설정 문제.
+        raise WorkerError(
+            FFMPEG_MISSING, _message(f"cannot run {cmd[0]}", str(e)), ErrorKind.PERMANENT
+        ) from e
+    except subprocess.TimeoutExpired as e:
+        raise WorkerError(
+            FFMPEG_TIMEOUT,
+            f"{os.path.basename(cmd[0])} did not finish within {int(timeout)}s",
+            ErrorKind.TRANSIENT,
+        ) from e
+
+
+def _disk_full(e: OSError) -> WorkerError:
+    return WorkerError(DISK_FULL, _message("no space left on device", str(e)), ErrorKind.PERMANENT)
+
+
+def _normalize_failure(stderr: bytes, src_path: str) -> WorkerError:
+    """0이 아닌 ffmpeg 종료를 원인별로 나눈다. 분류는 자르기 전 전체 stderr로 한다.
+
+    문구는 ffmpeg 9.0.1(번들과 같은 버전)에서 실측했다. 다른 버전은 다를 수 있어 best-effort다 —
+    못 알아보면 예전처럼 corrupt_audio다.
+    """
+    text = stderr.decode("utf-8", errors="replace") if stderr else ""
+    message = _message("ffmpeg normalize failed", text)
+    if "No space left on device" in text:
+        return WorkerError(DISK_FULL, message, ErrorKind.PERMANENT)
+    # 9.x: "[flac @ …] No audio stream present."
+    # 옛 빌드: "Output file #0 does not contain any stream"
+    if "No audio stream present" in text or "does not contain any stream" in text:
+        return WorkerError(NO_AUDIO_TRACK, message, ErrorKind.PERMANENT)
+    if "Error opening input" in text and not os.path.exists(src_path):
+        # 실행 사이에 원본이 사라졌다. 존재를 다시 확인해, 권한 등 다른 열기 실패와 가른다.
+        return WorkerError(SOURCE_MISSING, message, ErrorKind.PERMANENT)
+    return WorkerError(CORRUPT_AUDIO, message, ErrorKind.PERMANENT)
+
+
 @dataclass
 class ProbeResult:
     duration_ms: int
 
 
 def probe(path: str, runner: Runner = _run) -> ProbeResult:
-    cmd = [_bin("ffprobe"), "-v", "error", "-show_entries", "format=duration", "-of", "json", path]
-    proc = runner(cmd)
+    cmd = [
+        _bin("ffprobe"),
+        "-hide_banner",
+        "-v",
+        "error",
+        "-show_entries",
+        "format=duration",
+        "-of",
+        "json",
+        path,
+    ]
+    proc = _invoke(runner, cmd, PROBE_TIMEOUT_SECONDS)
     if proc.returncode != 0:
-        raise WorkerError(PROBE_FAILED, f"ffprobe failed: {proc.stderr!r}", ErrorKind.PERMANENT)
+        raise WorkerError(
+            PROBE_FAILED, _message("ffprobe failed", proc.stderr), ErrorKind.PERMANENT
+        )
     try:
         data = json.loads(proc.stdout or b"{}")
         duration = data["format"]["duration"]
@@ -44,15 +126,26 @@ def probe(path: str, runner: Runner = _run) -> ProbeResult:
 
 
 def normalize(src_path: str, dst_path: str, runner: Runner = _run) -> None:
-    # 라이브 녹음이 크래시로 남긴 스트리밍 헤더(0xFFFFFFFF)를 실제 길이로 고친다.
-    # ffmpeg는 그 값도 EOF까지 읽지만, 원본을 그대로 재생하는 API와 다른 리더까지 정확한
-    # 헤더를 보게 한다. 다른 파일에는 no-op.
-    repair_streaming_header(src_path)
-    fd, temp_path = tempfile.mkstemp(
-        prefix=f".{os.path.basename(dst_path)}.",
-        suffix=".tmp",
-        dir=os.path.dirname(dst_path) or ".",
-    )
+    if not os.path.exists(src_path):
+        raise WorkerError(
+            SOURCE_MISSING, f"source audio not found: {src_path}", ErrorKind.PERMANENT
+        )
+    try:
+        # 라이브 녹음이 크래시로 남긴 스트리밍 헤더(0xFFFFFFFF)를 실제 길이로 고친다.
+        # ffmpeg는 그 값도 EOF까지 읽지만, 원본을 그대로 재생하는 API와 다른 리더까지 정확한
+        # 헤더를 보게 한다. 다른 파일에는 no-op.
+        repair_streaming_header(src_path)
+        fd, temp_path = tempfile.mkstemp(
+            prefix=f".{os.path.basename(dst_path)}.",
+            suffix=".tmp",
+            dir=os.path.dirname(dst_path) or ".",
+        )
+    except FileNotFoundError as e:
+        raise WorkerError(SOURCE_MISSING, str(e), ErrorKind.PERMANENT) from e
+    except OSError as e:
+        if e.errno == errno.ENOSPC:
+            raise _disk_full(e) from e
+        raise
     os.close(fd)
     try:
         # FLAC 16 kHz mono s16: 무손실이라 PCM은 기존 WAV와 비트 단위로 동일하고
@@ -63,6 +156,9 @@ def normalize(src_path: str, dst_path: str, runner: Runner = _run) -> None:
         # -f 명시 필수 — temp_path가 .tmp 접미사라 확장자 추론이 안 된다.
         cmd = [
             _bin("ffmpeg"),
+            "-hide_banner",
+            "-loglevel",
+            "error",
             "-y",
             "-i",
             src_path,
@@ -80,16 +176,20 @@ def normalize(src_path: str, dst_path: str, runner: Runner = _run) -> None:
             "flac",
             temp_path,
         ]
-        proc = runner(cmd)
+        proc = _invoke(runner, cmd, NORMALIZE_TIMEOUT_SECONDS)
         if proc.returncode != 0:
-            raise WorkerError(
-                CORRUPT_AUDIO, f"ffmpeg normalize failed: {proc.stderr!r}", ErrorKind.PERMANENT
-            )
+            raise _normalize_failure(proc.stderr, src_path)
         probe(temp_path)
-        os.replace(temp_path, dst_path)
+        try:
+            os.replace(temp_path, dst_path)
+        except OSError as e:
+            if e.errno == errno.ENOSPC:
+                raise _disk_full(e) from e
+            raise
     except BaseException:
+        # 정리 실패가 원래 오류를 덮지 않게 한다.
         try:
             os.unlink(temp_path)
-        except FileNotFoundError:
+        except OSError:
             pass
         raise
