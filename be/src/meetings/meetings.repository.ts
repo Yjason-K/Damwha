@@ -458,14 +458,19 @@ export class MeetingsRepository {
     exec: Queryable, model: string, dim: number,
   ): Promise<{ id: string; processing_version: number }[]> {
     const { rows } = await exec.query<{ id: string; processing_version: number }>(
+      // 둘 다 현재 processing_version으로 한정한다 (이슈 160). worker는 payload 버전의 발화만
+      // 색인하고 옛 버전 job은 stale guard로 버리므로, 옛 발화의 누락은 채울 수 없고 옛 job은
+      // 현재 버전 색인을 대신하지 못한다. job 버전은 text로 비교한다(#118 findStatus와 같은 이유).
       `SELECT m.id, m.processing_version FROM meeting m
        WHERE m.status='done'
          AND NOT EXISTS (
            SELECT 1 FROM job j WHERE j.meeting_id=m.id AND j.type='index_meeting'
-             AND j.status IN ('queued','running'))
+             AND j.status IN ('queued','running')
+             AND j.payload->>'processing_version' = m.processing_version::text)
          AND EXISTS (
            SELECT 1 FROM utterance u
-           WHERE u.meeting_id=m.id AND u.status='ok' AND u.text IS NOT NULL
+           WHERE u.meeting_id=m.id AND u.processing_version = m.processing_version
+             AND u.status='ok' AND u.text IS NOT NULL
              AND NOT EXISTS (
                SELECT 1 FROM utterance_embedding e
                WHERE e.utterance_id=u.id AND e.model=$1 AND e.dimension=$2))`,
