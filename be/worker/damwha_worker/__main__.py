@@ -117,6 +117,50 @@ def _reap_own_orphans(conn, settings) -> None:
         log.warning("reclaimed own orphans: requeued=%s failed=%s", requeued, failed)
 
 
+def describe_exit(code: int) -> dict:
+    """자식의 종료를 job.error 모양으로 (#104 WK-1). 음수 returncode는 시그널이다.
+
+    SIGKILL은 macOS 메모리 압박의 흔한 결과지만 그것만으로 OOM을 단정할 수 없다(수동 kill,
+    앱 종료 등) — 여기서는 사실만 적고, 메모리 가능성 안내는 화면 문구가 맡는다.
+    """
+    if code < 0:
+        try:
+            name = signal.Signals(-code).name
+        except ValueError:
+            name = None
+        what = name or f"signal {-code}"
+        return {
+            "code": "worker_crashed",
+            "message": f"worker process was terminated by {what}",
+            "exit_code": code,
+            "signal": name,
+        }
+    return {
+        "code": "worker_crashed",
+        "message": f"worker process exited with code {code}",
+        "exit_code": code,
+        "signal": None,
+    }
+
+
+def _reap_crashed_child(conn, settings, since, code: int) -> None:
+    """크래시한 자식이 claim한 행은 원인과 백오프를 붙여 되돌리고, 나머지 고아는 기본 회수한다.
+
+    크래시 회수가 실패해도 기본 회수는 시도한다 — 원인은 로그에만 남지만 job이 `running`에 남아
+    30분 reaper를 기다리지는 않는다. 기본 회수마저 실패하면(DB가 죽은 경우) 재접속 뒤 회수가 맡는다.
+    """
+    try:
+        requeued, failed = db.reap_crashed_child(
+            conn, settings.worker_id, since, describe_exit(code)
+        )
+    except Exception:  # noqa: BLE001 — 회수 실패가 폴링을 멈춰선 안 된다
+        log.exception("crashed child reclaim failed (exit=%s) — plain reclaim instead", code)
+    else:
+        if requeued or failed:
+            log.warning("reclaimed crashed child's job: requeued=%s failed=%s", requeued, failed)
+    _reap_own_orphans(conn, settings)
+
+
 def _stale_download_age(settings) -> float:
     """청소 age = 2 × 무진행 상한. `settings.hf_stall_seconds`를 따르되, 0 같은 설정값이
     "받는 중인 파일까지 전부 지운다"가 되지 않도록 워커 상수 `HF_STALL_SECONDS`를 바닥으로 둔다
@@ -157,6 +201,8 @@ def run_supervisor(
     while not shutdown.is_set():
         try:
             has_job = db.peek_queued(conn)
+            # 이 시각 뒤에 잠긴 행 = 이번 자식이 claim한 행. 크래시 원인을 그 행에만 붙인다.
+            spawned_after = db.db_now(conn) if has_job else None
         except Exception:  # noqa: BLE001 — DB 장애: 재접속 후 계속
             log.exception("supervisor peek error — reconnecting")
             try:
@@ -207,7 +253,7 @@ def run_supervisor(
         else:
             consecutive_failures += 1
             # 크래시한 자식이 쥐고 있던 행도 고아다 (DB는 멀쩡한 OOM·SIGKILL 경로).
-            _reap_own_orphans(conn, settings)
+            _reap_crashed_child(conn, settings, spawned_after, code)
             delay = min(
                 settings.poll_interval_seconds * (2 ** (consecutive_failures - 1)),
                 _MAX_BACKOFF_SECONDS,

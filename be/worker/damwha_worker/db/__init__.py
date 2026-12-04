@@ -29,10 +29,12 @@ from .meetings import fail_process_meeting, persist_process_meeting
 from .model_jobs import complete_job, model_job_refs, remove_model_readiness_key, stop_requested
 from .queue import (
     claim,
+    db_now,
     fail_job,
     heartbeat,
     mark_processing,
     peek_queued,
+    reap_crashed_child,
     reap_own_orphans,
     reap_stale,
     requeue,
@@ -58,7 +60,9 @@ __all__ = [
     "fail_job",
     "heartbeat",
     "mark_processing",
+    "db_now",
     "peek_queued",
+    "reap_crashed_child",
     "reap_own_orphans",
     "reap_stale",
     "requeue",
