@@ -6,7 +6,7 @@ from typing import Annotated, Any, Literal
 import httpx
 from pydantic import BaseModel, BeforeValidator, ConfigDict, ValidationError
 
-from .contracts import LensCandidate, NonEmptyText, SpeakerId, SummaryLanguage
+from .contracts import LensCandidate, NonEmptyText, SummaryLanguage
 from .errors import (
     LLM_INVALID_RESPONSE,
     LLM_REQUEST_FAILED,
@@ -88,8 +88,9 @@ def _due_at_or_none(v: Any) -> Any:
     필드가 _LlmLensResponse 전체 검증을 깨서 추출 run이 통째로
     llm_invalid_response(PERMANENT)로 죽었다.
 
-    관대화는 due_at에만 준다. kind·text·primary_index가 틀린 항목은 애초에 의미가
-    없고, 인덱스 조작은 없는 발화를 근거로 지목하는 문제라 조용히 넘기면 안 된다.
+    값을 고쳐 살리는 관대화는 due_at·confidence·assignee에만 준다. kind·primary_index가
+    틀린 항목은 애초에 의미가 없으므로 고치지 않고 **그 항목만** 버린다(_map_indexes) —
+    인덱스 조작은 없는 발화를 근거로 지목하는 문제라 조용히 넘기면 안 된다.
     """
     if v is None or isinstance(v, date):
         return v
@@ -117,14 +118,34 @@ def _confidence_or_none(v: Any) -> Any:
     return None
 
 
+_KINDS = frozenset({"action", "decision", "promise"})
+
+
+def _kind_text(v: Any) -> Any:
+    """kind는 여기서 거절하지 않는다 — 모르는 값은 _map_indexes가 그 항목만 버린다.
+
+    이슈 171: 결정·할 일이 없는 토론 녹음에서 모델이 "없다"를 `{"kind": "none"}` 항목으로
+    냈고(Qwen3.5-4B), Literal 검증이 응답 전체를 거절해 멀쩡한 항목까지 run째
+    PERMANENT로 죽었다. 대소문자·공백은 confidence처럼 접는다.
+    """
+    return v.strip().lower() if isinstance(v, str) else ""
+
+
+def _assignee_text(v: Any) -> Any:
+    """형식은 여기서 보지 않는다 — 명단 대조는 _map_indexes가 한다. 문자열이 아니면 담당자 없음."""
+    return v if isinstance(v, str) else None
+
+
 class _LlmLensItem(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    kind: Literal["action", "decision", "promise"]
+    # 기본값은 BeforeValidator가 빠진 필드에는 돌지 않아서다 — 없으면 kind 없는 항목 하나가
+    # 다시 응답 전체를 거절한다.
+    kind: Annotated[str, BeforeValidator(_kind_text)] = ""
     text: NonEmptyText
     # nullable 두 필드는 기본값 None — response_format이 로컬 런타임에서 권고사항이라
     # 모델이 null 필드를 통째로 생략한다(contracts.LensCandidate와 같은 이유).
-    assignee_speaker_id: SpeakerId | None = None
+    assignee_speaker_id: Annotated[str | None, BeforeValidator(_assignee_text)] = None
     due_at: Annotated[date | None, BeforeValidator(_due_at_or_none)] = None
     primary_index: int
     supporting_indexes: list[int] = []
@@ -139,7 +160,9 @@ class _LlmLensResponse(BaseModel):
     items: list[_LlmLensItem] = []
 
 
-def _map_indexes(parsed: _LlmLensResponse, ids: list[str]) -> list[LensCandidate]:
+def _map_indexes(
+    parsed: _LlmLensResponse, ids: list[str], roster: frozenset[str]
+) -> list[LensCandidate]:
     """모델이 지목한 인덱스를 실제 id로 옮긴다. 범위 밖은 **그 항목만** 버린다.
 
     한때 범위 밖 인덱스 하나가 추출 run 전체를 PERMANENT로 죽였다. 두 가지가 그
@@ -156,9 +179,18 @@ def _map_indexes(parsed: _LlmLensResponse, ids: list[str]) -> list[LensCandidate
     라는 지목이라, 접으면 엉뚱한 발화에 주장을 붙이게 되고 UI의 근거 점프가 관계없는
     곳으로 간다. 근거로 쓸 수 없으면 그 항목을 버리는 게 맞다. supporting은 선택
     항목이라(기본값 []) 범위 밖인 것만 빼고 항목은 살린다.
+
+    모르는 kind도 같다 — 그 항목만 버린다. 담당자는 다르다: 프롬프트의 Speakers 명단
+    (`roster`)에 없는 id는 담당자 없음으로 두고 항목은 살린다(이슈 171). 이름 없는 화자는
+    이름이 `Speaker_NNN`, id가 `spk_N`이라 모델이 이름에서 `spk_098`을 지어냈다(Gemma 4).
+    형식만 맞고 명단에 없는 `spk_98`은 persist의 회원 검사가 run째 죽이므로 정규식이 아니라
+    명단과 대조한다. persist의 검사는 안전망으로 남는다.
     """
     candidates: list[LensCandidate] = []
     for item in parsed.items:
+        if item.kind not in _KINDS:
+            log.warning("lens item dropped: unknown kind %r", item.kind)
+            continue
         if item.confidence == _DROPPED_CONFIDENCE:
             log.info("lens item dropped: model rated it low confidence (%s)", item.kind)
             continue
@@ -170,11 +202,15 @@ def _map_indexes(parsed: _LlmLensResponse, ids: list[str]) -> list[LensCandidate
             )
             continue
         supporting = [i for i in item.supporting_indexes if 1 <= i <= len(ids)]
+        assignee = item.assignee_speaker_id
+        if assignee is not None and assignee not in roster:
+            log.warning("lens item assignee cleared: %r is not in the speaker roster", assignee)
+            assignee = None
         candidates.append(
             LensCandidate(
-                kind=item.kind,
+                kind=item.kind,  # 위에서 _KINDS로 걸렀다
                 text=item.text,
-                assignee_speaker_id=item.assignee_speaker_id,
+                assignee_speaker_id=assignee,
                 due_at=item.due_at,
                 primary_utterance_id=ids[item.primary_index - 1],
                 supporting_utterance_ids=[ids[i - 1] for i in supporting],
@@ -321,6 +357,7 @@ class LensClient:
             # items array on its own instead of the wrapper object.
             if isinstance(parsed, list):
                 parsed = {"items": parsed}
-            return _map_indexes(_LlmLensResponse.model_validate(parsed), ids)
+            roster = frozenset(u["speaker_id"] for u in utterances if u.get("speaker_id"))
+            return _map_indexes(_LlmLensResponse.model_validate(parsed), ids, roster)
         except (json.JSONDecodeError, ValidationError) as exc:
             raise WorkerError(LLM_INVALID_RESPONSE, str(exc), ErrorKind.PERMANENT) from exc

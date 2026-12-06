@@ -548,3 +548,99 @@ def test_client_omits_the_meeting_date_line_when_it_is_unknown(httpx_mock):
 
     user = json.loads(httpx_mock.get_request().content)["messages"][1]["content"]
     assert "Meeting date" not in user
+
+
+def _extract(httpx_mock, items, utterances):
+    httpx_mock.add_response(
+        json={"choices": [{"message": {"content": json.dumps({"items": items})}}]}
+    )
+    return LensClient("http://localhost:11434/v1", None, 12.0, 8192).extract(
+        output_language="transcript", model="job-model", utterances=utterances
+    )
+
+
+def test_client_drops_only_the_item_with_an_unknown_kind(httpx_mock):
+    """이슈 171: 모델이 "없다"를 `{"kind": "none"}` 항목으로 냈다(Qwen3.5-4B × 토론 녹음).
+
+    예전에는 kind Literal이 응답 전체를 거절해 멀쩡한 항목까지 run째 PERMANENT로 죽었다.
+    그 항목만 버린다 — 범위 밖 primary_index와 같은 처리다.
+    """
+    items = _extract(
+        httpx_mock,
+        [
+            {"kind": "none", "text": "결정이나 할 일이 없다", "primary_index": 1},
+            {"kind": "decision", "text": "살아남을 것", "primary_index": 1},
+        ],
+        [{"id": "utt_1", "text": "가"}],
+    )
+    assert [(item.kind, item.text) for item in items] == [("decision", "살아남을 것")]
+
+
+def test_client_drops_items_whose_kind_is_null_or_missing(httpx_mock):
+    items = _extract(
+        httpx_mock,
+        [
+            {"kind": None, "text": "null", "primary_index": 1},
+            {"text": "빠짐", "primary_index": 1},
+            {"kind": "action", "text": "살아남을 것", "primary_index": 1},
+        ],
+        [{"id": "utt_1", "text": "가"}],
+    )
+    assert [item.text for item in items] == ["살아남을 것"]
+
+
+def test_client_accepts_a_kind_in_another_case(httpx_mock):
+    items = _extract(
+        httpx_mock,
+        [{"kind": " Action ", "text": "할 일", "primary_index": 1}],
+        [{"id": "utt_1", "text": "가"}],
+    )
+    assert [item.kind for item in items] == ["action"]
+
+
+_ROSTER_UTTERANCES = [
+    {"id": "utt_1", "text": "가", "speaker_id": "spk_14", "speaker_name": "Speaker_098"},
+    {"id": "utt_2", "text": "나", "speaker_id": "spk_3", "speaker_name": "김"},
+]
+
+
+@pytest.mark.parametrize(
+    "assignee",
+    [
+        "spk_098",  # 이름 Speaker_098에서 지어낸 id — 형식부터 틀리다(Gemma 4)
+        "spk_98",  # 형식은 맞지만 명단에 없다 — 예전엔 persist가 run째 죽였다
+        "Speaker_098",  # id 대신 이름
+        42,
+    ],
+)
+def test_client_clears_an_assignee_that_is_not_in_the_speaker_roster(httpx_mock, assignee):
+    """이슈 171: 담당자가 틀린 항목은 담당자 없음으로 두고 항목은 살린다(due_at과 같은 관대화)."""
+    items = _extract(
+        httpx_mock,
+        [
+            {
+                "kind": "action",
+                "text": "할 일",
+                "primary_index": 1,
+                "assignee_speaker_id": assignee,
+            }
+        ],
+        _ROSTER_UTTERANCES,
+    )
+    assert [(item.text, item.assignee_speaker_id) for item in items] == [("할 일", None)]
+
+
+def test_client_keeps_an_assignee_from_the_speaker_roster(httpx_mock):
+    items = _extract(
+        httpx_mock,
+        [
+            {
+                "kind": "promise",
+                "text": "약속",
+                "primary_index": 2,
+                "assignee_speaker_id": "spk_14",
+            }
+        ],
+        _ROSTER_UTTERANCES,
+    )
+    assert [item.assignee_speaker_id for item in items] == ["spk_14"]
