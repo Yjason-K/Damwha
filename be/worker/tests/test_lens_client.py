@@ -644,3 +644,16 @@ def test_client_keeps_an_assignee_from_the_speaker_roster(httpx_mock):
         _ROSTER_UTTERANCES,
     )
     assert [item.assignee_speaker_id for item in items] == ["spk_14"]
+
+
+def test_client_drops_a_bare_unknown_kind_item_without_other_fields(httpx_mock):
+    """`{"kind": "none"}`만 있고 text·primary_index가 없어도 그 항목만 버린다(Codex 리뷰 P1).
+
+    다른 필드 검증보다 먼저 걸러야 한다 — 아니면 text 누락이 응답 전체를 다시 거절한다.
+    """
+    items = _extract(
+        httpx_mock,
+        [{"kind": "none"}, {"kind": "action", "text": "살아남을 것", "primary_index": 1}],
+        [{"id": "utt_1", "text": "가"}],
+    )
+    assert [item.text for item in items] == ["살아남을 것"]

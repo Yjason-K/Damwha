@@ -121,14 +121,28 @@ def _confidence_or_none(v: Any) -> Any:
 _KINDS = frozenset({"action", "decision", "promise"})
 
 
-def _kind_text(v: Any) -> Any:
-    """kind는 여기서 거절하지 않는다 — 모르는 값은 _map_indexes가 그 항목만 버린다.
+def _kind_text(v: Any) -> str:
+    """대소문자·공백은 confidence처럼 접는다. 문자열이 아니면 모르는 kind다."""
+    return v.strip().lower() if isinstance(v, str) else ""
+
+
+def _drop_unknown_kinds(items: Any) -> Any:
+    """모르는 kind의 항목은 **검증 전에** 그 항목만 버린다.
 
     이슈 171: 결정·할 일이 없는 토론 녹음에서 모델이 "없다"를 `{"kind": "none"}` 항목으로
     냈고(Qwen3.5-4B), Literal 검증이 응답 전체를 거절해 멀쩡한 항목까지 run째
-    PERMANENT로 죽었다. 대소문자·공백은 confidence처럼 접는다.
+    PERMANENT로 죽었다. 검증 뒤에 거르면 text·primary_index가 없는 맨 `{"kind": "none"}`이
+    다시 응답 전체를 거절하므로 원본 dict에서 거른다. dict가 아닌 항목은 검증이 거절하게 둔다.
     """
-    return v.strip().lower() if isinstance(v, str) else ""
+    if not isinstance(items, list):
+        return items
+    kept = []
+    for item in items:
+        if isinstance(item, dict) and _kind_text(item.get("kind")) not in _KINDS:
+            log.warning("lens item dropped: unknown kind %r", item.get("kind"))
+            continue
+        kept.append(item)
+    return kept
 
 
 def _assignee_text(v: Any) -> Any:
@@ -139,9 +153,9 @@ def _assignee_text(v: Any) -> Any:
 class _LlmLensItem(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    # 기본값은 BeforeValidator가 빠진 필드에는 돌지 않아서다 — 없으면 kind 없는 항목 하나가
-    # 다시 응답 전체를 거절한다.
-    kind: Annotated[str, BeforeValidator(_kind_text)] = ""
+    # 모르는 kind는 _drop_unknown_kinds가 검증 전에 걸렀다.
+    # 여기 오는 값은 셋 중 하나를 접은 것이다.
+    kind: Annotated[Literal["action", "decision", "promise"], BeforeValidator(_kind_text)]
     text: NonEmptyText
     # nullable 두 필드는 기본값 None — response_format이 로컬 런타임에서 권고사항이라
     # 모델이 null 필드를 통째로 생략한다(contracts.LensCandidate와 같은 이유).
@@ -180,17 +194,15 @@ def _map_indexes(
     곳으로 간다. 근거로 쓸 수 없으면 그 항목을 버리는 게 맞다. supporting은 선택
     항목이라(기본값 []) 범위 밖인 것만 빼고 항목은 살린다.
 
-    모르는 kind도 같다 — 그 항목만 버린다. 담당자는 다르다: 프롬프트의 Speakers 명단
-    (`roster`)에 없는 id는 담당자 없음으로 두고 항목은 살린다(이슈 171). 이름 없는 화자는
-    이름이 `Speaker_NNN`, id가 `spk_N`이라 모델이 이름에서 `spk_098`을 지어냈다(Gemma 4).
+    모르는 kind도 그 항목만 버린다(검증 전에, _drop_unknown_kinds). 담당자는 다르다:
+    프롬프트의 Speakers 명단(`roster`)에 없는 id는 담당자 없음으로 두고 항목은 살린다
+    (이슈 171). 이름 없는 화자는 이름이 `Speaker_NNN`, id가 `spk_N`이라 모델이 이름에서
+    `spk_098`을 지어냈다(Gemma 4).
     형식만 맞고 명단에 없는 `spk_98`은 persist의 회원 검사가 run째 죽이므로 정규식이 아니라
     명단과 대조한다. persist의 검사는 안전망으로 남는다.
     """
     candidates: list[LensCandidate] = []
     for item in parsed.items:
-        if item.kind not in _KINDS:
-            log.warning("lens item dropped: unknown kind %r", item.kind)
-            continue
         if item.confidence == _DROPPED_CONFIDENCE:
             log.info("lens item dropped: model rated it low confidence (%s)", item.kind)
             continue
@@ -208,7 +220,7 @@ def _map_indexes(
             assignee = None
         candidates.append(
             LensCandidate(
-                kind=item.kind,  # 위에서 _KINDS로 걸렀다
+                kind=item.kind,
                 text=item.text,
                 assignee_speaker_id=assignee,
                 due_at=item.due_at,
@@ -357,6 +369,8 @@ class LensClient:
             # items array on its own instead of the wrapper object.
             if isinstance(parsed, list):
                 parsed = {"items": parsed}
+            if isinstance(parsed, dict) and "items" in parsed:
+                parsed = {**parsed, "items": _drop_unknown_kinds(parsed["items"])}
             roster = frozenset(u["speaker_id"] for u in utterances if u.get("speaker_id"))
             return _map_indexes(_LlmLensResponse.model_validate(parsed), ids, roster)
         except (json.JSONDecodeError, ValidationError) as exc:
