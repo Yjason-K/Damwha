@@ -10,7 +10,7 @@
     "node": ">=22 <23"
   },
   "scripts": {
-    "build": "nest build && cp -r src/database/migrations dist/database/migrations",
+    "build": "nest build",
     "start": "node dist/main.js",
     "dev": "nest start --watch",
     "start:dev": "nest start --watch",
