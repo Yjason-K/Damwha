@@ -6,7 +6,7 @@ import {
 } from "../../src/windows/main-window-controller";
 import type { ShellStatus } from "../../src/windows/shell-window";
 
-const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
+const tick = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
 
 interface FakeWin {
   id: string;
