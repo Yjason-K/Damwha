@@ -40,6 +40,7 @@ import { createPillWindow } from "./windows/pill-window";
 import { applyNavigationBoundary, applyPermissionBoundary } from "./windows/permissions";
 import { mayRenderShell } from "./windows/shell-latch";
 import { removeLegacyToken } from "./app/legacy-token-cleanup";
+import { createQuitCoordinator } from "./app/quit-coordinator";
 import { maySpawnServices } from "./app/spawn-guard";
 import { decideMenuRetry, gateUp, openWindowFlow } from "./app/window-flow";
 import {
@@ -48,7 +49,6 @@ import {
   HANDSHAKE_TIMEOUT_MS,
   NOTE_FLUSH_TIMEOUT_MS,
   runCloseFlow,
-  runQuitFlow,
   type QuitNotice,
 } from "./app/quit-flow";
 import { captureDescendants, stopWorkerProcess } from "./services/worker-shutdown";
@@ -199,7 +199,6 @@ let repoRoot: string | null = null;
 let lastStatusLine = "";
 let retryCount = 0;
 let retryTimer: NodeJS.Timeout | null = null;
-let quitting = false;
 /**
  * 새 버전 알림 (Phase 6b-1 스펙 §4.4). 둘 다 단일 인스턴스 분기 안(whenReady)에서 한 번 만든다.
  * 붙은 창(updateTarget)은 mainWindow가 든다.
@@ -215,6 +214,73 @@ const modals = createModalTracker();
  * 들어 두 흐름이 다시 서로를 모르게 되고, 어떤 테스트도 그것을 볼 수 없다.
  */
 const flows = createFlowLatch();
+/**
+ * 종료 진행·되돌리기 예약 상태와 before-quit 본문 (app/quit-coordinator, 이슈 #177 2단계). 순서는 runQuitFlow가 정한다.
+ * 뒤에 정의되는 const(detectionControl·systemAudio·detectWindow·pillWindow·readinessTimer)는 화살표 안에서만 읽는다.
+ */
+const quitCoordinator = createQuitCoordinator({
+  flows,
+  suspendDetection: () => detectionControl.suspend("quit"),
+  resumeDetection: () => detectionControl.resume("quit"),
+  inFlight: async () => {
+    const w = mainWindow.current();
+    return {
+      recording: w !== null && (await isRecordingIn(w)),
+      analysing: await isAnalysing(),
+    };
+  },
+  confirm: confirmQuit,
+  captureDescendants: captureWorkerDescendants,
+  cleanup: () => {
+    cancelRetry();
+    // 모델 준비 리더도 여기서 끈다 — 이 타이머가 번들 psql을 새로 띄우는 유일한 주기다.
+    // 끄지 않으면 stopAll의 fast-shutdown과 겹친 psql이 종료 뒤까지 남는다 (P4-C17·C19).
+    clearInterval(readinessTimer);
+    // 업데이트 확인 타이머도 여기서 끈다. before-quit이 아니다 — 종료 확인에서 "취소"하면 앱은
+    // 계속 살고, 그때 타이머가 죽어 있으면 자동 확인이 영영 돌지 않는다 (Phase 6b-1 스펙 §3-7).
+    updateScheduler?.dispose();
+    systemAudio.stopAll();
+    detectionControl.dispose();
+    detectWindow.dispose();
+    pillWindow.dispose();
+  },
+  // activeWindow를 쓰지 않는다 — quitting이 이미 참이라 그것은 항상 null을 돌려준다
+  // (spawn-guard). 여기서 보고 싶은 것은 "지금 창이 있는가"뿐이다.
+  showQuitting: () => {
+    const w = mainWindow.current();
+    return w === null || w.isDestroyed() ? Promise.resolve() : showShell(w, { state: "quitting" });
+  },
+  stopRecording: () => {
+    const w = mainWindow.current();
+    return w === null ? Promise.resolve({ stopped: false, reason: "창이 이미 없어요." }) : stopRecordingIn(w);
+  },
+  handshakeTimeoutMs: HANDSHAKE_TIMEOUT_MS,
+  flushNotes: () => {
+    const w = mainWindow.current();
+    return w === null ? Promise.resolve() : flushNotesIn(w);
+  },
+  noteFlushTimeoutMs: NOTE_FLUSH_TIMEOUT_MS,
+  screenTimeoutMs: QUIT_SCREEN_TIMEOUT_MS,
+  stopServices,
+  log: appendSupervisorLog,
+  warn: showQuitNotice,
+  writeRestoreJournal: (sid) => {
+    const layout = pgLayout(app.getPath("userData"));
+    writeJournalAtomic(layout.restoreJournal, {
+      id: chooseRestoreId(layout, new Date()),
+      snapshot: sid,
+      step: "requested",
+      requestedAt: new Date().toISOString(),
+      completedAt: null,
+    });
+  },
+  showRestoreError: (e) => {
+    const opts = { type: "error" as const, message: "되돌리기를 예약하지 못했어요", detail: reasonOf(e), buttons: ["확인"], defaultId: 0, cancelId: 0 };
+    void modals.track(dialog.showMessageBox(opts));
+  },
+  relaunch: () => app.relaunch(),
+  appQuit: () => app.quit(),
+});
 /**
  * start()가 겹치면 한 호출이 다른 호출의 자식을 죽이고도 이전 호출이 계속 전역 상태를
  * 갱신한다. 세대 번호로 최신 호출만 전역 상태와 창을 건드리게 한다.
@@ -272,9 +338,6 @@ let actionNotice: string | null = null;
 const guardIo = createIoTracker();
 /** 감독자 없이 던진 마지막 기동 실패. 창 재열기가 manual 실패를 자동 재시도하지 않게 한다 (§5.2 "가드 실패의 상태"). */
 let lastStartFailure: unknown = null;
-/** 메뉴에서 고른 되돌리기. before-quit의 commit이 저널을 쓰고, quit이 relaunch한다 (§6.2·§7.2). */
-let pendingRestore: { snapshot: string } | null = null;
-let restoreCommitted = false;
 let menuHandlers: MenuHandlers | null = null;
 /**
  * config.json으로 정해진 DB 모드. `launchCtx`는 감독자를 만든 **뒤**에야 대입되므로(currentDatabaseMode) 가드 직후의
@@ -432,7 +495,7 @@ function createWindow(): BrowserWindow {
   created.webContents.on("render-process-gone", (_event, details) => {
     const action = decideRendererGone({
       reason: details.reason,
-      quitting,
+      quitting: quitCoordinator.isQuitting(),
       destroyed: created.isDestroyed(),
       prompting,
     });
@@ -570,7 +633,7 @@ function cancelRetry(): void {
 function activeWindow(mine: number): BrowserWindow | null {
   const current = mainWindow.current();
   const may = maySpawnServices({
-    quitting,
+    quitting: quitCoordinator.isQuitting(),
     generation,
     mine,
     hasWindow: current !== null && !current.isDestroyed(),
@@ -745,7 +808,7 @@ function stopOwnWorker(result: LaunchResult, plan: StopPlan): Promise<StopOutcom
  * 앱 종료의 서비스 정지. 감독자 역순 종료(A층) 뒤에 핸들과 무관한 종료 회수(B층)를 붙이고, dev의 Vite를 나란히 내린다
  * (Phase 4 스펙 §6.5 "종료 절차"). A층 → B층의 순서·던진 경로·판정 합치기는 app/reap-on-quit.ts의 stopThenReap에 있다.
  *
- * **quit-flow.ts가 아니라 여기다.** runQuitFlow는 이 함수를 부를 뿐이고, 이 함수 자체가 거부하면 before-quit의
+ * **quit-flow.ts가 아니라 여기다.** runQuitFlow는 이 함수를 부를 뿐이고, 이 함수 자체가 거부하면 quit-coordinator의
  * `.catch`가 quitNow()로 간다 — B층이 runQuitFlow 안에 있으면 그 경로에서 건너뛰어진다. B층이 합친 결과는
  * runQuitFlow의 "남은 것" 판정(`!out.stopped` → leftoverNotice)으로 그대로 간다.
  *
@@ -822,7 +885,7 @@ const statusWindow = createStatusWindow<BrowserWindow>({
   mayAutoOpen: () => {
     const w = mainWindow.current();
     return mayAutoOpen({
-      quitting,
+      quitting: quitCoordinator.isQuitting(),
       hasWindow: w !== null && !w.isDestroyed(),
       rendererAttached: w !== null && !w.isDestroyed() && !mayRenderShell(mainWindow.attached(), w),
     });
@@ -990,7 +1053,7 @@ async function refreshReadiness(): Promise<void> {
   // ⌘Q 뒤에 뜬 psql은 stopAll이 postgres에 fast-shutdown을 건 것과 겹쳐 돌다가 종료 후 `ps`
   // 훑기에 남은 프로세스로 잡힌다 (P4-C17·C19). 아래에서 타이머 자체도 끄지만, 이 줄은 이미
   // 깨어나 여기 닿은 한 번을 막는다 — cancelRetry와 scheduleRetry의 quitting 가드와 같은 짝이다.
-  if (reader === null || quitting || !statusWindow.isOpen()) return;
+  if (reader === null || quitCoordinator.isQuitting() || !statusWindow.isOpen()) return;
   let raw: unknown;
   try {
     raw = await reader();
@@ -1054,7 +1117,7 @@ function scheduleRetry(): number | undefined {
   // 종료 중에는 걸지 않는다. before-quit이 cancelRetry()를 돌린 **뒤에** 기동 중이던
   // startOnce가 깨어나 여기 닿을 수 있고, 그러면 종료가 방금 치운 타이머가 되살아나
   // 아무도 치우지 않는다. 화면 문구의 "N초 뒤 재시도"도 거짓말이 된다.
-  if (quitting) return undefined;
+  if (quitCoordinator.isQuitting()) return undefined;
   const delay = RETRY_DELAYS_MS[Math.min(retryCount, RETRY_DELAYS_MS.length - 1)];
   retryCount += 1;
   cancelRetry();
@@ -1678,7 +1741,7 @@ async function createSupervisorFor(mine: number): Promise<boolean> {
   knownDbMode = mode.kind;
   if (!(await passDataGuard(mine, layout, binaries, mode.kind === "external"))) return false;
   // 가드를 기다리는 동안 종료(stopServices)나 새 기동이 끼었으면 감독자를 세우지 않는다.
-  if (quitting || mine !== generation) return false;
+  if (quitCoordinator.isQuitting() || mine !== generation) return false;
   // 감독자의 준비 유예와 상태 창이 **같은** 리더를 쓴다 (스펙 §6.9 — 같은 값을 본다). 외부 DB
   // 모드에서는 worker가 이 행을 아예 쓰지 않으므로 리더를 두지 않는다.
   readModelReadiness = mode.kind === "external" ? null : modelReadinessReader(binaries, layout);
@@ -1850,7 +1913,7 @@ if (!app.requestSingleInstanceLock()) {
           const target = mainWindow.updateTarget();
           return target === null ? Promise.resolve(false) : isRecordingIn(target);
         },
-        isShuttingDown: () => quitting || flows.running() !== null,
+        isShuttingDown: () => quitCoordinator.isQuitting() || flows.running() !== null,
         isOtherModalOpen: () => modals.isOpen(),
         loadSkipped: () => updateState.loadSkipped(),
         saveSkipped: (v) => updateState.saveSkipped(v),
@@ -1893,7 +1956,7 @@ if (!app.requestSingleInstanceLock()) {
       onRetry: () => {
         // 판정(종료 중이면 무시, 창이 없으면 창부터)은 window-flow.ts의 decideMenuRetry에 있다.
         const w = mainWindow.current();
-        const plan = decideMenuRetry({ quitting, hasWindow: w !== null && !w.isDestroyed() });
+        const plan = decideMenuRetry({ quitting: quitCoordinator.isQuitting(), hasWindow: w !== null && !w.isDestroyed() });
         if (plan === "ignore") return;
         retryCount = 0;
         cancelRetry();
@@ -1939,7 +2002,7 @@ if (!app.requestSingleInstanceLock()) {
           const { response } = await modals.track(target === null ? dialog.showMessageBox(d.options) : dialog.showMessageBox(target, d.options));
           const sid = d.choices[response] ?? null;
           if (sid === null) return;
-          pendingRestore = { snapshot: sid };
+          quitCoordinator.requestRestore(sid);
           app.quit();
         })().catch((e: unknown) => appendSupervisorLog(`되돌리기 시작 중 예외 — ${reasonOf(e)}`));
       },
@@ -1970,7 +2033,7 @@ if (!app.requestSingleInstanceLock()) {
     // 마무리 중에는 새 창을 만들지 않는다. 자식은 어차피 되살아나지 않지만(spawn-guard가
     // quitting을 본다) "종료 중"인 앱에 준비 화면을 단 창이 뜨고, 그 창이 win이 되어
     // showQuitting·stopRecording의 대상까지 바뀐다. 있는 창을 앞으로 보내는 위 갈래는 둔다.
-    if (quitting) return;
+    if (quitCoordinator.isQuitting()) return;
     const opened = openWindow();
     const mine = generation;
     // 서비스는 이미 떠 있다. 화면만 다시 붙인다 — 다만 **셸 화면을 먼저 건다.** 그러지 않으면
@@ -2003,129 +2066,5 @@ if (!app.requestSingleInstanceLock()) {
 
   // 앱이 만든 자식은 앱이 정리한다 (스펙 §6.2, P1-C5). 순서·확인·핸드셰이크는
   // quit-flow.ts가 정한다 — 여기 남는 것은 잎과, preventDefault의 짝인 app.quit()뿐이다.
-  app.on("before-quit", (event) => {
-    const gate = flows.quit.press();
-    // 우리 자신의 app.quit()이다. 여기서 막으면 preventDefault의 짝이 사라져 앱이 창도 없이
-    // 남아 다시는 끝나지 않는다.
-    if (gate === "let-it-quit") return;
-    event.preventDefault();
-    if (gate === "ignore") {
-      // 흐름이 도는 중의 ⌘Q. 통과시키면 Electron이 즉시 창을 파괴하고 프로세스를 끝내
-      // 녹음의 꼬리를 잃거나(P2-C13) detached 자식을 고아로 남긴다(P1-C5·P2-C4). 새 흐름을
-      // 시작하면 같은 질문을 두 번 받는다. 그 흐름이 창 닫기여도 같다(재리뷰 4의 N3) — 그때는
-      // 창 닫기가 끝난 뒤 다시 누르면 된다. 판정은 quit-flow.ts의 decideQuitEvent에 있다.
-      appendSupervisorLog(
-        flows.running() === "close"
-          ? "창을 닫는 중에 종료를 눌렀어요 — 창 닫기가 끝난 뒤 다시 종료해 주세요."
-          : "종료하는 중에 종료를 다시 눌렀어요 — 진행 중인 마무리를 기다립니다.",
-      );
-      return;
-    }
-    // preventDefault를 부른 이번 종료의 짝. 통과 래치는 **여기서만** 올라간다.
-    const quitNow = () => {
-      flows.quit.allow();
-      app.quit();
-    };
-    // quitting을 여기서 올리지 않는다. 확인 대화상자에서 "취소"를 고르면 앱은 계속
-    // 살아야 하는데, 래치가 먼저 올라가 있으면 그 뒤로 activeWindow가 영원히 null을
-    // 돌려줘(spawn-guard) 재시도도 상태 갱신도 죽는다 — 종료하지 않은 앱이 종료된 앱처럼
-    // 군다. 되돌릴 수 없는 지점(beginQuit)에서 올린다.
-    // beginQuit이 아니라 여기다 — 그 앞의 녹음 조회·확인 대기 중에 카드 시작이 끼어들면 안 된다.
-    detectionControl.suspend("quit");
-    void runQuitFlow({
-      inFlight: async () => {
-        const w = mainWindow.current();
-        return {
-          recording: w !== null && (await isRecordingIn(w)),
-          analysing: await isAnalysing(),
-        };
-      },
-      confirm: confirmQuit,
-      captureDescendants: captureWorkerDescendants,
-      beginQuit: () => {
-        quitting = true;
-        cancelRetry();
-        // 모델 준비 리더도 여기서 끈다 — 이 타이머가 번들 psql을 새로 띄우는 유일한 주기다.
-        // 끄지 않으면 stopAll의 fast-shutdown과 겹친 psql이 종료 뒤까지 남는다 (P4-C17·C19).
-        clearInterval(readinessTimer);
-        // 업데이트 확인 타이머도 여기서 끈다. before-quit이 아니다 — 종료 확인에서 "취소"하면 앱은
-        // 계속 살고, 그때 타이머가 죽어 있으면 자동 확인이 영영 돌지 않는다 (Phase 6b-1 스펙 §3-7).
-        updateScheduler?.dispose();
-        systemAudio.stopAll();
-        detectionControl.dispose();
-        detectWindow.dispose();
-        pillWindow.dispose();
-      },
-      // activeWindow를 쓰지 않는다 — quitting이 이미 참이라 그것은 항상 null을 돌려준다
-      // (spawn-guard). 여기서 보고 싶은 것은 "지금 창이 있는가"뿐이다.
-      showQuitting: () => {
-        const w = mainWindow.current();
-        return w === null || w.isDestroyed() ? Promise.resolve() : showShell(w, { state: "quitting" });
-      },
-      stopRecording: () => {
-        const w = mainWindow.current();
-        return w === null ? Promise.resolve({ stopped: false, reason: "창이 이미 없어요." }) : stopRecordingIn(w);
-      },
-      handshakeTimeoutMs: HANDSHAKE_TIMEOUT_MS,
-      flushNotes: () => {
-        const w = mainWindow.current();
-        return w === null ? Promise.resolve() : flushNotesIn(w);
-      },
-      noteFlushTimeoutMs: NOTE_FLUSH_TIMEOUT_MS,
-      screenTimeoutMs: QUIT_SCREEN_TIMEOUT_MS,
-      stopServices,
-      log: appendSupervisorLog,
-      warn: showQuitNotice,
-      // 메뉴의 되돌리기 (스펙 §6.2). 종료가 확정된 뒤·beginQuit 전에 저널을 쓴다 — 쓰지 못하면 사람에게 알리고 종료하지 않는다.
-      commit:
-        pendingRestore === null
-          ? undefined
-          : async () => {
-              const layout = pgLayout(app.getPath("userData"));
-              const sid = pendingRestore!.snapshot;
-              try {
-                writeJournalAtomic(layout.restoreJournal, {
-                  id: chooseRestoreId(layout, new Date()),
-                  snapshot: sid,
-                  step: "requested",
-                  requestedAt: new Date().toISOString(),
-                  completedAt: null,
-                });
-                restoreCommitted = true;
-                appendSupervisorLog(`되돌리기: 예약했다 — 스냅샷 ${sid}`);
-              } catch (e) {
-                pendingRestore = null;
-                const opts = { type: "error" as const, message: "되돌리기를 예약하지 못했어요", detail: reasonOf(e), buttons: ["확인"], defaultId: 0, cancelId: 0 };
-                void modals.track(dialog.showMessageBox(opts));
-                throw e;
-              }
-            },
-      quit: () => {
-        if (restoreCommitted) app.relaunch();
-        quitNow();
-      },
-    }).catch((e: unknown) => {
-      // preventDefault로 이번 종료를 막았으므로 app.quit()이 반드시 다시 불려야 한다 —
-      // 여기서 삼키면 앱이 창도 없이 남아 첫 ⌘Q 뒤로 영영 끝나지 않는다 (Phase 1이 값을
-      // 치른 자리다). **확인 대화상자·inFlight·스냅샷의 거부는 더 이상 여기 오지 않는다**:
-      // 예전에는 그것들이 이 catch에 걸려 서비스를 하나도 내리지 않고 끝났고(최종 리뷰 I-2),
-      // 지금은 runQuitFlow가 그 경우에도 정상 종료 경로(서비스 정지 포함)를 탄다. 여기 오는 것은
-      // beginQuit 뒤의 잎이 던진 예외(stopServices 자체의 거부, 경고 표시 실패)뿐이고, 그때
-      // quit()은 흐름의 finally가 이미 불렀다 — 아래는 그 짝을 한 번 더 보장할 뿐이다.
-      appendSupervisorLog(`종료 중 예외 — ${reasonOf(e)}`);
-      quitting = true;
-      quitNow();
-    })
-      .finally(() => {
-        // "취소"를 고르면 앱은 그대로 산다. 그때 진입 래치를 내려야 다음 ⌘Q가 다시 묻는다 —
-        // 올려 둔 채로 두면 사용자가 앱을 영영 끌 수 없다. 흐름이 실제로 종료로 끝났으면
-        // quitAllowed가 이미 올라가 있어 이 하강은 판정에 닿지 못한다.
-        flows.quit.settle();
-        // 녹음 확인에서 "취소"하면 다음 ⌘Q가 되돌리기로 이어지지 않게 한다.
-        if (!quitting) {
-          pendingRestore = null;
-          detectionControl.resume("quit");
-        }
-      });
-  });
+  app.on("before-quit", (event) => quitCoordinator.onBeforeQuit(() => event.preventDefault()));
 }
