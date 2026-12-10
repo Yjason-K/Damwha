@@ -209,10 +209,10 @@ Developer ID로 서명하고 공증까지 마친 DMG로 배포한다. ad-hoc은 
 
 - `src/update/`는 electron을 값으로 import하지 않는다. 조회(`release-check.ts`)·건너뛴 버전
   (`update-state.ts`, `<userData>/update-state.json`)·대화상자 옵션(`dialogs.ts`)·정책
-  (`update-flow.ts`)·타이머(`scheduler.ts`)·모달 카운터(`modal-tracker.ts`). `main.ts`는 잎만 준다.
+  (`update-flow.ts`)·타이머(`scheduler.ts`)·모달 카운터(`modal-tracker.ts`)·플로우와 스케줄러의 소유(`update-wiring.ts`). `main.ts`는 잎만 준다.
 - 조회는 `GET /repos/Yjason-K/Damwha/releases`의 모든 페이지에서 `v*`·옛 `desktop-v*` 중 최대를
   고른다. `/releases/latest`에 기대지 않는다. 다운로드 URL은 응답이 아니라 태그로 만든다.
-- 자동 확인은 packaged에서만, 담화 화면이 처음 **실제로** 붙은 뒤(`updateAttached`, loadURL 성공 뒤)
+- 자동 확인은 packaged에서만, 담화 화면이 처음 **실제로** 붙은 뒤(`main-window-controller`의 `updateTarget()`, loadURL 성공 뒤)
   1회 + 24시간. 타이머 해제는 `beginQuit` — `before-quit`이 아니다(종료 취소 뒤에도 살아야 한다).
 - 실측용 env `DAMWHA_UPDATE_CHECK_INTERVAL_MS`(60,000~86,400,000): 주기를 줄이고 첫 확인도 한 주기
   뒤로 민다.
@@ -247,9 +247,9 @@ Developer ID로 서명하고 공증까지 마친 DMG로 배포한다. ad-hoc은 
 
 | 경로 | 맡는 일 |
 | --- | --- |
-| `main.ts` | Electron 초기화와 이벤트 배선. 창·부착 상태는 `windows/main-window-controller`로, 종료 진행·되돌리기 예약 상태는 `app/quit-coordinator`로 옮겼고, 나머지 앱 상태는 아직 여기 있다(이슈 #177 — 단계별로 옮긴다) |
+| `main.ts` | Electron 초기화와 이벤트 배선. 창·부착 상태는 `windows/main-window-controller`로, 종료 진행·되돌리기 예약 상태는 `app/quit-coordinator`로, 업데이트 플로우·스케줄러는 `update/update-wiring`으로, 메뉴 핸들러는 `windows/menu-wiring`으로 옮겼고, 나머지 앱 상태는 아직 여기 있다(이슈 #177 — 단계별로 옮긴다) |
 | `app/` | 앱 전체의 시작·복구·종료 흐름 — 종료·창 닫기 흐름(`quit-flow`), 종료 상태와 before-quit 본문(`quit-coordinator`), 창 재열기(`window-flow`), 재시도 정책, 스폰 가드 |
-| `windows/` | 창과 화면 — 메인 창·부착 상태(`main-window-controller`), 셸·상태 창, 화면 판정(`shell-url`·`status-view`), 메뉴, 권한·출처 경계, 렌더러 왕복(`recording-bridge`) |
+| `windows/` | 창과 화면 — 메인 창·부착 상태(`main-window-controller`), 셸·상태 창, 화면 판정(`shell-url`·`status-view`), 메뉴와 그 배선(`menu-wiring`), 권한·출처 경계, 렌더러 왕복(`recording-bridge`) |
 | `services/` | 서비스별 정책과 감독 — `supervisor`, api·worker·embed 스펙, `postgres/`(레이아웃·핸들·페어링·마이그레이션) |
 | `process/` | 서비스들이 함께 쓰는 실행·조회 도구 — 핸들 타입, 출력 싱크, python 런처(`python-launcher`: packaged는 번들 python, dev는 `uv run`), 번들 경로 판정(`runtime-paths`), 고아 회수(`orphans`), 도구 러너, 프로세스 트리·포트·실행 파일 탐색, 준비 프로브 |
 | `config/` | `config.json` 읽기·재로딩, DB URL 마스킹, 저장소 루트 판정 |
