@@ -26,13 +26,6 @@ export interface MainWindowHost<W> {
   showStatus(target: W, status: ShellStatus): Promise<void>;
 }
 
-export interface AttachHooks<W> {
-  /** loadURL 뒤에도 여전히 붙어 있을 때만. updateTarget이 이미 target으로 선 뒤 불린다. */
-  attached(target: W): void;
-  /** load가 성공했으면 붙어 있든 아니든 조건 없이. 거부되면 불리지 않는다. */
-  settled(): void;
-}
-
 export interface MainWindowController<W> {
   /** 창을 만들고 current로 세운다. 창 생성은 이 한 자리뿐이다. */
   open(): W;
@@ -42,10 +35,17 @@ export interface MainWindowController<W> {
   /** 셸 화면을 건다. 두 래치를 먼저 내린다 — 그래야 그 뒤의 상태 변화가 이 화면에 닿는다. */
   showShell(target: W, status: ShellStatus): Promise<void>;
   /**
-   * 담화 화면을 붙인다. true면 붙었다(updateTarget = target), false면 load 도중 showShell이
-   * 끼어들었다. load의 거부는 그대로 던진다.
+   * 담화 화면을 붙이기 **직전에** 부른다 — attached를 올린다. loadURL이 끝난 뒤에 올리면 그 사이에
+   * 들어온 상태 갱신이 방금 붙인 앱 화면을 준비 화면으로 되돌린다.
    */
-  attach(target: W, load: () => Promise<void>, hooks: AttachHooks<W>): Promise<boolean>;
+  beginAttach(target: W): void;
+  /**
+   * loadURL이 **성공한 뒤** 부른다. 그 사이 showShell이 끼어들지 않았으면 updateTarget을 올리고 true.
+   *
+   * load를 받아 감싸는 async 하나로 두지 않는 이유: 그러면 reattachWindow가 await 경계를 하나 더 져서
+   * 옛 main.ts보다 microtask 하나 늦게 재개된다 (PR #181 리뷰 Important). 둘 다 동기다.
+   */
+  finishAttach(target: W): boolean;
 }
 
 export function createMainWindowController<W>(host: MainWindowHost<W>): MainWindowController<W> {
@@ -71,20 +71,15 @@ export function createMainWindowController<W>(host: MainWindowHost<W>): MainWind
       updateTarget = null;
       return host.showStatus(target, status);
     },
-    async attach(target, load, hooks) {
-      // load가 끝난 뒤에 올리면 그 사이에 들어온 상태 갱신이 방금 붙인 앱 화면을 준비
-      // 화면으로 되돌린다. 붙이기 **전에** 올린다.
+    beginAttach(target) {
       attached = target;
-      await load();
+    },
+    finishAttach(target) {
       // 새 버전 알림이 "붙었다"로 읽는 것은 여기서부터다 — load가 성공했고, 그 사이 showShell이
       // 이 창을 준비 화면으로 되돌리지 않았을 때만 (Phase 6b-1 스펙 §3-6).
-      const stillAttached = attached === target;
-      if (stillAttached) {
-        updateTarget = target;
-        hooks.attached(target);
-      }
-      hooks.settled();
-      return stillAttached;
+      if (attached !== target) return false;
+      updateTarget = target;
+      return true;
     },
   };
 }

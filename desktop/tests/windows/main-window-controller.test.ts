@@ -1,9 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  createMainWindowController,
-  type AttachHooks,
-  type MainWindowHost,
-} from "../../src/windows/main-window-controller";
+import { createMainWindowController, type MainWindowHost } from "../../src/windows/main-window-controller";
 import type { ShellStatus } from "../../src/windows/shell-window";
 
 const tick = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
@@ -26,13 +22,17 @@ function setup() {
     },
   };
   const ctrl = createMainWindowController(host);
-  const hookLog: string[] = [];
-  const hooks: AttachHooks<FakeWin> = {
-    attached: (t) => hookLog.push(`attached:${t.id}`),
-    settled: () => hookLog.push("settled"),
-  };
   const close = (w: FakeWin) => closers.get(w)?.();
-  return { ctrl, shown, hookLog, hooks, close };
+  /**
+   * main.ts의 reattachWindow와 같은 모양: begin → await load → finish.
+   * 컨트롤러가 load를 감싸지 않는 이유는 await 경계 하나 — 감싸면 호출부가 microtask 하나 늦게 돈다(PR #181 리뷰).
+   */
+  const attach = async (t: FakeWin, load: () => Promise<void> = tick) => {
+    ctrl.beginAttach(t);
+    await load();
+    return ctrl.finishAttach(t);
+  };
+  return { ctrl, shown, close, attach };
 }
 
 const quittingStatus: ShellStatus = { state: "quitting" };
@@ -63,9 +63,9 @@ describe("main-window-controller", () => {
   });
 
   it("showShell clears both latches and forwards to showStatus", async () => {
-    const { ctrl, shown, hooks } = setup();
+    const { ctrl, shown, attach } = setup();
     const t = ctrl.open();
-    await ctrl.attach(t, tick, hooks);
+    await attach(t);
     expect(ctrl.updateTarget()).toBe(t);
     await ctrl.showShell(t, quittingStatus);
     expect(ctrl.attached()).toBeNull();
@@ -73,66 +73,59 @@ describe("main-window-controller", () => {
     expect(shown).toEqual([{ target: t, status: quittingStatus }]);
   });
 
-  it("attach raises attached before load and update target after", async () => {
-    const { ctrl, hookLog, hooks } = setup();
+  it("beginAttach raises attached and finishAttach raises the update target", async () => {
+    const { ctrl, attach } = setup();
     const t = ctrl.open();
     let during: { attached: FakeWin | null; update: FakeWin | null } | null = null;
-    const ok = await ctrl.attach(
-      t,
-      async () => {
-        during = { attached: ctrl.attached(), update: ctrl.updateTarget() };
-        await tick();
-      },
-      hooks,
-    );
+    const ok = await attach(t, async () => {
+      during = { attached: ctrl.attached(), update: ctrl.updateTarget() };
+      await tick();
+    });
     expect(during).toEqual({ attached: t, update: null });
     expect(ok).toBe(true);
     expect(ctrl.updateTarget()).toBe(t);
-    expect(hookLog).toEqual(["attached:w1", "settled"]);
   });
 
-  it("showShell during load cancels the attach but still settles", async () => {
-    const { ctrl, hookLog, hooks } = setup();
+  it("finishAttach answers synchronously", () => {
+    // 프라미스를 돌려주면 reattachWindow가 await 경계를 하나 더 지게 된다 — 옛 main.ts와 타이밍이 달라진다.
+    const { ctrl } = setup();
     const t = ctrl.open();
-    const ok = await ctrl.attach(
-      t,
-      async () => {
-        void ctrl.showShell(t, quittingStatus);
-        await tick();
-      },
-      hooks,
-    );
+    ctrl.beginAttach(t);
+    expect(ctrl.finishAttach(t)).toBe(true);
+  });
+
+  it("showShell during load makes finishAttach answer false", async () => {
+    const { ctrl, attach } = setup();
+    const t = ctrl.open();
+    const ok = await attach(t, async () => {
+      void ctrl.showShell(t, quittingStatus);
+      await tick();
+    });
     expect(ok).toBe(false);
     expect(ctrl.attached()).toBeNull();
     expect(ctrl.updateTarget()).toBeNull();
-    expect(hookLog).toEqual(["settled"]);
   });
 
-  it("rejected load propagates and does not settle", async () => {
-    const { ctrl, hookLog, hooks } = setup();
+  it("a rejected load leaves attached raised and the update target down", async () => {
+    // main.ts는 거부되면 finishAttach까지 가지 않는다(await가 던진다) — 그때의 상태다.
+    const { ctrl, attach } = setup();
     const t = ctrl.open();
     await expect(
-      ctrl.attach(
-        t,
-        async () => {
-          await tick();
-          throw new Error("ERR_ABORTED");
-        },
-        hooks,
-      ),
+      attach(t, async () => {
+        await tick();
+        throw new Error("ERR_ABORTED");
+      }),
     ).rejects.toThrow("ERR_ABORTED");
-    expect(hookLog).toEqual([]);
     expect(ctrl.attached()).toBe(t);
     expect(ctrl.updateTarget()).toBeNull();
   });
 
   it("reattach after showShell restores the update target", async () => {
-    const { ctrl, hookLog, hooks } = setup();
+    const { ctrl, attach } = setup();
     const t = ctrl.open();
-    await ctrl.attach(t, tick, hooks);
+    await attach(t);
     await ctrl.showShell(t, quittingStatus);
-    await ctrl.attach(t, tick, hooks);
+    expect(await attach(t)).toBe(true);
     expect(ctrl.updateTarget()).toBe(t);
-    expect(hookLog).toEqual(["attached:w1", "settled", "attached:w1", "settled"]);
   });
 });

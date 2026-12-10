@@ -1274,20 +1274,21 @@ async function reattachWindow(mine: number): Promise<void> {
     });
     return;
   }
-  // 붙이기 전에 attached를 올리고, loadURL 뒤에도 그대로일 때만 updateTarget을 올리는 순서는
-  // mainWindow.attach가 지킨다 (windows/main-window-controller.ts).
-  await mainWindow.attach(target, () => target.loadURL(withUiLanguage(renderer.url, languageBridge.current())), {
-    // 새 버전 알림이 "붙었다"로 읽는 것은 여기서부터다 (Phase 6b-1 스펙 §3-6).
-    attached: (t) => {
-      updateScheduler?.onAttached();
-      languageBridge.attach(t);
-      detection.reevaluate();
-    },
-    // 붙기 전에 넘어진 서비스(번들 python이 없으면 worker는 몇 밀리초 만에 넘어진다)는 그때 실패 화면에
-    // 잠깐 보였을 뿐, 이제 어떤 화면에도 없다. 감독자는 더 낼 상태가 없어 onStatus도 다시 돌지
-    // 않으므로, 붙인 직후 여기서 한 번 더 묻는다.
-    settled: () => statusWindow.reconsider(),
-  });
+  // loadURL이 끝난 뒤에 올리면 그 사이에 들어온 상태 갱신이 방금 붙인 앱 화면을 준비
+  // 화면으로 되돌린다. 붙이기 **전에** 올린다.
+  mainWindow.beginAttach(target);
+  await target.loadURL(withUiLanguage(renderer.url, languageBridge.current()));
+  // 새 버전 알림이 "붙었다"로 읽는 것은 여기서부터다 — loadURL이 성공했고, 그 사이 showShell이
+  // 이 창을 준비 화면으로 되돌리지 않았을 때만 (Phase 6b-1 스펙 §3-6).
+  if (mainWindow.finishAttach(target)) {
+    updateScheduler?.onAttached();
+    languageBridge.attach(target);
+    detection.reevaluate();
+  }
+  // 붙기 전에 넘어진 서비스(번들 python이 없으면 worker는 몇 밀리초 만에 넘어진다)는 그때 실패 화면에
+  // 잠깐 보였을 뿐, 이제 어떤 화면에도 없다. 감독자는 더 낼 상태가 없어 onStatus도 다시 돌지
+  // 않으므로, 붙인 직후 여기서 한 번 더 묻는다.
+  statusWindow.reconsider();
 }
 
 /** 동시 호출을 직렬화한다. 메뉴 재시도와 자동 재시도가 겹칠 수 있다. */
