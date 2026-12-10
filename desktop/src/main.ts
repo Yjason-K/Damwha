@@ -65,7 +65,8 @@ import { createDetectionControl, createRendererCalls, createWatchLoop, setTimer 
 import { makeDetectionStateStore } from "./app/detection-state";
 import { createMeetingDetection, DETECTION_TARGETS } from "./app/meeting-detection";
 import { t } from "./i18n/dictionary";
-import { installMenu, type MenuHandlers } from "./windows/menu";
+import { installMenu } from "./windows/menu";
+import { createMenuWiring } from "./windows/menu-wiring";
 import { makeUiLanguageStore } from "./config/ui-language-store";
 import { pickUiLanguage } from "./i18n/locale";
 import { createLanguageBridge } from "./windows/language-bridge";
@@ -87,8 +88,9 @@ import { buildIdOf, parseBuildInfo, readGeneration } from "./services/postgres/g
 import { checkForUpdate } from "./update/release-check";
 import { makeUpdateStateStore } from "./update/update-state";
 import { currentDialogOptions, failedDialogOptions, newerChoice, newerDialogOptions } from "./update/dialogs";
-import { createUpdateFlow, type UpdateFlow } from "./update/update-flow";
-import { createUpdateScheduler, type UpdateScheduler } from "./update/scheduler";
+import { createUpdateFlow } from "./update/update-flow";
+import { createUpdateScheduler } from "./update/scheduler";
+import { createUpdateWiring } from "./update/update-wiring";
 import { createModalTracker } from "./update/modal-tracker";
 import { createSupervisor } from "./services/supervisor";
 import { verifyOwnListener as checkOwnListener } from "./process/own-listener";
@@ -200,13 +202,56 @@ let lastStatusLine = "";
 let retryCount = 0;
 let retryTimer: NodeJS.Timeout | null = null;
 /**
- * 새 버전 알림 (Phase 6b-1 스펙 §4.4). 둘 다 단일 인스턴스 분기 안(whenReady)에서 한 번 만든다.
- * 붙은 창(updateTarget)은 mainWindow가 든다.
+ * 새 버전 알림 (Phase 6b-1 스펙 §4.4). 플로우·스케줄러는 update/update-wiring이 소유하고, 단일 인스턴스 분기
+ * 안(whenReady)의 `updates.init()`에서 한 번 만든다. 붙은 창(updateTarget)은 mainWindow가 든다.
  * - modals: 다른 앱 모달(ask·재시작 안내). 자동 알림이 그 위에 겹치지 않게 한다.
  */
-let updateFlow: UpdateFlow | null = null;
-let updateScheduler: UpdateScheduler | null = null;
 const modals = createModalTracker();
+const updates = createUpdateWiring({
+  createFlow: () => {
+    const updateState = makeUpdateStateStore(app.getPath("userData"), appendSupervisorLog);
+    /** 알림을 붙일 창 — 붙은 창, 없으면 전역 창, 없으면 부모 없이(ask()와 같다). */
+    const updateParent = (): BrowserWindow | null => {
+      for (const w of [mainWindow.updateTarget(), mainWindow.current()]) if (w !== null && !w.isDestroyed()) return w;
+      return null;
+    };
+    const showUpdateBox = (options: Electron.MessageBoxOptions) => {
+      const parent = updateParent();
+      return parent === null ? dialog.showMessageBox(options) : dialog.showMessageBox(parent, options);
+    };
+    return createUpdateFlow(
+      {
+        check: () => checkForUpdate(app.getVersion(), { fetch: (url, init) => fetch(url, init), now: Date.now }),
+        now: Date.now,
+        isAttached: () => isRendererAlive(attachedRenderer()) && mainWindow.updateTarget() === mainWindow.attached(),
+        isRecording: () => {
+          const target = mainWindow.updateTarget();
+          return target === null ? Promise.resolve(false) : isRecordingIn(target);
+        },
+        isShuttingDown: () => quitCoordinator.isQuitting() || flows.running() !== null,
+        isOtherModalOpen: () => modals.isOpen(),
+        loadSkipped: () => updateState.loadSkipped(),
+        saveSkipped: (v) => updateState.saveSkipped(v),
+        showNewer: async ({ current, latest }) =>
+          newerChoice((await showUpdateBox(newerDialogOptions(current, latest))).response),
+        showInfo: async (info) => {
+          await showUpdateBox(info.kind === "current" ? currentDialogOptions(info.current) : failedDialogOptions(info.detail));
+        },
+        openExternal: (url) => shell.openExternal(url),
+        log: appendSupervisorLog,
+      },
+      app.getVersion(),
+    );
+  },
+  createScheduler: (run) =>
+    createUpdateScheduler({
+      packaged: app.isPackaged,
+      override: process.env.DAMWHA_UPDATE_CHECK_INTERVAL_MS,
+      run,
+      log: appendSupervisorLog,
+    }),
+  log: appendSupervisorLog,
+});
 /**
  * ⌘Q의 흐름과 ⌘W의 흐름이 **공유하는** 래치 한 벌. 둘은 같은 창·같은 녹음을 상대하므로 도는
  * 흐름은 언제나 0개 아니면 1개다 — 판정과 수명은 quit-flow.ts의 createFlowLatch에 있다.
@@ -238,7 +283,7 @@ const quitCoordinator = createQuitCoordinator({
     clearInterval(readinessTimer);
     // 업데이트 확인 타이머도 여기서 끈다. before-quit이 아니다 — 종료 확인에서 "취소"하면 앱은
     // 계속 살고, 그때 타이머가 죽어 있으면 자동 확인이 영영 돌지 않는다 (Phase 6b-1 스펙 §3-7).
-    updateScheduler?.dispose();
+    updates.dispose();
     systemAudio.stopAll();
     detectionControl.dispose();
     detectWindow.dispose();
@@ -338,7 +383,6 @@ let actionNotice: string | null = null;
 const guardIo = createIoTracker();
 /** 감독자 없이 던진 마지막 기동 실패. 창 재열기가 manual 실패를 자동 재시도하지 않게 한다 (§5.2 "가드 실패의 상태"). */
 let lastStartFailure: unknown = null;
-let menuHandlers: MenuHandlers | null = null;
 /**
  * config.json으로 정해진 DB 모드. `launchCtx`는 감독자를 만든 **뒤**에야 대입되므로(currentDatabaseMode) 가드 직후의
  * 메뉴 판정에는 쓸 수 없다 — 모드를 모르면 되돌리기를 막는다(계획 검증 [3]).
@@ -367,14 +411,15 @@ function restoreAllowedNow(): boolean {
   });
 }
 
-function refreshMenu(): void {
-  if (menuHandlers === null) return;
-  installMenu(menuHandlers, {
+/** 앱 메뉴 — 핸들러는 whenReady 안에서 넣는다(windows/menu-wiring). 그 전의 refresh()는 무동작이다. */
+const appMenu = createMenuWiring({
+  install: installMenu,
+  state: () => ({
     restoreEnabled: restoreAllowedNow(),
     language: languageBridge.current(),
     meetingDetection: detectionStore.enabled(),
-  });
-}
+  }),
+});
 
 /** 앱이 정한 API origin. 감독자의 런타임에서 읽는다 — 전역 변수를 따로 두면 갈린다. */
 function currentApiOrigin(): string | null {
@@ -911,7 +956,7 @@ const languageBridge = createLanguageBridge<BrowserWindow>({
   initial: () =>
     makeUiLanguageStore(app.getPath("userData")).read() ?? pickUiLanguage(app.getPreferredSystemLanguages()),
   save: (lang) => makeUiLanguageStore(app.getPath("userData")).write(lang),
-  onChange: () => refreshMenu(),
+  onChange: () => appMenu.refresh(),
   log: appendSupervisorLog,
 });
 
@@ -1344,7 +1389,7 @@ async function reattachWindow(mine: number): Promise<void> {
   // 새 버전 알림이 "붙었다"로 읽는 것은 여기서부터다 — loadURL이 성공했고, 그 사이 showShell이
   // 이 창을 준비 화면으로 되돌리지 않았을 때만 (Phase 6b-1 스펙 §3-6).
   if (mainWindow.finishAttach(target)) {
-    updateScheduler?.onAttached();
+    updates.onAttached();
     languageBridge.attach(target);
     detection.reevaluate();
   }
@@ -1622,7 +1667,7 @@ async function passDataGuard(mine: number, layout: PgLayout, binaries: PgBinarie
       out = await guardOnce(layout, binaries, external, "advance", new AbortController().signal);
     } finally {
       // 거부로 끝나도 메뉴를 새로 그린다 (§7.1) — 저널이 남았으면 되돌리기를 막아야 한다.
-      refreshMenu();
+      appMenu.refresh();
     }
     if (out.kind === "proceed") {
       if (out.notice !== null) {
@@ -1737,7 +1782,7 @@ async function createSupervisorFor(mine: number): Promise<boolean> {
   // 데이터 가드 (Phase 6b-2 스펙 §5.2) — 감독자가 postgres를 launch하기 전에 반드시 통과한다. 고아를 내린 뒤라
   // 스토리지에 쓰는 앱 소유 프로세스가 없다(reapBeforeStart가 생존자를 거부한다). layout·binaries·mode가
   // reapBeforeStart보다 뒤에 정의되므로 그 바로 다음, 감독자 조립(embeddedPostgresSpec) 전에 둔다.
-  // knownDbMode를 가드 **전에** 채운다 — 가드 안의 refreshMenu()가 외부 모드를 알아야 한다.
+  // knownDbMode를 가드 **전에** 채운다 — 가드 안의 appMenu.refresh()가 외부 모드를 알아야 한다.
   knownDbMode = mode.kind;
   if (!(await passDataGuard(mine, layout, binaries, mode.kind === "external"))) return false;
   // 가드를 기다리는 동안 종료(stopServices)나 새 기동이 끼었으면 감독자를 세우지 않는다.
@@ -1766,7 +1811,7 @@ async function createSupervisorFor(mine: number): Promise<boolean> {
               // "refuse"에서는 보류가 나올 수 없다 — 타입을 좁히는 가드다.
               if (out.kind === "hold") throw new ServiceFailure(CAUSES.restorePending.text(), "manual");
             } finally {
-              refreshMenu();
+              appMenu.refresh();
             }
           },
         });
@@ -1894,49 +1939,7 @@ if (!app.requestSingleInstanceLock()) {
   });
 
   app.whenReady().then(async () => {
-    const updateState = makeUpdateStateStore(app.getPath("userData"), appendSupervisorLog);
-    /** 알림을 붙일 창 — 붙은 창, 없으면 전역 창, 없으면 부모 없이(ask()와 같다). */
-    const updateParent = (): BrowserWindow | null => {
-      for (const w of [mainWindow.updateTarget(), mainWindow.current()]) if (w !== null && !w.isDestroyed()) return w;
-      return null;
-    };
-    const showUpdateBox = (options: Electron.MessageBoxOptions) => {
-      const parent = updateParent();
-      return parent === null ? dialog.showMessageBox(options) : dialog.showMessageBox(parent, options);
-    };
-    updateFlow = createUpdateFlow(
-      {
-        check: () => checkForUpdate(app.getVersion(), { fetch: (url, init) => fetch(url, init), now: Date.now }),
-        now: Date.now,
-        isAttached: () => isRendererAlive(attachedRenderer()) && mainWindow.updateTarget() === mainWindow.attached(),
-        isRecording: () => {
-          const target = mainWindow.updateTarget();
-          return target === null ? Promise.resolve(false) : isRecordingIn(target);
-        },
-        isShuttingDown: () => quitCoordinator.isQuitting() || flows.running() !== null,
-        isOtherModalOpen: () => modals.isOpen(),
-        loadSkipped: () => updateState.loadSkipped(),
-        saveSkipped: (v) => updateState.saveSkipped(v),
-        showNewer: async ({ current, latest }) =>
-          newerChoice((await showUpdateBox(newerDialogOptions(current, latest))).response),
-        showInfo: async (info) => {
-          await showUpdateBox(info.kind === "current" ? currentDialogOptions(info.current) : failedDialogOptions(info.detail));
-        },
-        openExternal: (url) => shell.openExternal(url),
-        log: appendSupervisorLog,
-      },
-      app.getVersion(),
-    );
-    updateScheduler = createUpdateScheduler({
-      packaged: app.isPackaged,
-      override: process.env.DAMWHA_UPDATE_CHECK_INTERVAL_MS,
-      run: () => {
-        void updateFlow?.autoCheck().catch((e: unknown) => {
-          appendSupervisorLog(`자동 업데이트 확인 중 예외 — ${reasonOf(e)}`);
-        });
-      },
-      log: appendSupervisorLog,
-    });
+    updates.init();
     applyPermissionBoundary(allowedOrigins);
     protocol.handle(SYSTEM_AUDIO_SCHEME, (request) => systemAudio.handle(request));
     // 시스템 오디오 관문 — 호출 프레임이 허용 origin이 아니면(프레임이 없으면) 처리기에 닿기 전에 끊는다(이슈 122).
@@ -1952,7 +1955,7 @@ if (!app.requestSingleInstanceLock()) {
       });
       protocol.handle(APP_SCHEME, (request) => appProtocol.handle(request));
     }
-    menuHandlers = {
+    appMenu.setHandlers({
       onRetry: () => {
         // 판정(종료 중이면 무시, 창이 없으면 창부터)은 window-flow.ts의 decideMenuRetry에 있다.
         const w = mainWindow.current();
@@ -1980,15 +1983,11 @@ if (!app.requestSingleInstanceLock()) {
           })
           .catch((e: unknown) => appendSupervisorLog(`로그 폴더를 열지 못함 — ${reasonOf(e)}`));
       },
-      onCheckForUpdates: () => {
-        void updateFlow?.manualCheck().catch((e: unknown) => {
-          appendSupervisorLog(`업데이트 확인 중 예외 — ${reasonOf(e)}`);
-        });
-      },
+      onCheckForUpdates: () => updates.manualCheck(),
       onToggleMeetingDetection: (on) => {
         detectionStore.setEnabled(on);
         detectionControl.setEnabled(on);
-        refreshMenu();
+        appMenu.refresh();
       },
       onRestore: () => {
         void (async () => {
@@ -2006,8 +2005,8 @@ if (!app.requestSingleInstanceLock()) {
           app.quit();
         })().catch((e: unknown) => appendSupervisorLog(`되돌리기 시작 중 예외 — ${reasonOf(e)}`));
       },
-    };
-    refreshMenu();
+    });
+    appMenu.refresh();
     powerMonitor.on("suspend", () => detectionControl.suspend("sleep"));
     powerMonitor.on("resume", () => detectionControl.resume("sleep"));
     screen.on("display-removed", () => pillWindow.refit());
