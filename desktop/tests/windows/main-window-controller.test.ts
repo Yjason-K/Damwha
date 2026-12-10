@@ -1,0 +1,131 @@
+import { describe, expect, it } from "vitest";
+import { createMainWindowController, type MainWindowHost } from "../../src/windows/main-window-controller";
+import type { ShellStatus } from "../../src/windows/shell-window";
+
+const tick = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
+
+interface FakeWin {
+  id: string;
+}
+
+/** 잎만 가짜다. closed는 테스트가 직접 쏜다 — Electron에서 그 이벤트가 언제 오는지는 우리가 정하지 않는다. */
+function setup() {
+  let made = 0;
+  const closers = new Map<FakeWin, () => void>();
+  const shown: Array<{ target: FakeWin; status: ShellStatus }> = [];
+  const host: MainWindowHost<FakeWin> = {
+    create: () => ({ id: `w${++made}` }),
+    onClosed: (win, cb) => closers.set(win, cb),
+    showStatus: async (target, status) => {
+      shown.push({ target, status });
+      await tick();
+    },
+  };
+  const ctrl = createMainWindowController(host);
+  const close = (w: FakeWin) => closers.get(w)?.();
+  /**
+   * main.ts의 reattachWindow와 같은 모양: begin → await load → finish.
+   * 컨트롤러가 load를 감싸지 않는 이유는 await 경계 하나 — 감싸면 호출부가 microtask 하나 늦게 돈다(PR #181 리뷰).
+   */
+  const attach = async (t: FakeWin, load: () => Promise<void> = tick) => {
+    ctrl.beginAttach(t);
+    await load();
+    return ctrl.finishAttach(t);
+  };
+  return { ctrl, shown, close, attach };
+}
+
+const quittingStatus: ShellStatus = { state: "quitting" };
+
+describe("main-window-controller", () => {
+  it("open sets current and returns the created window", () => {
+    const { ctrl } = setup();
+    const w = ctrl.open();
+    expect(w.id).toBe("w1");
+    expect(ctrl.current()).toBe(w);
+  });
+
+  it("closed of an older window does not clear the newer one", () => {
+    const { ctrl, close } = setup();
+    const a = ctrl.open();
+    const b = ctrl.open();
+    close(a);
+    expect(ctrl.current()).toBe(b);
+    close(b);
+    expect(ctrl.current()).toBeNull();
+  });
+
+  it("current returns the window until closed fires", () => {
+    // 파괴 판정은 부르는 쪽(main.ts의 isDestroyed)이 한다 — 컨트롤러는 closed만 본다.
+    const { ctrl } = setup();
+    const w = ctrl.open();
+    expect(ctrl.current()).toBe(w);
+  });
+
+  it("showShell clears both latches and forwards to showStatus", async () => {
+    const { ctrl, shown, attach } = setup();
+    const t = ctrl.open();
+    await attach(t);
+    expect(ctrl.updateTarget()).toBe(t);
+    await ctrl.showShell(t, quittingStatus);
+    expect(ctrl.attached()).toBeNull();
+    expect(ctrl.updateTarget()).toBeNull();
+    expect(shown).toEqual([{ target: t, status: quittingStatus }]);
+  });
+
+  it("beginAttach raises attached and finishAttach raises the update target", async () => {
+    const { ctrl, attach } = setup();
+    const t = ctrl.open();
+    let during: { attached: FakeWin | null; update: FakeWin | null } | null = null;
+    const ok = await attach(t, async () => {
+      during = { attached: ctrl.attached(), update: ctrl.updateTarget() };
+      await tick();
+    });
+    expect(during).toEqual({ attached: t, update: null });
+    expect(ok).toBe(true);
+    expect(ctrl.updateTarget()).toBe(t);
+  });
+
+  it("finishAttach answers synchronously", () => {
+    // 프라미스를 돌려주면 reattachWindow가 await 경계를 하나 더 지게 된다 — 옛 main.ts와 타이밍이 달라진다.
+    const { ctrl } = setup();
+    const t = ctrl.open();
+    ctrl.beginAttach(t);
+    expect(ctrl.finishAttach(t)).toBe(true);
+  });
+
+  it("showShell during load makes finishAttach answer false", async () => {
+    const { ctrl, attach } = setup();
+    const t = ctrl.open();
+    const ok = await attach(t, async () => {
+      void ctrl.showShell(t, quittingStatus);
+      await tick();
+    });
+    expect(ok).toBe(false);
+    expect(ctrl.attached()).toBeNull();
+    expect(ctrl.updateTarget()).toBeNull();
+  });
+
+  it("a rejected load leaves attached raised and the update target down", async () => {
+    // main.ts는 거부되면 finishAttach까지 가지 않는다(await가 던진다) — 그때의 상태다.
+    const { ctrl, attach } = setup();
+    const t = ctrl.open();
+    await expect(
+      attach(t, async () => {
+        await tick();
+        throw new Error("ERR_ABORTED");
+      }),
+    ).rejects.toThrow("ERR_ABORTED");
+    expect(ctrl.attached()).toBe(t);
+    expect(ctrl.updateTarget()).toBeNull();
+  });
+
+  it("reattach after showShell restores the update target", async () => {
+    const { ctrl, attach } = setup();
+    const t = ctrl.open();
+    await attach(t);
+    await ctrl.showShell(t, quittingStatus);
+    expect(await attach(t)).toBe(true);
+    expect(ctrl.updateTarget()).toBe(t);
+  });
+});

@@ -23,6 +23,7 @@ import {
   type ShellStatus,
 } from "./windows/shell-window";
 import { windowBackground } from "./windows/window-background";
+import { createMainWindowController } from "./windows/main-window-controller";
 import { ServiceFailure } from "./services/failure";
 import { CAUSES } from "./diagnostics/causes";
 import {
@@ -177,7 +178,15 @@ const RENDERER_ASK_TIMEOUT_MS = 3_000;
  */
 const QUIT_SCREEN_TIMEOUT_MS = 5_000;
 
-let win: BrowserWindow | null = null;
+/**
+ * 메인 창과 담화 화면 부착 상태 — current·attached·updateTarget의 뜻과 규칙은
+ * windows/main-window-controller.ts에 있다 (이슈 #177 1단계).
+ */
+const mainWindow = createMainWindowController<BrowserWindow>({
+  create: createWindow,
+  onClosed: (w, cb) => w.on("closed", cb),
+  showStatus,
+});
 /** dev에서만 쓰인다. packaged는 API 자신의 origin을 로드하므로 Vite가 없다. */
 let vite: ProcessHandle | null = null;
 /**
@@ -187,26 +196,17 @@ let vite: ProcessHandle | null = null;
 let viteApiBase: string | null = null;
 /** 이번 실행이 쓰는 저장소 체크아웃. dev만 갖는다 — resolveRepoRoot가 정하고 Vite 기동도 이것을 쓴다. */
 let repoRoot: string | null = null;
-/**
- * 담화 화면을 붙여 둔 창. boolean이 아니라 **창 자체**를 드는 이유는 shell-latch.ts에 있다 —
- * 창이 닫히거나 갈리면 이 값은 자동으로 낡고, mayRenderShell이 그것을 본다. boolean 래치는
- * 자기가 기술하는 창보다 오래 살아서, 창을 한 번 닫으면 그 뒤 어떤 상태도 화면에 닿지
- * 못했다 (Task 12 리뷰 Critical-1).
- */
-let attachedWindow: BrowserWindow | null = null;
 let lastStatusLine = "";
 let retryCount = 0;
 let retryTimer: NodeJS.Timeout | null = null;
 let quitting = false;
 /**
- * 새 버전 알림 (Phase 6b-1 스펙 §4.4). 셋 다 단일 인스턴스 분기 안(whenReady)에서 한 번 만든다.
- * - updateAttached: 담화 화면이 **실제로** 붙은 창. attachedWindow는 loadURL 전에 서므로 그 증거가
- *   못 된다(스펙 §3-6) — loadURL이 성공한 뒤에만 여기 둔다. showShell이 둘을 함께 지운다.
+ * 새 버전 알림 (Phase 6b-1 스펙 §4.4). 둘 다 단일 인스턴스 분기 안(whenReady)에서 한 번 만든다.
+ * 붙은 창(updateTarget)은 mainWindow가 든다.
  * - modals: 다른 앱 모달(ask·재시작 안내). 자동 알림이 그 위에 겹치지 않게 한다.
  */
 let updateFlow: UpdateFlow | null = null;
 let updateScheduler: UpdateScheduler | null = null;
-let updateAttached: BrowserWindow | null = null;
 const modals = createModalTracker();
 /**
  * ⌘Q의 흐름과 ⌘W의 흐름이 **공유하는** 래치 한 벌. 둘은 같은 창·같은 녹음을 상대하므로 도는
@@ -411,10 +411,10 @@ function createWindow(): BrowserWindow {
   applyNavigationBoundary(created, allowedOrigins);
   stopOnRendererReset(created.webContents, () => systemAudio.stopAll());
   // ⌘R 뒤의 새 문서는 새 __damwha_desktop을 갖는다 — 다시 붙여야 화면 언어 다리가 새 문서에 닿는다.
-  // 첫 로드는 reattachWindow가 붙인다(그때는 아직 updateAttached가 서기 전이라 여기서는 건너뛴다).
-  // 셸 화면(file://)으로 돌아간 창은 showShell이 updateAttached를 null로 내리므로 붙지 않는다.
+  // 첫 로드는 reattachWindow가 붙인다(그때는 아직 updateTarget이 서기 전이라 여기서는 건너뛴다).
+  // 셸 화면(file://)으로 돌아간 창은 showShell이 updateTarget을 null로 내리므로 붙지 않는다.
   created.webContents.on("did-finish-load", () => {
-    if (updateAttached === created && !created.isDestroyed()) {
+    if (mainWindow.updateTarget() === created && !created.isDestroyed()) {
       languageBridge.attach(created);
       detection.reevaluate();
     }
@@ -458,12 +458,7 @@ function createWindow(): BrowserWindow {
  * 한쪽만 고치는 사고가 정확히 리뷰 Important-3이었다. 창 생성은 이 한 자리뿐이다.
  */
 function openWindow(): BrowserWindow {
-  const created = createWindow();
-  win = created;
-  created.on("closed", () => {
-    // 더 새 창이 이미 전역을 차지했으면 그것을 지우지 않는다.
-    if (win === created) win = null;
-  });
+  const created = mainWindow.open();
 
   // 창 닫기 ≠ 종료. 다만 창을 닫으면 렌더러가 죽어 녹음이 끊기므로, 녹음 중에만 ⌘Q와 같은
   // 확인과 같은 핸드셰이크를 건다 (스펙 §6.10). 분석 중에는 아무것도 하지 않는다 — 창을
@@ -554,9 +549,7 @@ function openWindow(): BrowserWindow {
  * 셸 화면을 보고 있다는 사실을 renderStatus가 알아야, 그 뒤의 상태 변화가 화면에 닿는다.
  */
 function showShell(target: BrowserWindow, status: ShellStatus): Promise<void> {
-  attachedWindow = null;
-  updateAttached = null;
-  return showStatus(target, status);
+  return mainWindow.showShell(target, status);
 }
 
 function cancelRetry(): void {
@@ -575,7 +568,7 @@ function cancelRetry(): void {
  * 근거는 그 모듈의 주석에 있다.
  */
 function activeWindow(mine: number): BrowserWindow | null {
-  const current = win;
+  const current = mainWindow.current();
   const may = maySpawnServices({
     quitting,
     generation,
@@ -639,7 +632,7 @@ function rendererOf(target: BrowserWindow): RendererTarget {
   };
 }
 
-/** 녹음 중인가. 전역 `win`이 아니라 창을 받는다 — 창 닫기 경로는 닫히려는 **그 창**에 물어야 한다. */
+/** 녹음 중인가. 전역 창(`mainWindow.current()`)이 아니라 창을 받는다 — 창 닫기 경로는 닫히려는 **그 창**에 물어야 한다. */
 function isRecordingIn(target: BrowserWindow): Promise<boolean> {
   return isRecordingInRenderer(rendererOf(target), {
     timeoutMs: RENDERER_ASK_TIMEOUT_MS,
@@ -669,7 +662,7 @@ function flushNotesIn(target: BrowserWindow): Promise<void> {
  */
 function ask(
   options: Electron.MessageBoxOptions,
-  parent: BrowserWindow | null = win,
+  parent: BrowserWindow | null = mainWindow.current(),
 ): Promise<Electron.MessageBoxReturnValue> {
   const target = parent !== null && !parent.isDestroyed() ? parent : null;
   return modals.track(target === null ? dialog.showMessageBox(options) : dialog.showMessageBox(target, options));
@@ -826,12 +819,14 @@ const statusWindow = createStatusWindow<BrowserWindow>({
   run: (w, script) => w.webContents.executeJavaScript(script),
   view: () => servicesViewNow(),
   statuses: () => supervisor?.statuses() ?? [],
-  mayAutoOpen: () =>
-    mayAutoOpen({
+  mayAutoOpen: () => {
+    const w = mainWindow.current();
+    return mayAutoOpen({
       quitting,
-      hasWindow: win !== null && !win.isDestroyed(),
-      rendererAttached: win !== null && !win.isDestroyed() && !mayRenderShell(attachedWindow, win),
-    }),
+      hasWindow: w !== null && !w.isDestroyed(),
+      rendererAttached: w !== null && !w.isDestroyed() && !mayRenderShell(mainWindow.attached(), w),
+    });
+  },
   onAction: (action) => handleServicesAction(action),
   // 묻는 고리가 끝났다 — 창은 떠 있는데 버튼이 죽었다. 로그에만 적으면 사람은 그 사실을 알 길이
   // 없다. 화면이 마지막으로 그려질 때 이 줄을 얹는다.
@@ -861,11 +856,11 @@ const languageBridge = createLanguageBridge<BrowserWindow>({
 const detectionStore = makeDetectionStateStore(app.getPath("userData"), appendSupervisorLog);
 
 /**
- * 붙은 창을 렌더러 호출의 대상으로 (이슈 107 DCS-7) — 판단은 windows/renderer-call.ts. `updateAttached`는 렌더러가
+ * 붙은 창을 렌더러 호출의 대상으로 (이슈 107 DCS-7) — 판단은 windows/renderer-call.ts. 붙은 창(`updateTarget`)은 렌더러가
  * 죽어도 내리지 않는다: 대화상자의 "다시 불러오기"가 같은 창을 되살리고 did-finish-load가 감지를 다시 판단한다.
  */
 function attachedRenderer(): LiveRenderer | null {
-  const target = updateAttached;
+  const target = mainWindow.updateTarget();
   if (target === null) return null;
   return {
     isDestroyed: () => target.isDestroyed(),
@@ -914,14 +909,17 @@ const detection = createMeetingDetection({
   },
   ...createRendererCalls({
     run: runInAttached,
-    stopRecording: () =>
-      updateAttached === null
+    stopRecording: () => {
+      const target = mainWindow.updateTarget();
+      return target === null
         ? Promise.resolve({ stopped: false, reason: "창이 이미 없어요." })
-        : stopRecordingIn(updateAttached),
+        : stopRecordingIn(target);
+    },
     reveal: () => {
-      if (updateAttached === null || updateAttached.isDestroyed()) return;
-      updateAttached.show();
-      updateAttached.focus();
+      const target = mainWindow.updateTarget();
+      if (target === null || target.isDestroyed()) return;
+      target.show();
+      target.focus();
       // 사용자가 카드를 직접 눌렀다 — 다른 앱(Zoom)이 활성이어도 가져온다.
       app.focus({ steal: true });
     },
@@ -1249,7 +1247,7 @@ function renderStatus(statuses: ServiceStatus[]): void {
   feedApiFile(statuses);
   const target = activeWindow(generation);
   if (target === null) return;
-  if (!mayRenderShell(attachedWindow, target)) return;
+  if (!mayRenderShell(mainWindow.attached(), target)) return;
   void showShell(target, shellStatusOf()).catch(() => undefined);
 }
 
@@ -1278,12 +1276,11 @@ async function reattachWindow(mine: number): Promise<void> {
   }
   // loadURL이 끝난 뒤에 올리면 그 사이에 들어온 상태 갱신이 방금 붙인 앱 화면을 준비
   // 화면으로 되돌린다. 붙이기 **전에** 올린다.
-  attachedWindow = target;
+  mainWindow.beginAttach(target);
   await target.loadURL(withUiLanguage(renderer.url, languageBridge.current()));
   // 새 버전 알림이 "붙었다"로 읽는 것은 여기서부터다 — loadURL이 성공했고, 그 사이 showShell이
   // 이 창을 준비 화면으로 되돌리지 않았을 때만 (Phase 6b-1 스펙 §3-6).
-  if (attachedWindow === target) {
-    updateAttached = target;
+  if (mainWindow.finishAttach(target)) {
     updateScheduler?.onAttached();
     languageBridge.attach(target);
     detection.reevaluate();
@@ -1334,7 +1331,8 @@ async function reportFailure(mine: number, what: string, e: unknown): Promise<vo
  * 정지와 같은 모양이고, 이번 문은 사용자가 직접 고치는 파일(`config.json`)에서 열린다.
  */
 async function startOnce(): Promise<void> {
-  if (win === null || win.isDestroyed()) return;
+  const w = mainWindow.current();
+  if (w === null || w.isDestroyed()) return;
   generation += 1;
   const mine = generation;
   try {
@@ -1824,18 +1822,19 @@ if (!app.requestSingleInstanceLock()) {
     if (line !== null) appendSupervisorLog(line);
   });
   app.on("second-instance", () => {
-    // activate와 같은 가드. 'closed'가 win을 null로 만들기 전에도 창은 파괴돼 있을 수 있고
+    // activate와 같은 가드. 'closed'가 창을 내리기 전에도 창은 파괴돼 있을 수 있고
     // (spawn-guard.ts), 그때 isMinimized()가 동기로 던지면 main의 uncaught exception이다.
-    if (win === null || win.isDestroyed()) return;
-    if (win.isMinimized()) win.restore();
-    win.focus();
+    const w = mainWindow.current();
+    if (w === null || w.isDestroyed()) return;
+    if (w.isMinimized()) w.restore();
+    w.focus();
   });
 
   app.whenReady().then(async () => {
     const updateState = makeUpdateStateStore(app.getPath("userData"), appendSupervisorLog);
     /** 알림을 붙일 창 — 붙은 창, 없으면 전역 창, 없으면 부모 없이(ask()와 같다). */
     const updateParent = (): BrowserWindow | null => {
-      for (const w of [updateAttached, win]) if (w !== null && !w.isDestroyed()) return w;
+      for (const w of [mainWindow.updateTarget(), mainWindow.current()]) if (w !== null && !w.isDestroyed()) return w;
       return null;
     };
     const showUpdateBox = (options: Electron.MessageBoxOptions) => {
@@ -1846,8 +1845,11 @@ if (!app.requestSingleInstanceLock()) {
       {
         check: () => checkForUpdate(app.getVersion(), { fetch: (url, init) => fetch(url, init), now: Date.now }),
         now: Date.now,
-        isAttached: () => isRendererAlive(attachedRenderer()) && updateAttached === attachedWindow,
-        isRecording: () => (updateAttached === null ? Promise.resolve(false) : isRecordingIn(updateAttached)),
+        isAttached: () => isRendererAlive(attachedRenderer()) && mainWindow.updateTarget() === mainWindow.attached(),
+        isRecording: () => {
+          const target = mainWindow.updateTarget();
+          return target === null ? Promise.resolve(false) : isRecordingIn(target);
+        },
         isShuttingDown: () => quitting || flows.running() !== null,
         isOtherModalOpen: () => modals.isOpen(),
         loadSkipped: () => updateState.loadSkipped(),
@@ -1890,7 +1892,8 @@ if (!app.requestSingleInstanceLock()) {
     menuHandlers = {
       onRetry: () => {
         // 판정(종료 중이면 무시, 창이 없으면 창부터)은 window-flow.ts의 decideMenuRetry에 있다.
-        const plan = decideMenuRetry({ quitting, hasWindow: win !== null && !win.isDestroyed() });
+        const w = mainWindow.current();
+        const plan = decideMenuRetry({ quitting, hasWindow: w !== null && !w.isDestroyed() });
         if (plan === "ignore") return;
         retryCount = 0;
         cancelRetry();
@@ -1931,7 +1934,8 @@ if (!app.requestSingleInstanceLock()) {
           if (!restoreAllowedNow()) return;
           const snaps = restorableSnapshots(layout.snapshots, PG_MAJOR);
           const d = confirmRestoreDialog(snaps, localTime);
-          const target = win !== null && !win.isDestroyed() ? win : null;
+          const w = mainWindow.current();
+          const target = w !== null && !w.isDestroyed() ? w : null;
           const { response } = await modals.track(target === null ? dialog.showMessageBox(d.options) : dialog.showMessageBox(target, d.options));
           const sid = d.choices[response] ?? null;
           if (sid === null) return;
@@ -1957,9 +1961,10 @@ if (!app.requestSingleInstanceLock()) {
   });
 
   app.on("activate", () => {
-    if (win !== null && !win.isDestroyed()) {
-      win.show();
-      win.focus();
+    const w = mainWindow.current();
+    if (w !== null && !w.isDestroyed()) {
+      w.show();
+      w.focus();
       return;
     }
     // 마무리 중에는 새 창을 만들지 않는다. 자식은 어차피 되살아나지 않지만(spawn-guard가
@@ -2028,10 +2033,13 @@ if (!app.requestSingleInstanceLock()) {
     // beginQuit이 아니라 여기다 — 그 앞의 녹음 조회·확인 대기 중에 카드 시작이 끼어들면 안 된다.
     detectionControl.suspend("quit");
     void runQuitFlow({
-      inFlight: async () => ({
-        recording: win !== null && (await isRecordingIn(win)),
-        analysing: await isAnalysing(),
-      }),
+      inFlight: async () => {
+        const w = mainWindow.current();
+        return {
+          recording: w !== null && (await isRecordingIn(w)),
+          analysing: await isAnalysing(),
+        };
+      },
       confirm: confirmQuit,
       captureDescendants: captureWorkerDescendants,
       beginQuit: () => {
@@ -2050,16 +2058,19 @@ if (!app.requestSingleInstanceLock()) {
       },
       // activeWindow를 쓰지 않는다 — quitting이 이미 참이라 그것은 항상 null을 돌려준다
       // (spawn-guard). 여기서 보고 싶은 것은 "지금 창이 있는가"뿐이다.
-      showQuitting: () =>
-        win === null || win.isDestroyed()
-          ? Promise.resolve()
-          : showShell(win, { state: "quitting" }),
-      stopRecording: () =>
-        win === null
-          ? Promise.resolve({ stopped: false, reason: "창이 이미 없어요." })
-          : stopRecordingIn(win),
+      showQuitting: () => {
+        const w = mainWindow.current();
+        return w === null || w.isDestroyed() ? Promise.resolve() : showShell(w, { state: "quitting" });
+      },
+      stopRecording: () => {
+        const w = mainWindow.current();
+        return w === null ? Promise.resolve({ stopped: false, reason: "창이 이미 없어요." }) : stopRecordingIn(w);
+      },
       handshakeTimeoutMs: HANDSHAKE_TIMEOUT_MS,
-      flushNotes: () => (win === null ? Promise.resolve() : flushNotesIn(win)),
+      flushNotes: () => {
+        const w = mainWindow.current();
+        return w === null ? Promise.resolve() : flushNotesIn(w);
+      },
       noteFlushTimeoutMs: NOTE_FLUSH_TIMEOUT_MS,
       screenTimeoutMs: QUIT_SCREEN_TIMEOUT_MS,
       stopServices,
