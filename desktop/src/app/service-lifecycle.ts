@@ -67,7 +67,7 @@ export interface LifecycleHost<W, S extends LifecycleSupervisor, P, A> {
   /** 스트림이 열리기 전의 로그 회전. */
   rotateLogs(): void;
   knownTrees(ctx: LaunchCtx): KnownTree[];
-  reapBeforeStart(runId: string, trees: KnownTree[]): Promise<void>;
+  reapBeforeStart(runId: string, trees: KnownTree[]): Promise<unknown>;
   /** 데이터 가드와 보류 대화상자 (true = 기동을 잇는다). */
   passDataGuard(mine: number, external: boolean): Promise<boolean>;
   /** readiness 리더(4b 상태)·postgres 스펙·마이그레이션 게이트. */
