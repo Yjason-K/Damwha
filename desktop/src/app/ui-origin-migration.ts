@@ -75,3 +75,21 @@ export async function runUiOriginMigration(d: UiOriginMigrationDeps): Promise<Mi
     ac.abort();
   }
 }
+
+/**
+ * 실행당 한 번 도는 이전과 그 진행 여부 (이슈 #177 4b단계 — main.ts의 uiMigrating·uiMigration에서 옮겼다).
+ * 첫 화면 로드 전에 끝까지 기다린다(실패해도 화면은 띄운다 — 거부를 삼킨다).
+ */
+export function createUiMigrationOnce(start: (setMigrating: (on: boolean) => void) => Promise<unknown>) {
+  /** 옛 origin의 화면 설정을 옮기는 동안만 `__migrate`를 연다. */
+  let uiMigrating = false;
+  /** 이번 실행에서 한 번만. */
+  let uiMigration: Promise<unknown> | null = null;
+  return {
+    run(): Promise<unknown> {
+      uiMigration ??= start((on) => (uiMigrating = on)).catch(() => undefined);
+      return uiMigration;
+    },
+    migrating: () => uiMigrating,
+  };
+}

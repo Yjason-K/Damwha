@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import {
   MIGRATED_KEYS,
   OLD_ORIGIN,
+  createUiMigrationOnce,
   runUiOriginMigration,
   type OldRead,
   type UiOriginMigrationDeps,
@@ -152,5 +153,36 @@ describe("runUiOriginMigration", () => {
     expect(await runUiOriginMigration(d)).toBe("done");
     expect(d.store).toEqual({});
     expect(d.marker).toBe(true);
+  });
+});
+
+describe("createUiMigrationOnce", () => {
+  it("starts once and returns the same promise", async () => {
+    const start = vi.fn(async () => "done");
+    const once = createUiMigrationOnce(start);
+    const a = once.run();
+    const b = once.run();
+    expect(a).toBe(b);
+    await a;
+    expect(start).toHaveBeenCalledTimes(1);
+  });
+
+  it("migrating follows the setter", async () => {
+    let release!: () => void;
+    const once = createUiMigrationOnce((setMigrating) => {
+      setMigrating(true);
+      return new Promise<void>((r) => (release = r)).then(() => setMigrating(false));
+    });
+    expect(once.migrating()).toBe(false);
+    const p = once.run();
+    expect(once.migrating()).toBe(true);
+    release();
+    await p;
+    expect(once.migrating()).toBe(false);
+  });
+
+  it("swallows a rejection", async () => {
+    const once = createUiMigrationOnce(async () => Promise.reject(new Error("timeout")));
+    await expect(once.run()).resolves.toBeUndefined();
   });
 });
