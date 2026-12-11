@@ -43,8 +43,17 @@ function setup(over: Partial<Parameters<typeof createRendererTarget>[0]> = {}) {
 
 describe("createRendererTarget", () => {
   it("packaged waits for the migration and serves the app origin", async () => {
-    const { renderer, deps } = setup({ packaged: true });
-    await expect(renderer.target("http://127.0.0.1:3000")).resolves.toEqual({ url: "damwha://app/" });
+    let release!: () => void;
+    const { renderer, deps } = setup({ packaged: true, migrateUi: vi.fn(() => new Promise<void>((r) => (release = r))) });
+    let settled = false;
+    const result = renderer.target("http://127.0.0.1:3000").then((r) => {
+      settled = true;
+      return r;
+    });
+    for (let i = 0; i < 10; i++) await Promise.resolve();
+    expect(settled).toBe(false);
+    release();
+    await expect(result).resolves.toEqual({ url: "damwha://app/" });
     expect(deps.migrateUi).toHaveBeenCalledTimes(1);
     expect(deps.launchVite).not.toHaveBeenCalled();
   });
