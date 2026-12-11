@@ -247,9 +247,9 @@ Developer ID로 서명하고 공증까지 마친 DMG로 배포한다. ad-hoc은 
 
 | 경로 | 맡는 일 |
 | --- | --- |
-| `main.ts` | Electron 초기화와 이벤트 배선. 창·부착 상태는 `windows/main-window-controller`로, 종료 진행·되돌리기 예약 상태는 `app/quit-coordinator`로, 업데이트 플로우·스케줄러는 `update/update-wiring`으로, 메뉴 핸들러는 `windows/menu-wiring`으로, 기동 세대·감독자·재시도·정지는 `app/service-lifecycle`로 옮겼고, 나머지 앱 상태(상태 창 액션·모델 준비도·UI 이전·Vite)는 아직 여기 있다(이슈 #177 — 단계별로 옮긴다) |
-| `app/` | 앱 전체의 시작·복구·종료 흐름 — 종료·창 닫기 흐름(`quit-flow`), 종료 상태와 before-quit 본문(`quit-coordinator`), 기동·재시도·감독자·정지 상태(`service-lifecycle`), 창 재열기(`window-flow`), 재시도 정책, 스폰 가드 |
-| `windows/` | 창과 화면 — 메인 창·부착 상태(`main-window-controller`), 셸·상태 창, 화면 판정(`shell-url`·`status-view`), 메뉴와 그 배선(`menu-wiring`), 권한·출처 경계, 렌더러 왕복(`recording-bridge`) |
+| `main.ts` | Electron 초기화와 이벤트 배선. 창·부착 상태는 `windows/main-window-controller`로, 종료 진행·되돌리기 예약 상태는 `app/quit-coordinator`로, 업데이트 플로우·스케줄러는 `update/update-wiring`으로, 메뉴 핸들러는 `windows/menu-wiring`으로, 기동 세대·감독자·재시도·정지는 `app/service-lifecycle`로, 상태 표시·api.json은 `app/status-feed`로, 모델 준비도 주기는 `app/readiness-watch`로, 상태 창 액션은 `windows/status-actions`로, 화면 주소·dev Vite는 `windows/renderer-target`으로 옮겼다(이슈 #177). 여기 남는 것은 코디네이터 조립·electron 잎·상태 없는 조회다 |
+| `app/` | 앱 전체의 시작·복구·종료 흐름 — 종료·창 닫기 흐름(`quit-flow`), 종료 상태와 before-quit 본문(`quit-coordinator`), 기동·재시도·감독자·정지 상태(`service-lifecycle`), 상태 표시와 api.json 공급(`status-feed`), 모델 준비도 주기(`readiness-watch`), UI origin 이전(`ui-origin-migration`), 창 재열기(`window-flow`), 재시도 정책, 스폰 가드 |
+| `windows/` | 창과 화면 — 메인 창·부착 상태(`main-window-controller`), 셸·상태 창, 화면 판정(`shell-url`·`status-view`), 메뉴와 그 배선(`menu-wiring`), 상태 창 액션(`status-actions`), 화면 주소와 dev Vite 재기동(`renderer-target`), 권한·출처 경계, 렌더러 왕복(`recording-bridge`) |
 | `services/` | 서비스별 정책과 감독 — `supervisor`, api·worker·embed 스펙, `postgres/`(레이아웃·핸들·페어링·마이그레이션) |
 | `process/` | 서비스들이 함께 쓰는 실행·조회 도구 — 핸들 타입, 출력 싱크, python 런처(`python-launcher`: packaged는 번들 python, dev는 `uv run`), 번들 경로 판정(`runtime-paths`), 고아 회수(`orphans`), 도구 러너, 프로세스 트리·포트·실행 파일 탐색, 준비 프로브 |
 | `config/` | `config.json` 읽기·재로딩, DB URL 마스킹, 저장소 루트 판정 |
