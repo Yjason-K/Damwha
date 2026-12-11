@@ -247,8 +247,8 @@ Developer ID로 서명하고 공증까지 마친 DMG로 배포한다. ad-hoc은 
 
 | 경로 | 맡는 일 |
 | --- | --- |
-| `main.ts` | Electron 초기화와 이벤트 배선. 창·부착 상태는 `windows/main-window-controller`로, 종료 진행·되돌리기 예약 상태는 `app/quit-coordinator`로, 업데이트 플로우·스케줄러는 `update/update-wiring`으로, 메뉴 핸들러는 `windows/menu-wiring`으로 옮겼고, 나머지 앱 상태는 아직 여기 있다(이슈 #177 — 단계별로 옮긴다) |
-| `app/` | 앱 전체의 시작·복구·종료 흐름 — 종료·창 닫기 흐름(`quit-flow`), 종료 상태와 before-quit 본문(`quit-coordinator`), 창 재열기(`window-flow`), 재시도 정책, 스폰 가드 |
+| `main.ts` | Electron 초기화와 이벤트 배선. 창·부착 상태는 `windows/main-window-controller`로, 종료 진행·되돌리기 예약 상태는 `app/quit-coordinator`로, 업데이트 플로우·스케줄러는 `update/update-wiring`으로, 메뉴 핸들러는 `windows/menu-wiring`으로, 기동 세대·감독자·재시도·정지는 `app/service-lifecycle`로 옮겼고, 나머지 앱 상태(상태 창 액션·모델 준비도·UI 이전·Vite)는 아직 여기 있다(이슈 #177 — 단계별로 옮긴다) |
+| `app/` | 앱 전체의 시작·복구·종료 흐름 — 종료·창 닫기 흐름(`quit-flow`), 종료 상태와 before-quit 본문(`quit-coordinator`), 기동·재시도·감독자·정지 상태(`service-lifecycle`), 창 재열기(`window-flow`), 재시도 정책, 스폰 가드 |
 | `windows/` | 창과 화면 — 메인 창·부착 상태(`main-window-controller`), 셸·상태 창, 화면 판정(`shell-url`·`status-view`), 메뉴와 그 배선(`menu-wiring`), 권한·출처 경계, 렌더러 왕복(`recording-bridge`) |
 | `services/` | 서비스별 정책과 감독 — `supervisor`, api·worker·embed 스펙, `postgres/`(레이아웃·핸들·페어링·마이그레이션) |
 | `process/` | 서비스들이 함께 쓰는 실행·조회 도구 — 핸들 타입, 출력 싱크, python 런처(`python-launcher`: packaged는 번들 python, dev는 `uv run`), 번들 경로 판정(`runtime-paths`), 고아 회수(`orphans`), 도구 러너, 프로세스 트리·포트·실행 파일 탐색, 준비 프로브 |
@@ -356,7 +356,7 @@ dev와 packaged가 같은 클러스터라 버려도 되는 "dev 클러스터"가
 - postmaster에는 SIGINT(fast)·SIGQUIT(immediate)만. `services/postgres/handle.ts`의 신호 타입이 SIGKILL을 막는다.
 - 앱이 지우는 것은 데이터 영역(`data/`·`snapshots/`·`backups/`·`restore-staging/`)에서 여덟 가지뿐 — `data/postgres.initdb-*`, 증명한 낡은 락, 5개 초과 백업(단 세대별 첫 덤프는 고정), `*.dump.partial`, 보존 상한(2)을 넘은 완료 스냅샷, 미완료 스냅샷, `restore-staging/<rid>`, 그 백업의 sidecar(덤프와 함께). `data.replaced-*`는 지우지 않는다. 거부 경로는 아무것도 만들거나 지우지 않는다.
   데이터 영역 밖에서는 하나 — 0.4.x까지 쓰던 암호화 토큰 파일 `<userData>/hf-token.bin`을 기동 때 지운다(`app/legacy-token-cleanup.ts`, 스펙 2026-09-30 §5.1).
-- 마이그레이션 실패·페어링 거부 같은 `manual` 실패는 자동 재시도하지 않는다(`app/retry-policy.ts`, 창 재열기도 재시도하지 않는다 — `app/window-flow.ts`). `writersAlive`·`snapshotFailed`·`restoreIncomplete`·`restoreJournalUnreadable`·`restorePending`(Phase 6b-2, 데이터 가드)도 같은 `manual`이다. 감독자를 세우기 전에 던진 실패는 main이 `lastStartFailure`로 보존해, 감독자 없이 창을 다시 열어도 자동 재시도하지 않는다. 메뉴의 "다시 시도"만 다시 돈다.
+- 마이그레이션 실패·페어링 거부 같은 `manual` 실패는 자동 재시도하지 않는다(`app/retry-policy.ts`, 창 재열기도 재시도하지 않는다 — `app/window-flow.ts`). `writersAlive`·`snapshotFailed`·`restoreIncomplete`·`restoreJournalUnreadable`·`restorePending`(Phase 6b-2, 데이터 가드)도 같은 `manual`이다. 감독자를 세우기 전에 던진 실패는 `app/service-lifecycle`이 `lastStartFailure`로 보존해, 감독자 없이 창을 다시 열어도 자동 재시도하지 않는다. 메뉴의 "다시 시도"만 다시 돈다.
 - `desktop/package.json`의 `dependencies`는 비어 있다(번들 위생). DB에는 번들 `psql`·`pg_controldata`와 `migrate.js`로만 묻는다.
 - 셸 페이지(`shell/*.html`)는 fe 토큰을 **같은 이름으로** 옮겨 적고, macOS 다크를 `@media (prefers-color-scheme: dark)` 블록으로 따른다(fe의 `.dark` 값 사용) — CSP상 fe의 CSS를 못 불러오고, localStorage를 못 읽어 앱 안 테마 선택은 반영되지 않는다. 색은 `:root`와 다크 `@media` 블록의 `:root`에만 나타나고, 그 밖에는 없다. `tests/windows/shell-html.test.ts`가 값이 `fe/src/index.css`와 같은지 본다. 시작 화면은 packaged에서 서비스 줄을 숨긴다(`shellStatusFrom`의 `packaged`) — 진행 상황은 상태 창 몫이다.
 - **앱은 HF 토큰을 쓰지 않는다** (스펙 2026-09-30). 화자 분리 모델은 `Resources/models/`에 실려 `DIARIZATION_MODEL_DIR`로 worker에 간다. `childEnv`·`nodeChildEnv`는 셸에서 물려받은 `HF_TOKEN`도 버린다. 번들 파일은 pickle 가능한 체크포인트라 `models-checksums.txt`가 빌드·`check-bundle` 양쪽의 기준이다.
