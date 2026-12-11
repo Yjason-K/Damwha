@@ -6,15 +6,8 @@ import * as path from "path";
 import { promisify } from "util";
 import { launchEnv, loadConfig, pycachePrefix, type DatabaseMode } from "./config/config";
 import { createConfigReloader } from "./config/config-reload";
-import {
-  PROBE_TIMEOUT_MS,
-  READY_INTERVAL_MS,
-  READY_TIMEOUT_MS,
-  waitForReady,
-} from "./process/readiness";
-import type { ProcessHandle } from "./process/handle";
+import { PROBE_TIMEOUT_MS } from "./process/readiness";
 import { launchVite } from "./dev/vite-process";
-import { lastMeaningfulLine } from "./diagnostics/stderr";
 import {
   createDetectBrowserWindow,
   createPillBrowserWindow,
@@ -28,12 +21,11 @@ import { ServiceFailure } from "./services/failure";
 import { CAUSES } from "./diagnostics/causes";
 import {
   failureDetail,
-  NO_SERVICES_YET,
-  SERVICE_LABELS,
   servicesView,
   shellStatusFrom,
-  type ServicesAction,
 } from "./windows/status-view";
+import { createStatusActions } from "./windows/status-actions";
+import { createRendererTarget } from "./windows/renderer-target";
 import { createStatusWindow, mayAutoOpen } from "./windows/status-window";
 import { createDetectWindow } from "./windows/detect-window";
 import { createPillWindow } from "./windows/pill-window";
@@ -101,7 +93,7 @@ import { hasOnceChild, listExternalWorkers as scanExternalWorkers } from "./serv
 import { probeEmbedContract } from "./services/embed-probe";
 import { searchDirs } from "./process/executables";
 import { createMigrationCheckWatch } from "./services/api";
-import { createApiFileSync } from "./services/api-file";
+import { createApiFileSync, type ApiLaunchInfo } from "./services/api-file";
 import { resolveRepoRoot } from "./config/repo-root";
 import { diarizationModelDir, ffmpegBinaries, pythonBinaries } from "./process/runtime-paths";
 import { rotateIfNeeded } from "./diagnostics/logs";
@@ -110,7 +102,7 @@ import { mayAutoRetry } from "./app/retry-policy";
 import { devMigrationRunner, packagedMigrationRunner } from "./services/postgres/migration-runner";
 import { runMigrationGate } from "./services/postgres/migration-gate";
 import { DB_NAME, DB_SUPERUSER, PG_MAJOR, pgBinaries, pgLayout, pgToolEnv, type PgBinaries, type PgLayout } from "./services/postgres/layout";
-import { MODEL_READINESS_KEY, parseModelReadiness, type ReadinessEntry } from "./services/model-readiness";
+import { MODEL_READINESS_KEY } from "./services/model-readiness";
 import { psInfo, spawnPostmaster, stopOrphanPostmaster } from "./services/postgres/handle";
 import { embeddedPostgresSpec, externalPostgresSpec, PG_FAST_GRACE_MS, PG_IMMEDIATE_GRACE_MS, PG_TOOL_DEADLINES } from "./services/postgres/service";
 import { describeToolFailure, runTool, toolOk } from "./process/tool-runner";
@@ -127,12 +119,13 @@ import { VITE_ORIGIN } from "./dev/vite-origin";
 import { APP_ORIGIN, APP_SCHEME } from "./windows/origin";
 import { createAppProtocol, type ApiTarget } from "./windows/app-protocol";
 import { migrationWindowDeps } from "./windows/migration-window";
-import { runUiOriginMigration } from "./app/ui-origin-migration";
+import { createUiMigrationOnce, runUiOriginMigration } from "./app/ui-origin-migration";
+import { createReadinessWatch } from "./app/readiness-watch";
+import { createStatusFeed } from "./app/status-feed";
 import type {
   LaunchContext,
   LaunchResult,
   ServiceId,
-  ServiceStatus,
   StopOutcome,
   StopPlan,
 } from "./services/types";
@@ -184,14 +177,6 @@ const mainWindow = createMainWindowController<BrowserWindow>({
   onClosed: (w, cb) => w.on("closed", cb),
   showStatus,
 });
-/** dev에서만 쓰인다. packaged는 API 자신의 origin을 로드하므로 Vite가 없다. */
-let vite: ProcessHandle | null = null;
-/**
- * 마지막으로 Vite에 준 API base. VITE_API_BASE_URL은 Vite 기동 시점에 고정되므로,
- * 포트 폴백으로 API origin이 바뀌면 이 값과 비교해 Vite를 재기동할지 정한다.
- */
-let viteApiBase: string | null = null;
-let lastStatusLine = "";
 /**
  * 새 버전 알림 (Phase 6b-1 스펙 §4.4). 플로우·스케줄러는 update/update-wiring이 소유하고, 단일 인스턴스 분기
  * 안(whenReady)의 `updates.init()`에서 한 번 만든다. 붙은 창(updateTarget)은 mainWindow가 든다.
@@ -271,7 +256,7 @@ const quitCoordinator = createQuitCoordinator({
     lifecycle.cancelRetry();
     // 모델 준비 리더도 여기서 끈다 — 이 타이머가 번들 psql을 새로 띄우는 유일한 주기다.
     // 끄지 않으면 stopAll의 fast-shutdown과 겹친 psql이 종료 뒤까지 남는다 (P4-C17·C19).
-    clearInterval(readinessTimer);
+    readiness.dispose();
     // 업데이트 확인 타이머도 여기서 끈다. before-quit이 아니다 — 종료 확인에서 "취소"하면 앱은
     // 계속 살고, 그때 타이머가 죽어 있으면 자동 확인이 영영 돌지 않는다 (Phase 6b-1 스펙 §3-7).
     updates.dispose();
@@ -405,8 +390,7 @@ const lifecycle = createServiceLifecycle<BrowserWindow, Supervisor, LaunchPrep, 
     const binaries = pgBinaries(bundleDir("postgres"));
     // 감독자의 준비 유예와 상태 창이 **같은** 리더를 쓴다 (스펙 §6.9 — 같은 값을 본다). 외부 DB
     // 모드에서는 worker가 이 행을 아예 쓰지 않으므로 리더를 두지 않는다.
-    readModelReadiness = mode.kind === "external" ? null : modelReadinessReader(binaries, layout);
-    if (readModelReadiness === null) modelReadiness = [];
+    readiness.setReader(mode.kind === "external" ? null : modelReadinessReader(binaries, layout));
     const postgres =
       mode.kind === "external"
         ? externalPostgresSpec()
@@ -457,10 +441,12 @@ const lifecycle = createServiceLifecycle<BrowserWindow, Supervisor, LaunchPrep, 
             );
     return { postgres, migrationGate, wantEmbed };
   },
-  buildSupervisor: ({ postgres, migrationGate, wantEmbed }, ctx, trees) =>
+  buildSupervisor: ({ postgres, migrationGate, wantEmbed }, ctx, trees) => {
+    // 감독자의 준비 유예와 상태 창이 같은 리더 함수를 쓴다 — 한 번 읽어 그대로 넘긴다.
+    const readModelReadiness = readiness.reader();
     // 선언 배열은 services/specs.ts에 있다. 종료 순서(§6.9)와 게이트 집합(§6.7)을 그 배열
     // 하나가 정하는데, 여기 두면 어떤 테스트도 그것을 부를 수 없다 (specs.ts의 주석).
-    createSupervisor(
+    return createSupervisor(
       buildSpecs({
         postgres,
         api: {
@@ -482,7 +468,7 @@ const lifecycle = createServiceLifecycle<BrowserWindow, Supervisor, LaunchPrep, 
       }),
       ctx,
       {
-        onStatus: renderStatus,
+        onStatus: (statuses) => statusFeed.render(statuses),
         log: appendSupervisorLog,
         // 외부 DB 모드에서는 걸지 않는다 — 그 모드의 worker는 이 행을 아예 쓰지 않고(스펙 §6.9의
         // DAMWHA_SHARED_STATE=off), 내장 클러스터의 소켓도 없어 psql이 매번 헛돈다.
@@ -492,7 +478,8 @@ const lifecycle = createServiceLifecycle<BrowserWindow, Supervisor, LaunchPrep, 
         // 만들지 않는다.
         reapOwnOnce: () => reapOwnOnceChildren(systemReapDeps({ runId: ctx.runId, trees, log: appendSupervisorLog })),
       },
-    ),
+    );
+  },
   runDataGuard: (external, journal, signal) => {
     const layout = pgLayout(app.getPath("userData"));
     const binaries = pgBinaries(bundleDir("postgres"));
@@ -533,29 +520,12 @@ const lifecycle = createServiceLifecycle<BrowserWindow, Supervisor, LaunchPrep, 
     );
   },
   // 서비스를 내리기 전에 지운다 — 내려가는 동안 CLI가 죽어 가는 API에 붙지 않게.
-  removeApiFile: () => apiFileSync?.removeNow().catch(() => undefined),
-  takeVite: () => {
-    const v = vite;
-    vite = null;
-    viteApiBase = null;
-    return v;
-  },
+  removeApiFile: (): Promise<void> | undefined => statusFeed.removeApiFile(),
+  takeVite: () => rendererTarget.takeVite(),
   askGraceExpired: () => askGraceExpired(),
   stopAndReap: (stop, target) => stopThenReap(stop, quitReapDeps(target, appendSupervisorLog)),
   descendants: (pid) => descendantPids(pid),
 });
-/**
- * 상태 창이 그리는 `app_setting.model_readiness`의 마지막 스냅숏 (스펙 §6.9). 감독자의 준비 유예가 쓰는
- * 것과 **같은 리더·같은 해석**이다 — 화면이 두 번째 경로로 읽으면 "화면에는 받는 중인데 감독자는 실패로
- * 적었다"가 생긴다. 창이 떠 있는 동안에만 새로 읽는다(refreshReadiness).
- */
-let modelReadiness: readonly ReadinessEntry[] = [];
-/** 그 행을 읽는 방법. createSupervisorFor가 채운다. 외부 DB 모드에서는 null이다(그 모드는 이 행이 없다). */
-let readModelReadiness: (() => Promise<unknown>) | null = null;
-/** 지금 "서비스 다시 시작"이 도는 중인 서비스. 버튼이 죽은 것처럼 보이지 않게 화면이 진행을 보인다. */
-const restartingServices = new Set<ServiceId>();
-/** 상태 창에서 방금 누른 것의 결과 한 줄. 다음 동작이 덮는다. */
-let actionNotice: string | null = null;
 
 
 function currentBuildId(): string | null {
@@ -597,26 +567,6 @@ function currentApiOrigin(): string | null {
 }
 
 /**
- * CLI가 앱의 API를 찾는 api.json (spec 2026-10-20 §2.5). 언제 쓰고 지울지의 판단은 services/api-file.ts에 있고
- * 여기는 상태를 먹이기만 한다. app이 준비된 뒤에 만들어야 userData가 정해져 있다.
- */
-let apiFileSync: ReturnType<typeof createApiFileSync> | null = null;
-function feedApiFile(statuses: ServiceStatus[]): void {
-  const result = lifecycle.supervisor()?.runtimeOf("api")?.result;
-  const launch =
-    result?.origin !== undefined && result.instance !== undefined
-      ? { origin: result.origin, instance: result.instance }
-      : null;
-  apiFileSync ??= createApiFileSync({
-    dir: app.getPath("userData"),
-    pid: process.pid,
-    version: app.getVersion(),
-    log: appendSupervisorLog,
-  });
-  void apiFileSync.update(statuses.find((s) => s.id === "api"), launch).catch(() => undefined);
-}
-
-/**
  * 화면이 부를 API (이슈 122, `damwha://app/__api`). api가 running이고 런타임 결과에 origin·instance가 있을 때만.
  */
 function currentApiTarget(): ApiTarget | null {
@@ -626,13 +576,10 @@ function currentApiTarget(): ApiTarget | null {
   return { base: `${result.origin}/api`, instance: result.instance };
 }
 
-/** 옛 origin의 화면 설정을 옮기는 동안만 `__migrate`를 연다. */
-let uiMigrating = false;
-/** 이번 실행에서 한 번만 — 첫 화면 로드 전에 끝까지 기다린다(실패해도 화면은 띄운다). */
-let uiMigration: Promise<unknown> | null = null;
-function migrateUiOriginOnce(): Promise<unknown> {
-  uiMigration ??= runUiOriginMigration({
-    ...migrationWindowDeps({ userData: app.getPath("userData"), setMigrating: (on) => (uiMigrating = on) }),
+/** 옛 origin의 화면 설정을 옮기는 이전 — 실행당 한 번이고, 도는 동안만 `__migrate`를 연다 (app/ui-origin-migration). */
+const uiOriginMigration = createUiMigrationOnce((setMigrating) =>
+  runUiOriginMigration({
+    ...migrationWindowDeps({ userData: app.getPath("userData"), setMigrating }),
     api: () => {
       const result = lifecycle.supervisor()?.runtimeOf("api")?.result;
       return currentApiTarget() === null || result?.origin === undefined || result.instance === undefined
@@ -641,9 +588,8 @@ function migrateUiOriginOnce(): Promise<unknown> {
     },
     log: appendSupervisorLog,
     timeoutMs: 5_000,
-  }).catch(() => undefined);
-  return uiMigration;
-}
+  }),
+);
 
 function allowedOrigins(): string[] {
   // packaged 화면은 API 포트와 무관한 damwha://app에서 뜬다 (이슈 122).
@@ -1008,14 +954,10 @@ const statusWindow = createStatusWindow<BrowserWindow>({
       rendererAttached: w !== null && !w.isDestroyed() && !mayRenderShell(mainWindow.attached(), w),
     });
   },
-  onAction: (action) => handleServicesAction(action),
+  onAction: (action) => statusActions.handle(action),
   // 묻는 고리가 끝났다 — 창은 떠 있는데 버튼이 죽었다. 로그에만 적으면 사람은 그 사실을 알 길이
   // 없다. 화면이 마지막으로 그려질 때 이 줄을 얹는다.
-  onAskFailed: (reason) => {
-    actionNotice = reason;
-    appendSupervisorLog(reason);
-    statusWindow.refresh();
-  },
+  onAskFailed: (reason) => statusActions.askFailed(reason),
   log: appendSupervisorLog,
 });
 
@@ -1156,81 +1098,38 @@ const detectionControl = createDetectionControl({
   }),
 });
 
-/** 모델 준비 행을 다시 읽는 간격. 감독자의 폴링과 같은 근거다 (writer가 초당 1회 이하로 누른다). */
-const READINESS_REFRESH_MS = 2_000;
-
 /**
- * 상태 창이 떠 있는 동안에만 `model_readiness`를 다시 읽는다 (스펙 §6.9 — "상태 창과 FE가 같은 값을
- * 본다"). 리더가 psql 프로세스 하나라 닫힌 창을 위해 2초마다 띄우지 않는다.
- *
- * 값이 그대로면 다시 그리지 않는다 — 갱신 시각만 바뀌는 렌더는 사람에게 아무것도 알리지 않는다.
+ * 상태 창의 모델 준비 스냅숏과 그 2초 주기 (app/readiness-watch). 타이머는 여기, 모듈 평가 때 건다 — 종료의
+ * 되돌릴 수 없는 지점(beginQuit)이 dispose()로 끈다.
  */
-async function refreshReadiness(): Promise<void> {
-  const reader = readModelReadiness;
-  // 종료가 시작되면(beginQuit) 더는 묻지 않는다. 이 리더는 **번들 psql 프로세스**를 새로 띄우고,
-  // ⌘Q 뒤에 뜬 psql은 stopAll이 postgres에 fast-shutdown을 건 것과 겹쳐 돌다가 종료 후 `ps`
-  // 훑기에 남은 프로세스로 잡힌다 (P4-C17·C19). 아래에서 타이머 자체도 끄지만, 이 줄은 이미
-  // 깨어나 여기 닿은 한 번을 막는다 — cancelRetry와 scheduleRetry의 quitting 가드와 같은 짝이다.
-  if (reader === null || quitCoordinator.isQuitting() || !statusWindow.isOpen()) return;
-  let raw: unknown;
-  try {
-    raw = await reader();
-  } catch {
-    return; // 못 읽는 것은 화면이 멈출 이유가 아니다 — 다음 주기에 다시 읽는다.
-  }
-  const next = parseModelReadiness(raw);
-  if (JSON.stringify(next) === JSON.stringify(modelReadiness)) return;
-  modelReadiness = next;
-  statusWindow.refresh();
-}
+const readiness = createReadinessWatch({
+  isQuitting: () => quitCoordinator.isQuitting(),
+  isOpen: () => statusWindow.isOpen(),
+  refresh: () => statusWindow.refresh(),
+  every: (fn, ms) => {
+    const timer = setInterval(fn, ms);
+    timer.unref?.();
+    return { cancel: () => clearInterval(timer) };
+  },
+});
 
-/**
- * unref: 이 타이머 하나 때문에 이벤트 루프가 살아 있지 않게 한다 (종료가 이것을 기다리지 않는다).
- *
- * **unref는 멈추는 것이 아니다** — 루프를 붙잡지 않을 뿐 프로세스가 사는 동안 2초마다 계속 깨어난다.
- * 그래서 종료의 되돌릴 수 없는 지점(beginQuit)이 이것을 `clearInterval`로 끈다.
- */
-const readinessTimer: NodeJS.Timeout = setInterval(() => void refreshReadiness(), READINESS_REFRESH_MS);
-readinessTimer.unref?.();
-
-/**
- * dev에서 렌더러가 볼 주소. Vite를 이 시점에 띄우고 첫 서빙까지 기다린다.
- * Vite는 API 포트가 바뀌어도 살려 둔다 — 재시도마다 재기동하면 HMR이 끊긴다. 단,
- * API origin이 포트 폴백으로 바뀌면 VITE_API_BASE_URL이 낡으므로 그때만 재기동한다.
- */
-async function rendererTarget(apiBase: string): Promise<{ url: string } | { error: string }> {
-  if (app.isPackaged) {
-    await migrateUiOriginOnce();
-    return { url: `${APP_ORIGIN}/` };
-  }
-  const repoRoot = lifecycle.repoRoot();
-  if (repoRoot === null) return { error: "저장소 폴더를 확인하지 못해 개발 서버를 띄울 수 없어요." };
-
-  const wanted = `${apiBase}/api`;
-  if (vite === null || !vite.alive() || viteApiBase !== wanted) {
-    if (vite !== null) await vite.stop(STOP_GRACE_MS);
-    vite = launchVite({ cwd: repoRoot, apiBaseUrl: wanted });
-    viteApiBase = wanted;
-  }
-
-  const up = await waitForReady({
-    probe: async () => {
-      try {
-        const res = await fetch(VITE_ORIGIN, { signal: AbortSignal.timeout(PROBE_TIMEOUT_MS) });
-        return res.status < 500 ? "ready" : "no-response";
-      } catch {
-        return "no-response";
-      }
-    },
-    isAlive: () => vite?.alive() ?? false,
-    timeoutMs: READY_TIMEOUT_MS,
-    intervalMs: READY_INTERVAL_MS,
-  });
-  if (up.kind !== "ready") {
-    return { error: `Vite를 띄우지 못했어요: ${lastMeaningfulLine(vite?.stderrTail() ?? "")}` };
-  }
-  return { url: VITE_ORIGIN };
-}
+/** 렌더러가 볼 주소와 dev Vite 자식 (windows/renderer-target). 여기 남는 것은 잎이다. */
+const rendererTarget = createRendererTarget({
+  packaged: app.isPackaged,
+  appOrigin: APP_ORIGIN,
+  migrateUi: () => uiOriginMigration.run(),
+  repoRoot: () => lifecycle.repoRoot(),
+  launchVite: (cwd, apiBaseUrl) => launchVite({ cwd, apiBaseUrl }),
+  probe: async () => {
+    try {
+      const res = await fetch(VITE_ORIGIN, { signal: AbortSignal.timeout(PROBE_TIMEOUT_MS) });
+      return res.status < 500 ? "ready" : "no-response";
+    } catch {
+      return "no-response";
+    }
+  },
+  stopGraceMs: STOP_GRACE_MS,
+});
 
 /**
  * 소유권 판정(스펙 §6.4, R1-11) 메커니즘 (a) — 스폰 전 사전 점검.
@@ -1386,37 +1285,36 @@ function servicesViewNow() {
     logPathOf,
     migrationCheckSkipped: migrationWatch.skippedFor(lifecycle.supervisor()?.runtimeOf("api")?.result?.handle),
     // 스펙 §6.9 — 모델 준비.
-    modelReadiness,
-    restarting: [...restartingServices],
-    actionNotice,
+    modelReadiness: readiness.entries(),
+    restarting: statusActions.restarting(),
+    actionNotice: statusActions.notice(),
   });
 }
 
 /**
- * 감독자의 상태 변화를 세 곳으로 보낸다 — supervisor.log, 상태 창, 아직 준비 화면이 떠 있는
- * 동안의 메인 창.
- *
- * 렌더러가 이미 붙은 뒤에는 창을 건드리지 않는다. showStatus는 loadFile이라 앱을 쓰는
- * 중에 부르면 사용자가 보던 것을 준비 화면으로 갈아 끼운다. ready 이후의 사망은 감독자가
- * 백오프로 되살리는 중이므로(스펙 §6.8) 그 복구를 화면 전환으로 덮지 않는다.
+ * 감독자의 상태 변화를 supervisor.log·상태 창·api.json·준비 화면으로 보낸다 (app/status-feed). 순서와 판정은
+ * 그 모듈에 있고, 여기는 잎이다.
  */
-function renderStatus(statuses: ServiceStatus[]): void {
-  const line = statuses
-    .map((s) => `${s.id}=${s.process}/${s.health}${s.owned ? "" : "(외부)"}`)
-    .join(" ");
-  if (line !== lastStatusLine) {
-    lastStatusLine = line;
-    appendSupervisorLog(`상태 ${line}`);
-  }
-  // 메인 창 검사보다 **먼저** 보낸다. 상태 창은 메인 창을 닫은 뒤에도 떠 있을 수 있고, 그때
-  // 아래 activeWindow는 null이다 — 뒤에 두면 창을 닫는 순간 상태 창이 얼어붙는다.
-  statusWindow.onStatus(statuses);
-  feedApiFile(statuses);
-  const target = lifecycle.activeWindow(lifecycle.generation());
-  if (target === null) return;
-  if (!mayRenderShell(mainWindow.attached(), target)) return;
-  void showShell(target, shellStatusOf()).catch(() => undefined);
-}
+const statusFeed = createStatusFeed<BrowserWindow>({
+  log: appendSupervisorLog,
+  toStatusWindow: (statuses) => statusWindow.onStatus(statuses),
+  apiLaunch: (): ApiLaunchInfo | null => {
+    const result = lifecycle.supervisor()?.runtimeOf("api")?.result;
+    return result?.origin !== undefined && result.instance !== undefined
+      ? { origin: result.origin, instance: result.instance }
+      : null;
+  },
+  makeApiFile: () =>
+    createApiFileSync({
+      dir: app.getPath("userData"),
+      pid: process.pid,
+      version: app.getVersion(),
+      log: appendSupervisorLog,
+    }),
+  shellTarget: () => lifecycle.activeWindow(lifecycle.generation()),
+  mayRender: (target) => mayRenderShell(mainWindow.attached(), target),
+  showShell: (target) => showShell(target, shellStatusOf()),
+});
 
 /**
  * 창을 다시 연 뒤 화면을 붙인다. 서비스는 이미 떠 있으므로 다시 띄우지 않는다 —
@@ -1432,7 +1330,7 @@ async function reattachWindow(mine: number): Promise<void> {
     await showShell(target, shellStatusOf());
     return;
   }
-  const renderer = await rendererTarget(origin);
+  const renderer = await rendererTarget.target(origin);
   if ("error" in renderer) {
     await showShell(target, {
       state: "failed",
@@ -1521,49 +1419,13 @@ const reloadConfig = createConfigReloader({
   log: appendSupervisorLog,
 });
 
-/**
- * 상태 창에서 사람이 누른 것 (§6.10 2층 "서비스 다시 시작").
- *
- * **던지지 않는다.** 이 호출이 거부되면 묻는 고리가 끊겨 그 뒤의 버튼이 전부 죽는다
- * (windows/status-window.ts의 ask). 실패는 화면의 한 줄과 supervisor.log로 바뀐다.
- */
-async function handleServicesAction(action: ServicesAction): Promise<void> {
-  try {
-    await restartFromStatusWindow(action.service);
-  } catch (e) {
-    actionNotice = `요청을 처리하지 못했어요 — ${reasonOf(e)}`;
-    appendSupervisorLog(actionNotice);
-  }
-  statusWindow.refresh();
-}
-
-/**
- * 한 서비스를 내렸다가 다시 띄운다 (2층). `retry()`가 아니다 — 그쪽은 살아 있는 서비스를 건너뛴다.
- *
- * 도는 동안 버튼이 진행을 보이게 `restartingServices`에 넣는다. 감독자의 `restartService`는 진행 중인
- * bring을 먼저 기다리므로 수십 초가 걸릴 수 있고, 그동안 버튼이 평범한 모습이면 죽은 것으로 읽힌다.
- */
-async function restartFromStatusWindow(id: ServiceId): Promise<void> {
-  const sup = lifecycle.supervisor();
-  if (sup === null) {
-    actionNotice = NO_SERVICES_YET;
-    return;
-  }
-  await trackRestart(id, () => sup.restartService(id));
-  actionNotice = `다시 시작 · ${SERVICE_LABELS[id]} — 끝났어요. 위 상태 줄을 확인해 주세요.`;
-}
-
-/** 진행 표시를 켜고 끄며 재시작 하나를 돌린다. 실패해도 표시는 반드시 꺼진다. */
-async function trackRestart(id: ServiceId, run: () => Promise<void>): Promise<void> {
-  restartingServices.add(id);
-  actionNotice = `다시 시작 · ${SERVICE_LABELS[id]} — 진행 중이에요.`;
-  statusWindow.refresh();
-  try {
-    await run();
-  } finally {
-    restartingServices.delete(id);
-  }
-}
+/** 상태 창의 "서비스 다시 시작"과 그 결과 한 줄 (windows/status-actions). */
+const statusActions = createStatusActions({
+  supervisor: () => lifecycle.supervisor(),
+  refresh: () => statusWindow.refresh(),
+  log: appendSupervisorLog,
+  describe: (e) => reasonOf(e),
+});
 
 /**
  * 가드를 돌리고 보류면 사람에게 묻는다 (스펙 §7.3). true = 기동을 잇는다, false = 종료로 간다.
@@ -1647,7 +1509,7 @@ if (!app.requestSingleInstanceLock()) {
       const appProtocol = createAppProtocol({
         root: path.join(process.resourcesPath, "api", "dist", "public"),
         apiTarget: currentApiTarget,
-        migrating: () => uiMigrating,
+        migrating: () => uiOriginMigration.migrating(),
       });
       protocol.handle(APP_SCHEME, (request) => appProtocol.handle(request));
     }
