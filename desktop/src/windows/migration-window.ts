@@ -18,16 +18,27 @@ async function inHiddenWindow<T>(url: string, signal: AbortSignal, script: strin
   const destroy = () => {
     if (!w.isDestroyed()) w.destroy();
   };
-  signal.addEventListener("abort", destroy, { once: true });
-  try {
+  let onAbort = destroy;
+  const aborted = new Promise<never>((_, reject) => {
+    onAbort = () => {
+      destroy();
+      reject(new Error("숨은 창 작업이 중단됐어요"));
+    };
+  });
+  signal.addEventListener("abort", onAbort, { once: true });
+  const run = async (): Promise<T> => {
     w.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
     w.webContents.on("will-navigate", (e) => e.preventDefault());
     w.webContents.on("will-redirect", (e) => e.preventDefault());
     await w.loadURL(url);
     if (w.webContents.getURL() !== url) throw new Error(`최종 URL이 다름: ${w.webContents.getURL()}`);
     return (await w.webContents.executeJavaScript(script, false)) as T;
+  };
+  try {
+    // 파괴된 창의 loadURL·executeJavaScript는 끝나지 않을 수 있다 — abort와 경주해 언제나 끝난다.
+    return await Promise.race([run(), aborted]);
   } finally {
-    signal.removeEventListener("abort", destroy);
+    signal.removeEventListener("abort", onAbort);
     destroy();
   }
 }
@@ -79,8 +90,6 @@ export function migrationWindowDeps(opts: {
     readOld: (signal) => inHiddenWindow<OldRead>(`${OLD_ORIGIN}/api/health`, signal, READ_OLD),
     writeNew: async (values, signal) => {
       opts.setMigrating(true);
-      // 시간 초과로 창을 파괴하면 아래 await가 끝나지 않을 수 있다 — __migrate는 abort와 함께 닫는다.
-      signal.addEventListener("abort", () => opts.setMigrating(false), { once: true });
       try {
         return await inHiddenWindow<MigratedValues>(`${APP_ORIGIN}/__migrate`, signal, writeNewScript(values));
       } finally {
