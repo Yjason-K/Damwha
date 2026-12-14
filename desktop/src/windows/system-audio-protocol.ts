@@ -9,7 +9,7 @@ import { isAllowedOrigin, originOf } from "./origin";
  * 끊길 때 Electron이 본문을 cancel한다는 보장은 없으므로, main이 그 사건을 직접 듣고 끈다(`stopOnRendererReset`).
  * 그것이 없으면 헬퍼가 남아 슬롯을 쥐고, 앱을 다시 켤 때까지 모든 녹음이 409를 받는다.
  *
- * electron을 import하지 않는다(vitest가 부를 수 있어야 한다). main.ts가 스킴 등록과 `protocol.handle`만 배선한다.
+ * vitest가 부를 수 있게 판단을 여기 두고, main.ts는 스킴 등록과 `protocol.handle`만 배선한다.
  */
 
 export const SYSTEM_AUDIO_SCHEME = "damwha-audio";

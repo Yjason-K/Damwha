@@ -301,6 +301,9 @@ describe("recoveryHint — 실제 어댑터가 낸 원인에서", () => {
     isPortOccupied: async () => false,
     onPendingMigrations: () => undefined,
     onMigrationCheckSkipped: () => undefined,
+    forkFn: () => {
+      throw new Error("packaged fork는 이 테스트에서 쓰지 않는다");
+    },
   };
 
   it("api: pending migrations gate", async () => {

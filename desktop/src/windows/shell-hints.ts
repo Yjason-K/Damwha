@@ -5,8 +5,8 @@ import type { ServiceId, ServiceStatus } from "../services/types";
  * 원인마다 복구 방법을 짝짓는다. 모르는 원인에는 아무 말도 하지 않는다 — 그럴듯한 안내를
  * 붙이면 사용자를 엉뚱한 곳으로 보낸다 (스펙 §6.12).
  *
- * electron을 import하지 않는 순수 모듈이다. shell-window.ts는 electron을 값으로 가져와
- * vitest가 못 불러오므로, 테스트 대상 로직은 여기 둔다 (Phase 1의 stderr.ts와 같은 이유).
+ * shell-window.ts는 electron을 값으로 가져와 vitest가 못 불러오므로, 테스트 대상 로직은 여기 둔다
+ * (Phase 1의 stderr.ts와 같은 이유).
  */
 
 /**

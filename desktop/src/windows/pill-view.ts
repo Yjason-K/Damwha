@@ -3,7 +3,7 @@ import type { CardView } from "../app/meeting-detection";
 
 /**
  * 녹음 중 알약의 **판정**: 어디에 둘지, 페이지의 답이 맞는 모양인지. 창(pill-window.ts)과 페이지는
- * 여기서 나온 값만 다룬다. electron을 import하지 않는다.
+ * 여기서 나온 값만 다룬다.
  *
  * 위치는 언제나 **줄어든 알약의 왼쪽 위**다. 호버하면 왼쪽으로 늘어나 오른쪽 끝이 그대로다.
  */

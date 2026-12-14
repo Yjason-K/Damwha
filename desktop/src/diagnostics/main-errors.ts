@@ -1,5 +1,5 @@
 /**
- * main 프로세스의 오류를 supervisor.log 한 줄로 (이슈 107 DCS-7). electron을 import하지 않는다 — 배선은 main.ts다.
+ * main 프로세스의 오류를 supervisor.log 한 줄로 (이슈 107 DCS-7). 배선은 main.ts다.
  *
  * 이 파일의 함수는 던지지 않는다. 오류 처리기가 던지면 그것이 새 uncaught exception이 된다.
  */

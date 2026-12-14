@@ -2,9 +2,8 @@ import * as path from "path";
 import type { LaunchContext } from "../services/types";
 
 /**
- * 번들 Python·ffmpeg 트리 안의 경로 (Phase 4 스펙 §6.1). electron을 import하지 않는 순수 모듈이다 —
- * `services/postgres/layout.ts`의 `pgBinaries`와 같은 자리, 같은 이유(electron을 값으로 import하는
- * 파일은 vitest가 못 부른다).
+ * 번들 Python·ffmpeg 트리 안의 경로 (Phase 4 스펙 §6.1). `services/postgres/layout.ts`의 `pgBinaries`와
+ * 같은 자리, 같은 이유다 — electron 배선과 떼어 평범한 Node(vitest)에서 부를 수 있게 했다.
  *
  * 트리는 dev의 `desktop/build/<이름>`과 packaged의 `Contents/Resources/<이름>` 두 자리에 놓인다.
  * 어느 쪽인지는 부르는 쪽(main.ts)이 정하고, 여기서는 그 bundleDir 아래만 계산한다.

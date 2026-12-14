@@ -7,16 +7,6 @@ import type { ProcessHandle } from "../process/handle";
 import { makeSink, sinkTails } from "../process/output";
 import type { ForkFn, SpawnFn } from "../process/tool-runner";
 
-/**
- * electron을 모듈 최상단에서 값으로 import하지 않는다. 그러면 이 파일을 평범한 Node에서
- * 부를 수 없고, launchDev의 프로세스 그룹 종료를 Electron 밖에서 검증할 수 없다.
- * 타입만 최상단에서 가져오고 값은 쓰는 자리에서 받는다.
- */
-function electronUtilityProcess() {
-  // eslint-disable-next-line @typescript-eslint/no-require-imports
-  return (require("electron") as typeof import("electron")).utilityProcess;
-}
-
 export interface LaunchOptions {
   /** packaged면 Resources/api/dist/main.js. dev에서는 쓰이지 않는다. */
   entry: string;
@@ -26,7 +16,7 @@ export interface LaunchOptions {
   logFile?: string;
   /** launchDev의 스폰. 없으면 child_process.spawn — 테스트가 자식이 받는 env를 본다. */
   spawnFn?: SpawnFn;
-  /** launchPackaged의 fork. 없으면 electron utilityProcess.fork — 테스트가 자식이 받는 env를 본다. */
+  /** launchPackaged의 fork — main.ts가 electron utilityProcess.fork를 넘긴다. launchDev는 쓰지 않는다. */
   forkFn?: ForkFn;
   /** 이 기동의 nonce — API가 /api/health에 되돌려 준다 (api-file.ts). */
   instance: string;
@@ -127,12 +117,11 @@ async function escalate(
   await waitUntil(2_000);
 }
 
-export function launchPackaged(options: LaunchOptions): ProcessHandle {
+export function launchPackaged(options: LaunchOptions & { forkFn: ForkFn }): ProcessHandle {
   const sink = makeSink(options.logFile);
   const exit = exitNotifier();
   // utilityProcess는 app.whenReady() 뒤에만 부를 수 있다. main.ts가 그 순서를 지킨다.
-  const fork: ForkFn = options.forkFn ?? ((modulePath, args, opts) => electronUtilityProcess().fork(modulePath, args, opts));
-  const child: UtilityProcess = fork(options.entry, [], {
+  const child: UtilityProcess = options.forkFn(options.entry, [], {
     cwd: options.cwd,
     stdio: "pipe",
     // 상속 env·HF_TOKEN 제외·HOST 고정 — 그 이유는 apiChildEnv에 있다. launchDev와 같은 함수다.

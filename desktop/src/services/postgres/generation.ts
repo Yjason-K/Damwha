@@ -2,7 +2,7 @@ import * as fs from "fs";
 import * as path from "path";
 
 /**
- * 판올림 판정의 재료 (Phase 6b-2 스펙 §4·§5.1). electron을 import하지 않는다.
+ * 판올림 판정의 재료 (Phase 6b-2 스펙 §4·§5.1).
  *
  * 빌드 식별자는 `package.mjs`가 `Resources/build-info.json`으로 싣는다 — `package.json` 버전만으로는 개발 빌드와
  * 발행판이 같은 `0.3.1`을 말한다. 세대 기록은 `data/` **안**에 둔다: 되돌리기가 들여놓은 `data/`는 스냅샷 당시의

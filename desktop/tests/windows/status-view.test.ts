@@ -495,6 +495,9 @@ describe("화면이 싣는 해결 문구 — 완료 기준 P2-C7·C8·C9 (Task 1
         isPortOccupied: async () => false,
         onPendingMigrations: () => undefined,
         onMigrationCheckSkipped: () => undefined,
+        forkFn: () => {
+          throw new Error("packaged fork는 이 테스트에서 쓰지 않는다");
+        },
       },
     );
     const detail = r.kind === "failed" ? r.detail : "";

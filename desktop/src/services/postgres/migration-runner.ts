@@ -8,32 +8,26 @@ import { nodeChildEnv, type ApiEnv } from "../../config/config";
  * packaged 러너 — Electron의 Node로 `Resources/api/dist/database/migrate.js`를 돌린다 (Phase 3 스펙 §6.5-1).
  * utilityProcess에서 `require.main === module`이 참이고 인자가 process.argv로 온다(2026-09-14 실측, 결과 문서 §2.4).
  *
- * electron을 값으로 import하지 않는다(api-process.ts와 같은 이유). 실제 utilityProcess는 packaged 검증이 판정한다(Task 13).
+ * fork는 main.ts가 electron utilityProcess.fork를 넘긴다. 실제 utilityProcess는 packaged 검증이 판정한다(Task 13) —
  * 테스트는 forkFn으로 자식이 받는 인자·env만 본다. dev 러너는 runTool을 주입받는다.
  *
  * **두 러너의 env는 러너가 만든다** — 부르는 쪽(main.ts)은 감독자의 ctx.env를 그대로 넘기고, 러너가 실행하는 그때
  * nodeChildEnv로 상속 env 위에 얹고 HF_TOKEN을 뺀다 (R-6b) — 개발자 셸의 토큰을 흘리지 않는다.
  * DATABASE_URL은 항상 실린다 — dev의 cwd(be/)에서 dotenv가 be/.env를 읽지만 이미 있는 값을 덮지 않는다(스펙 §6.5-1).
  */
-function electronUtilityProcess() {
-  // eslint-disable-next-line @typescript-eslint/no-require-imports
-  return (require("electron") as typeof import("electron")).utilityProcess;
-}
-
 const OUTPUT_LIMIT = 256_000;
 
 export function forkNodeTool(
   entry: string,
   args: readonly string[],
-  opts: { cwd: string; env: Record<string, string>; deadlineMs?: number; signal?: AbortSignal; forkFn?: ForkFn },
+  opts: { cwd: string; env: Record<string, string>; deadlineMs?: number; signal?: AbortSignal; forkFn: ForkFn },
 ): Promise<ToolResult> {
   return new Promise((resolve) => {
     if (opts.signal?.aborted === true) {
       resolve({ code: null, stdout: "", stderr: "", timedOut: false, aborted: true });
       return;
     }
-    const fork: ForkFn = opts.forkFn ?? ((modulePath, argv, o) => electronUtilityProcess().fork(modulePath, argv, o));
-    const child = fork(entry, [...args], { cwd: opts.cwd, stdio: "pipe", env: opts.env });
+    const child = opts.forkFn(entry, [...args], { cwd: opts.cwd, stdio: "pipe", env: opts.env });
     let stdout = "";
     let stderr = "";
     let timedOut = false;
@@ -79,9 +73,9 @@ export function forkNodeTool(
 }
 
 /** `env`는 감독자의 살아 있는 ctx.env다. 자식 env는 실행할 때 nodeChildEnv로 만든다. */
-export function packagedMigrationRunner(o: { apiDir: string; env: ApiEnv; forkFn?: ForkFn }): MigrationRunner {
+export function packagedMigrationRunner(o: { apiDir: string; env: ApiEnv; forkFn: ForkFn }): MigrationRunner {
   const entry = path.join(o.apiDir, "dist", "database", "migrate.js");
-  const base = () => ({ cwd: o.apiDir, env: nodeChildEnv(o.env), ...(o.forkFn === undefined ? {} : { forkFn: o.forkFn }) });
+  const base = () => ({ cwd: o.apiDir, env: nodeChildEnv(o.env), forkFn: o.forkFn });
   return {
     status: (signal) => forkNodeTool(entry, ["--status"], { ...base(), deadlineMs: MIGRATION_STATUS_DEADLINE_MS, signal }),
     run: (signal) => forkNodeTool(entry, [], { ...base(), signal }),

@@ -1,6 +1,7 @@
 import * as path from "path";
 import { randomUUID } from "crypto";
 import { launchDev, launchPackaged } from "./api-process";
+import type { ForkFn } from "../process/tool-runner";
 import { MAX_PORT_ATTEMPTS, choosePort, isAddrInUse } from "../process/ports";
 import { probeHealth } from "../process/readiness";
 import type { ProbeResult } from "../process/readiness";
@@ -50,6 +51,8 @@ export interface ApiDeps {
    * 그대로 던진다(부류 manual). 외부 디버그 모드에서는 없다 — 그때는 Phase 2의 감지 게이트만 남는다.
    */
   migrationGate?: (signal: AbortSignal) => Promise<unknown>;
+  /** packaged API의 fork — main.ts가 electron utilityProcess.fork를 넘긴다(services/는 electron을 값으로 갖지 않는다). */
+  forkFn: ForkFn;
   /** 번들된 `damwha` 런처의 절대 경로. 없으면 null — API는 연동 화면을 닫는다. 없는 deps는 null로 읽는다. */
   cliLauncher?: () => string | null;
 }
@@ -180,14 +183,15 @@ export function apiSpec(deps: ApiDeps): ServiceSpec {
         // 기동마다 새 nonce — 재시작 뒤에도 옛 api.json이 새 API를 가리키는 일이 없다.
         const instance = randomUUID();
         const root = devRoot ?? path.join(process.resourcesPath, "api");
-        const handle = (ctx.packaged ? launchPackaged : launchDev)({
+        const options = {
           entry: path.join(root, "dist", "main.js"),
           cwd: root,
           env: { ...ctx.env, PORT: String(candidate) },
           logFile: ctx.logFile("api"),
           instance,
           cliLauncher: deps.cliLauncher?.() ?? null,
-        });
+        };
+        const handle = ctx.packaged ? launchPackaged({ ...options, forkFn: deps.forkFn }) : launchDev(options);
         port = candidate;
         origin = `http://127.0.0.1:${candidate}`;
         return { handle, owned: true, origin, instance };

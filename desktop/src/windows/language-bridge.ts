@@ -2,7 +2,7 @@ import { isUiLanguage, type UiLanguage } from "../i18n/locale";
 
 /**
  * 담화 화면 안의 화면 언어 — **흐름** (다국어 스펙 §4.1). 잎(executeJavaScript·파일 쓰기·메뉴 재구성)은
- * main.ts가 주입한다. 이 파일은 electron을 import하지 않는다.
+ * main.ts가 주입한다.
  *
  * "main이 묻고 페이지가 답한다" — 렌더러 → main 채널을 만들지 않는다(Phase 2 스펙 §6.11). 페이지에서
  * 나오는 값은 main이 건 호출의 반환값뿐이다. 쓰기 직렬화는 필요 없다: 언어 변경은 멱등이고 마지막 값이

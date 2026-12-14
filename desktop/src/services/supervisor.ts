@@ -25,8 +25,7 @@ export interface SupervisorHooks {
   stableResetMs?: number;
   /**
    * `app_setting.model_readiness` 행을 **날것 그대로** 돌려준다 (스펙 §6.9). 배선은 main.ts가
-   * 번들 psql로 한다 — 감독자는 Task 11의 API를 몰라야 하고(판정 R-P8), DB에 닿는 방법을
-   * 여기서 정하면 이 파일이 vitest에서 안 돈다.
+   * 번들 psql로 한다(판정 R-P8).
    *
    * 없으면 준비 유예는 Phase 3까지와 똑같이 흐른다. 외부 DB 모드가 그 경우다 — 그 모드에서는
    * worker가 이 행을 아예 쓰지 않는다 (§6.9의 `DAMWHA_SHARED_STATE=off`).
@@ -39,9 +38,7 @@ export interface SupervisorHooks {
    */
   readinessPollMs?: number;
   /**
-   * worker를 다시 띄우기 전에 이번 실행의 `--once` 자식을 거둔다 (Phase 5 스펙 §8).
-   * 배선은 main.ts가 한다 — 감독자는 `ps`에 닿는 방법을 몰라야 vitest에서 돈다
-   * (`readModelReadiness`와 같은 이유).
+   * worker를 다시 띄우기 전에 이번 실행의 `--once` 자식을 거둔다 (Phase 5 스펙 §8). 배선은 main.ts가 한다.
    */
   reapOwnOnce?(): Promise<{ reaped: number[] } | { failed: true }>;
 }

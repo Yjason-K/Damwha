@@ -5,8 +5,8 @@ import type { ShellStatus } from "./shell-window";
  * docs/superpowers/specs/2026-12-10-desktop-main-coordinators-design.md §7).
  *
  * 예전에는 `win`·`attachedWindow`·`updateAttached`가 main.ts 전역이었다. main.ts는 electron을 값으로
- * import해 vitest가 부를 수 없으므로, 그 셋을 누가 언제 바꾸는지는 테스트로 고정되지 않았다. 이 파일은
- * electron을 import하지 않는다 — 창을 만들고 셸 화면을 거는 잎은 main.ts가 주입한다.
+ * import해 vitest가 부를 수 없으므로, 그 셋을 누가 언제 바꾸는지는 테스트로 고정되지 않았다. 창을 만들고
+ * 셸 화면을 거는 잎은 main.ts가 주입한다.
  *
  * 세 상태의 뜻:
  * - current: 지금의 메인 창. 'closed'가 와야 내려간다. 파괴 판정(isDestroyed)은 부르는 쪽이 한다.

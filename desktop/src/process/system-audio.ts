@@ -4,8 +4,8 @@ import type { Readable } from "stream";
 import type { SpawnFn } from "./tool-runner";
 
 /**
- * 시스템 오디오 헬퍼(`native/system-audio/main.swift`)를 띄우고 거두는 순수 모듈. electron을 import하지 않는다 —
- * vitest가 부를 수 있어야 한다(`main.ts`는 못 부른다).
+ * 시스템 오디오 헬퍼(`native/system-audio/main.swift`)를 띄우고 거두는 순수 모듈 — electron 배선과 떼어 vitest가
+ * 부를 수 있게 했다(`main.ts`는 못 부른다).
  *
  * 헬퍼의 계약(main.swift 머리 주석과 짝): stdout은 16 kHz·mono·int16 LE PCM **바이트만**, stderr에 준비가 끝나면
  * `READY` 한 줄, 실패하면 `ERROR <단계> <OSStatus>`. stdin이 닫히면 tap·aggregate를 지우고 스스로 끝난다.

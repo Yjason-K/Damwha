@@ -12,7 +12,6 @@ import type { ForkOptions, UtilityProcess } from "electron";
 
 /**
  * utilityProcess.fork의 모양. packaged API(api-process.ts)와 packaged 마이그레이션 러너가 받는다 — 테스트가 스폰 env를 본다.
- * 타입만이다: electron을 값으로 import하지 않는다.
  */
 export type ForkFn = (modulePath: string, args: string[], options: ForkOptions) => UtilityProcess;
 

@@ -215,6 +215,9 @@ const specFakes: SpecDeps = {
     isPortOccupied: async () => false,
     onPendingMigrations: () => undefined,
     onMigrationCheckSkipped: () => undefined,
+    forkFn: () => {
+      throw new Error("packaged fork는 이 테스트에서 쓰지 않는다");
+    },
   },
   embed: {
     probe: async () => ({ kind: "absent" as const }),

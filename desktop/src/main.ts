@@ -1,4 +1,4 @@
-import { app, BrowserWindow, dialog, nativeTheme, powerMonitor, protocol, screen, session, shell } from "electron";
+import { app, BrowserWindow, dialog, nativeTheme, powerMonitor, protocol, screen, session, shell, utilityProcess } from "electron";
 import { execFile } from "child_process";
 import * as fs from "fs";
 import * as net from "net";
@@ -105,7 +105,7 @@ import { DB_NAME, DB_SUPERUSER, PG_MAJOR, pgBinaries, pgLayout, pgToolEnv, type 
 import { MODEL_READINESS_KEY } from "./services/model-readiness";
 import { psInfo, spawnPostmaster, stopOrphanPostmaster } from "./services/postgres/handle";
 import { embeddedPostgresSpec, externalPostgresSpec, PG_FAST_GRACE_MS, PG_IMMEDIATE_GRACE_MS, PG_TOOL_DEADLINES } from "./services/postgres/service";
-import { describeToolFailure, runTool, toolOk } from "./process/tool-runner";
+import { describeToolFailure, runTool, toolOk, type ForkFn } from "./process/tool-runner";
 import { micWatchHelperPath, startMicWatch } from "./process/mic-watch";
 import { startSystemAudio, systemAudioHelperPath } from "./process/system-audio";
 import {
@@ -131,6 +131,9 @@ import type {
 } from "./services/types";
 
 const execFileAsync = promisify(execFile);
+
+/** packaged API·마이그레이션 러너의 fork. utilityProcess는 app.whenReady() 뒤에만 부를 수 있고, 이 함수도 그 뒤에만 불린다. */
+const forkUtility: ForkFn = (modulePath, args, options) => utilityProcess.fork(modulePath, args, options);
 
 /**
  * 이 **실행**의 식별자 (Phase 4 스펙 §6.5). 번들 python 자식의 argv `--run-id=`에 실려, 앱이 ps만으로
@@ -231,8 +234,7 @@ const updates = createUpdateWiring({
 /**
  * ⌘Q의 흐름과 ⌘W의 흐름이 **공유하는** 래치 한 벌. 둘은 같은 창·같은 녹음을 상대하므로 도는
  * 흐름은 언제나 0개 아니면 1개다 — 판정과 수명은 quit-flow.ts의 createFlowLatch에 있다.
- * 여기(모듈 전역)에 **한 번** 만든다. 핸들러나 openWindow 안에서 만들면 각자 따로 된 `running`을
- * 들어 두 흐름이 다시 서로를 모르게 되고, 어떤 테스트도 그것을 볼 수 없다.
+ * 핸들러나 openWindow 안에서 만들면 각자 따로 된 `running`을 들어 두 흐름이 다시 서로를 모르게 된다.
  */
 const flows = createFlowLatch();
 /**
@@ -420,7 +422,7 @@ const lifecycle = createServiceLifecycle<BrowserWindow, Supervisor, LaunchPrep, 
     // packaged는 번들 러너라 저장소가 필요 없다. dev 러너는 저장소에서 pnpm을 부르므로, 저장소가 없으면
     // cwd에 닿기 전에 원인을 낸다 — 위에서 dev는 이미 멈췄으니 타입을 세우는 가드다.
     const migrationRunner = () => {
-      if (app.isPackaged) return packagedMigrationRunner({ apiDir: path.join(process.resourcesPath, "api"), env: ctx.env });
+      if (app.isPackaged) return packagedMigrationRunner({ apiDir: path.join(process.resourcesPath, "api"), env: ctx.env, forkFn: forkUtility });
       if (resolved === null) throw new Error(CAUSES.repoRootMissing.text);
       return devMigrationRunner({ repoRoot: resolved, env: ctx.env, runTool });
     };
@@ -453,6 +455,7 @@ const lifecycle = createServiceLifecycle<BrowserWindow, Supervisor, LaunchPrep, 
           verifyOwnListener,
           isPortOccupied,
           cliLauncher,
+          forkFn: forkUtility,
           onPendingMigrations: () => undefined,
           onMigrationCheckSkipped: (handle) => migrationWatch.skipped(handle),
           ...(migrationGate === undefined ? {} : { migrationGate }),
@@ -679,7 +682,7 @@ function createWindow(): BrowserWindow {
 
 /**
  * 창을 만들고 전역과 'closed'를 잇는다. whenReady와 activate가 같은 세 줄을 각각 갖고 있었고,
- * 한쪽만 고치는 사고가 정확히 리뷰 Important-3이었다. 창 생성은 이 한 자리뿐이다.
+ * 한쪽만 고치는 사고가 정확히 리뷰 Important-3이었다.
  */
 function openWindow(): BrowserWindow {
   const created = mainWindow.open();
@@ -866,8 +869,7 @@ async function confirmQuit(message: string): Promise<boolean> {
 }
 
 /**
- * 유예 초과. **이 앱에서 이 질문을 띄우는 곳은 여기 하나뿐이다** — 어댑터가 또 띄우면
- * 사용자가 같은 질문을 두 번 받는다. 어댑터(stopOwnWorker)는 이 콜백을 그대로 전달만 한다.
+ * 유예 초과 질문. 어댑터(stopOwnWorker)는 이 콜백을 그대로 전달만 한다.
  */
 async function askGraceExpired(): Promise<boolean> {
   // 지금 `--once` 자식이 있으면 정상적으로 마무리 중이라는 뜻이다. 두 경우를 한 문구로
