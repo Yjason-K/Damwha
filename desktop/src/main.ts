@@ -234,8 +234,7 @@ const updates = createUpdateWiring({
 /**
  * ⌘Q의 흐름과 ⌘W의 흐름이 **공유하는** 래치 한 벌. 둘은 같은 창·같은 녹음을 상대하므로 도는
  * 흐름은 언제나 0개 아니면 1개다 — 판정과 수명은 quit-flow.ts의 createFlowLatch에 있다.
- * 여기(모듈 전역)에 **한 번** 만든다. 핸들러나 openWindow 안에서 만들면 각자 따로 된 `running`을
- * 들어 두 흐름이 다시 서로를 모르게 되고, 어떤 테스트도 그것을 볼 수 없다.
+ * 핸들러나 openWindow 안에서 만들면 각자 따로 된 `running`을 들어 두 흐름이 다시 서로를 모르게 된다.
  */
 const flows = createFlowLatch();
 /**
@@ -683,7 +682,7 @@ function createWindow(): BrowserWindow {
 
 /**
  * 창을 만들고 전역과 'closed'를 잇는다. whenReady와 activate가 같은 세 줄을 각각 갖고 있었고,
- * 한쪽만 고치는 사고가 정확히 리뷰 Important-3이었다. 창 생성은 이 한 자리뿐이다.
+ * 한쪽만 고치는 사고가 정확히 리뷰 Important-3이었다.
  */
 function openWindow(): BrowserWindow {
   const created = mainWindow.open();
@@ -870,8 +869,7 @@ async function confirmQuit(message: string): Promise<boolean> {
 }
 
 /**
- * 유예 초과. **이 앱에서 이 질문을 띄우는 곳은 여기 하나뿐이다** — 어댑터가 또 띄우면
- * 사용자가 같은 질문을 두 번 받는다. 어댑터(stopOwnWorker)는 이 콜백을 그대로 전달만 한다.
+ * 유예 초과 질문. 어댑터(stopOwnWorker)는 이 콜백을 그대로 전달만 한다.
  */
 async function askGraceExpired(): Promise<boolean> {
   // 지금 `--once` 자식이 있으면 정상적으로 마무리 중이라는 뜻이다. 두 경우를 한 문구로

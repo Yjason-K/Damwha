@@ -69,7 +69,7 @@ export function createQuitCoordinator(deps: QuitCoordinatorDeps): QuitCoordinato
         );
         return;
       }
-      // preventDefault를 부른 이번 종료의 짝. 통과 래치는 **여기서만** 올라간다.
+      // preventDefault를 부른 이번 종료의 짝.
       const quitNow = () => {
         flows.quit.allow();
         deps.appQuit();
