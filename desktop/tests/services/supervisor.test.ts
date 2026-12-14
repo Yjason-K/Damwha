@@ -1251,6 +1251,9 @@ describe("createSupervisor — 죽은 자식의 원인 (스펙 §8, Task 14)", (
               isPortOccupied: async () => false,
               onPendingMigrations: () => undefined,
               onMigrationCheckSkipped: () => undefined,
+              forkFn: () => {
+                throw new Error("packaged fork는 이 테스트에서 쓰지 않는다");
+              },
             }),
         }),
       ],

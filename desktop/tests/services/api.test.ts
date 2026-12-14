@@ -1,13 +1,19 @@
 import { describe, expect, it, vi } from "vitest";
 
 // 스폰에 닿는 케이스가 이 파일에는 없었다 — launch가 자식에게 건네는 값만 본다.
-const { launched } = vi.hoisted(() => ({ launched: [] as Array<{ instance: string; cliLauncher: string | null }> }));
+const { launched, packagedForks } = vi.hoisted(() => ({
+  launched: [] as Array<{ instance: string; cliLauncher: string | null }>,
+  packagedForks: [] as unknown[],
+}));
 vi.mock("../../src/services/api-process", () => ({
   launchDev: (o: { instance: string; cliLauncher: string | null }) => {
     launched.push({ instance: o.instance, cliLauncher: o.cliLauncher });
     return {};
   },
-  launchPackaged: () => ({}),
+  launchPackaged: (o: { forkFn: unknown }) => {
+    packagedForks.push(o.forkFn);
+    return {};
+  },
 }));
 import {
   MIGRATION_CHECK_SKIPPED_LOG,
@@ -58,6 +64,9 @@ describe("apiSpec shape", () => {
       isPortOccupied: async () => false,
       onPendingMigrations: () => undefined,
       onMigrationCheckSkipped: () => undefined,
+      forkFn: () => {
+        throw new Error("packaged fork는 이 테스트에서 쓰지 않는다");
+      },
     });
     expect(spec.healthIntervalMs).toBeGreaterThan(0);
   });
@@ -96,6 +105,9 @@ function fakeDeps(over: Partial<ApiDeps> = {}): ApiDeps {
     isPortOccupied: async () => false,
     onPendingMigrations: () => undefined,
     onMigrationCheckSkipped: () => undefined,
+    forkFn: () => {
+      throw new Error("packaged fork는 이 테스트에서 쓰지 않는다");
+    },
     ...over,
   };
 }
@@ -260,6 +272,9 @@ describe("apiSpec — migration gate (Phase 3)", () => {
     isPortOccupied: async () => true,
     onPendingMigrations: () => undefined,
     onMigrationCheckSkipped: () => undefined,
+    forkFn: () => {
+      throw new Error("packaged fork는 이 테스트에서 쓰지 않는다");
+    },
     ...over,
   });
   const ctx = (): LaunchContext => ({
@@ -390,5 +405,34 @@ describe("apiSpec — instance nonce", () => {
     launched.length = 0;
     await apiSpec(fakeDeps()).launch(ctx());
     expect(launched[0].cliLauncher).toBeNull();
+  });
+});
+
+describe("apiSpec — packaged fork", () => {
+  const ctx = (): LaunchContext => ({
+    repoRoot: null,
+    userData: "/u",
+    packaged: true,
+    databaseMode: "embedded",
+    env: { PORT: "3000" },
+    bins: { python: "/p", ffmpeg: "/f", ffprobe: "/fp" },
+    diarizationModelDir: "/m",
+    runId: "desktop-test",
+    searchDirs: [],
+    logFile: () => "/u/logs/api.log",
+    signal: new AbortController().signal,
+  });
+
+  it("packaged에서는 deps가 준 forkFn으로 번들 API를 띄운다", async () => {
+    packagedForks.length = 0;
+    const forkFn = vi.fn();
+    const resources = (process as { resourcesPath?: string }).resourcesPath;
+    (process as { resourcesPath?: string }).resourcesPath = "/app/Resources";
+    try {
+      await apiSpec({ ...fakeDeps(), forkFn }).launch(ctx());
+    } finally {
+      (process as { resourcesPath?: string }).resourcesPath = resources;
+    }
+    expect(packagedForks).toEqual([forkFn]);
   });
 });

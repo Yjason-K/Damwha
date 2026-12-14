@@ -1,4 +1,4 @@
-import { app, BrowserWindow, dialog, nativeTheme, powerMonitor, protocol, screen, session, shell } from "electron";
+import { app, BrowserWindow, dialog, nativeTheme, powerMonitor, protocol, screen, session, shell, utilityProcess } from "electron";
 import { execFile } from "child_process";
 import * as fs from "fs";
 import * as net from "net";
@@ -105,7 +105,7 @@ import { DB_NAME, DB_SUPERUSER, PG_MAJOR, pgBinaries, pgLayout, pgToolEnv, type 
 import { MODEL_READINESS_KEY } from "./services/model-readiness";
 import { psInfo, spawnPostmaster, stopOrphanPostmaster } from "./services/postgres/handle";
 import { embeddedPostgresSpec, externalPostgresSpec, PG_FAST_GRACE_MS, PG_IMMEDIATE_GRACE_MS, PG_TOOL_DEADLINES } from "./services/postgres/service";
-import { describeToolFailure, runTool, toolOk } from "./process/tool-runner";
+import { describeToolFailure, runTool, toolOk, type ForkFn } from "./process/tool-runner";
 import { micWatchHelperPath, startMicWatch } from "./process/mic-watch";
 import { startSystemAudio, systemAudioHelperPath } from "./process/system-audio";
 import {
@@ -131,6 +131,9 @@ import type {
 } from "./services/types";
 
 const execFileAsync = promisify(execFile);
+
+/** packaged API·마이그레이션 러너의 fork. utilityProcess는 app.whenReady() 뒤에만 부를 수 있고, 이 함수도 그 뒤에만 불린다. */
+const forkUtility: ForkFn = (modulePath, args, options) => utilityProcess.fork(modulePath, args, options);
 
 /**
  * 이 **실행**의 식별자 (Phase 4 스펙 §6.5). 번들 python 자식의 argv `--run-id=`에 실려, 앱이 ps만으로
@@ -420,7 +423,7 @@ const lifecycle = createServiceLifecycle<BrowserWindow, Supervisor, LaunchPrep, 
     // packaged는 번들 러너라 저장소가 필요 없다. dev 러너는 저장소에서 pnpm을 부르므로, 저장소가 없으면
     // cwd에 닿기 전에 원인을 낸다 — 위에서 dev는 이미 멈췄으니 타입을 세우는 가드다.
     const migrationRunner = () => {
-      if (app.isPackaged) return packagedMigrationRunner({ apiDir: path.join(process.resourcesPath, "api"), env: ctx.env });
+      if (app.isPackaged) return packagedMigrationRunner({ apiDir: path.join(process.resourcesPath, "api"), env: ctx.env, forkFn: forkUtility });
       if (resolved === null) throw new Error(CAUSES.repoRootMissing.text);
       return devMigrationRunner({ repoRoot: resolved, env: ctx.env, runTool });
     };
@@ -453,6 +456,7 @@ const lifecycle = createServiceLifecycle<BrowserWindow, Supervisor, LaunchPrep, 
           verifyOwnListener,
           isPortOccupied,
           cliLauncher,
+          forkFn: forkUtility,
           onPendingMigrations: () => undefined,
           onMigrationCheckSkipped: (handle) => migrationWatch.skipped(handle),
           ...(migrationGate === undefined ? {} : { migrationGate }),
