@@ -18,8 +18,6 @@
  *
  * 여기 없는 것: 서브프로세스 stderr·compose 출력·예외 메시지를 그대로 옮기는 원인. 종류가
  * 아니라 원문이라 짝지을 안내가 없고, recoveryHint는 그런 원인에 undefined를 돌려준다.
- *
- * electron을 import하지 않는 순수 모듈이다.
  */
 
 export interface Cause {

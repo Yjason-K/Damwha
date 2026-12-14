@@ -1,7 +1,7 @@
 import * as path from "path";
 
 /**
- * 내장 PostgreSQL의 배치와 접속 (Phase 3 스펙 §6.1·§6.3). electron을 import하지 않는 순수 모듈이다.
+ * 내장 PostgreSQL의 배치와 접속 (Phase 3 스펙 §6.1·§6.3).
  *
  * dev와 packaged는 같은 userData를 쓴다(main.ts의 app.setName) — 그래서 이 배치도 하나이고 클러스터도 하나다.
  */

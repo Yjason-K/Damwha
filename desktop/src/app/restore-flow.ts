@@ -3,7 +3,7 @@ import type { JournalStep, RestoreJournal } from "../services/postgres/restore-j
 import type { SnapshotInfo, SnapshotManifest } from "../services/postgres/snapshot";
 
 /**
- * 되돌리기의 정책과 문구 (Phase 6b-2 스펙 §7). 대화상자를 띄우는 것은 main.ts다. electron을 값으로 import하지 않는다.
+ * 되돌리기의 정책과 문구 (Phase 6b-2 스펙 §7). 대화상자를 띄우는 것은 main.ts다.
  * `cancelId`를 반드시 준다 — 한국어 라벨은 취소로 인식되지 않아 Escape가 파괴적 선택을 고를 수 있다(6b-1 스펙 §3-11).
  */
 

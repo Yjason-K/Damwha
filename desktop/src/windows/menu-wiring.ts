@@ -6,7 +6,7 @@ import type { MenuHandlers } from "./menu-template";
  * 핸들러는 whenReady 안에서 넣는다. 그 전의 다시 그리기(데이터 가드의 finally, 감지 저장소의 onChange)는 무동작이다.
  * 다시 그릴 때마다 상태를 **그때** 읽는다 — 되돌리기 허용 여부는 가드 뒤에 바뀐다.
  *
- * electron을 import하지 않는다. installMenu와 상태 조회는 main.ts가 deps로 준다.
+ * installMenu와 상태 조회는 main.ts가 deps로 준다.
  */
 export interface MenuState {
   restoreEnabled: boolean;

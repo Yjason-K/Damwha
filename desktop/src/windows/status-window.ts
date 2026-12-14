@@ -9,7 +9,7 @@ import type { ServiceId, ServiceStatus } from "../services/types";
 
 /**
  * 서비스 상태 창의 **수명과 갱신 규칙**. 창을 만들고 스크립트를 부르는 잎(BrowserWindow,
- * executeJavaScript)은 electron이라 main.ts가 주입한다 — 이 파일은 electron을 import하지 않는다.
+ * executeJavaScript)은 electron이라 main.ts가 주입한다.
  *
  * 이 창이 있어야 하는 이유: 담화 화면이 붙은 뒤에는 준비 화면이 다시 그려지지 않으므로
  * (shell-latch.ts) 앱을 쓰는 동안 서비스 상태를 볼 곳이 이것뿐이다. 완료 기준 P2-C1·C6·C10·C11이

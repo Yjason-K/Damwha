@@ -16,7 +16,7 @@ import { bundleTreeOfInterpreter, knownBundleDirs, pythonBinaries, PY_MINOR } fr
  * 회수 절차는 한 벌(`reapByKind`)이고, 두 단계가 대상 딱지만 달리해 쓴다 — 기동 전 정리(`reapOrphans`,
  * `orphan`)와 앱 종료 회수(app/reap-on-quit.ts, `mine`).
  *
- * electron을 import하지 않는다. `ps` 왕복 같은 실제 의존은 부르는 쪽이 넣는다(app/reap-on-start.ts).
+ * `ps` 왕복 같은 실제 의존은 부르는 쪽이 넣는다(app/reap-on-start.ts).
  */
 
 /** 조건 2 — `-m` 다음에 올 수 있는 모듈. `llm_entry`도 같은 규칙이다(§6.2의 진입 모듈이 run-id를 싣는다). */

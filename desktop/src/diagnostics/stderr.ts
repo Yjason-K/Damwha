@@ -1,7 +1,6 @@
 /**
- * API 자식 stderr에서 사람에게 보여줄 원인 한 줄을 뽑는다. electron을 import하지
- * 않는 순수 모듈이다 — shell-window.ts는 electron을 값으로 import해 vitest가 못
- * 불러오므로, 테스트 대상 로직을 여기로 뺐다 (Fix round 1, 스펙 §6.5/§8).
+ * API 자식 stderr에서 사람에게 보여줄 원인 한 줄을 뽑는다. shell-window.ts는 electron을 값으로 import해
+ * vitest가 못 불러오므로, 테스트 대상 로직을 여기로 뺐다 (Fix round 1, 스펙 §6.5/§8).
  */
 
 // NestJS Logger는 stderr가 TTY가 아니어도 ANSI 색상 escape를 쓴다. textContent로

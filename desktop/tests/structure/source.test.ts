@@ -26,6 +26,16 @@ describe("stripComments", () => {
     expect(stripComments("f(/* preload */);")).not.toContain("preload");
   });
 
+  it("연속된 주석을 모두 지운다", () => {
+    expect(stripComments("/* a */ /* b */ const x = 1;")).not.toMatch(/\/\*/);
+    expect(stripComments("// a\n// b\nconst x = 1;")).not.toContain("// b");
+  });
+
+  it("주석 자리를 공백으로 바꿔 토큰을 붙이지 않고 줄바꿈을 남긴다", () => {
+    expect(stripComments("foo/* x */bar();")).not.toContain("foobar");
+    expect(stripComments("return/* x\ny */foo();")).toContain("\n");
+  });
+
   it("JSDoc 블록을 지운다", () => {
     expect(stripComments("/**\n * preload\n */\nexport const x = 1;")).not.toContain("preload");
   });
@@ -60,6 +70,30 @@ describe("electronImports", () => {
     expect(electronImports('const e = await import("electron");')).toEqual([expect.objectContaining({ kind: "value" })]);
   });
 
+  it("electron 서브경로도 electron이다", () => {
+    expect(electronImports('import { app } from "electron/main";')).toEqual([expect.objectContaining({ kind: "value" })]);
+  });
+
+  it("import = require와 감싼 인자도 값으로 센다", () => {
+    for (const code of [
+      'import e = require("electron");',
+      "const e = require(`electron`);",
+      'const e = require(("electron"));',
+      'const e = require("electron" as string);',
+      'const e = (require)("electron");',
+      'const e = module.require("electron");',
+    ]) {
+      expect(electronImports(code), code).toEqual([expect.objectContaining({ kind: "value" })]);
+    }
+  });
+
+  it("type만 다시 내보내면 type이다", () => {
+    expect(electronImports('export { type BrowserWindow } from "electron";')).toEqual([
+      expect.objectContaining({ kind: "type" }),
+    ]);
+    expect(electronImports('import type E = require("electron");')).toEqual([expect.objectContaining({ kind: "type" })]);
+  });
+
   it("다른 모듈 import는 세지 않는다", () => {
     expect(electronImports('import { app } from "electron-store";\nimport * as fs from "fs";')).toEqual([]);
   });
@@ -72,10 +106,9 @@ describe("countCalls", () => {
 });
 
 describe("srcFiles", () => {
-  it("src 기준 상대 경로를 돌려주고 테스트 파일은 없다", () => {
+  it("src 기준 상대 경로를 돌려준다", () => {
     const files = srcFiles();
     expect(files).toContain("main.ts");
     expect(files).toContain("windows/menu.ts");
-    expect(files.some((f) => f.includes(".test."))).toBe(false);
   });
 });

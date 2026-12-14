@@ -7,7 +7,7 @@ import { runQuitFlow, type FlowLatch, type QuitFlowDeps } from "./quit-flow";
  * 순서·확인·핸드셰이크는 quit-flow.ts의 runQuitFlow가 정한다. 여기는 그 흐름을 **언제 시작하고, 끝난 뒤 무엇을 되돌리는가**를
  * 맡는다 — 진입 래치 판정, preventDefault, 감지 일시 중단, 되돌리기 저널, 그리고 예외·취소 뒤의 복구.
  *
- * electron을 import하지 않는다. `app.quit()`·`app.relaunch()`·대화상자·저널 쓰기는 deps다.
+ * `app.quit()`·`app.relaunch()`·대화상자·저널 쓰기는 deps다.
  */
 
 /** runQuitFlow에 그대로 넘기는 잎 — 코디네이터가 소유하는 beginQuit·commit·quit은 빠진다. */

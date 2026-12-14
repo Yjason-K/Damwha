@@ -6,7 +6,7 @@ import type { UpdateFlow } from "./update-flow";
  * 둘 다 단일 인스턴스 분기 안(whenReady)에서 한 번 만든다 — 업데이트 상태 저장소가 userData를 쓰기 때문이다.
  * 만들기 전의 호출(부착·종료 정리·메뉴의 수동 확인)은 무동작이다.
  *
- * electron을 import하지 않는다. 플로우·스케줄러를 만드는 잎은 main.ts가 deps로 준다.
+ * 플로우·스케줄러를 만드는 잎은 main.ts가 deps로 준다.
  */
 export interface UpdateWiringDeps {
   /** whenReady 안에서 한 번. 플로우가 스케줄러보다 먼저 만들어진다. */

@@ -4,7 +4,7 @@ import type { UiLanguage } from "../i18n/locale";
 
 /**
  * 회의 감지 카드의 **판정**: 어느 문구·어느 버튼을 그릴지, 어디에 둘지. 창(detect-window.ts)과 페이지
- * (shell/detect.html)는 여기서 나온 값만 다룬다. electron을 import하지 않는다.
+ * (shell/detect.html)는 여기서 나온 값만 다룬다.
  */
 
 /** 카드 창에 그리는 뷰. 알약은 따로 그린다. */

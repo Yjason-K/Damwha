@@ -120,7 +120,6 @@ export async function runHandshake(
 
 /**
  * 창 하나의 렌더러 — 왕복 셋이 필요로 하는 것만. main.ts가 `BrowserWindow`로 채운다.
- * electron을 값으로 import하지 않아야 아래 셋을 테스트가 부를 수 있다.
  */
 export interface RendererTarget {
   isDestroyed(): boolean;

@@ -3,7 +3,7 @@ import type { MicWatchEvent } from "../process/mic-watch";
 import { runHandshake, runWithin } from "../windows/recording-bridge";
 
 /**
- * 회의 감지를 앱에 잇는 판단 (스펙 §4). electron을 import하지 않는다 — main.ts는 잎만 주고, 언제 헬퍼를 갈지와
+ * 회의 감지를 앱에 잇는 판단 (스펙 §4). main.ts는 잎만 주고, 언제 헬퍼를 갈지와
  * 렌더러 호출의 상한은 여기서 정한다.
  */
 
