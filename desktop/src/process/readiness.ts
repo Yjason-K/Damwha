@@ -58,7 +58,7 @@ export async function waitForReady(options: WaitOptions): Promise<ReadyOutcome> 
 function unrefTimer(ms: number): Promise<void> {
   return new Promise((resolve) => {
     const timer = setTimeout(resolve, ms);
-    // 매 회차마다 타이머가 쌓이지 않게 한다. probe가 먼저 끝나면 이 promise는 버려진다.
+    // probe가 먼저 끝나도 타이머는 만료까지 남는다. unref로 그 타이머가 프로세스를 붙잡지 않게만 한다.
     if (typeof timer === "object" && "unref" in timer) timer.unref();
   });
 }
