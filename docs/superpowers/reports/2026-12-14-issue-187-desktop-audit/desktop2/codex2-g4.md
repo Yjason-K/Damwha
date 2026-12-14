@@ -1,0 +1,7 @@
+| 파일:줄 | 분류(D⚠/C/버그) | 무엇이 틀렸나·무엇을 우회하나 | 근거 file:line | 확신(높음/중간/낮음) |
+|---|---|---|---|---|
+| desktop/src/diagnostics/causes.ts:10 | D⚠ | 매핑 검증 테스트를 `tests/recovery-hint.test.ts`로 안내하지만, 현재는 `tests/windows/` 아래에 있다. | desktop/tests/windows/recovery-hint.test.ts:7, :67 | 높음 |
+| desktop/src/dev/vite-origin.ts:2 | D⚠ | 창이 여는 URL의 구현 위치를 `main.ts`로 적었지만, URL 선택·반환은 `windows/renderer-target.ts`로 이동했다. | desktop/src/windows/renderer-target.ts:36, :60; desktop/src/main.ts:1117 | 높음 |
+| desktop/src/i18n/locale.ts:4 | C | “contracts를 들이면 패키징이 바뀐다”는 이유로 공통 언어 규칙을 복제하고, 양쪽을 함께 고치도록 요구한다. OS·라이브러리의 불가피한 제약보다는 현재 패키징 구성을 유지하기 위한 우회다. **근본 수정:** contracts를 런타임 의존성으로 패키징하거나 main 빌드에 번들링하고 직접 import. **난이도: 중.** | desktop/src/i18n/locale.ts:8, :15; packages/contracts/src/index.ts:88, :111; desktop/package.json:19; desktop/electron-builder.yml:9 | 높음 |
+| desktop/src/diagnostics/stderr.ts:9 | C | ESLint를 실행하지 않는 패키지에 남은 `eslint-disable-next-line no-control-regex`. 현재 검사에는 효과가 없는 억제 주석이다. **근본 수정:** 억제 주석 삭제. **난이도: 소.** | desktop/src/diagnostics/stderr.ts:10; desktop/package.json:17 | 높음 |
+| desktop/src/diagnostics/causes.ts:308 | 버그 | 번들 Python 경로에 공백이 있으면 `/spawn \S+ ENOENT/`가 실제 오류 문자열을 매칭하지 못한다. 예를 들어 `spawn /Volumes/My Apps/Damwha.app/…/python3.12 ENOENT`는 인식되지 않아 worker·embed의 번들 누락 복구 안내가 빠진다. | desktop/src/process/python-launcher.ts:130; desktop/src/diagnostics/causes.ts:415; desktop/src/windows/shell-hints.ts:56, :191 | 높음 |

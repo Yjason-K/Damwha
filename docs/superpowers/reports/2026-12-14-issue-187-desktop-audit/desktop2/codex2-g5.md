@@ -1,0 +1,9 @@
+| 파일:줄 | 분류(D⚠/C/버그) | 무엇이 틀렸나·무엇을 우회하나 | 근거 file:line | 확신(높음/중간/낮음) |
+|---|---|---|---|---|
+| desktop/src/windows/shell-latch.ts:23 | D⚠ | 호출자를 `main.ts의 activeWindow`라고 설명하지만, 함수는 `app/service-lifecycle.ts`로 이동했다. | desktop/src/app/service-lifecycle.ts:187, desktop/src/main.ts:1314 | 높음 |
+| desktop/src/windows/asked-window.ts:23 | D⚠ | `onAction`이 거부되면 묻기 고리가 끊긴다고 하지만, 현재는 예외·거부를 잡아 로그를 남기고 다음 반복을 계속한다. | desktop/src/windows/asked-window.ts:85, desktop/src/windows/asked-window.ts:87 | 높음 |
+| desktop/src/windows/system-audio-protocol.ts:5 | D⚠ | 렌더러 → main의 “유일한” 경로라는 설명이 낡았다. 현재 `damwha://app/__api`도 main의 API 주소·instance를 읽는다. | desktop/src/windows/app-protocol.ts:12, desktop/src/windows/app-protocol.ts:102, desktop/src/main.ts:1514 | 높음 |
+| desktop/src/windows/system-audio-protocol.ts:153 | D⚠ | referrer만 전달되며 `no-referrer`이면 403이라고 단정한다. packaged에서는 Origin·referrer가 없어도 호출 프레임 검증 후 `headerlessOrigin`으로 허용된다. dev에 한정해야 맞는 설명이다. | desktop/src/windows/system-audio-protocol.ts:156, desktop/src/main.ts:1475, desktop/src/main.ts:1505 | 높음 |
+| desktop/src/windows/shell-hints.ts:131 | D⚠ | worker가 작업을 마치는 데 “최대 90초”를 쓴다는 설명이 틀렸다. 90초는 종료 유예이며 작업 완료 상한이 아니다. 이후 사용자가 계속 기다리기를 선택하면 유예를 반복한다. | desktop/src/main.ts:904, desktop/src/services/worker-shutdown.ts:295, desktop/src/services/worker-shutdown.ts:297, desktop/src/services/worker-shutdown.ts:324 | 높음 |
+| desktop/src/windows/asked-window.ts:116 | 버그 | 새로고침 시 view와 묻기만 복구하며 알약의 창 너비·hover 상태는 초기화하지 않는다. 164px로 펼쳐진 상태에서 재로드하면 페이지가 `compactWidth=164`로 기억한다. 이후 창 너비가 최대 164px여서 `.wide`가 붙지 않아 중지 버튼이 펼쳐지지 않는 경로가 있다. 실행 재현 없이 코드로 확인했다. | desktop/src/windows/pill-window.ts:79, desktop/src/windows/pill-view.ts:13, desktop/shell/pill.html:95, desktop/shell/pill.html:164, desktop/shell/pill.html:60 | 중간 |
+| — | C | 없음. 지정한 기준에서 근본 수정을 미룬 우회 정당화로 확정할 주석은 찾지 못했다. | — | — |
