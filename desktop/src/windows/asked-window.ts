@@ -1,3 +1,5 @@
+import { ASK_RETRY_LIMIT } from "./status-window";
+
 /**
  * 떠 있는 셸 창의 수명과 묻기 고리. 렌더러 → main 채널은 없고, 페이지의 사건은 main이 건 `next()` 호출의
  * 반환값으로만 나온다. 감지 카드와 녹음 알약이 같이 쓴다. electron은 호스트가 주입한다.
@@ -35,8 +37,7 @@ export interface AskedWindow<W, V> {
   view(): V | null;
 }
 
-/** 묻는 호출이 연달아 거부돼도 다시 거는 횟수 (status-window.ts와 같다). */
-export const ASK_RETRY_LIMIT = 3;
+export { ASK_RETRY_LIMIT };
 
 export function createAskedWindow<W, V, A>(host: AskedWindowHost<W, V, A>): AskedWindow<W, V> {
   let current: W | null = null;

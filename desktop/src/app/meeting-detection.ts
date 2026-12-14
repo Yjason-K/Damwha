@@ -80,7 +80,7 @@ const SETTLE_MS = 2_000;
 /** 카드를 이만큼 두고 응답이 없으면 닫기와 같다. */
 const PROMPT_MS = 30_000;
 /** 시작 상한. 사람이 권한 창에 답할 시간이다. */
-const START_LIMIT_MS = 60_000;
+export const START_LIMIT_MS = 60_000;
 /** 대상 앱 입력이 이만큼 연속으로 꺼져야 닫기 억제가 풀린다. */
 const SUPPRESS_MS = 60_000;
 /** 모든 대상 입력이 이만큼 연속으로 꺼지면 자동으로 멈춘다. */

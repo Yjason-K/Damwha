@@ -20,7 +20,7 @@ export function isRendererAlive(target: LiveRenderer | null): target is LiveRend
 
 /**
  * 멈춘(죽지 않은) 렌더러에는 거부도 gone도 오지 않는다. 호출자의 상한이 지난 뒤에도 리스너가 남으면 2초 폴링마다 쌓이므로,
- * 그 상한들(묻기 3초, finish 75초, 상태 기계의 start 60초)보다 긴 이 시간에 포기하고 리스너를 뗀다.
+ * 그 상한들(묻기 3초, finish, 상태 기계의 start)보다 긴 이 시간에 포기하고 리스너를 뗀다.
  */
 export const RENDERER_CALL_CAP_MS = 120_000;
 
