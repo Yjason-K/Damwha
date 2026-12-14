@@ -13,18 +13,23 @@
 /**
  * 진행이 이만큼 멈춰 있으면 "받는 중"으로 쳐 주지 않는다 (스펙 §6.9 — 무진행 120초).
  *
- * worker 쪽 다운로드에는 이보다 **짧은** 90초 무진행 감시가 따로 있다
- * (`be/worker/damwha_worker/config.py`의 `HF_STALL_SECONDS`, Task 9b). 워커가 언제나 자기
- * 다운로드를 먼저 끝내므로 둘이 같은 다운로드를 두 번 죽이지 않는다 — 30초가 그 여유다.
+ * worker 쪽 다운로드에는 따로 무진행 감시가 있다(기본 90초, `HF_STALL_SECONDS`). 이것이 그보다 길어야
+ * worker가 자기 다운로드를 먼저 끝내 둘이 같은 다운로드를 두 번 죽이지 않는다 — 기본값 기준 30초가 그 여유다.
+ * worker 설정(`hf_stall_seconds`)을 120초 넘게 올리면 이 여유는 사라진다.
  */
 export const STALL_MS = 120_000;
 
 /**
- * 그 행의 `app_setting.key`. 원본은 `be/worker/damwha_worker/db/core.py`의 같은 이름이다.
- * 읽는 배선(main.ts의 psql)이 이 이름을 쓰는데, 그 파일은 vitest가 부르지 못하므로 문자열을
- * 거기 두면 오타가 테스트에 안 걸린다.
+ * 그 행의 `app_setting.key`. 읽는 배선(main.ts의 psql)이 이 이름을 쓰는데, 그 파일은 vitest가 부르지
+ * 못하므로 문자열을 거기 두면 오타가 테스트에 안 걸린다.
  */
 export const MODEL_READINESS_KEY = "model_readiness";
+
+/**
+ * embed가 자기 다운로드에 다는 `writer` 이름. worker 쪽(worker·`--once` 자식·`llm_entry`)은 전부 `WORKER_ID`이고
+ * embed만 이 고정 문자열이다(R-9a).
+ */
+export const EMBED_WRITER = "embed";
 
 export interface ReadinessEntry {
   /** `entries` 맵의 key. HF repo id다. */

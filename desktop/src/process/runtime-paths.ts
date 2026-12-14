@@ -54,8 +54,8 @@ export function diarizationModelDir(modelsBundleDir: string): string {
   return path.join(modelsBundleDir, DIARIZATION_BUNDLE_NAME);
 }
 
-/** 저장소 안에서 두 빌드가 python 트리를 두는 자리. electron-builder.yml의 `directories.output: out`, mac `target: dir`(arm64). */
-const PACKAGED_PYTHON_IN_REPO = ["desktop", "out", "mac-arm64", "Damwha.app", "Contents", "Resources", "python"] as const;
+/** 저장소 안에서 두 빌드가 python 트리를 두는 자리(electron-builder 출력과 dev 스테이징). */
+export const PACKAGED_PYTHON_IN_REPO = ["desktop", "out", "mac-arm64", "Damwha.app", "Contents", "Resources", "python"] as const;
 const DEV_PYTHON_IN_REPO = ["desktop", "build", "python"] as const;
 
 /** `dir`이 `<X>/<parts…>` 모양이면 X, 아니면 null. 경로 조각 단위로 맞춘다 — 문자열 끝만 보면 `xdesktop/…`도 맞는다. */

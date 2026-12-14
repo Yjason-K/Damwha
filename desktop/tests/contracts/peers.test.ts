@@ -1,0 +1,115 @@
+import { describe, expect, it } from "vitest";
+import { FINISH_TIMEOUT_MS } from "../../src/app/detection-host";
+import { APP_WORKER_PREFIX } from "../../src/config/config";
+import { VITE_ORIGIN } from "../../src/dev/vite-origin";
+import { CAUSES } from "../../src/diagnostics/causes";
+import { STARTUP_FAILED } from "../../src/diagnostics/stderr";
+import { PACKAGED_PYTHON_IN_REPO } from "../../src/process/runtime-paths";
+import { migrationCheckSkipped, pendingMigrations } from "../../src/services/api";
+import { API_FILE_FIELDS, type ApiFile } from "../../src/services/api-file";
+import { EMBED_WRITER, MODEL_READINESS_KEY, STALL_MS } from "../../src/services/model-readiness";
+import { APP_ORIGIN } from "../../src/windows/origin";
+import { parseReleaseTag } from "../../src/update/release-check";
+import { releaseTagFor } from "../../scripts/lib/release-tag.mjs";
+import { extractOne, readPeer } from "./peer";
+
+const num = (s: string) => Number(s.replace(/_/g, ""));
+/** TS `export const NAME[: T] = "값";`(따옴표 종류 무관, 뒤에 연산이 붙으면 매치하지 않는다)의 문자열 값. */
+const tsString = (text: string, name: string) =>
+  extractOne(text, new RegExp(`(?:export\\s+)?const ${name}(?:\\s*:\\s*\\w+)?\\s*=\\s*["'\`]([^"'\`]+)["'\`]\\s*;`), name);
+/** TS `export const NAME[: T] = 123_000;`의 숫자 값. */
+const tsNumber = (text: string, name: string) =>
+  num(extractOne(text, new RegExp(`(?:export\\s+)?const ${name}(?:\\s*:\\s*\\w+)?\\s*=\\s*([\\d_]+)\\s*;`), name));
+
+describe("be·fe·cli·빌드 설정과 맞춰야 하는 값", () => {
+  // BE의 기동 회수가 이 접두로 경계를 긋는다 — 한쪽만 바꾸면 회수가 조용히 아무것도 하지 않는다.
+  it("앱 worker 신분 접두", () => {
+    expect(APP_WORKER_PREFIX).toBe(tsString(readPeer("be/src/jobs/worker-identity.ts"), "APP_WORKER_PREFIX"));
+  });
+
+  it("모델 다운로드 무진행 판정 시간은 fe와 같다", () => {
+    expect(STALL_MS).toBe(tsNumber(readPeer("fe/src/features/settings/lib/model-readiness.ts"), "MODEL_STALL_MS"));
+  });
+
+  it("model_readiness 행의 key·embed writer 이름은 be·fe 사본과 같다", () => {
+    expect(MODEL_READINESS_KEY).toBe(tsString(readPeer("be/src/system/model-readiness.ts"), "MODEL_READINESS_KEY"));
+    expect(EMBED_WRITER).toBe(tsString(readPeer("fe/src/features/settings/lib/model-readiness.ts"), "EMBED_WRITER"));
+  });
+
+  // 데스크톱의 마이그레이션 게이트가 API stdout의 이 두 경고로 판정한다(api.ts) — 문구가 바뀌면 게이트가 발화하지 않는다.
+  it("be가 찍는 마이그레이션 경고 두 줄을 앱이 읽는다", () => {
+    const db = readPeer("be/src/database/database.service.ts");
+    const pending = extractOne(db, /logger\.warn\(\s*`(\$\{pending\.length\} pending migration[^`]*)`/, "pending 경고");
+    const line = pending.replace("${pending.length}", "2").replace("${pending.join(', ')}", "028_x.sql, 029_y.sql");
+    expect(pendingMigrations(line)).toEqual({ count: 2, names: "028_x.sql, 029_y.sql" });
+    const skipped = extractOne(db, /logger\.warn\(\s*`(pending migration check skipped[^`]*)`/, "skipped 경고");
+    expect(migrationCheckSkipped(skipped.replace("${reason}", "boom"))).toBe(true);
+  });
+
+  it("packaged 화면 origin은 be가 CORS로 받는 그 origin이다", () => {
+    expect(APP_ORIGIN).toBe(tsString(readPeer("be/src/access/access-policy.ts"), "DESKTOP_APP_ORIGIN"));
+  });
+
+  it("api.json 필드는 CLI가 읽는 모양과 같다", () => {
+    const body = extractOne(readPeer("cli/src/connection.ts"), /export interface ApiFile \{([^}]*)\}/, "cli ApiFile");
+    // 이름만 맞고 타입이 다르면(예: port를 string으로 읽기) CLI가 앱이 쓴 파일을 거부한다 — 이름·타입을 같이 본다.
+    const cli = Object.fromEntries([...body.matchAll(/(\w+)\s*:\s*(\w+)\s*;/g)].map((m) => [m[1], m[2]]));
+    const sample: ApiFile = { port: 1, app_pid: 1, instance: "i", version: "v" };
+    const desktop = Object.fromEntries(API_FILE_FIELDS.map((k) => [k, typeof sample[k]]));
+    expect(cli).toEqual(desktop);
+    expect(Object.keys(sample).sort()).toEqual([...API_FILE_FIELDS].sort());
+  });
+
+  it("fe의 업로드 디스크 부족 문구를 앱의 diskFull 원인이 알아본다", () => {
+    // 문구를 고를 때 계약 대상인 앞부분으로 고르면 그 앞부분이 바뀐 문구를 놓친다 — 함수 본문의 원인 문장을 모두 본다.
+    const body = extractOne(
+      readPeer("fe/src/shared/api/client.ts"),
+      /function diskFullMessage\([^)]*\): string \{([\s\S]*?)\n\}/,
+      "fe diskFullMessage",
+    );
+    const phrases = [...body.matchAll(/`([^`]*남은 용량[^`]*)`/g)].map((m) => m[1]);
+    expect(phrases).toHaveLength(2); // 필요 용량을 알 때·모를 때
+    for (const p of phrases) expect(CAUSES.diskFull.match.test(p)).toBe(true);
+  });
+
+  it("API 부팅 실패 줄의 접두는 be/src/main.ts가 찍는 것과 같다", () => {
+    const be = extractOne(readPeer("be/src/main.ts"), /Logger\.error\(`([a-z ]+:) \$\{/, "startup failed 로그");
+    expect(STARTUP_FAILED).toBe(be);
+  });
+
+  it("dev 렌더러 origin의 포트는 fe Vite가 strictPort로 고정한 포트다", () => {
+    const server = extractOne(readPeer("fe/vite.config.ts"), /\bserver:\s*\{([^}]*)\}/, "fe vite server");
+    expect(new URL(VITE_ORIGIN).port).toBe(extractOne(server, /\bport:\s*(\d+)/, "server.port"));
+    expect(extractOne(server, /\bstrictPort:\s*(\w+)/, "server.strictPort")).toBe("true");
+  });
+
+  it("감지 녹음의 finish 상한은 fe의 flush·drain·POST 상한의 합보다 길다", () => {
+    const recorder = readPeer("fe/src/features/meeting/lib/live-recorder.ts");
+    const flush = tsNumber(recorder, "FLUSH_ACK_TIMEOUT_MS");
+    const drain = tsNumber(recorder, "DRAIN_TIMEOUT_MS");
+    const post = tsNumber(readPeer("fe/src/features/meeting/api/live.ts"), "REQUEST_TIMEOUT_MS");
+    expect(FINISH_TIMEOUT_MS).toBeGreaterThan(flush + drain + post);
+  });
+
+  // 알려진 결함(#189-15): stop POST가 409면 fe가 빈 stop을 한 번 더 POST한다 — 최악 2+60+10+10=82초인데 상한은 75초다.
+  // 고치면 이 테스트가 실패로 바뀐다 — 그때 `it.fails`를 `it`으로 바꾼다.
+  it.fails("감지 녹음의 finish 상한은 409 재POST 경로까지 덮는다 (#189-15)", () => {
+    const recorder = readPeer("fe/src/features/meeting/lib/live-recorder.ts");
+    const post = tsNumber(readPeer("fe/src/features/meeting/api/live.ts"), "REQUEST_TIMEOUT_MS");
+    expect(FINISH_TIMEOUT_MS).toBeGreaterThan(
+      tsNumber(recorder, "FLUSH_ACK_TIMEOUT_MS") + tsNumber(recorder, "DRAIN_TIMEOUT_MS") + 2 * post,
+    );
+  });
+
+  it("앱의 새 버전 조회는 릴리스 스크립트가 만드는 태그를 읽는다", () => {
+    expect(parseReleaseTag(releaseTagFor("1.2.3"))).toEqual([1, 2, 3]);
+  });
+
+  it("저장소 안 packaged python 자리는 electron-builder 출력 자리다", () => {
+    const yml = readPeer("desktop/electron-builder.yml");
+    expect(extractOne(yml, /^\s+output:\s*["']?([^"'\s]+)["']?\s*$/m, "directories.output")).toBe(PACKAGED_PYTHON_IN_REPO[1]);
+    expect(extractOne(yml, /^mac:\n\s+target:\s*["']?([^"'\s]+)["']?\s*$/m, "mac.target")).toBe("dir");
+    expect(extractOne(yml, /^productName:\s*["']?([^"'\s]+)["']?\s*$/m, "productName")).toBe(PACKAGED_PYTHON_IN_REPO[3].replace(/\.app$/, ""));
+    expect(PACKAGED_PYTHON_IN_REPO.slice(0, 3)).toEqual(["desktop", "out", "mac-arm64"]);
+  });
+});

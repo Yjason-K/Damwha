@@ -12,7 +12,7 @@ export const ANSI_SGR = /\x1b\[[0-9;]*m/g;
  *  줄로 시작한다(main.ts의 bootstrap().catch). <message>가 zod 에러처럼 여러 줄
  *  (JSON.stringify pretty-print)이면 그 뒤로 원본 JSON이 그대로 이어지고 마지막
  *  줄은 닫는 대괄호 `]`뿐이다 — "마지막 줄"을 고르면 원인이 사라진다. */
-const STARTUP_FAILED = "startup failed:";
+export const STARTUP_FAILED = "startup failed:";
 
 /** 최소한 글자나 숫자 하나는 있어야 "의미 있는 줄"로 친다. zod pretty-print의 `]`,
  *  `},`, `[` 같은 순수 괄호/구두점 줄은 원인을 설명하지 못한다. 유니코드 인식이라

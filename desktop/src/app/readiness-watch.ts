@@ -1,7 +1,8 @@
 import { parseModelReadiness, type ReadinessEntry } from "../services/model-readiness";
+import { DEFAULT_READINESS_POLL_MS } from "../services/supervisor";
 
-/** 모델 준비 행을 다시 읽는 간격. 감독자의 폴링과 같은 근거다 (writer가 초당 1회 이하로 누른다). */
-export const READINESS_REFRESH_MS = 2_000;
+/** 모델 준비 행을 다시 읽는 간격 — 감독자의 폴링과 같은 값이다. */
+export const READINESS_REFRESH_MS = DEFAULT_READINESS_POLL_MS;
 
 export interface ReadinessWatchDeps {
   isQuitting(): boolean;

@@ -1,7 +1,7 @@
 import { CAUSES } from "../diagnostics/causes";
 import { exitCauseBlock } from "../diagnostics/stderr";
 import { recoveryOf } from "./failure";
-import { downloadInProgress, parseModelReadiness, STALL_MS } from "./model-readiness";
+import { downloadInProgress, EMBED_WRITER, parseModelReadiness, STALL_MS } from "./model-readiness";
 import type {
   ExternalState,
   LaunchContext,
@@ -56,13 +56,7 @@ const DEFAULT_STABLE_RESET_MS = 60_000;
 /** bring()이 준비 못 한 자식을 치울 때 주는 유예. */
 const CLEANUP_GRACE_MS = 5_000;
 /** model_readiness를 다시 읽는 최소 간격. 근거는 SupervisorHooks.readinessPollMs. */
-const DEFAULT_READINESS_POLL_MS = 2_000;
-/**
- * `model_readiness.entries[*].writer`가 embed의 다운로드에 다는 이름. worker 쪽 writer는
- * `WORKER_ID`인데(R-9a) embed만 이 고정 문자열이다 — `be/worker/damwha_worker/embed_service.py`의
- * `EMBED_WRITER`가 원본이다.
- */
-const EMBED_WRITER = "embed";
+export const DEFAULT_READINESS_POLL_MS = 2_000;
 /**
  * restartService가 **plan에 싣는** 유예. 실제로 기다리는 시간이 이것이라는 뜻은 아니다 —
  * 어댑터가 자기 값을 쓰면 그쪽이 이긴다. worker가 그렇다: `stopOwnWorker`가

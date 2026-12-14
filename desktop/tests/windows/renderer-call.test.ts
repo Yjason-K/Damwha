@@ -1,5 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { RENDERER_CALL_CAP_MS, isRendererAlive, runUntilGone, type LiveRenderer } from "../../src/windows/renderer-call";
+import { FINISH_TIMEOUT_MS } from "../../src/app/detection-host";
+import { START_LIMIT_MS } from "../../src/app/meeting-detection";
 
 /**
  * 붙은 창의 렌더러 호출 (이슈 107 DCS-7). 죽은 렌더러의 executeJavaScript는 거부도 해결도 하지 않는다(#145) —
@@ -83,7 +85,6 @@ describe("runUntilGone", () => {
       await vi.advanceTimersByTimeAsync(1);
       await settled;
       expect(listeners.size).toBe(0);
-      expect(RENDERER_CALL_CAP_MS).toBeGreaterThan(75_000); // finish(75초)·start(60초)보다 길어야 한다
     } finally {
       vi.useRealTimers();
     }
@@ -97,5 +98,13 @@ describe("runUntilGone", () => {
     });
     await expect(runUntilGone(target, "x")).rejects.toThrow("Object has been destroyed");
     expect(listeners.size).toBe(0);
+  });
+});
+
+describe("RENDERER_CALL_CAP_MS", () => {
+  // 호출자의 상한이 먼저 끝나야 한다 — 그 뒤에 남은 리스너만 이 상한이 거둔다.
+  it("렌더러 호출자들의 상한(finish·감지 녹음 시작)보다 길다", () => {
+    expect(RENDERER_CALL_CAP_MS).toBeGreaterThan(FINISH_TIMEOUT_MS);
+    expect(RENDERER_CALL_CAP_MS).toBeGreaterThan(START_LIMIT_MS);
   });
 });
