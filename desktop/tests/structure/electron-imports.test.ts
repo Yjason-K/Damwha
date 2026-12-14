@@ -33,7 +33,10 @@ describe("electron 값 import", () => {
       .flatMap((f) =>
         moduleImports(readSrc(f))
           .filter((i) => i.kind === "value" && i.specifier.startsWith("."))
-          .filter((i) => ELECTRON_VALUE_ALLOWED.includes(`${path.posix.join(path.posix.dirname(f), i.specifier)}.ts`))
+          // TS는 `./x.js`를 `./x.ts`로 해석한다 — 확장자를 떼고 비교한다.
+          .filter((i) =>
+            ELECTRON_VALUE_ALLOWED.includes(`${path.posix.join(path.posix.dirname(f), i.specifier).replace(/\.(js|ts)$/, "")}.ts`),
+          )
           .map((i) => `${f}: ${i.text}`),
       );
     expect(offenders).toEqual([]);

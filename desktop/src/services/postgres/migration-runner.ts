@@ -8,7 +8,8 @@ import { nodeChildEnv, type ApiEnv } from "../../config/config";
  * packaged 러너 — Electron의 Node로 `Resources/api/dist/database/migrate.js`를 돌린다 (Phase 3 스펙 §6.5-1).
  * utilityProcess에서 `require.main === module`이 참이고 인자가 process.argv로 온다(2026-09-14 실측, 결과 문서 §2.4).
  *
- * fork는 main.ts가 electron utilityProcess.fork를 넘긴다. dev 러너는 runTool을 주입받는다.
+ * fork는 main.ts가 electron utilityProcess.fork를 넘긴다. 실제 utilityProcess는 packaged 검증이 판정한다(Task 13) —
+ * 테스트는 forkFn으로 자식이 받는 인자·env만 본다. dev 러너는 runTool을 주입받는다.
  *
  * **두 러너의 env는 러너가 만든다** — 부르는 쪽(main.ts)은 감독자의 ctx.env를 그대로 넘기고, 러너가 실행하는 그때
  * nodeChildEnv로 상속 env 위에 얹고 HF_TOKEN을 뺀다 (R-6b) — 개발자 셸의 토큰을 흘리지 않는다.

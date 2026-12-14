@@ -28,8 +28,12 @@ describe("앱 구조 불변식", () => {
     expect(occurrences(/\bprotocol\s*\.\s*handle\b/)).toEqual({ "main.ts": 2 });
   });
 
-  it("렌더러가 새 창을 열게 두지 않는다", () => {
+  it("원격·앱 화면을 띄우는 창(메인 창·이전용 숨은 창)은 새 창을 거부한다", () => {
     expect(occurrences(/\baction\s*:\s*["'`]allow["'`]/)).toEqual({});
+    // 거부 핸들러가 빠지면 Electron 기본값대로 렌더러가 새 창을 연다.
+    expect(code.get("windows/permissions.ts")).toMatch(/setWindowOpenHandler\(/);
+    expect(code.get("main.ts")).toMatch(/\bapplyNavigationBoundary\s*\(\s*created\b/);
+    expect(code.get("windows/migration-window.ts")).toMatch(/setWindowOpenHandler\(\s*\(\)\s*=>\s*\(\{\s*action:\s*"deny"/);
   });
 
   it("webRequest.onBeforeRequest는 한 곳에서만 건다 — 세션당 리스너가 하나라 다른 곳에서 걸면 시스템 오디오 관문이 조용히 덮인다", () => {
@@ -60,6 +64,9 @@ describe("앱 구조 불변식", () => {
   it("유예 초과 질문은 한 곳에서만 띄운다 — 어댑터가 또 띄우면 같은 질문을 두 번 받는다", () => {
     // 이름이 나오는 곳 자체를 센다 — 별칭으로 두 번째 질문을 만들어도 잡힌다.
     expect(occurrences(/\bgraceExpiryPrompt\b/)).toEqual({ "app/quit-flow.ts": 1, "main.ts": 2 }); // 선언 / import + 호출
+    // 대화상자를 띄우는 함수도 선언 하나와 넘기는 자리 하나뿐이다 — 콜백 안에서 두 번 부르면 같은 질문을 두 번 받는다.
+    expect(occurrences(/\baskGraceExpired\b/)["main.ts"]).toBe(3); // 선언 / deps 키 / 그 값의 호출
+    expect(code.get("main.ts")).toMatch(/^\s*askGraceExpired: \(\) => askGraceExpired\(\),$/m);
   });
 
   it("BrowserWindow는 main.ts·shell-window·migration-window만 만든다", () => {
