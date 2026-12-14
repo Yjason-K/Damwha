@@ -191,7 +191,7 @@ export function llmBaseUrl(port: number): string {
 
 /**
  * 번들 python 자식에게 **앱이 주장하는** env (Phase 4 스펙 §6.3). ctx만 읽는 순수 함수다.
- * 자식 env 전체는 이것을 직접 합치지 말고 아래 childEnv로 만든다 — 합성 순서가 계약이다.
+ * 자식 env 전체는 아래 childEnv로 만든다 — 합성 순서가 계약이다.
  *
  * 담는 것:
  * - HF_HOME=<userData>/models, FFMPEG_BIN·FFPROBE_BIN=번들 ffmpeg 쌍, PYTHONPYCACHEPREFIX=<userData>/pycache
@@ -235,8 +235,8 @@ export function appOwnedChildEnv(ctx: LaunchContext): Record<string, string> {
 }
 
 /**
- * 번들 python 자식(worker·embed)에게 주는 env **전체**. 런처는 이 함수만 부른다 — 합성을 호출하는 쪽에서
- * 다시 짜면 순서가 갈리고, 갈린 순서는 테스트가 초록인 채 dev 앱을 옛 번들 worker로 돌린다.
+ * 번들 python 자식(worker·embed)에게 주는 env **전체**. 합성을 호출하는 쪽에서 다시 짜면 순서가 갈리고,
+ * 갈린 순서는 테스트가 초록인 채 dev 앱을 옛 번들 worker로 돌린다.
  *
  * **합성 규칙 — 정확히 이것이다:**
  *

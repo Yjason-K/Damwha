@@ -1,3 +1,4 @@
+import ts from "typescript";
 import { describe, expect, it } from "vitest";
 import { readSrc, srcFiles, stripComments } from "./source";
 
@@ -16,36 +17,62 @@ function occurrences(re: RegExp): Record<string, number> {
 describe("앱 구조 불변식", () => {
   // 렌더러 → main 경로는 커스텀 스킴 둘(damwha-audio://, damwha://app/__api)뿐이다(desktop/CLAUDE.md, 스펙 §6.11).
   it("preload·IPC가 없다", () => {
-    expect(occurrences(/\bpreload\s*:|\bipcMain\b|\bipcRenderer\b|\bcontextBridge\b/)).toEqual({});
+    expect(
+      occurrences(/\bpreload\s*:|\bipcMain\b|\bipcRenderer\b|\bcontextBridge\b|\bsetPreloads\b|\bregisterPreloadScript\b/),
+    ).toEqual({});
+  });
+
+  it("커스텀 스킴 처리기는 main.ts의 둘(시스템 오디오·앱 화면)뿐이다", () => {
+    const schemes = [...(code.get("main.ts") ?? "").matchAll(/\bprotocol\s*\.\s*handle\s*\(\s*(\w+)/g)].map((m) => m[1]);
+    expect(schemes.sort()).toEqual(["APP_SCHEME", "SYSTEM_AUDIO_SCHEME"]);
+    expect(occurrences(/\bprotocol\s*\.\s*handle\b/)).toEqual({ "main.ts": 2 });
+  });
+
+  it("렌더러가 새 창을 열게 두지 않는다", () => {
+    expect(occurrences(/\baction\s*:\s*["'`]allow["'`]/)).toEqual({});
   });
 
   it("webRequest.onBeforeRequest는 한 곳에서만 건다 — 세션당 리스너가 하나라 다른 곳에서 걸면 시스템 오디오 관문이 조용히 덮인다", () => {
-    expect(occurrences(/\.onBeforeRequest\(/)).toEqual({ "main.ts": 1 });
+    expect(occurrences(/\bonBeforeRequest\b/)).toEqual({ "main.ts": 1 });
   });
 
   it("⌘Q·⌘W 흐름 래치는 main.ts 모듈 전역에서 한 번 만든다", () => {
-    expect(occurrences(/(?<!function )\bcreateFlowLatch\(\)/)).toEqual({ "main.ts": 1 });
-    // 들여쓰기 없는 최상위 const여야 한다 — 핸들러 안에서 만들면 흐름마다 따로 된 래치를 든다.
-    expect(code.get("main.ts")).toMatch(/^const flows = createFlowLatch\(\);$/m);
+    // 이름이 나오는 곳 자체를 센다 — 별칭(`const make = createFlowLatch`)도 한 번으로 잡힌다.
+    expect(occurrences(/\bcreateFlowLatch\b/)).toEqual({ "app/quit-flow.ts": 1, "main.ts": 2 }); // 선언 / import + 호출
+    // 그 호출은 main.ts 최상위 변수 선언이어야 한다 — 핸들러 안에서 만들면 흐름마다 따로 된 래치를 든다.
+    const sf = ts.createSourceFile("main.ts", readSrc("main.ts"), ts.ScriptTarget.Latest, true);
+    const calls: ts.Node[] = [];
+    const visit = (n: ts.Node) => {
+      if (ts.isCallExpression(n) && ts.isIdentifier(n.expression) && n.expression.text === "createFlowLatch") calls.push(n);
+      ts.forEachChild(n, visit);
+    };
+    visit(sf);
+    expect(calls).toHaveLength(1);
+    expect(calls[0].parent.parent.parent.parent?.kind).toBe(ts.SyntaxKind.SourceFile);
   });
 
   it("종료 통과 래치는 quit-coordinator에서만 올린다", () => {
-    expect(occurrences(/\.quit\.allow\(\)/)).toEqual({ "app/quit-coordinator.ts": 1 });
+    expect(occurrences(/\.\s*quit\s*\.\s*allow\s*\(/)).toEqual({ "app/quit-coordinator.ts": 1 });
+    // 종료 래치 자체를 다른 곳이 쥐지 않는다 — 구조 분해·대괄호·별칭으로 allow에 닿는 길을 막는다.
+    expect(occurrences(/\bflows\s*(\?\.|\.)\s*quit\b|\bflows\s*\[|=\s*flows\b(?!\s*\??\.)/)).toEqual({ "app/quit-coordinator.ts": 3 });
   });
 
   it("유예 초과 질문은 한 곳에서만 띄운다 — 어댑터가 또 띄우면 같은 질문을 두 번 받는다", () => {
-    expect(occurrences(/(?<!function )\bgraceExpiryPrompt\(/)).toEqual({ "main.ts": 1 });
+    // 이름이 나오는 곳 자체를 센다 — 별칭으로 두 번째 질문을 만들어도 잡힌다.
+    expect(occurrences(/\bgraceExpiryPrompt\b/)).toEqual({ "app/quit-flow.ts": 1, "main.ts": 2 }); // 선언 / import + 호출
   });
 
   it("BrowserWindow는 main.ts·shell-window·migration-window만 만든다", () => {
-    expect(Object.keys(occurrences(/\bnew BrowserWindow\(/)).sort()).toEqual([
+    // 별칭으로 가져오면 아래 검사(이름 기준)를 모두 비켜 간다.
+    expect(occurrences(/\bBrowserWindow\s+as\b/)).toEqual({});
+    expect(Object.keys(occurrences(/\bnew\s+BrowserWindow\s*\(/)).sort()).toEqual([
       "main.ts",
       "windows/migration-window.ts",
       "windows/shell-window.ts",
     ]);
     // 메인 창은 createWindow의 한 자리에서 만들고, openWindow만 mainWindow.open을 부른다 — whenReady와 activate가
     // 각자 창을 만들던 때 한쪽만 고치는 사고가 났다(리뷰 Important-3).
-    expect(occurrences(/\bnew BrowserWindow\(/)["main.ts"]).toBe(1);
-    expect(occurrences(/\bmainWindow\.open\(/)).toEqual({ "main.ts": 1 });
+    expect(occurrences(/\bnew\s+BrowserWindow\s*\(/)["main.ts"]).toBe(1);
+    expect(occurrences(/\bmainWindow\s*\.\s*open\b/)).toEqual({ "main.ts": 1 });
   });
 });
