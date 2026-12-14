@@ -52,10 +52,11 @@ describe("be·fe·cli·빌드 설정과 맞춰야 하는 값", () => {
 
   it("api.json 필드는 CLI가 읽는 모양과 같다", () => {
     const body = extractOne(readPeer("cli/src/connection.ts"), /export interface ApiFile \{([^}]*)\}/, "cli ApiFile");
-    const cli = [...body.matchAll(/^\s*(\w+)\s*:/gm)].map((m) => m[1]).sort();
-    expect([...API_FILE_FIELDS].sort()).toEqual(cli);
-    // desktop 쪽 배열이 ApiFile 타입과 어긋나면 lint가 잡는다(api-file.ts의 satisfies).
+    // 이름만 맞고 타입이 다르면(예: port를 string으로 읽기) CLI가 앱이 쓴 파일을 거부한다 — 이름·타입을 같이 본다.
+    const cli = Object.fromEntries([...body.matchAll(/(\w+)\s*:\s*(\w+)\s*;/g)].map((m) => [m[1], m[2]]));
     const sample: ApiFile = { port: 1, app_pid: 1, instance: "i", version: "v" };
+    const desktop = Object.fromEntries(API_FILE_FIELDS.map((k) => [k, typeof sample[k]]));
+    expect(cli).toEqual(desktop);
     expect(Object.keys(sample).sort()).toEqual([...API_FILE_FIELDS].sort());
   });
 
@@ -77,8 +78,9 @@ describe("be·fe·cli·빌드 설정과 맞춰야 하는 값", () => {
   });
 
   it("dev 렌더러 origin의 포트는 fe Vite가 strictPort로 고정한 포트다", () => {
-    const port = extractOne(readPeer("fe/vite.config.ts"), /server:\s*\{\s*port:\s*(\d+),\s*strictPort:\s*true\s*\}/, "fe vite server");
-    expect(new URL(VITE_ORIGIN).port).toBe(port);
+    const server = extractOne(readPeer("fe/vite.config.ts"), /\bserver:\s*\{([^}]*)\}/, "fe vite server");
+    expect(new URL(VITE_ORIGIN).port).toBe(extractOne(server, /\bport:\s*(\d+)/, "server.port"));
+    expect(extractOne(server, /\bstrictPort:\s*(\w+)/, "server.strictPort")).toBe("true");
   });
 
   it("감지 녹음의 finish 상한은 fe의 flush·drain·POST 상한의 합보다 길다", () => {
