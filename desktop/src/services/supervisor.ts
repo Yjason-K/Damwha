@@ -113,9 +113,8 @@ export function orderOf(specs: readonly ServiceSpec[]): ServiceSpec[] {
     path.add(spec.id);
     for (const dep of spec.dependsOn) {
       const target = byId.get(dep);
-      // 선언되지 않은 의존은 무시한다 — 서비스 집합이 모드마다 다를 수 있고(Phase 3·4),
-      // 없는 의존 때문에 기동 전체가 예외로 끝나면 안 된다.
-      if (target !== undefined) visit(target);
+      if (target === undefined) throw new Error(`service ${spec.id} depends on undeclared ${dep}`);
+      visit(target);
     }
     path.delete(spec.id);
     done.add(spec.id);

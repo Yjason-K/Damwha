@@ -54,6 +54,20 @@ describe("buildSpecs", () => {
     expect(specs.filter((s) => !s.gate).map((s) => s.id)).toEqual(["embed", "worker"]);
   });
 
+  it("선언된 의존은 어느 모드에서나 모두 이 배열 안에 있다", () => {
+    const embedded = { ...fakes, postgres: { ...externalPostgresSpec(), restart: { maxAttempts: 3, backoffMs: [1] } } as never };
+    for (const deps of [fakes, embedded]) {
+      const specs = buildSpecs(deps);
+      const ids = new Set(specs.map((s) => s.id));
+      for (const spec of specs) for (const dep of spec.dependsOn) expect(ids.has(dep), `${spec.id} → ${dep}`).toBe(true);
+    }
+  });
+
+  it("선언되지 않은 의존은 조용히 건너뛰지 않고 던진다", () => {
+    const specs = buildSpecs(fakes).filter((s) => s.id !== "postgres");
+    expect(() => orderOf(specs)).toThrow(/api depends on undeclared postgres/);
+  });
+
   it("keeps the same shutdown order with a restart-capable postgres spec (embedded mode)", () => {
     const embedded = { ...fakes, postgres: { ...externalPostgresSpec(), restart: { maxAttempts: 3, backoffMs: [1] } } as never };
     expect([...orderOf(buildSpecs(embedded))].reverse().map((s) => s.id)).toEqual(["worker", "embed", "api", "postgres"]);
