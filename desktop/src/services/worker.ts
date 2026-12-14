@@ -11,10 +11,10 @@ import type {
   StopPlan,
 } from "./types";
 
-/** Task 7이 __main__.py에 넣은 줄. DB에 실제로 붙은 뒤에만 나온다. */
-const READY = /supervisor \S+ ready \(db connected\)/g;
-/** __main__.py `_reconnect()`의 백오프 경고. */
-const RECONNECT_FAILED = /reconnect failed/g;
+/** supervisor가 DB에 실제로 붙은 뒤에만 찍는 줄(`__main__.py`). 재접속마다 다시 찍는다. */
+export const READY = /supervisor \S+ ready \(db connected\)/g;
+/** `_reconnect()`의 백오프 경고. */
+export const RECONNECT_FAILED = /reconnect failed/g;
 
 /**
  * 줄바꿈이 아직 오지 않은 마지막 조각을 다음 청크까지 들고 가는 상한. 진행 바는 `\r`로만 다시 그려

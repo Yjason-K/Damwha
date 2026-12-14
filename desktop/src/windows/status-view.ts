@@ -1,5 +1,6 @@
 import { CAUSES, causeIn } from "../diagnostics/causes";
 import {
+  EMBED_WRITER,
   isStalled,
   readinessErrorMessage,
   STALL_MS,
@@ -301,7 +302,6 @@ function toneOf(s: ServiceStatus, cause: string | undefined): Tone {
  * 문자열이고 worker 쪽(worker·`--once` 자식·`llm_entry`)은 전부 `WORKER_ID`다 — 그래서 "embed가
  * 아니면 worker"가 맞다.
  */
-const EMBED_WRITER = "embed";
 function serviceOfWriter(writer: string): ServiceId {
   return writer === EMBED_WRITER ? "embed" : "worker";
 }

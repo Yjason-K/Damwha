@@ -26,7 +26,7 @@ export const DAMWHA_MODULES: readonly string[] = [
   "damwha_worker.llm_entry",
 ];
 
-/** `be/worker/damwha_worker/runtime_report.py`의 `RUN_ID_PREFIX`와 짝이다. 그쪽도 첫 토큰만 읽는다. */
+/** worker(`runtime_report.py`)도 이 접두를 단 첫 토큰만 읽는다. */
 export const RUN_ID_FLAG = "--run-id=";
 
 /** 조건 1 — 런처가 명시하는 실체 이름 (runtime-paths.ts). `python`·`python3` 링크로 뜬 것은 빠진다. */
