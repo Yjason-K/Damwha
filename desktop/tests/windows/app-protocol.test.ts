@@ -101,6 +101,13 @@ describe("__api", () => {
     expect(r.status).toBe(503);
     expect(await r.json()).toEqual({ code: "API_NOT_READY" });
   });
+
+  it("읽기 전용 — GET 밖은 API 상태와 무관하게 405", async () => {
+    target = { base: "http://127.0.0.1:51469/api", instance: "inst-1" };
+    for (const method of ["POST", "PUT", "DELETE", "HEAD"]) {
+      expect((await get("/__api", method)).status).toBe(405);
+    }
+  });
 });
 
 describe("__migrate", () => {

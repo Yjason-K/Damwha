@@ -211,6 +211,16 @@ describe("runDataGuard — journal", () => {
     expect(out.kind === "proceed" && out.notice).toMatch(/되돌리기를 취소했어요/);
     expect(fs.existsSync(replacedDirOf(layout, "20260925T010203Z"))).toBe(false);
   });
+  it("the copy's real PG_VERSION wins over a manifest that claims the bundled major", async () => {
+    await snapshotThenRequest();
+    const snapDir = listCompleteSnapshots(layout.snapshots)[0].dir;
+    // manifest는 번들 메이저(16)라고 말하지만 사본의 실제 클러스터는 15다 — 이 postgres로 열 수 없다.
+    fs.writeFileSync(path.join(snapDir, "data", "postgres", "PG_VERSION"), "15\n");
+    const out = await runDataGuard(deps(), signal);
+    expect(out.kind === "proceed" && out.notice).toMatch(/되돌리기를 취소했어요/);
+    expect(fs.existsSync(replacedDirOf(layout, "20260925T010203Z"))).toBe(false);
+    expect(fs.readFileSync(path.join(layout.pgdata, "PG_VERSION"), "utf8").trim()).toBe("16");
+  });
   it("an unexpected throw after staged becomes restoreIncomplete and the journal stays at staged", async () => {
     await snapshotThenRequest();
     await expect(

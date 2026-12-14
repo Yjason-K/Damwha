@@ -104,7 +104,7 @@ export function parseDetectAnswer(raw: unknown): DetectAnswer | null {
 /** 페이지에 다음 동작을 묻는 식. 렌더러 → main 채널이 아니라 main이 건 호출의 반환값이다. */
 export const DETECT_ASK_SCRIPT = "window.__damwha_detect ? window.__damwha_detect.next() : null";
 
-/** main → 카드의 한 방향 호출문. 값은 JSON.stringify로만 싣는다 (status-view.ts renderCall과 같은 이유). */
+/** main → 카드의 한 방향 호출문. */
 export function detectRenderCall(view: CardOnlyView, model: CardViewModel): string {
   return `void window.__damwha_detect_render?.(${JSON.stringify({ token: view.token, ...model })});`;
 }
