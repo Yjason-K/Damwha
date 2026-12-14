@@ -40,13 +40,15 @@ export async function psArgs(): Promise<string> {
  * rootPid의 모든 자손 pid를 `ps`의 pid/ppid 목록에서 BFS로 모은다. 개발 모드의 자식은
  * pnpm → nest(CLI) → node(dist/main) 체인이라, 실제로 포트를 bind하는 것은 추적 중인
  * pid의 손자다 — 직계 비교만으로는 dev를 오판한다(실측: Fix round 1 보고서).
- *
- * **root 자신은 결과에 들어 있지 않다.** 부르는 쪽이 합쳐야 한다 — verifyOwnListener는
- * `pid === childPid || …`로, listExternalWorkers는 `ours.add(pid)`로 그렇게 한다.
  */
 export async function descendantPids(rootPid: number): Promise<Set<number>> {
   const { stdout } = await execFileAsync("/bin/ps", ["-axo", "pid,ppid"], { timeout: 1_000 });
-  const rows = stdout
+  return descendantsIn(stdout, rootPid);
+}
+
+/** `ps -axo pid,ppid` 출력(첫 줄은 머리)에서 root의 자손 — root는 빼고, BFS 순서. */
+export function descendantsIn(psText: string, rootPid: number): Set<number> {
+  const rows = psText
     .split("\n")
     .slice(1)
     .map((line) => line.trim().split(/\s+/).map(Number))

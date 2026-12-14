@@ -28,6 +28,8 @@ export interface WaitOptions {
   /** 개별 probe의 상한. 기본 PROBE_TIMEOUT_MS. */
   probeTimeoutMs?: number;
   sleep?: (ms: number) => Promise<void>;
+  /** probe 상한을 재는 타이머. 기본은 unref한 setTimeout — sleep과 따로 둬야 가짜 시계가 둘을 구분한다. */
+  timer?: (ms: number) => Promise<void>;
   now?: () => number;
 }
 
@@ -35,6 +37,7 @@ export async function waitForReady(options: WaitOptions): Promise<ReadyOutcome> 
   const sleep = options.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
   const now = options.now ?? Date.now;
   const probeTimeoutMs = options.probeTimeoutMs ?? PROBE_TIMEOUT_MS;
+  const timer = options.timer ?? unrefTimer;
   const deadline = now() + options.timeoutMs;
   const remaining = () => deadline - now();
 
@@ -43,8 +46,8 @@ export async function waitForReady(options: WaitOptions): Promise<ReadyOutcome> 
     if (remaining() <= 0) return { kind: "timeout" };
     // probe가 스스로 끝나지 않을 수 있으므로 상한과 경주시킨다. probe에 자체 상한이
     // 있어도 이중으로 막는다 — 루프가 멈추는 것이 probe 구현에 의존하면 안 된다.
-    // 주입된 sleep을 쓰지 않는 이유: 테스트의 가짜 시계를 밀어 버린다.
-    const result = await Promise.race([options.probe(), noResponseAfter(probeTimeoutMs)]);
+    const noResponse = timer(probeTimeoutMs).then((): ProbeResult => "no-response");
+    const result = await Promise.race([options.probe(), noResponse]);
     if (result === "ready") return { kind: "ready" };
     if (result === "db-unreachable") return { kind: "db-unreachable" };
     if (remaining() <= 0) return { kind: "timeout" };
@@ -52,10 +55,10 @@ export async function waitForReady(options: WaitOptions): Promise<ReadyOutcome> 
   }
 }
 
-function noResponseAfter(ms: number): Promise<ProbeResult> {
+function unrefTimer(ms: number): Promise<void> {
   return new Promise((resolve) => {
-    const timer = setTimeout(() => resolve("no-response"), ms);
-    // 매 회차마다 타이머가 쌓이지 않게 한다. probe가 먼저 끝나면 이 promise는 버려진다.
+    const timer = setTimeout(resolve, ms);
+    // probe가 먼저 끝나도 타이머는 만료까지 남는다. unref로 그 타이머가 프로세스를 붙잡지 않게만 한다.
     if (typeof timer === "object" && "unref" in timer) timer.unref();
   });
 }

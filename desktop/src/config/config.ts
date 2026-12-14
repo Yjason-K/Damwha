@@ -331,7 +331,7 @@ function withAppOwned(env: ApiEnv): ApiEnv {
  * config.json에 그 키를 새로 적어도 재시도(refreshEnv)는 얹지 못한다(prepare()가 옮긴 값과 같은 자리 —
  * 기준선과 실행 값이 이미 달라서다) — 앱을 다시 켜야 반영된다. 반대로 **이미 파일에 적어 뒀던** 값을
  * 사람이 지우면, 재시도가 그 키를 기준선과 함께 살아 있는 env에서 지운다 — 다음 worker는 재시작 전까지
- * SUMMARY_LANGUAGE 없이 뜬다. 기준선에도 파일에도 없는 키는 refreshEnv가 건드리지 않는다 — prepare()의
+ * SUMMARY_LANGUAGE 없이 뜬다(#192). 기준선에도 파일에도 없는 키는 refreshEnv가 건드리지 않는다 — prepare()의
  * EMBED_SERVICE_URL과 같은 자리다.
  */
 export function launchEnv(

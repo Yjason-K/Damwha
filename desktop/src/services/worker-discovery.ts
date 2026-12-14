@@ -100,7 +100,7 @@ function isWorkerSupervisor(tokens: readonly string[]): boolean {
 }
 
 /**
- * `ps`의 평탄한 args 한 줄을 argv로 되돌리는 **판독 셋**. `splitPsArgs`에 넘기는 술어만 다르고,
+ * `ps`의 평탄한 args 한 줄을 argv로 되돌리는 **판독 셋**(실제 argv 조회는 #192). `splitPsArgs`에 넘기는 술어만 다르고,
  * 순서는 정확한 것 → 넓은 것이다. 하나라도 supervisor로 읽히면 supervisor다 (`readsAsSupervisor`).
  *
  *  1. `isPythonExecutable` — 지금까지의 판독 그대로. 아는 번들 접두사(규칙 1)와 공백 든 python* 경로
@@ -176,7 +176,7 @@ export interface WorkerScanDeps {
   interpreters: readonly string[];
   /** 우리가 띄운 worker 런처의 pid. 아직 안 띄웠으면 undefined. */
   ownPid(): number | undefined;
-  /** process/process-tree.ts의 descendantPids. root는 **빼고** 자손만 돌려준다. */
+  /** rootPid의 자손, root는 빼고 (process/process-tree.ts의 descendantPids). */
   descendants(rootPid: number): Promise<Set<number>>;
 }
 

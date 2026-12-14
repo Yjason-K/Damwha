@@ -1,6 +1,6 @@
 import * as fs from "fs";
 import * as path from "path";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, expectTypeOf, it, vi } from "vitest";
 import {
   CLOSE_WHILE_RECORDING,
   HANDSHAKE_TIMEOUT_MS,
@@ -965,5 +965,20 @@ describe("a window whose renderer is gone (#145)", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+describe("CloseFlowDeps", () => {
+  it("창 닫기 흐름에는 앱을 끄거나 서비스를 내릴 구멍이 없다 — 키를 넓히지 않는다", () => {
+    expectTypeOf<keyof CloseFlowDeps>().toEqualTypeOf<
+      | "isRecording"
+      | "confirm"
+      | "stopRecording"
+      | "handshakeTimeoutMs"
+      | "flushNotes"
+      | "noteFlushTimeoutMs"
+      | "log"
+      | "close"
+    >();
   });
 });

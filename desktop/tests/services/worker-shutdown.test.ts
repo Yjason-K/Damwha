@@ -1,5 +1,10 @@
-import { describe, expect, it, vi } from "vitest";
-import { captureDescendants, STOP_DETAIL, stopWorkerProcess } from "../../src/services/worker-shutdown";
+import { describe, expect, expectTypeOf, it, vi } from "vitest";
+import {
+  captureDescendants,
+  STOP_DETAIL,
+  stopWorkerProcess,
+  type StopWorkerOptions,
+} from "../../src/services/worker-shutdown";
 
 describe("stopWorkerProcess", () => {
   function handle(aliveFor: number) {
@@ -21,6 +26,7 @@ describe("stopWorkerProcess", () => {
     // 진입 가드(pid가 재사용됐을 수 있는 죽은 핸들에 신호를 쏘지 않는다)를 살릴 수 있다.
     const signals: Array<[number, string]> = [];
     const out = await stopWorkerProcess(handle(1), {
+      log: () => undefined,
       graceMs: 20,
       pollMs: 5,
       signal: (pid, sig) => signals.push([pid, sig]),
@@ -55,6 +61,7 @@ describe("stopWorkerProcess", () => {
         stop: async () => undefined,
       } as never,
       {
+        log: () => undefined,
         graceMs: 50,
         pollMs: 5,
         signal: (target, sig) => {
@@ -86,6 +93,7 @@ describe("stopWorkerProcess", () => {
         stop: async () => undefined,
       } as never,
       {
+        log: () => undefined,
         graceMs: 10,
         pollMs: 5,
         signal: (target, sig) => {
@@ -126,6 +134,7 @@ describe("stopWorkerProcess", () => {
           stop: async () => undefined,
         } as never,
         {
+          log: () => undefined,
           graceMs: 10,
           pollMs: 5,
           maxWaits: 2,
@@ -169,6 +178,7 @@ describe("stopWorkerProcess", () => {
         stop: async () => undefined,
       } as never,
       {
+        log: () => undefined,
         graceMs: 50,
         pollMs: 5,
         signal: (target, sig) => {
@@ -222,6 +232,7 @@ describe("stopWorkerProcess", () => {
         stop: async () => undefined,
       } as never,
       {
+        log: () => undefined,
         graceMs: 50,
         pollMs: 5,
         signal,
@@ -256,6 +267,7 @@ describe("stopWorkerProcess", () => {
     // 핸들의 pid 그 자체로 갔는지를 본다. 음수가 하나라도 있으면 실패한다 — 1단계든 3단계든.
     const signals: Array<[number, string]> = [];
     await stopWorkerProcess(handle(999), {
+      log: () => undefined,
       graceMs: 10,
       pollMs: 5,
       signal: (pid, sig) => signals.push([pid, sig]),
@@ -291,6 +303,7 @@ describe("stopWorkerProcess", () => {
         stop: async () => undefined,
       } as never,
       {
+        log: () => undefined,
         graceMs: 20,
         pollMs: 5,
         signal: (pid, sig) => signals.push([pid, sig]),
@@ -322,6 +335,7 @@ describe("stopWorkerProcess", () => {
     const signals: Array<[number, string]> = [];
     let asked = 0;
     const out = await stopWorkerProcess(handle(999), {
+      log: () => undefined,
       graceMs: 20,
       pollMs: 5,
       signal: (pid, sig) => signals.push([pid, sig]),
@@ -345,6 +359,7 @@ describe("stopWorkerProcess", () => {
     // "다시 묻는다"를 적용하면 아무도 답하지 않는 루프가 되어 기동 정리가 영영 안 끝난다.
     const signals: Array<[number, string]> = [];
     const out = await stopWorkerProcess(handle(999), {
+      log: () => undefined,
       graceMs: 20,
       pollMs: 5,
       signal: (pid, sig) => signals.push([pid, sig]),
@@ -371,6 +386,7 @@ describe("stopWorkerProcess", () => {
         stop: async () => undefined,
       } as never,
       {
+        log: () => undefined,
         graceMs: 20,
         pollMs: 5,
         signal: () => undefined,
@@ -395,6 +411,7 @@ describe("stopWorkerProcess", () => {
     // 우리가 곧장 SIGKILL을 보내면 --once 자식과 mlx_lm.server가 고아로 남는다.
     const signals: string[] = [];
     await stopWorkerProcess(handle(999), {
+      log: () => undefined,
       graceMs: 10,
       pollMs: 5,
       signal: (_pid, sig) => signals.push(sig),
@@ -423,6 +440,7 @@ describe("stopWorkerProcess", () => {
     const signals: Array<[number, string]> = [];
     let walks = 0;
     const out = await stopWorkerProcess(handle(5), {
+      log: () => undefined,
       graceMs: 10,
       pollMs: 5,
       signal: (p, sig) => signals.push([p, sig]),
@@ -466,6 +484,7 @@ describe("stopWorkerProcess", () => {
     const killed: number[] = [];
     let call = 0;
     await stopWorkerProcess(handle(999), {
+      log: () => undefined,
       graceMs: 10,
       pollMs: 5,
       signal: (pid, sig) => {
@@ -498,6 +517,7 @@ describe("stopWorkerProcess", () => {
     // 거짓 누수 보고는 진짜 누수와 똑같은 걱정을 사용자에게 지운다.
     let look = 0;
     const out = await stopWorkerProcess(handle(999), {
+      log: () => undefined,
       graceMs: 10,
       pollMs: 5,
       signal: () => undefined,
@@ -514,6 +534,7 @@ describe("stopWorkerProcess", () => {
 
   it("reports what it could not clean instead of claiming success", async () => {
     const out = await stopWorkerProcess(handle(999), {
+      log: () => undefined,
       graceMs: 10,
       pollMs: 5,
       signal: () => undefined,
@@ -536,6 +557,7 @@ describe("stopWorkerProcess", () => {
     // 뒤, 4단계 SIGKILL 스윕 직후의 5단계 확인이 정확히 8번째 콜이다. aliveFor=7이면 그
     // 8번째 콜에서 처음으로 false가 나와 "스윕이 방금 끝장냈다"를 흉내 낸다.
     const out = await stopWorkerProcess(handle(7), {
+      log: () => undefined,
       graceMs: 10,
       pollMs: 5,
       signal: () => undefined,
@@ -548,6 +570,7 @@ describe("stopWorkerProcess", () => {
 
   it("reports honest failure through the default alive-check when nothing kills it", async () => {
     const out = await stopWorkerProcess(handle(999), {
+      log: () => undefined,
       graceMs: 10,
       pollMs: 5,
       signal: () => undefined,
@@ -574,6 +597,7 @@ describe("stopWorkerProcess", () => {
     // "살아 있다"를 모형화할 수 있다. 이 경로가 변이 (a)를 잡는다: process.kill이 던지지
     // 않을 때 true 대신 false를 돌려주면 이 pid가 leaked에서 사라진다.
     const out = await stopWorkerProcess(handle(1), {
+      log: () => undefined,
       graceMs: 20,
       pollMs: 5,
       signal: () => undefined,
@@ -598,6 +622,7 @@ describe("stopWorkerProcess", () => {
     });
     try {
       const out = await stopWorkerProcess(handle(1), {
+        log: () => undefined,
         graceMs: 20,
         pollMs: 5,
         signal: () => undefined,
@@ -625,6 +650,7 @@ describe("stopWorkerProcess", () => {
     });
     try {
       const out = await stopWorkerProcess(handle(1), {
+        log: () => undefined,
         graceMs: 20,
         pollMs: 5,
         signal: () => undefined,
@@ -646,6 +672,7 @@ describe("stopWorkerProcess", () => {
   it("does not call it clean when a descendant captured at entry outlives stage 1", async () => {
     const alive = new Set([5001]);
     const out = await stopWorkerProcess(handle(1), {
+      log: () => undefined,
       graceMs: 20,
       pollMs: 5,
       signal: () => undefined,
@@ -665,6 +692,7 @@ describe("stopWorkerProcess", () => {
     // 죽는다 — supervisor는 두 번째 SIGTERM 뒤 사라졌는데 자식은 남은 모양이다.
     const alive = new Set([5001]);
     const out = await stopWorkerProcess(handle(4), {
+      log: () => undefined,
       graceMs: 20,
       pollMs: 5,
       signal: () => undefined,
@@ -686,6 +714,7 @@ describe("stopWorkerProcess", () => {
     const alive = new Set([6001]);
     let call = 0;
     const out = await stopWorkerProcess(handle(4), {
+      log: () => undefined,
       graceMs: 20,
       pollMs: 5,
       signal: () => undefined,
@@ -706,6 +735,7 @@ describe("stopWorkerProcess", () => {
     // 같은 경로인데 자손도 같이 죽은 경우. 스냅샷 확인이 늘 leaked를 만들어 내면
     // 평범한 종료마다 거짓 경고가 뜬다 — leaked는 사람에게 보여 주는 값이라 그러면 안 된다.
     const out = await stopWorkerProcess(handle(1), {
+      log: () => undefined,
       graceMs: 20,
       pollMs: 5,
       signal: () => undefined,
@@ -721,30 +751,23 @@ describe("stopWorkerProcess", () => {
   // verifyOwnListener가 소유를 증명 못 할 때 "아니오"로 닫는 것과 정반대 방향의 편향이다.
   // 아래 두 테스트는 각각 진입 스냅샷과 유예 직후 재스냅샷이 실패하는 경우를 본다.
   it("does not report clean when the entry snapshot could not be taken", async () => {
-    const errors: unknown[] = [];
-    const spy = vi.spyOn(console, "error").mockImplementation((...args: unknown[]) => {
-      errors.push(args);
+    const lines: string[] = [];
+    const out = await stopWorkerProcess(handle(1), {
+      log: (l) => void lines.push(l),
+      graceMs: 20,
+      pollMs: 5,
+      signal: () => undefined,
+      descendants: async () => {
+        throw new Error("ps 실패");
+      },
+      onGraceExpired: async () => {
+        throw new Error("1단계에서 끝났으니 물을 일이 없다");
+      },
     });
-    try {
-      const out = await stopWorkerProcess(handle(1), {
-        graceMs: 20,
-        pollMs: 5,
-        signal: () => undefined,
-        descendants: async () => {
-          throw new Error("ps 실패");
-        },
-        onGraceExpired: async () => {
-          throw new Error("1단계에서 끝났으니 물을 일이 없다");
-        },
-      });
-      // leaked는 비어 있다 — 어떤 pid가 남았는지조차 모른다. 그래도 stopped는 false다:
-      // "확인 못 했다"를 "깨끗했다"로 보고하지 않는다.
-      expect(out).toEqual({ stopped: false, leaked: [], detail: STOP_DETAIL.unverifiable });
-      // 기본 싱크는 console.error다 — 이 자리에 프로덕션 로그를 꽂는 것은 아래 log 테스트가 본다.
-      expect(errors.length).toBeGreaterThan(0);
-    } finally {
-      spy.mockRestore();
-    }
+    // leaked는 비어 있다 — 어떤 pid가 남았는지조차 모른다. 그래도 stopped는 false다:
+    // "확인 못 했다"를 "깨끗했다"로 보고하지 않는다.
+    expect(out).toEqual({ stopped: false, leaked: [], detail: STOP_DETAIL.unverifiable });
+    expect(lines.length).toBeGreaterThan(0);
   });
 
   it("does not report clean when the re-snapshot at grace expiry could not be taken", async () => {
@@ -752,6 +775,7 @@ describe("stopWorkerProcess", () => {
     try {
       let call = 0;
       const out = await stopWorkerProcess(handle(4), {
+        log: () => undefined,
         graceMs: 20,
         pollMs: 5,
         signal: () => undefined,
@@ -778,6 +802,7 @@ describe("stopWorkerProcess", () => {
     try {
       let call = 0;
       const out = await stopWorkerProcess(handle(999), {
+        log: () => undefined,
         graceMs: 10,
         pollMs: 5,
         signal: () => undefined,
@@ -818,6 +843,7 @@ describe("stopWorkerProcess", () => {
     try {
       let call = 0;
       const out = await stopWorkerProcess(handle(999), {
+        log: () => undefined,
         graceMs: 10,
         pollMs: 5,
         signal: () => undefined,
@@ -852,6 +878,7 @@ describe("stopWorkerProcess", () => {
     const alive = new Set([5001]);
     let call = 0;
     const out = await stopWorkerProcess(handle(999), {
+      log: () => undefined,
       graceMs: 10,
       pollMs: 5,
       signal: () => undefined,
@@ -905,6 +932,7 @@ describe("stopWorkerProcess", () => {
     const alive = new Set([7001]);
     let call = 0;
     const out = await stopWorkerProcess(handle(999), {
+      log: () => undefined,
       graceMs: 10,
       pollMs: 5,
       signal: () => undefined,
@@ -938,6 +966,7 @@ describe("stopWorkerProcess", () => {
     // 두 가짜를 **하나의 이벤트 배열**에 기록해 루트 인자와 순서를 함께 잠근다.
     const events: Array<[string, ...unknown[]]> = [];
     const out = await stopWorkerProcess(handle(999), {
+      log: () => undefined,
       graceMs: 10,
       pollMs: 5,
       signal: (target, sig) => events.push(["signal", target, sig]),
@@ -996,6 +1025,7 @@ describe("stopWorkerProcess", () => {
     // 그것을 넘기지 않는 경우는 아래 두 테스트가 따로 본다 — 그때는 깨끗하지 않다.
     const signals: Array<[number, string]> = [];
     const out = await stopWorkerProcess(handle(0), {
+      log: () => undefined,
       graceMs: 20,
       pollMs: 5,
       signal: (pid, sig) => signals.push([pid, sig]),
@@ -1016,6 +1046,7 @@ describe("stopWorkerProcess", () => {
   it("reports the orphans the caller captured when the supervisor died before we got here", async () => {
     const signals: Array<[number, string]> = [];
     const out = await stopWorkerProcess(handle(0), {
+      log: () => undefined,
       graceMs: 20,
       pollMs: 5,
       signal: (pid, sig) => signals.push([pid, sig]),
@@ -1038,6 +1069,7 @@ describe("stopWorkerProcess", () => {
     // 호출자가 한 번도 못 찍었다 = 자손이 없다는 것도 증명하지 못했다. 스냅샷 실패를
     // "자손 없음"으로 뭉개지 않는 것과 같은 규칙이다 (스펙 §6.9).
     const out = await stopWorkerProcess(handle(0), {
+      log: () => undefined,
       graceMs: 20,
       pollMs: 5,
       signal: () => undefined,
@@ -1052,6 +1084,7 @@ describe("stopWorkerProcess", () => {
     const out = await stopWorkerProcess(
       { pid: undefined, alive: () => false } as never,
       {
+        log: () => undefined,
         graceMs: 10,
         pollMs: 5,
         signal: (_p, s) => signals.push(s),
@@ -1160,5 +1193,12 @@ describe("captureDescendants", () => {
       log: noLog,
     });
     expect(out).toBeUndefined();
+  });
+});
+
+describe("StopWorkerOptions", () => {
+  it("log는 필수다 — 패키징된 앱에서 받을 곳 없는 console.error로 떨어지는 기본값이 없다", () => {
+    type RequiredKeys<T> = { [K in keyof T]-?: object extends Pick<T, K> ? never : K }[keyof T];
+    expectTypeOf<"log">().toMatchTypeOf<RequiredKeys<StopWorkerOptions>>();
   });
 });

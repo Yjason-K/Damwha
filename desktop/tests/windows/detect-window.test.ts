@@ -244,3 +244,14 @@ describe("createDetectWindow", () => {
     expect(h.wins[0].asks).toBe(ASK_RETRY_LIMIT);
   });
 });
+
+describe("detectRenderCall", () => {
+  it("값을 JSON으로만 실어, 따옴표·</script>가 든 문구도 그대로 복원된다", () => {
+    const hostile = `</script>'"); x(\`\${1}\`)\n`;
+    const model = { title: hostile, detail: hostile, buttons: [{ label: hostile, action: "open" as const, primary: true }] };
+    const call = detectRenderCall({ kind: "prompt", token: 7 }, model);
+    let received: unknown;
+    new Function("window", call)({ __damwha_detect_render: (v: unknown) => (received = v) });
+    expect(received).toEqual({ token: 7, ...model });
+  });
+});

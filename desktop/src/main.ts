@@ -799,7 +799,7 @@ async function isAnalysing(): Promise<boolean> {
     const { stdout } = await execFileAsync("/bin/ps", ["-axo", "pid,command"], { timeout: 2_000 });
     return hasOnceChild(stdout, tree);
   } catch {
-    // 판정 도구가 실패하면 "아니오"로 본다. 확인을 못 띄우는 것이 종료를 막는 것보다 낫다.
+    // 판정 도구가 실패하면 "아니오"로 본다 — 확인을 못 띄우는 것이 종료를 막는 것보다 낫다(#192).
     return false;
   }
 }

@@ -152,3 +152,88 @@ describe("launchPackaged", () => {
     child.emit("exit", 0);
   });
 });
+
+describe("launchPackaged — 런처 배선", () => {
+  /** utilityProcess처럼 fork 직후 pid가 비어 있는 가짜. */
+  function utilityChild(kill: () => boolean = () => true) {
+    return Object.assign(new EventEmitter(), {
+      pid: undefined as number | undefined,
+      stdout: new EventEmitter(),
+      stderr: new EventEmitter(),
+      kill,
+    });
+  }
+  function launch(child: ReturnType<typeof utilityChild>) {
+    return launchPackaged({
+      ...EXTRA,
+      entry: "/app/Resources/api/dist/main.js",
+      cwd: "/app/Resources/api",
+      env: LIVE,
+      forkFn: () => child as unknown as Electron.UtilityProcess,
+    });
+  }
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("'spawn' 이벤트 뒤 핸들의 pid가 채워진다", () => {
+    const child = utilityChild();
+    const handle = launch(child);
+    expect(handle.pid).toBeUndefined();
+    child.pid = 7777;
+    child.emit("spawn");
+    expect(handle.pid).toBe(7777);
+  });
+
+  it("'error' 뒤 이어진 'exit'가 첫 결과를 덮지 않는다", () => {
+    const child = utilityChild();
+    const handle = launch(child);
+    const seen: number[] = [];
+    handle.onExit((code) => seen.push(code));
+    child.emit("error", "FatalError", "somewhere");
+    child.emit("exit", 0);
+    expect(handle.exitCode()).toBe(-1);
+    expect(seen).toEqual([-1]);
+  });
+
+  it("종료 리스너가 던져도 다른 리스너가 불리고 예외가 새지 않는다", () => {
+    const child = utilityChild();
+    const handle = launch(child);
+    const seen: number[] = [];
+    handle.onExit(() => {
+      throw new Error("Object has been destroyed");
+    });
+    handle.onExit((code) => seen.push(code));
+    expect(() => child.emit("exit", 3)).not.toThrow();
+    expect(seen).toEqual([3]);
+  });
+
+  it("종료 뒤 등록한 onExit가 즉시 불린다", () => {
+    const child = utilityChild();
+    const handle = launch(child);
+    child.emit("exit", 5);
+    const seen: number[] = [];
+    handle.onExit((code) => seen.push(code));
+    expect(seen).toEqual([5]);
+  });
+
+  it("kill()이 던져도 stop()이 끝난다", async () => {
+    const child = utilityChild(() => {
+      throw new Error("invalid handle");
+    });
+    const handle = launch(child);
+    child.pid = 7777;
+    child.emit("spawn");
+    // 진짜 프로세스에 신호를 보내지 않는다 — 신호를 받으면 자식이 죽은 것으로 친다.
+    const killed: Array<string | number | undefined> = [];
+    vi.spyOn(process, "kill").mockImplementation((_pid, signal) => {
+      killed.push(signal);
+      child.emit("exit", 0);
+      return true;
+    });
+    await expect(handle.stop(0)).resolves.toBeUndefined();
+    expect(killed).toEqual(["SIGKILL"]);
+    expect(handle.alive()).toBe(false);
+  });
+});

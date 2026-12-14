@@ -41,9 +41,7 @@ export interface MainWindowController<W> {
   beginAttach(target: W): void;
   /**
    * loadURL이 **성공한 뒤** 부른다. 그 사이 showShell이 끼어들지 않았으면 updateTarget을 올리고 true.
-   *
-   * load를 받아 감싸는 async 하나로 두지 않는 이유: 그러면 reattachWindow가 await 경계를 하나 더 져서
-   * 옛 main.ts보다 microtask 하나 늦게 재개된다 (PR #181 리뷰 Important). 둘 다 동기다.
+   * 둘 다 동기다 — microtask 순서에 기댄다(#192).
    */
   finishAttach(target: W): boolean;
 }

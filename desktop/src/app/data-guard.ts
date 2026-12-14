@@ -70,7 +70,7 @@ function protectedIds(layout: PgLayout): Set<string> {
 
 async function verifyIdentity(d: DataGuardDeps, dir: string, m: SnapshotManifest, signal: AbortSignal): Promise<boolean> {
   try {
-    // 번들 메이저가 아니면 이 postgres로 열 수 없다 (§6.1). manifest가 아니라 사본의 실제 파일을 본다.
+    // 번들 메이저가 아니면 이 postgres로 열 수 없다 (§6.1).
     if (fs.readFileSync(path.join(dir, "postgres", "PG_VERSION"), "utf8").trim() !== PG_MAJOR) return false;
     const id = parseControldataClusterId(await d.readControldata(path.join(dir, "postgres"), signal));
     const marker = parseMarker(fs.readFileSync(path.join(dir, "storage", ".damwha-cluster"), "utf8"));

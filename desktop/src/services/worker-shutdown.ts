@@ -42,15 +42,10 @@ export interface StopWorkerOptions {
   knownDescendants?: ReadonlySet<number>;
   /**
    * 이 모듈의 판단 기록. 스냅샷 실패처럼 결과값(`stopped:false`)만으로는 사후에 무엇이
-   * 잘못됐는지 알 수 없는 사건이 여기로 간다.
-   *
-   * 기본값이 `console.error`인 것은 개발 편의일 뿐이다 — **패키징된 .app을 Finder로
-   * 실행하면 Electron main의 stderr에는 받을 곳이 없고**, logs.ts의 회전 로그는 자식
-   * 프로세스의 stdout/stderr만 파일로 보낸다. 그래서 프로덕션 호출자(main.ts)는 반드시
-   * 이 구멍에 supervisor.log를 꽂는다. 이 seam을 Task 11이 아니라 지금 만드는 이유는
-   * 그때는 꽂을 프로덕션 호출자가 없었기 때문이다.
+   * 잘못됐는지 알 수 없는 사건이 여기로 간다. 패키징된 .app의 main stderr는 받을 곳이 없어
+   * supervisor.log를 꽂는다.
    */
-  log?(line: string): void;
+  log(line: string): void;
 }
 
 /**
@@ -172,12 +167,9 @@ export async function stopWorkerProcess(
   // 반대 방향의 실수가 된다 — main.ts의 verifyOwnListener가 소유를 증명 못 할 때 "아니오"로
   // 닫는 것과 같은 이유로, 여기서도 "확인 못 함"을 "깨끗함"으로 보고하지 않는다. 실패는
   // 그 자리에서 log()로 남기고, snapshotFailed로 기억해 뒀다가 이 함수가 반환하는 모든
-  // "clean" 판정을 무효로 만든다. 사람에게는 STOP_DETAIL.unverifiable이 그 사실을 말한다 —
-  // Task 11에는 그 자리가 없어(StopOutcome이 stopped/leaked뿐이었다) 이 상태가 "아무것도
-  // 안 남았다"와 같은 값이었고, 기록도 console.error뿐이라 패키징된 .app에서는 받을 곳이
-  // 없었다. 지금은 둘 다 호출자가 채운다: detail은 대화상자로, log는 supervisor.log로.
+  // "clean" 판정을 무효로 만든다. 사람에게는 STOP_DETAIL.unverifiable이 그 사실을 말한다.
   let snapshotFailed = false;
-  const log = opts.log ?? ((line: string) => console.error(line));
+  const { log } = opts;
   const snapshotDescendants = async (): Promise<Set<number>> => {
     try {
       return await opts.descendants(pid);

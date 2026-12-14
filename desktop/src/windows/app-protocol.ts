@@ -9,8 +9,8 @@ import * as path from "path";
  * 경로 셋:
  * - 정적 서빙: be가 서빙하던 SPA 산출물(`Resources/api/dist/public`). 규칙은 be의 configure-http.ts:30-37을 따르되,
  *   없는 경로의 HEAD에도 답하고 캐시 헤더를 준다(의도적 차이 둘).
- * - `__api`: 지금 API의 base와 기동 nonce. 렌더러가 main을 읽는 두 번째 예외다(첫째는 시스템 오디오 스킴) — 읽기 전용이고
- *   본문을 받지 않는다. 같은 맥의 로컬 프로세스는 이미 `api.json`에서 같은 값을 읽는다.
+ * - `__api`: 지금 API의 base와 기동 nonce. 렌더러가 main을 읽는 두 번째 예외다(첫째는 시스템 오디오 스킴).
+ *   같은 맥의 로컬 프로세스는 이미 `api.json`에서 같은 값을 읽는다.
  * - `__migrate`: 옛 origin 설정을 옮기는 동안만 빈 문서(§7).
  */
 export interface ApiTarget {
