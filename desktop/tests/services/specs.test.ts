@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { buildSpecs, type SpecDeps } from "../../src/services/specs";
-import { externalPostgresSpec } from "../../src/services/postgres/service";
+import { embeddedPostgresSpec, externalPostgresSpec } from "../../src/services/postgres/service";
+import { pgBinaries, pgLayout } from "../../src/services/postgres/layout";
 import { orderOf } from "../../src/services/supervisor";
 
 /**
@@ -55,7 +56,23 @@ describe("buildSpecs", () => {
   });
 
   it("선언된 의존은 어느 모드에서나 모두 이 배열 안에 있다", () => {
-    const embedded = { ...fakes, postgres: { ...externalPostgresSpec(), restart: { maxAttempts: 3, backoffMs: [1] } } as never };
+    // 내장 모드는 실제 spec을 만든다 — 만들기만 하고 launch하지 않으므로 경로는 쓰이지 않는다.
+    const embedded: SpecDeps = {
+      ...fakes,
+      postgres: embeddedPostgresSpec({
+        binaries: pgBinaries("/nonexistent/postgres"),
+        layout: pgLayout("/nonexistent/userData"),
+        runTool: async () => {
+          throw new Error("launch하지 않는다");
+        },
+        psInfo: async () => null,
+        spawnPostmaster: () => {
+          throw new Error("launch하지 않는다");
+        },
+        stopOrphan: async () => "fast",
+        log: () => undefined,
+      }),
+    };
     for (const deps of [fakes, embedded]) {
       const specs = buildSpecs(deps);
       const ids = new Set(specs.map((s) => s.id));
