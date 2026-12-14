@@ -64,11 +64,8 @@ export function apiChildEnv(
 }
 
 /**
- * 리스너가 던져도 삼킨다. 이 호출은 자식의 'exit' 이벤트 안에서 일어나므로, 던지면
- * 그대로 Electron main 프로세스의 uncaught exception이 된다. 실제 경로가 있다 —
- * watchForDeath의 리스너가 BrowserWindow를 건드리는데, 창을 닫는 행위 자체가 자식을
- * 죽이는 종료를 부르므로 검사와 사용 사이에 창이 파괴될 수 있고 loadFile은 그때
- * 'Object has been destroyed'를 **동기로** 던진다. 알림 실패가 앱을 죽일 이유는 없다.
+ * 리스너가 던져도 삼킨다 — 자식의 'exit' 이벤트 안이라 던지면 main의 uncaught exception이 된다.
+ * 창을 닫는 종료가 이 알림을 부르므로, 리스너가 건드리는 BrowserWindow는 그 사이 파괴됐을 수 있다.
  */
 function notify(listener: (code: number) => void, exitCode: number): void {
   try {
@@ -78,7 +75,7 @@ function notify(listener: (code: number) => void, exitCode: number): void {
   }
 }
 
-/** 종료 알림을 모으는 작은 상자. 이미 종료된 뒤 등록해도 즉시 부른다. */
+/** 종료 알림을 모으는 작은 상자. */
 function exitNotifier() {
   const listeners: Array<(code: number) => void> = [];
   let code: number | null = null;
@@ -127,11 +124,8 @@ export function launchPackaged(options: LaunchOptions & { forkFn: ForkFn }): Pro
     // 상속 env·HF_TOKEN 제외·HOST 고정 — 그 이유는 apiChildEnv에 있다. launchDev와 같은 함수다.
     env: apiChildEnv(options.env, "packaged", process.env, options),
   });
-  // utilityProcess.pid는 fork() 직후 undefined이고 'spawn' 이벤트에서야 채워진다
-  // (Fix round 2 실측). 동기로 한 번만 잡아 두면 packaged 모드에서 이 handle의 pid가
-  // 영원히 undefined가 되어, pid로 소유권을 확인하는 verifyOwnListener()가 자기
-  // 자식조차 인정하지 못하고 매 시도가 30초 타임아웃으로 죽는다 — let으로 두고
-  // 'spawn'에서 갱신해, getter·kill 경로 모두 최신 값을 본다.
+  // utilityProcess.pid는 fork() 직후 undefined이고 'spawn'에서야 채워진다(Fix round 2 실측).
+  // pid가 비면 verifyOwnListener가 자기 자식을 인정하지 못한다.
   let pid = child.pid;
   child.once("spawn", () => {
     pid = child.pid;
@@ -142,13 +136,7 @@ export function launchPackaged(options: LaunchOptions & { forkFn: ForkFn }): Pro
     sink.close();
     exit.settle(exitCode);
   });
-  // spawn 자체가 실패하면 Node는 'exit'가 아니라 'error'를 낸다. 리스너가 없으면
-  // EventEmitter가 예외를 던져 Electron main 프로세스째 죽는다 — 자식의 실패를
-  // 화면에 올린다는 이 모듈의 목적과 정반대다. settle은 멱등이라 'exit'가 뒤이어
-  // 오더라도 먼저 기록된 코드가 유지된다.
-  // UtilityProcess의 'error'는 ChildProcess와 시그니처가 달라 (type, location, report) —
-  // Electron 타입 선언에 맞춘다. 문서상 'error' 뒤에도 'exit'가 반드시 오지만,
-  // 리스너 자체가 없으면 EventEmitter가 예외를 던지는 문제는 동일하다.
+  // 'error' 리스너가 없으면 EventEmitter가 던져 main 프로세스째 죽는다.
   child.on("error", (type, location) => {
     sink.write(`utility process error: ${type} ${location}\n`, true);
     sink.close();
@@ -164,13 +152,11 @@ export function launchPackaged(options: LaunchOptions & { forkFn: ForkFn }): Pro
     onExit: exit.add,
     async stop(graceMs) {
       if (exit.code() !== null) return;
-      // 두 런처를 통틀어 유일하게 맨몸이던 kill 호출이다. before-quit의
-      // stopAll()이 이것을 거치므로, 던지면 app.quit()까지 못 가고 앱이 창 없이
-      // 남는다. 실패해도 아래 escalate가 SIGKILL로 이어 간다.
+      // before-quit의 stopAll()이 이것을 거친다 — 던지면 app.quit()까지 못 가 앱이 창 없이 남는다.
       try {
         child.kill();
       } catch {
-        // 이미 죽었거나 핸들이 유효하지 않다 — escalate가 이어받는다.
+        // escalate가 SIGKILL로 이어받는다.
       }
       await escalate(
         (signal) => {
@@ -211,10 +197,7 @@ export function launchDev(options: LaunchOptions): ProcessHandle {
     sink.close();
     exit.settle(exitCode ?? 0);
   });
-  // spawn 자체가 실패하면 Node는 'exit'가 아니라 'error'를 낸다. 리스너가 없으면
-  // EventEmitter가 예외를 던져 Electron main 프로세스째 죽는다 — 자식의 실패를
-  // 화면에 올린다는 이 모듈의 목적과 정반대다. settle은 멱등이라 'exit'가 뒤이어
-  // 오더라도 먼저 기록된 코드가 유지된다.
+  // spawn 자체가 실패하면 Node는 'exit'가 아니라 'error'를 낸다. 리스너가 없으면 main 프로세스째 죽는다.
   child.on("error", (err: Error) => {
     sink.write(`spawn failed: ${err.message}\n`, true);
     sink.close();
