@@ -60,8 +60,7 @@ export function withoutDbKeys(env: ApiEnv): ApiEnv {
  */
 
 /**
- * 앱이 띄운 worker의 신분 접두사. BE의 `be/src/jobs/worker-identity.ts`가 같은 문자열로
- * 기동 회수의 경계를 긋는다 — 한쪽만 바꾸면 회수가 조용히 아무것도 하지 않게 된다.
+ * 앱이 띄운 worker의 신분 접두사. BE가 같은 문자열로 기동 회수의 경계를 긋는다.
  */
 export const APP_WORKER_PREFIX = "desktop-";
 

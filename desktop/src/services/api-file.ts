@@ -4,8 +4,8 @@ import { randomBytes } from "crypto";
 import type { ProcessState, HealthState } from "./types";
 
 /**
- * `<userData>/api.json` — `damwha` CLI가 앱의 API를 찾는 유일한 길이다 (spec 2026-10-20 §2.5).
- * 모양은 cli/src/connection.ts가 읽는 것과 같다. 필드를 바꾸면 그쪽도 바꾼다.
+ * `<userData>/api.json` — `damwha` CLI가 앱의 API를 찾는 길이다 (spec 2026-10-20 §2.5). CLI는 `DAMWHA_API_URL`이
+ * 있으면 이 파일을 읽지 않는다.
  *
  * instance는 기동마다 새로 뽑는 nonce이고 API가 /api/health에 그대로 되돌려 준다. CLI는 파일의 instance와
  * 헬스의 instance가 같을 때만 그 포트를 믿는다 — 앱이 죽어 파일이 남았고 그 포트를 다른 프로세스가 쥐어도
@@ -17,6 +17,9 @@ export interface ApiFile {
   instance: string;
   version: string;
 }
+
+/** ApiFile의 필드 전부 — 계약 테스트가 CLI가 읽는 모양과 맞댄다. */
+export const API_FILE_FIELDS = ["port", "app_pid", "instance", "version"] as const satisfies readonly (keyof ApiFile)[];
 
 export const API_FILE_NAME = "api.json";
 
