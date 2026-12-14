@@ -3,7 +3,7 @@ import * as path from "path";
 import type { SpawnFn } from "./tool-runner";
 
 /**
- * 마이크 감시 헬퍼(`native/mic-watch/main.swift`)를 띄우고 거두는 순수 모듈.
+ * 마이크 감시 헬퍼(`native/mic-watch/main.swift`)를 띄우고 거두는 순수 모듈 — electron 배선과 떼어 vitest가 부를 수 있게 했다.
  *
  * 헬퍼의 계약(main.swift 머리 주석과 짝): stdout은 줄 단위 JSON. 기동 직후 전체 스냅숏 한 줄, 이후 마이크를
  * 쓰는 앱 집합이 바뀔 때만 한 줄. 조회가 실패하면 `{"error":"<단계> <OSStatus>"}`를 쓰고 비정상 코드로 끝난다.

@@ -56,7 +56,8 @@ function unwrap(e: ts.Expression): ts.Expression {
 /**
  * `new BrowserWindow(…)`마다 렌더러 격리를 검사할 수 없거나 푸는 이유. 빈 배열이면 안전하다.
  * 옵션과 `webPreferences`는 직접 쓴 객체 리터럴이어야 하고, `webPreferences` 안에 spread·shorthand·계산된 키·접근자가
- * 없어야 하며, `webPreferences` 뒤에 그것을 덮을 수 있는 spread가 없어야 한다 — 그래야 값을 정적으로 읽을 수 있다.
+ * 없어야 하며, 바깥 spread는 그 뒤의 `webPreferences`가 덮어야 하고 바깥 계산된 키가 없어야 한다 — 그래야 값을
+ * 정적으로 읽을 수 있다.
  */
 function windowProblems(): { at: string; problems: string[] }[] {
   const out: { at: string; problems: string[] }[] = [];
@@ -70,12 +71,17 @@ function windowProblems(): { at: string; problems: string[] }[] {
         if (arg === undefined || !ts.isObjectLiteralExpression(arg)) {
           problems.push("옵션이 객체 리터럴이 아니다");
         } else {
-          let prefsSeen = false;
-          for (const p of arg.properties) {
-            const name = p.name !== undefined && (ts.isIdentifier(p.name) || ts.isStringLiteral(p.name)) ? p.name.text : null;
-            if (ts.isSpreadAssignment(p) && prefsSeen) problems.push("webPreferences 뒤에 spread");
-            if (name !== "webPreferences") continue;
-            prefsSeen = true;
+          // 바깥 spread는 그 뒤에 직접 쓴 webPreferences가 덮을 때만 허용한다(위치·크기 spread가 그렇다).
+          // 계산된 키는 무엇을 넣는지 읽을 수 없다.
+          const props = [...arg.properties];
+          const isPrefs = (p: ts.ObjectLiteralElementLike) =>
+            p.name !== undefined && (ts.isIdentifier(p.name) || ts.isStringLiteral(p.name)) && p.name.text === "webPreferences";
+          props.forEach((p, i) => {
+            if (ts.isSpreadAssignment(p) && !props.slice(i + 1).some(isPrefs)) problems.push(`덮이지 않는 spread: ${p.getText(sf)}`);
+            if (p.name !== undefined && ts.isComputedPropertyName(p.name)) problems.push(`계산된 키: ${p.getText(sf)}`);
+          });
+          for (const p of props) {
+            if (!isPrefs(p)) continue;
             const init = ts.isPropertyAssignment(p) ? unwrap(p.initializer) : undefined;
             if (init === undefined || !ts.isObjectLiteralExpression(init)) {
               problems.push("webPreferences가 직접 쓴 객체 리터럴이 아니다");
