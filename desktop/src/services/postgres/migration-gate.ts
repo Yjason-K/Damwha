@@ -148,7 +148,7 @@ async function backup(deps: MigrationGateDeps, firstPending: string, applied: nu
   // deadline이 없다 — 데이터 크기에 비례한다. 멈추면 종료 신호가 끝낸다 (스펙 §12).
   const dump = await deps.runTool(deps.binaries.pgDump, ["-h", deps.layout.runDir, "-U", DB_SUPERUSER, "-Fc", "-f", partial, DB_NAME], { env, signal });
   if (!toolOk(dump)) throw new ServiceFailure(CAUSES.backupFailed.text(describeToolFailure("pg_dump", dump)), "manual");
-  // 목차를 읽을 수 있는가까지가 "검증"이다. 복원 리허설은 Phase 5.
+  // 목차를 읽을 수 있는가까지가 "검증"이다. 복원 리허설은 #192.
   const list = await deps.runTool(deps.binaries.pgRestore, ["--list", partial], { env, deadlineMs: RESTORE_LIST_DEADLINE_MS, signal });
   if (!toolOk(list)) throw new ServiceFailure(CAUSES.backupFailed.text(describeToolFailure("pg_restore --list", list)), "manual");
   fs.renameSync(partial, final);

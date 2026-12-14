@@ -93,7 +93,7 @@ const CARD_RETURN_MS = 10_000;
 const POLL_MS = 2_000;
 /** 응답 없음이 이만큼 연속이면 끊긴 것으로 본다 (§4.7). */
 const TIMEOUT_LIMIT = 3;
-/** finish가 끝난 뒤 end가 이만큼 연속 null이면 중단으로 닫는다. */
+/** finish가 끝난 뒤 end가 이만큼 연속 null이면 중단으로 닫는다(#192). */
 const FINISH_POLL_LIMIT = 3;
 
 type Phase = "idle" | "settling" | "prompting" | "starting" | "recording" | "abandoning" | "external" | "finished";

@@ -32,7 +32,7 @@ export function showStatus(win: BrowserWindow, status: ShellStatus): Promise<voi
   if (status.retryInSeconds !== undefined) query.retryInSeconds = String(status.retryInSeconds);
   if (status.logPath !== undefined) query.logPath = status.logPath;
   const file = shellFileOf("status.html");
-  // 건강 검사(10초 간격)처럼 값이 하나도 안 바뀐 갱신은 loadFile을 건너뛴다 — 안 그러면
+  // 건강 검사(10초 간격)처럼 값이 하나도 안 바뀐 갱신은 loadFile을 건너뛴다(#192) — 안 그러면
   // 상태가 그대로인데도 매번 페이지를 통째로 다시 로드해 실패 화면이 깜빡인다. 의심스러우면
   // (창이 파괴됐거나 getURL이 던지면) 그냥 아래로 흘러 다시 그린다 — isSameShellPage는 그런
   // 경우를 안 보고 넘겨받은 두 URL만 비교한다.
