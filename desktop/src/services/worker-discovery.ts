@@ -176,7 +176,7 @@ export interface WorkerScanDeps {
   interpreters: readonly string[];
   /** 우리가 띄운 worker 런처의 pid. 아직 안 띄웠으면 undefined. */
   ownPid(): number | undefined;
-  /** process/process-tree.ts의 descendantPids. root는 **빼고** 자손만 돌려준다. */
+  /** rootPid의 자손, root는 빼고 (process/process-tree.ts의 descendantPids). */
   descendants(rootPid: number): Promise<Set<number>>;
 }
 
