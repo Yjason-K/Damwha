@@ -9,7 +9,7 @@ export interface ApiFileSyncLike {
 export interface StatusFeedDeps<W> {
   log(line: string): void;
   toStatusWindow(statuses: ServiceStatus[]): void;
-  /** 감독자 런타임의 api origin·instance. 둘 중 하나라도 없으면 null. */
+  /** 감독자 런타임의 api origin·instance. 둘 중 하나라도 없으면 null — 검사는 두지 않는다: 그 식은 vitest가 부르지 못하는 main.ts의 배선에 있다. */
   apiLaunch(): ApiLaunchInfo | null;
   /** 첫 render 때 한 번 부른다 — app이 준비된 뒤라 userData가 정해져 있다. */
   makeApiFile(): ApiFileSyncLike;
