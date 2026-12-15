@@ -119,9 +119,8 @@ describe("be·fe·cli·빌드 설정과 맞춰야 하는 값", () => {
     expect(FINISH_TIMEOUT_MS).toBeGreaterThan(flush + drain + post);
   });
 
-  // 알려진 결함(#189-15): stop POST가 409면 fe가 빈 stop을 한 번 더 POST한다 — 최악 2+60+10+10=82초인데 상한은 75초다.
-  // 고치면 이 테스트가 실패로 바뀐다 — 그때 `it.fails`를 `it`으로 바꾼다.
-  it.fails("감지 녹음의 finish 상한은 409 재POST 경로까지 덮는다 (#189-15)", () => {
+  // stop POST가 409면 fe가 빈 stop을 한 번 더 POST한다 — 최악 2+60+10+10=82초다 (#189-15).
+  it("감지 녹음의 finish 상한은 409 재POST 경로까지 덮는다 (#189-15)", () => {
     const recorder = readPeer("fe/src/features/meeting/lib/live-recorder.ts");
     const post = tsNumber(readPeer("fe/src/features/meeting/api/live.ts"), "REQUEST_TIMEOUT_MS");
     expect(FINISH_TIMEOUT_MS).toBeGreaterThan(

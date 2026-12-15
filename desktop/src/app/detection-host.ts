@@ -11,8 +11,11 @@ import { runHandshake, runWithin } from "../windows/recording-bridge";
 const BACKOFF_BASE_MS = 1_000;
 const BACKOFF_MAX_MS = 60_000;
 
-/** finish 상한: flush 2초 + 드레인 60초 + POST 10초 + 여유. 넘기면 거부해야 상태 기계가 빠져나온다. */
-export const FINISH_TIMEOUT_MS = 75_000;
+/**
+ * finish 상한: flush 2초 + 드레인 60초 + stop POST 10초 + 409면 빈 stop POST 10초 = 82초에 여유를 얹는다 (#189-15).
+ * 종료 핸드셰이크(HANDSHAKE_TIMEOUT_MS)와 같은 값이다. 넘기면 거부해야 상태 기계가 빠져나온다.
+ */
+export const FINISH_TIMEOUT_MS = 90_000;
 
 const SNAPSHOT_SCRIPT = "window.__damwha_desktop.recordingStatus()";
 const FINISH_SCRIPT = "window.__damwha_desktop.finishRecording()";

@@ -73,7 +73,7 @@ describe("runUntilGone", () => {
   });
 
   it("gives up after the cap on a renderer that hangs without dying, and detaches its listener", async () => {
-    // 멈춘(죽지 않은) 렌더러에는 거부도 gone도 오지 않는다. 호출자의 상한(최대 75초)이 지난 뒤에도 리스너가 남으면
+    // 멈춘(죽지 않은) 렌더러에는 거부도 gone도 오지 않는다. 호출자의 상한(최대 90초)이 지난 뒤에도 리스너가 남으면
     // 2초 폴링마다 둘씩 쌓인다(Codex 리뷰 P2).
     vi.useFakeTimers();
     try {
