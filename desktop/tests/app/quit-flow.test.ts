@@ -222,7 +222,7 @@ describe("runQuitFlow", () => {
       ...seq("capture", "inFlight"),
       "confirm:start",
       "begin",
-      ...seq("notes", "handshake", "quitting", "capture", "stop"),
+      ...seq("notes", "handshake", "notes", "quitting", "capture", "stop"),
       "quit",
     ]);
     // 조용히 넘기지 않는다 — Task 15의 수동 점검이 이 줄로 이 경로를 관측한다.
@@ -255,7 +255,7 @@ describe("runQuitFlow", () => {
       ...seq("capture"),
       "inFlight:start",
       "begin",
-      ...seq("notes", "handshake", "quitting", "capture", "stop"),
+      ...seq("notes", "handshake", "notes", "quitting", "capture", "stop"),
       "quit",
     ]);
   });
@@ -288,7 +288,7 @@ describe("runQuitFlow", () => {
     expect(log).toEqual([
       ...seq("capture", "inFlight", "confirm"),
       "begin",
-      ...seq("notes", "handshake", "quitting", "capture", "stop"),
+      ...seq("notes", "handshake", "notes", "quitting", "capture", "stop"),
       "quit",
     ]);
   });
@@ -385,6 +385,24 @@ describe("runQuitFlow", () => {
     });
     await expect(runQuitFlow(deps)).rejects.toThrow();
     expect(log).toContain("quit");
+  });
+});
+
+// #189-12: 핸드셰이크(최대 90초) 동안 친 메모는 앞의 flush가 못 비운다 — 그 뒤 화면 전환·서비스 정지가 렌더러와 API를
+// 없애므로 핸드셰이크가 끝나면 한 번 더 비운다. 녹음이 없어 핸드셰이크가 없으면 두 번째 flush도 없다.
+describe("notes typed during the stop handshake (#189-12)", () => {
+  it("quit flushes again after the handshake, before the screen and the services go", async () => {
+    const { log, deps } = recorder({}, { recording: true, analysing: false });
+    await runQuitFlow(deps);
+    const after = log.slice(log.indexOf("handshake:end"));
+    expect(after.indexOf("notes:start")).toBeGreaterThan(0);
+    expect(after.indexOf("notes:end")).toBeLessThan(after.indexOf("quitting:start"));
+  });
+
+  it("closing the window flushes again after the handshake, before it closes", async () => {
+    const { log, deps } = closeRecorder();
+    await runCloseFlow(deps);
+    expect(log).toEqual([...seq("isRecording", "confirm", "notes", "handshake", "notes"), "close"]);
   });
 });
 
@@ -615,7 +633,7 @@ describe("runCloseFlow", () => {
     const { log, asked, deps } = closeRecorder();
     await runCloseFlow(deps);
     expect(asked).toEqual([CLOSE_WHILE_RECORDING]);
-    expect(log).toEqual([...seq("isRecording", "confirm", "notes", "handshake"), "close"]);
+    expect(log).toEqual([...seq("isRecording", "confirm", "notes", "handshake", "notes"), "close"]);
   });
 
   it("keeps the window open when the user cancels", async () => {
