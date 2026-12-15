@@ -99,7 +99,8 @@ function isWorkerSupervisor(tokens: readonly string[]): boolean {
 }
 
 /**
- * `ps`의 평탄한 args 한 줄을 argv로 되돌리는 **판독 셋**(실제 argv 조회는 #192). `splitPsArgs`에 넘기는 술어만 다르고,
+ * `ps`의 평탄한 args 한 줄을 argv로 되돌리는 **판독 셋**. 실제 argv(sysctl `KERN_PROCARGS2`)는 Node에서 읽을 수 없어
+ * 서명할 네이티브 헬퍼가 따로 필요하다 — 판독 셋을 정책으로 둔다(#192). `splitPsArgs`에 넘기는 술어만 다르고,
  * 순서는 정확한 것 → 넓은 것이다. 하나라도 supervisor로 읽히면 supervisor다 (`readsAsSupervisor`).
  *
  *  1. `isPythonExecutable` — 지금까지의 판독 그대로. 아는 번들 접두사(규칙 1)와 공백 든 python* 경로
