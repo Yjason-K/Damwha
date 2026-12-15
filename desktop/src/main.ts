@@ -587,8 +587,7 @@ function allowedOrigins(): string[] {
   const list: string[] = [];
   const origin = currentApiOrigin();
   if (origin !== null) list.push(origin);
-  // packaged는 위에서 이미 돌아갔으므로 이 조건은 늘 참이다 — 죽은 조건이다(#192).
-  if (!app.isPackaged) list.push(VITE_ORIGIN);
+  list.push(VITE_ORIGIN);
   return list;
 }
 
