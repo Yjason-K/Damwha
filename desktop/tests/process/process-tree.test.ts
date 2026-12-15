@@ -34,7 +34,12 @@ describe("listenerPids", () => {
   });
 
   it("treats lsof's exit 1 as no listener", async () => {
-    expect(await listenerPids(8100, fail({ code: 1, stdout: "" }))).toEqual([]);
+    expect(await listenerPids(8100, fail({ code: 1, stdout: "", stderr: "" }))).toEqual([]);
+  });
+
+  // -t는 경고를 끈다 — exit 1에 stderr가 있으면 "없음"이 아니라 실행 오류다.
+  it("rejects lsof's exit 1 when it also printed an error", async () => {
+    await expect(listenerPids(8100, fail({ code: 1, stdout: "", stderr: "lsof: unknown option" }))).rejects.toThrow();
   });
 
   it("rejects when lsof times out or cannot run — not the same as no listener", async () => {

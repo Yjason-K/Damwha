@@ -15,8 +15,9 @@ export async function listenerPids(port: number, run: Run = execFileAsync): Prom
   try {
     ({ stdout } = await run("/usr/sbin/lsof", ["-nP", `-iTCP:${port}`, "-sTCP:LISTEN", "-t"], { timeout: 1_000 }));
   } catch (e) {
-    const err = e as { code?: unknown; killed?: boolean };
-    if (err.code !== 1 || err.killed === true) throw e;
+    // -t는 경고를 끈다 — exit 1이어도 stderr가 있으면 실행 오류다.
+    const err = e as { code?: unknown; killed?: boolean; stderr?: unknown };
+    if (err.code !== 1 || err.killed === true || (typeof err.stderr === "string" && err.stderr.trim() !== "")) throw e;
     return [];
   }
   return stdout

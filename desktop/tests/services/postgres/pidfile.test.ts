@@ -18,6 +18,8 @@ describe("parsePostmasterPid", () => {
 
   it("returns null for a file whose first line is not a pid", () => {
     for (const bad of ["", "abc\n", "-1\n", "0\n"]) expect(parsePostmasterPid(bad)).toBeNull();
+    // Number()가 받아 주는 십진수 아닌 모양 — 깨진 첫 줄이 남의 pid로 읽혀 그 락이 낡은 것으로 지워지면 안 된다(#189-2).
+    for (const bad of ["1e3\n", "0x10\n", "4242.0\n", "+4242\n", " \n"]) expect(parsePostmasterPid(bad)).toBeNull();
   });
 });
 
