@@ -97,6 +97,16 @@ describe("runUntilGone", () => {
     expect(listeners.size).toBe(0);
   });
 
+  it("does not run the script when the renderer dies right after calling (codex 리뷰)", async () => {
+    const run = vi.fn(() => Promise.resolve(1));
+    const { target, die } = fakeRenderer({ run });
+    const call = runUntilGone(target, "start()", live());
+    die();
+    await expect(call).rejects.toThrow("렌더러가 죽었어요");
+    await Promise.resolve();
+    expect(run).not.toHaveBeenCalled();
+  });
+
   it("does not run the script when the caller has already given up", async () => {
     const run = vi.fn(() => Promise.resolve(1));
     const { target, listeners } = fakeRenderer({ run });
