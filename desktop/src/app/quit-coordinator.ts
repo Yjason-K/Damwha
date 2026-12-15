@@ -116,9 +116,7 @@ export function createQuitCoordinator(deps: QuitCoordinatorDeps): QuitCoordinato
         // 지금은 runQuitFlow가 그 경우에도 정상 종료 경로(서비스 정지 포함)를 탄다. 여기 오는 것은
         // 둘이다. beginQuit 뒤의 잎이 던진 예외(stopServices 자체의 거부, 경고 표시 실패)면
         // quit()은 흐름의 finally가 이미 불렀고, 아래는 그 짝을 한 번 더 보장할 뿐이다.
-        // beginQuit 자체(= cleanup)가 동기로 던지면 runQuitFlow의 try/finally 밖이라 메모 flush·
-        // 핸드셰이크·stopServices를 하나도 거치지 않고 여기서 곧바로 끝난다 — 그 경로는 서비스를
-        // 내리지 않는다.
+        // beginQuit(= cleanup)의 예외는 여기 오지 않는다 — runQuitFlow가 적고 종료 절차를 계속한다(#189-6).
         deps.log(`종료 중 예외 — ${e instanceof Error ? e.message : String(e)}`);
         quitting = true;
         quitNow();

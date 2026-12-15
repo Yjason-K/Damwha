@@ -12,11 +12,16 @@ export interface PostmasterPid {
 }
 
 const STATUSES: readonly PmStatus[] = ["starting", "stopping", "ready", "standby"];
+const PID_MAX = 2_147_483_647;
 
 export function parsePostmasterPid(text: string): PostmasterPid | null {
   const lines = text.split("\n");
-  const pid = Number((lines[0] ?? "").trim());
-  if (!Number.isInteger(pid) || pid <= 0) return null;
+  const first = (lines[0] ?? "").trim();
+  // 십진수만 — Number()는 `1e3`·`0x10`도 받아, 깨진 첫 줄이 남의 pid로 읽힌다(#189-2).
+  if (!/^\d+$/.test(first)) return null;
+  const pid = Number(first);
+  // pid_t는 32비트다. 그보다 크면 ps가 "process id too large"로 거부하는 값이라 pid일 수 없다.
+  if (!Number.isSafeInteger(pid) || pid <= 0 || pid > PID_MAX) return null;
   const raw = (lines[7] ?? "").trim() as PmStatus;
   return { pid, dataDir: (lines[1] ?? "").trim(), status: STATUSES.includes(raw) ? raw : "unknown" };
 }

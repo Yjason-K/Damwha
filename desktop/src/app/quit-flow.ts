@@ -220,7 +220,13 @@ export async function runQuitFlow(deps: QuitFlowDeps): Promise<void> {
     }
   }
 
-  deps.beginQuit();
+  try {
+    // 여기서 던지면 아래를 하나도 거치지 않고 끝난다 — 메모·녹음 꼬리를 잃고 서비스가 남는다(#189-6).
+    // 되돌릴 수 없는 지점은 이미 지났으므로 적고 계속한다.
+    deps.beginQuit();
+  } catch (e) {
+    deps.log(`종료 준비 중 예외 — ${e instanceof Error ? e.message : String(e)} (종료 절차는 계속합니다)`);
+  }
   try {
     // (#133) 아래의 화면은 렌더러를 파괴하고 stopServices는 API를 내린다 — 둘 중 하나라도
     // 먼저면 debounce 창 안의 메모가 갈 곳이 없다. 녹음 중지보다도 앞에 둔다: 루프백 PUT 한
@@ -284,6 +290,20 @@ export async function runQuitFlow(deps: QuitFlowDeps): Promise<void> {
     }
   } finally {
     deps.quit();
+  }
+}
+
+/**
+ * 정리 단계들을 차례로 돌리되 하나가 던져도 나머지를 돈다 — 종료 직전의 dispose 하나 때문에 뒤의 타이머·헬퍼가
+ * 남으면 안 된다(#189-6). 던진 것은 이름과 함께 적는다.
+ */
+export function runEach(steps: ReadonlyArray<readonly [string, () => void]>, log: (line: string) => void): void {
+  for (const [name, step] of steps) {
+    try {
+      step();
+    } catch (e) {
+      log(`종료 정리 ${name} 실패 — ${e instanceof Error ? e.message : String(e)}`);
+    }
   }
 }
 

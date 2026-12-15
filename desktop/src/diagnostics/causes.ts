@@ -172,6 +172,15 @@ export const CAUSES = {
       `데이터베이스 잠금 파일의 주인(pid ${pid})을 확인하지 못했어요 (${file}) — ${why}`,
     selfRecovers: false,
   },
+  /**
+   * postgres — 락 파일이 있는데 읽지 못했거나 내용이 깨졌다. 살아 있는 postmaster가 없다고 증명하지 못했으므로
+   * 거부한다 (#189-2). 지우지 않는다 — 기동 중인 postmaster가 아직 다 쓰지 않은 파일일 수 있다.
+   */
+  pgLockUnreadable: {
+    match: /데이터베이스 잠금 파일을 읽지 못했어요/,
+    text: (file: string, why: string) => `데이터베이스 잠금 파일을 읽지 못했어요 (${file}) — ${why}`,
+    selfRecovers: false,
+  },
   /** postgres — 이전 실행의 고아 postmaster가 SIGINT·SIGQUIT에도 남았다. */
   pgOrphanStuck: {
     match: /이전 실행이 남긴 데이터베이스\(pid/,

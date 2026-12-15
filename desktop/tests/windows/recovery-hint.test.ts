@@ -92,6 +92,7 @@ const SAMPLE_ARGS: { [K in TemplateId]: ArgsOf<K> } = {
   pgVersionMismatch: ["15", "16"],
   pgControldataFailed: ["pg_controldata: 종료 코드 1"],
   pgLockUnprovable: [4242, "/u/data/postgres/postmaster.pid", "ps가 실패했어요"],
+  pgLockUnreadable: ["/u/data/postgres/postmaster.pid", "첫 줄이 pid가 아니에요"],
   pgOrphanStuck: [4242],
   pgInitdbFailed: ["initdb: 종료 코드 1"],
   pgCreatedbFailed: ["createdb: 종료 코드 1"],

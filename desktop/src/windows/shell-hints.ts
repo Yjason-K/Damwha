@@ -81,6 +81,8 @@ export const HINTS: Record<CauseId, Hint> = {
   pgVersionMismatch: "이 데이터를 만든 버전의 앱으로 열어 주세요. 앱은 데이터를 바꾸지 않았어요.",
   pgControldataFailed: "data/postgres가 손상되지 않았는지 확인해 주세요. 앱은 아무것도 바꾸지 않았어요.",
   pgLockUnprovable: "활성 상태 보기에서 그 pid가 무엇인지 확인한 뒤 다시 시도해 주세요. 앱은 잠금 파일을 지우지 않았어요.",
+  pgLockUnreadable:
+    "잠시 뒤 다시 시도해 주세요. 계속되면 활성 상태 보기에서 postgres가 떠 있는지와 그 파일의 권한을 확인해 주세요. 앱은 잠금 파일을 지우지 않았어요.",
   pgOrphanStuck: "활성 상태 보기에서 그 postgres 프로세스를 종료한 뒤 다시 시도해 주세요.",
   pgInitdbFailed: "logs/postgres.log를 확인한 뒤 다시 시도해 주세요.",
   pgCreatedbFailed: "logs/postgres/ 폴더의 최근 로그를 확인한 뒤 다시 시도해 주세요.",

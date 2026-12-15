@@ -12,6 +12,7 @@ import {
   graceExpiryPrompt,
   leftoverNotice,
   runCloseFlow,
+  runEach,
   runQuitFlow,
   type CloseFlowDeps,
   type QuitFlowDeps,
@@ -403,6 +404,53 @@ describe("notes typed during the stop handshake (#189-12)", () => {
     const { log, deps } = closeRecorder();
     await runCloseFlow(deps);
     expect(log).toEqual([...seq("isRecording", "confirm", "notes", "handshake", "notes"), "close"]);
+  });
+});
+
+// #189-6: beginQuit(= main.ts의 cleanup) 안의 dispose 하나가 동기로 던져도, 메모 flush·녹음 핸드셰이크·
+// stopServices는 건너뛰지 않는다. 건너뛰면 detached worker·postgres·API가 남고 녹음 꼬리를 잃는다.
+describe("a throwing beginQuit (#189-6)", () => {
+  it("still flushes notes, stops the recording and the services, then quits", async () => {
+    const r = recorder(
+      {
+        beginQuit: () => {
+          r.log.push("begin");
+          throw new Error("detectWindow.dispose: Object has been destroyed");
+        },
+      },
+      { recording: true, analysing: false },
+    );
+    await runQuitFlow(r.deps);
+    expect(r.log).toEqual([
+      ...seq("capture", "inFlight", "confirm"),
+      "begin",
+      ...seq("notes", "handshake", "notes", "quitting", "capture", "stop"),
+      "quit",
+    ]);
+    expect(r.lines.join("\n")).toMatch(/Object has been destroyed/);
+  });
+});
+
+describe("runEach (#189-6)", () => {
+  it("runs every step even when one throws, and names the one that threw", () => {
+    const ran: string[] = [];
+    const lines: string[] = [];
+    runEach(
+      [
+        ["a", () => void ran.push("a")],
+        [
+          "b",
+          () => {
+            throw new Error("boom");
+          },
+        ],
+        ["c", () => void ran.push("c")],
+      ],
+      (l) => lines.push(l),
+    );
+    expect(ran).toEqual(["a", "c"]);
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).toMatch(/b.*boom/);
   });
 });
 

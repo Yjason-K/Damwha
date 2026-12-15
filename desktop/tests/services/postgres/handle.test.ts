@@ -7,16 +7,16 @@ import { postmasterArgs, psInfo, spawnPostmaster, stopPostmaster, type Postmaste
 import { pgBinaries, pgLayout } from "../../../src/services/postgres/layout";
 
 /** psInfo가 부르는 `/bin/ps`의 가짜 답. 나머지 child_process는 진짜를 쓴다(spawnPostmaster는 spawnFn을 주입받는다). */
-type PsAnswer = { err: (Error & { code?: unknown }) | null; stdout: string };
+type PsAnswer = { err: (Error & { code?: unknown }) | null; stdout: string; stderr?: string };
 const psAnswers: PsAnswer[] = [];
 const psCalls: { file: string; args: readonly string[]; opts: unknown }[] = [];
 vi.mock("child_process", async (importOriginal) => ({
   ...(await importOriginal<typeof import("child_process")>()),
-  execFile: (file: string, args: readonly string[], opts: unknown, cb: (err: Error | null, stdout: string) => void) => {
+  execFile: (file: string, args: readonly string[], opts: unknown, cb: (err: Error | null, stdout: string, stderr: string) => void) => {
     psCalls.push({ file, args, opts });
     const a = psAnswers.shift();
     if (a === undefined) throw new Error("ps 답이 준비되지 않았다");
-    setImmediate(() => cb(a.err, a.stdout));
+    setImmediate(() => cb(a.err, a.stdout, a.stderr ?? ""));
   },
 }));
 
@@ -107,6 +107,9 @@ describe("psInfo", () => {
     // 타임아웃(code가 없고 killed)도 실패다.
     psAnswers.push({ err: Object.assign(psFailure(null), { killed: true, signal: "SIGTERM" }), stdout: "" });
     await expect(psInfo(4242)).rejects.toThrow("ps failed");
+    // exit 1에 출력이 없어도 stderr가 있으면 ps가 질의를 거부한 것이다 — 범위 밖 pid가 그렇다 (#189-2).
+    psAnswers.push({ err: psFailure(1), stdout: "", stderr: "ps: process id too large: 4294967296\n" });
+    await expect(psInfo(4294967296)).rejects.toThrow("ps failed");
     // 둘째 질의(args)가 실패해도 마찬가지다.
     psAnswers.push({ err: null, stdout: "postgres\n" }, { err: psFailure(2), stdout: "" });
     await expect(psInfo(4242)).rejects.toThrow("ps failed");
