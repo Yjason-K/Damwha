@@ -42,6 +42,11 @@ describe("listenerPids", () => {
     await expect(listenerPids(8100, fail({ code: 1, stdout: "", stderr: "lsof: unknown option" }))).rejects.toThrow();
   });
 
+  // 일부 pid를 쓰고 exit 1로 끝났다면 "없음"이 아니다 — 버리면 주인을 보지 않고 채택한다.
+  it("rejects lsof's exit 1 when it still printed pids", async () => {
+    await expect(listenerPids(8100, fail({ code: 1, stdout: "4321\n", stderr: "" }))).rejects.toThrow();
+  });
+
   it("rejects when lsof times out or cannot run — not the same as no listener", async () => {
     await expect(listenerPids(8100, fail({ code: null, killed: true, signal: "SIGTERM" }))).rejects.toThrow();
     await expect(listenerPids(8100, fail({ code: "ENOENT" }))).rejects.toThrow();

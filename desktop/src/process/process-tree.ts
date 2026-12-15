@@ -15,9 +15,10 @@ export async function listenerPids(port: number, run: Run = execFileAsync): Prom
   try {
     ({ stdout } = await run("/usr/sbin/lsof", ["-nP", `-iTCP:${port}`, "-sTCP:LISTEN", "-t"], { timeout: 1_000 }));
   } catch (e) {
-    // -t는 경고를 끈다 — exit 1이어도 stderr가 있으면 실행 오류다.
-    const err = e as { code?: unknown; killed?: boolean; stderr?: unknown };
-    if (err.code !== 1 || err.killed === true || (typeof err.stderr === "string" && err.stderr.trim() !== "")) throw e;
+    // -t는 경고를 끈다 — exit 1이어도 stderr가 있으면 실행 오류다. pid를 일부라도 썼다면 "없음"이 아니다.
+    const err = e as { code?: unknown; killed?: boolean; stdout?: unknown; stderr?: unknown };
+    const said = (v: unknown) => typeof v === "string" && v.trim() !== "";
+    if (err.code !== 1 || err.killed === true || said(err.stderr) || said(err.stdout)) throw e;
     return [];
   }
   return stdout

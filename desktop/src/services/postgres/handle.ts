@@ -144,13 +144,14 @@ export function processExists(pid: number): boolean {
 export async function psInfo(pid: number): Promise<ProcessInfo | null> {
   const field = (name: "comm" | "args") =>
     new Promise<string | null>((resolve, reject) => {
-      execFile("/bin/ps", ["-o", `${name}=`, "-p", String(pid)], { timeout: 2_000 }, (err, stdout) => {
+      execFile("/bin/ps", ["-o", `${name}=`, "-p", String(pid)], { timeout: 2_000 }, (err, stdout, stderr) => {
         if (err === null) {
           resolve(stdout.trim());
           return;
         }
-        // ps는 그 pid가 없으면 exit 1에 빈 출력이다. 그것은 "없다"이지 실패가 아니다.
-        if ((err as { code?: unknown }).code === 1 && stdout.trim() === "") {
+        // ps는 그 pid가 없으면 exit 1에 빈 출력이다. 그것은 "없다"이지 실패가 아니다. stderr가 있으면 ps가 질의를
+        // 거부한 것이다(범위 밖 pid 등) — "없다"로 읽으면 깨진 락이 낡은 락으로 지워진다.
+        if ((err as { code?: unknown }).code === 1 && stdout.trim() === "" && String(stderr).trim() === "") {
           resolve(null);
           return;
         }
