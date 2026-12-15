@@ -166,15 +166,14 @@ describe("readinessErrorMessage — worker code constants", () => {
     expect(constants.has("DISK_FULL")).toBe(true);
   });
 
-  it("strips every worker code except DISK_FULL from the head of the error", () => {
-    const leftovers = [...constants]
-      .filter(([name, code]) => name !== "DISK_FULL" && strip(code) !== "disk is full")
-      .map(([name]) => name);
+  // DISK_FULL = "DISK_FULL"은 유일한 대문자 값이다 — be API·job 행·fe가 같은 값을 쓰는 계약이라 worker 쪽을 바꾸지 않고
+  // 화면이 대문자 코드도 알아본다 (#189-8).
+  it("strips every worker code, DISK_FULL included, from the head of the error", () => {
+    const leftovers = [...constants].filter(([, code]) => strip(code) !== "disk is full").map(([name]) => name);
     expect(leftovers).toEqual([]);
   });
 
-  // #189-19: DISK_FULL = "DISK_FULL"이 소문자 규칙을 어겨 머리가 떼어지지 않는다. 고치면 it.fails를 it으로 바꾼다.
-  it.fails("strips DISK_FULL from the head of the error (#189-19)", () => {
-    expect(strip(constants.get("DISK_FULL")!)).toBe("disk is full");
+  it("still keeps a sentence whose first word only looks like a code", () => {
+    for (const error of ["Something: went wrong", "ValueError: bad", "Disk_Full: x"]) expect(readinessErrorMessage(error)).toBe(error);
   });
 });
