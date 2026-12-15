@@ -18,7 +18,7 @@ export interface LoadedConfig {
   notes: string[];
   /** 저장소 체크아웃 (repo-root.ts의 resolveRepoRoot, Phase 4 스펙 §6.3). */
   repoRoot?: string;
-  /** 앱 자신의 도구 탐색에 앞세울 디렉터리. 기본 목록을 이긴다 (process/executables.ts). 자식 PATH에는 가지 않는다. */
+  /** 앱 자신의 도구 탐색에 앞세울 디렉터리. 기본 목록을 이긴다 (process/executables.ts). */
   extraPath: string[];
   databaseMode: DatabaseMode;
 }
@@ -99,7 +99,8 @@ interface AppOwnedKey {
  *   고른 빈 포트에서 아무 서버도 띄우지 않게 해 모든 렌즈·요약 job을 죽은 포트로 보내므로 받지 않는다 —
  *   직접 띄운 서버의 탈출구는 LENS_LLM_SERVER_BIN이다.
  *
- * Map인 이유: 객체 리터럴에 `key in`을 쓰면 `toString` 같은 키가 프로토타입에서 걸린다.
+ * Map인 이유: 객체 리터럴에 `key in`을 쓰면 `toString` 같은 키가 프로토타입에서 걸린다. 검사는 두지 않는다: 사람이
+ * 그런 키를 적을 일이 없다.
  */
 const APP_OWNED_KEYS: ReadonlyMap<string, AppOwnedKey> = new Map<string, AppOwnedKey>([
   ["HOST", { rule: `앱이 ${LOOPBACK}으로 고정합니다` }],
@@ -548,7 +549,7 @@ export function loadConfig(userDataDir: string): LoadedConfig {
     }
     if (typeof value === "string") env[key] = value;
     else if (typeof value === "number" || typeof value === "boolean") env[key] = String(value);
-    // 그 밖의 타입은 무시한다. 값의 유효성은 받는 쪽(API의 zod, worker의 pydantic)이 판정한다.
+    // 값의 유효성은 받는 쪽(API의 zod, worker의 pydantic)이 판정한다.
   }
 
   let databaseMode: DatabaseMode;

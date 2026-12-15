@@ -140,7 +140,7 @@ export function processExists(pid: number): boolean {
   }
 }
 
-/** `ps -o comm=`·`-o args=`. 그 pid가 없으면 null, ps 자체가 실패하면 던진다 — 락 판정은 그것을 "증명 불가"로 읽는다. */
+/** `ps -o comm=`·`-o args=`. ps 자체의 실패를 null로 삼키지 않는 이유 — 락 판정은 던짐을 "증명 불가"로, null을 "없음"으로 읽는다. */
 export async function psInfo(pid: number): Promise<ProcessInfo | null> {
   const field = (name: "comm" | "args") =>
     new Promise<string | null>((resolve, reject) => {

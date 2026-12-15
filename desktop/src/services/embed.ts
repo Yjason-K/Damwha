@@ -16,8 +16,7 @@ export interface EmbedDeps {
 }
 
 /**
- * 아래 prepare가 **읽거나 만들어 내는** 키. 재시도의 config.json 재적용이 이 집합을 건너뛴다
- * (config.ts의 refreshEnv, config-reload.ts).
+ * 재시도의 config.json 재적용이 건너뛰는 키 (config.ts의 refreshEnv, config-reload.ts).
  *
  * 파생의 입력(HOST·PORT)과 결과(URL)가 한 집합인 이유: 입력만 다시 읽고 파생을 다시 돌리지
  * 않으면 URL이 옛 포트에 남는다. 그 어긋남은 오류가 아니라 **조용한 degrade**다 — API는

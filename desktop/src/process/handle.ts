@@ -20,7 +20,7 @@ export interface ProcessHandle {
   exitCode(): number | null;
   /**
    * 종료 알림. ready 뒤에 죽는 경우를 화면에 알리려면 이게 있어야 한다 (스펙 §8).
-   * 이미 죽은 뒤에 등록해도 즉시 호출된다 — 등록과 종료의 경쟁을 없앤다.
+   * 등록과 종료가 경쟁하면 ready 직후 죽은 프로세스를 감독자가 영영 못 본다.
    */
   onExit(listener: (code: number) => void): void;
   stop(graceMs: number): Promise<void>;

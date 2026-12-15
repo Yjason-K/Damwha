@@ -131,7 +131,11 @@ interface Runtime {
    * 뒤 서비스가 영원히 안 뜨는 막힌 길이 된다.
    */
   everReady: boolean;
-  /** ready 뒤 주기 재프로브. 서비스마다 하나만 돈다. */
+  /**
+   * ready 뒤 주기 재프로브. 서비스마다 하나만 돈다 — 두 갈래로 돌면 겹친 프로브가 순서 없이 끝나, 늦게 끝난
+   * 옛 degraded 판정이 그 뒤의 ok 판정을 덮어쓸 수 있다. 지금은 restartService를 사이에 둔
+   * 프로브가 이 규칙을 깬다(#189-20, supervisor.test.ts의 it.fails).
+   */
   healthTimer: NodeJS.Timeout | null;
   budgetTimer: NodeJS.Timeout | null;
   /**
@@ -161,7 +165,9 @@ export function createSupervisor(
 ) {
   /**
    * 기동 중단 신호 (Phase 3 스펙 §6.4). 호출자의 ctx 객체에 **제자리로** 붙인다 — 재시도는 그 객체의 env를 다시
-   * 채우므로(config/config-reload.ts → config.ts의 refreshEnv) 새 객체를 만들면 둘이 갈라진다.
+   * 채운다(config/config-reload.ts → config.ts의 refreshEnv, env 객체를 제자리에서 고친다). 얕은 복사
+   * `{ ...baseCtx, signal }`는 env 참조를 같이 써서 당장은 갈라지지 않는다. 갈라지는 것은 env까지 복사할 때,
+   * 또는 호출자가 `ctx.env`에 새 객체를 대입할 때다 — 그러면 재시도가 고친 값이 감독자에게 닿지 않는다.
    */
   const aborter = new AbortController();
   const ctx: LaunchContext = Object.assign(baseCtx, { signal: aborter.signal });
@@ -198,7 +204,10 @@ export function createSupervisor(
     emit();
   };
 
-  /** 예약한 타이머는 전부 timers에도 넣는다 — stopAll이 그 한 곳만 비우면 되게. */
+  /**
+   * 예약한 타이머는 전부 timers에도 넣는다 — stopAll이 그 한 곳만 비우면 되게. 검사는 두지 않는다: 콜백마다
+   * stopping 가드가 있어 빠져도 증상이 없다.
+   */
   const arm = (ms: number, fn: () => void): NodeJS.Timeout => {
     const timer = setTimeout(() => {
       timers.delete(timer);
@@ -240,7 +249,7 @@ export function createSupervisor(
     return null;
   }
 
-  /** 리더가 고장 났다는 말은 한 번만 적는다 — 준비 폴링마다 적으면 로그가 그것으로 찬다. */
+  /** 리더 고장을 이미 적었나. 준비 폴링마다 적으면 로그가 그것으로 찬다. */
   let readerFailureLogged = false;
 
   /**
@@ -353,7 +362,7 @@ export function createSupervisor(
     try {
       r = await rt.spec.readiness(result, ctx);
     } catch (e) {
-      // 프로브가 던지는 것도 판정이다. 여기서 새어 나가면 처리되지 않은 rejection이 된다.
+      // 여기서 새어 나가면 처리되지 않은 rejection이 된다.
       r = { kind: "failed", detail: CAUSES.healthProbeThrew.text(reason(e)) };
     }
     // await 사이에 종료가 지나갔을 수 있다. 그 뒤의 set은 이미 내려간 서비스를 되살려 적는다.
@@ -435,7 +444,8 @@ export function createSupervisor(
    * embed는 기동하며(`embed_service.py`의 main()) bge-m3를 올려 30초 이상 걸리는데 그것을 직렬로
    * 기다리면 창이 그만큼 늦게 뜬다. 게이트는 postgres·api 둘뿐이다(specs.ts) — 이 비대칭이 그것이다.
    *
-   * 직접 부르지 않는다. 겹침과 종료 가시성을 함께 다루는 bring()이 유일한 입구다.
+   * 직접 부르지 않는다. 겹침과 종료 가시성을 함께 다루는 bring()이 유일한 입구다 — 검사는 두지 않는다:
+   * 앞으로의 규칙이고, 지금의 호출 자리는 단일 비행 테스트들이 지킨다.
    */
   async function bringOnce(spec: ServiceSpec): Promise<boolean> {
     const rt = runtimes.get(spec.id)!;
@@ -516,7 +526,7 @@ export function createSupervisor(
         return false;
       }
     }
-    // 채택한 인스턴스도 참조를 끊는다 — 남겨 두면 위의 재진입 가드가 재시도를 막는다.
+    // 남겨 두면 위의 재진입 가드가 재시도를 막는다 — 채택한 인스턴스(owned:false)도 같다.
     rt.result = null;
     // 기동 중 실패한 **게이트**에는 재시작을 걸지 않는다. start()는 이미 반환했고 창은 실패
     // 화면이므로, 백오프 뒤 이 서비스만 running이 되어도 뒤 서비스는 영원히 안 뜬다. 그
@@ -555,7 +565,6 @@ export function createSupervisor(
 
   /**
    * 자동 재시작(크래시)과 사람이 누른 재시작 둘 다 여기를 지난다. `--once` 자식은 worker만 만든다.
-   * 스캔이 던져도 재시작을 막지 않는다.
    */
   async function reapOwnOnceBefore(id: ServiceId): Promise<void> {
     if (id !== "worker" || hooks.reapOwnOnce === undefined) return;
@@ -588,7 +597,8 @@ export function createSupervisor(
       rt.restartTimer = null;
       if (stopping) return;
       void reapOwnOnceBefore(spec.id).then(() => {
-        // 스캔 동안 종료가 시작됐을 수 있다. 종료가 치운 것을 되살리지 않는다.
+        // 스캔 동안 종료가 시작됐을 수 있다. 종료가 치운 것을 되살리지 않는다 — 검사는 두지 않는다:
+        // bringOnce 진입부의 stopping 가드와 겹치는 이중 가드다.
         if (stopping) return;
         background(spec);
       });
@@ -741,7 +751,7 @@ export function createSupervisor(
     // 그것을 우리가 먼저 지우면 아무도 그 프로세스를 못 찾는다 (stopAll이 pending을 기다리는 것과 같은 까닭).
     if (rt.inFlight !== null) await rt.inFlight.catch(() => undefined);
     if (stopping) return;
-    // 기다리는 동안 채택·stand-down이 정해졌을 수 있다. 같은 판정을 다시 본다.
+    // 기다리는 동안 채택·stand-down이 정해졌을 수 있다.
     if (refuse()) return;
     disarm(rt.healthTimer);
     rt.healthTimer = null;
@@ -767,7 +777,7 @@ export function createSupervisor(
         //  - embed: 옛 자식이 포트를 쥔 채 유일한 참조를 잃고, 새 자식은 그 포트에서 bind에 넘어진다.
         // 그래서 참조를 되돌리고 상태는 살아 있는 그대로 둔 채 까닭만 싣는다.
         rt.result = result;
-        // 원인 문구를 **머리로** 쓴다. 어댑터의 detail만 실으면 causeOf가 이 원인을 못 찾아
+        // 어댑터의 detail만 실으면 causeOf가 이 원인을 못 찾아
         // 화면의 안내가 사라진다 (exitedDetail이 같은 모양으로 머리 + 블록을 쓴다).
         const lines = [CAUSES.restartStopFailed.text(id)];
         if (out?.detail !== undefined) lines.push(out.detail);
@@ -793,7 +803,7 @@ export function createSupervisor(
       set(id, { process: "stopped", health: "unknown", owned: false, detail: undefined, recovery: undefined });
     }
     if (stopping) return;
-    // 사람이 명시적으로 부른 재시작이다. 예산도 새로 준다 (runFrom이 재시도에 하는 것과 같다).
+    // 사람이 명시적으로 부른 재시작이다 (runFrom이 재시도에 하는 것과 같다).
     set(id, { restarts: 0 });
     await reapOwnOnceBefore(id);
     await bring(rt.spec);
@@ -816,7 +826,8 @@ export function createSupervisor(
   async function runFrom(list: readonly ServiceSpec[]): Promise<void> {
     for (const spec of list) {
       const rt = runtimes.get(spec.id)!;
-      // failed로 고정된 서비스는 예산을 다 썼다. 사람이 다시 시도했으니 예산도 새로 준다.
+      // 사람이 다시 시도했으니 예산도 새로 준다. failed로 고정된 까닭이 예산 소진만은 아니다 — 외부 감지·처음
+      // 게이트 실패·manual 실패는 예산이 남은 채 고정된다. 어느 쪽이든 running이 아니면 쓴 횟수를 지운다.
       if (rt.status.restarts !== 0 && rt.status.process !== "running") set(spec.id, { restarts: 0 });
       if (!spec.gate) {
         background(spec);

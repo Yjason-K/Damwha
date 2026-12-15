@@ -31,7 +31,7 @@ export function makeSink(logFile?: string, opts: SinkOptions = {}) {
   let fd: number | undefined;
   let written = 0;
 
-  // 디스크가 차거나 권한이 없으면 로그만 끈다 — 로그를 못 쓰는 것은 앱이 죽을 이유가 아니다.
+  // 디스크가 차거나 권한이 없어 로그를 못 쓰는 것은 앱이 죽을 이유가 아니다.
   const open = () => {
     if (logFile === undefined) return;
     try {

@@ -53,6 +53,7 @@ export function launchPython(options: PythonLaunchOptions): LaunchResult {
   requireAbsolute("번들 Python", python, logId);
   requireAbsolute("번들 ffmpeg", ctx.bins.ffmpeg, logId);
   // 싱크를 열기 전에 env를 만든다 — dev인데 저장소가 없으면 childEnv가 던지고, 그때 열린 로그 스트림이 남지 않게.
+  // 검사는 두지 않는다: 어겨도 fd 하나와 빈 로그 파일이 남을 뿐이다.
   const env = {
     ...childEnv(ctx),
     PATH: [path.dirname(python), path.dirname(ctx.bins.ffmpeg)].join(":"),
@@ -77,7 +78,8 @@ export function launchPython(options: PythonLaunchOptions): LaunchResult {
       env,
     });
   } catch (e) {
-    // 동기 실패(인자 형식 오류 등)는 'error' 이벤트로 오지 않는다. 열어 둔 로그 스트림을 닫고 그대로 던진다.
+    // 동기 실패(인자 형식 오류 등)는 'error' 이벤트로 오지 않는다. 열어 둔 로그 스트림을 닫고 그대로 던진다 —
+    // 검사는 두지 않는다: close가 빠져도 fd 하나가 샐 뿐이다.
     sink.close();
     throw e;
   }

@@ -27,7 +27,10 @@ export interface SystemAudioSession {
   pcm: Readable;
   /** 헬퍼가 끝나면 settle한다 — 정상 종료든 신호든. */
   exited: Promise<{ code: number | null; signal: NodeJS.Signals | null }>;
-  /** 여러 번 불러도 된다. stdin을 닫고(정리 경로), 끝나지 않으면 신호로 올린다. */
+  /**
+   * 여러 번 불러도 된다(검사는 두지 않는다: 가드가 빠져도 중복 타이머는 exited에서 지워지고 stdin.end()는
+   * 멱등이다). stdin을 닫고(정리 경로), 끝나지 않으면 신호로 올린다.
+   */
   stop(): void;
 }
 

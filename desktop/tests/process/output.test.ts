@@ -204,6 +204,20 @@ describe("makeSink — 실행 중 크기 상한에서 회전한다 (이슈 107 D
     expect(read(file)).toBe("a\n");
   });
 
+  it("turns only the log off when the file cannot be opened — the app keeps running", () => {
+    // 일반 파일 아래 경로라 mkdir도 open도 실패한다(ENOTDIR).
+    const plain = setup();
+    fs.writeFileSync(plain, "");
+    let sink: ReturnType<typeof makeSink> | undefined;
+    expect(() => {
+      sink = makeSink(path.join(plain, "x.log"));
+    }).not.toThrow();
+    if (sink === undefined) throw new Error("sink가 없다");
+    expect(() => sink?.write("err\n", true)).not.toThrow();
+    expect(sink.tail()).toBe("err\n");
+    expect(() => sink?.close()).not.toThrow();
+  });
+
   it("같은 경로의 다음 sink(서비스 재시작)는 앞 sink가 쓴 뒤에 이어 쓴다", () => {
     const file = setup();
     const first = makeSink(file, { maxBytes: 100 });
