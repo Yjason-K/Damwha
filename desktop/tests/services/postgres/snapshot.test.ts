@@ -174,7 +174,9 @@ describe("listing, reuse and retention", () => {
       fromRecord: null, pgVersion: "16", clusterId: "7687238228739395787", databaseOid: 16384, clusterState: "shut down",
     };
     expect(parseManifest(JSON.stringify({ ...valid, complete: true }))).not.toBeNull();
-    expect(parseManifest(JSON.stringify({ ...valid, complete: false }))).toBeNull();
+    for (const complete of [false, "true", 1, undefined]) {
+      expect(parseManifest(JSON.stringify({ ...valid, complete }))).toBeNull();
+    }
     fakeSnapshot("20260920T000000Z", { complete: false as unknown as true });
     expect(listCompleteSnapshots(layout.snapshots)).toEqual([]);
   });
