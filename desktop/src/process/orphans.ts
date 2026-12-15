@@ -29,7 +29,7 @@ export const DAMWHA_MODULES: readonly string[] = [
 /** worker(`runtime_report.py`)도 이 접두를 단 첫 토큰만 읽는다. */
 export const RUN_ID_FLAG = "--run-id=";
 
-/** 조건 1 — 런처가 명시하는 실체 이름 (runtime-paths.ts). `python`·`python3` 링크로 뜬 것은 빠진다. */
+/** 조건 1 — 런처가 명시하는 실체 이름 (runtime-paths.ts). */
 const INTERPRETER = `python${PY_MINOR}`;
 
 /**
@@ -83,7 +83,7 @@ export function knownTrees(ctx: Pick<LaunchContext, "bins" | "repoRoot">): Known
   return knownBundleDirs(ctx).map((dir) => ({ root: dir, python: pythonBinaries(dir).python }));
 }
 
-/** `ps -axwwo pid,args`의 한 줄. 헤더("  PID ARGS")와 빈 줄은 여기서 걸러진다. */
+/** `ps -axwwo pid,args`의 한 줄. */
 const PS_ROW = /^\s*(\d+)\s+(\S.*?)\s*$/;
 
 export interface PsRow {
@@ -316,7 +316,7 @@ export interface ReapDeps {
    * 읽어 첫 스캔과 args가 같은 pid에만 보낸다.
    */
   kill(pid: number): void;
-  /** 그 pid가 있는가 (신호 0). 신호 직전마다 부른다. */
+  /** 그 pid가 있는가 (신호 0). */
   exists(pid: number): boolean;
   log(line: string): void;
   /**

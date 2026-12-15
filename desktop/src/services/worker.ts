@@ -32,7 +32,7 @@ function lastIndexOfMatch(text: string, re: RegExp): number {
 export type WorkerReadinessState = "not-ready" | "ready" | "degraded";
 
 export interface ReadinessWatch {
-  /** stderr 청크를 받는 순서대로 넣는다. 줄 경계는 청크 경계와 무관하다. */
+  /** stderr 청크를 받는 순서대로 넣는다. */
   feed(text: string): void;
   state(): WorkerReadinessState;
 }

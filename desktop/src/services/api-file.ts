@@ -30,7 +30,7 @@ export interface ApiFileFs {
   unlink(file: string): Promise<void>;
 }
 
-/** 임시 파일에 쓰고 rename한다 — 읽는 쪽이 반쯤 쓴 JSON을 보지 못한다. 포트는 비밀이 아니지만 0600이다. */
+/** 읽는 쪽이 반쯤 쓴 JSON을 보지 못한다. 포트는 비밀이 아니지만 0600이다. */
 export async function writeApiFile(dir: string, data: ApiFile, fs: ApiFileFs = fsp): Promise<void> {
   const target = path.join(dir, API_FILE_NAME);
   const tmp = `${target}.${randomBytes(6).toString("hex")}.tmp`;
@@ -44,8 +44,7 @@ export async function writeApiFile(dir: string, data: ApiFile, fs: ApiFileFs = f
 }
 
 /**
- * 파일의 instance가 내 것일 때만 지운다. 새 앱이 이미 덮어썼다면 옛 앱의 종료가 그 파일을 지워 CLI를
- * 눈멀게 하지 않는다. 없거나 깨진 파일은 그대로 둔다 — 지울 근거가 없다.
+ * 새 앱이 이미 덮어썼다면 옛 앱의 종료가 그 파일을 지워 CLI를 눈멀게 하지 않는다.
  */
 export async function removeApiFileIfOwned(dir: string, instance: string, fs: ApiFileFs = fsp): Promise<void> {
   const target = path.join(dir, API_FILE_NAME);
@@ -67,9 +66,7 @@ export interface ApiLaunchInfo {
 /**
  * 감독자 상태 → 파일의 쓰기·지우기 결정. main.ts는 renderStatus와 종료 경로에서 이것만 부른다.
  *
- * - running+ok가 된 첫 시점에 쓴다. degraded(DB 끊김)는 프로세스가 살아 있으므로 파일을 두되, 처음부터
- *   degraded였다면 쓰지 않는다 — CLI가 받을 수 없는 서버를 가리키지 않는다.
- * - stopped·failed면 지운다. 재시작은 launch마다 새 instance를 만들므로 다시 ok가 되면 새로 쓴다.
+ * - degraded(DB 끊김)는 프로세스가 살아 있으므로 파일을 둔다. 처음부터 degraded인 서버는 CLI가 받을 수 없다.
  * - 호출이 겹쳐도 한 줄로 이어 처리한다(renderStatus는 await하지 않는다).
  */
 export function createApiFileSync(opts: {
@@ -81,7 +78,6 @@ export function createApiFileSync(opts: {
 }) {
   let published: string | null = null;
   // removeNow가 내린 instance. 정지 중간 상태(아직 running/ok)가 같은 instance를 다시 쓰지 못하게 한다.
-  // 영구 래치가 아니다 — 다음 launch는 새 instance라 정상으로 쓴다.
   let retired: string | null = null;
   let chain: Promise<void> = Promise.resolve();
 
@@ -122,7 +118,7 @@ export function createApiFileSync(opts: {
         }
       });
     },
-    /** 종료 경로용. 쓴 적이 있으면 내 instance일 때만 지우고, 그 instance는 다시 쓰지 않는다. */
+    /** 종료 경로용. */
     removeNow(): Promise<void> {
       return enqueue(async () => {
         if (published === null) return;

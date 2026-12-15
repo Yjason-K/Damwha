@@ -37,7 +37,6 @@ export interface ConfigReloadResult {
    * "API는 running, embed만 failed"가 설계상 정상이고(스펙 §6.7) 그 상태에서 사용자가
    * 고치는 값이 바로 EMBED_SERVICE_PORT다 — 안내가 가장 필요한 조합이 정확히 안내가
    * 사라지는 조합이었다 (재재리뷰 §3-2). 그렇다고 재시도마다 띄우면 모달이 쌓인다.
-   * 어긋남이 없을 때는 항상 false다 — 띄울 것이 없다.
    */
   isNew: boolean;
 }
@@ -90,7 +89,7 @@ export function createConfigReloader(deps: ConfigReloadDeps): () => ConfigReload
       if (warning !== "") deps.log(warning);
     }
 
-    // DB 키는 넘기지 않는다. 모드가 정하는 값이라 파일로 바뀌지 않고, 지운다고 사라지지도 않는다 (스펙 §6.6).
+    // DB 키는 모드가 정하는 값이라 파일로 바뀌지 않고, 지운다고 사라지지도 않는다 (스펙 §6.6).
     const { changed, removed, needsRestart } = refreshEnv(
       live.env,
       live.baseline,

@@ -58,8 +58,7 @@ export const DEFAULT_READINESS_POLL_MS = 2_000;
  * `Math.max(plan.graceMs, WORKER_GRACE_MS)`로 90초까지 올린다(`main.ts`). embed는 이 값을
  * 그대로 써서 SIGTERM 뒤 이만큼만 폴링한다(`python-launcher.ts`의 handle.stop).
  *
- * 그래서 이 상수는 "얼마나 기다리는가"가 아니라 "최소한 이만큼은 준다"이고, 유예 안에 안
- * 내려간 서비스는 restartService가 **다시 띄우지 않는다**(아래 restartOnce).
+ * 그래서 이 상수는 "얼마나 기다리는가"가 아니라 "최소한 이만큼은 준다"이다.
  */
 const RESTART_GRACE_MS = 5_000;
 
@@ -439,8 +438,7 @@ export function createSupervisor(
   async function bringOnce(spec: ServiceSpec): Promise<boolean> {
     const rt = runtimes.get(spec.id)!;
     if (stopping) return false;
-    // 이미 우리가 쥔 인스턴스가 있으면 아무것도 하지 않는다. 두 번째 bring은 첫 핸들의
-    // 유일한 참조인 rt.result를 덮어써 그 프로세스를 영원히 놓친다 (P2-C4).
+    // 두 번째 bring은 첫 핸들의 유일한 참조인 rt.result를 덮어써 그 프로세스를 영원히 놓친다 (P2-C4).
     if (rt.result !== null) return rt.status.process === "running";
     disarm(rt.healthTimer);
     rt.healthTimer = null;
@@ -469,8 +467,7 @@ export function createSupervisor(
     set(spec.id, { process: "starting", health: "unknown", recovery: undefined });
     if (external.kind === "adopt") {
       // 이미 떠 있는 외부 인스턴스를 쓴다 — launch()를 부르면 그 옆에 우리 것을 하나 더
-      // 띄우는 꼴이라 "죽이지 않는다"는 약속과 어긋난다. owned를 false로 둬 stopAll이
-      // 이 서비스를 건드리지 않게 한다 (스펙 §5).
+      // 띄우는 꼴이라 "죽이지 않는다"는 약속과 어긋난다 (스펙 §5).
       log(`${spec.id}: 외부 인스턴스를 채택했다 — ${external.detail}`);
       rt.result = { handle: null, owned: false };
     } else {
@@ -555,8 +552,8 @@ export function createSupervisor(
   }
 
   /**
-   * 자동 재시작(크래시)과 사람이 누른 재시작 둘 다 여기를 지난다. worker에만 돈다 —
-   * `--once` 자식은 worker만 만든다. 스캔 실패·예외는 재시작을 막지 않는다.
+   * 자동 재시작(크래시)과 사람이 누른 재시작 둘 다 여기를 지난다. `--once` 자식은 worker만 만든다.
+   * 스캔이 던져도 재시작을 막지 않는다.
    */
   async function reapOwnOnceBefore(id: ServiceId): Promise<void> {
     if (id !== "worker" || hooks.reapOwnOnce === undefined) return;
@@ -602,8 +599,8 @@ export function createSupervisor(
     if (handle === null || handle === undefined) return;
     handle.onExit((code) => {
       if (stopping) return;
-      // **지금 쥔** 핸들의 죽음만 다룬다. restartService가 내린 옛 자식의 종료 이벤트는 우리가
-      // 그 자식을 놓은 뒤에 도착하고(신호와 이벤트 사이에 await가 둘 있다), 그것을 그대로 처리하면
+      // restartService가 내린 옛 자식의 종료 이벤트는 우리가 그 자식을 놓은 뒤에 도착하고(신호와
+      // 이벤트 사이에 await가 둘 있다), 그것을 그대로 처리하면
       // 이 아래 세 줄이 **새 인스턴스**를 failed로 적고 그 유일한 참조(rt.result)를 지운 뒤 백오프
       // 재시작까지 건다 — 사람이 부른 재시작 한 번이 아무도 못 찾는 자식 하나를 남긴다.
       if (rt.result?.handle !== handle) return;
@@ -618,7 +615,7 @@ export function createSupervisor(
         recovery: undefined,
         // 기다리던 끝이 왔다. 이제 신호를 다시 보내도 파괴적이지 않다 — 받을 프로세스가 없다.
         // 아래 scheduleRestart가 보통은 스스로 다시 띄우지만, 예산을 다 썼으면 사람이 버튼으로
-        // 마저 한다. 그래서 이 표시는 여기서 **반드시** 풀린다.
+        // 마저 한다.
         cleaningUp: undefined,
       });
       rt.result = null;
@@ -627,8 +624,7 @@ export function createSupervisor(
   }
 
   async function start(): Promise<void> {
-    // prepare()를 전부 먼저 돌린다. embed의 포트 결정처럼 다른 서비스의 env가 그것에 의존한다.
-    // 선언 순서와 무관하게 launch보다 먼저 끝난다.
+    // embed의 포트 결정처럼 다른 서비스의 env가 prepare()에 의존한다.
     for (const spec of ordered) {
       if (spec.prepare === undefined) continue;
       Object.assign(ctx.env, await spec.prepare(ctx));
@@ -695,7 +691,7 @@ export function createSupervisor(
    * **살아 있는 서비스를 건너뛴다**. 상태 창의 버튼이 필요한 것은 정확히 그 반대다 — 살아 있지만
    * 멈춘(예: 모델 받기가 무진행) 서비스를 내렸다가 다시 띄운다.
    *
-   * 거부는 던지지 않는다. 까닭은 supervisor.log에 남는다.
+   * 거부의 까닭은 supervisor.log에 남는다.
    */
   function restartService(id: ServiceId): Promise<void> {
     const rt = runtimes.get(id)!;
@@ -708,7 +704,7 @@ export function createSupervisor(
     }
     const p = restartOnce(id);
     rt.restartInFlight = p;
-    // pending에 넣는다. 정지를 기다리는 구간은 bring 밖이라 등록이 없으면 그 창의 ⌘Q가
+    // 정지를 기다리는 구간은 bring 밖이라 pending 등록이 없으면 그 창의 ⌘Q가
     // stopAll의 역순 루프보다 먼저 지나가고, 그러면 rt.result가 null인 서비스를 건너뛴 채
     // `stopped: true`로 보고한다 — 아직 신호를 받는 중인 자식이 있는데 종료 안내가 "깨끗하다"고
     // 적는다. Task 8이 그 정직함에 한 번 고쳐 낸 자리다.
@@ -852,10 +848,8 @@ export function createSupervisor(
     // 어디에도 없다.
     const details: string[] = [];
     let stopped = true;
-    // 역순. dependsOn이 정한 순서를 뒤집는 것이 곧 의존 역순이다.
     for (const spec of [...ordered].reverse()) {
       const rt = runtimes.get(spec.id)!;
-      // 앱이 만들지 않은 것은 건드리지 않는다 (스펙 §5).
       if (rt.result === null || !rt.result.owned) continue;
       try {
         const out = await spec.stop(rt.result, plan);

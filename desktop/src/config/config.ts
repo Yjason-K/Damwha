@@ -16,11 +16,10 @@ export interface LoadedConfig {
   warning?: string;
   /** 로그에만 남기는 사실. 사람이 고른 적 없는 옛 기본값을 무시한 것처럼, 화면에 띄우면 할 일 없는 안내가 되는 것. */
   notes: string[];
-  /** 저장소 체크아웃. dev만 읽는다 — packaged는 무시한다 (repo-root.ts의 resolveRepoRoot, Phase 4 스펙 §6.3). */
+  /** 저장소 체크아웃 (repo-root.ts의 resolveRepoRoot, Phase 4 스펙 §6.3). */
   repoRoot?: string;
   /** 앱 자신의 도구 탐색에 앞세울 디렉터리. 기본 목록을 이긴다 (process/executables.ts). 자식 PATH에는 가지 않는다. */
   extraPath: string[];
-  /** 감독자를 만들 때 한 번 정한다. 실행 중에는 바꾸지 않고 재적용기가 보고만 한다 (Phase 3 스펙 §6.1). */
   databaseMode: DatabaseMode;
 }
 
@@ -30,7 +29,7 @@ export type DatabaseMode = { kind: "embedded" } | { kind: "external"; url: strin
 /** Phase 1·2의 defaultConfig가 첫 실행 config.json에 적던 값. 이 값과 문자 그대로 같으면 사람이 고른 것이 아니다. */
 export const LEGACY_DATABASE_URL = "postgres://postgres:postgres@localhost:5432/damwha";
 
-/** 모드가 정하는 키. 재적용(refreshEnv)의 대상이 아니다 — 다시 켜도 파일 값으로 바뀌지 않는 값이다 (스펙 §6.6). */
+/** 모드가 정하는 키. 다시 켜도 파일 값으로 바뀌지 않는 값이다 (스펙 §6.6). */
 export const DB_ENV_KEYS = ["DATABASE_URL", "STORAGE_ROOT"] as const;
 
 export function withoutDbKeys(env: ApiEnv): ApiEnv {
@@ -143,8 +142,6 @@ function appOwnedWarning(key: string, owned: AppOwnedKey, value: unknown): strin
  *   없다 — 더 구체적인 변수가 있으면 그것이 이긴다.
  * - PYTHONPATH: **항상** 지운다. packaged에는 없어야 하고(§6.7의 격리), dev의 값은 appOwnedChildEnv가
  *   씻은 뒤에 다시 얹는다 — 개발자 셸의 PYTHONPATH가 저장소 경로 앞에 끼지 않게.
- *
- * config.json에 적혀 있어도 버리고 경고한다 (P4-C30).
  */
 export const STRIPPED_CHILD_ENV_KEYS: readonly string[] = [
   "PYTHONHOME",
@@ -442,7 +439,7 @@ const APP_SETTING_KEYS = ["REPO_ROOT", "EXTRA_PATH", "DEBUG_EXTERNAL_DATABASE_UR
 
 /**
  * 예전 빌드가 읽던 설정. 파일에 남아 있으면 **로그에만** 적고 버린다 — 화면 경고가 아니다. 지금 앱에는 그 값으로
- * 할 일이 없어, 화면에 띄우면 할 일 없는 안내가 된다. 자식 env로 흘리지도 않는다.
+ * 할 일이 없어, 화면에 띄우면 할 일 없는 안내가 된다.
  */
 const RETIRED_SETTING_NOTES: ReadonlyMap<string, string> = new Map([
   ["DOCKER_BIN", "config.json의 DOCKER_BIN은 쓰지 않아요 — Phase 3부터 앱은 Docker를 부르지 않습니다."],
@@ -462,7 +459,6 @@ function withEmbeddedDatabase(env: ApiEnv, userDataDir: string): ApiEnv {
 export function loadConfig(userDataDir: string): LoadedConfig {
   const file = path.join(userDataDir, "config.json");
   const defaults = defaultConfig(userDataDir);
-  // 파일을 못 쓰거나 읽지 못해도 내장 모드다. 외부 모드는 사람이 명시적으로 적어야만 켜진다.
   const embedded = (): Pick<LoadedConfig, "env" | "notes" | "extraPath" | "databaseMode"> => ({
     env: withAppOwned(withEmbeddedDatabase(defaults, userDataDir)),
     notes: [],

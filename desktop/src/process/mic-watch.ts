@@ -10,7 +10,7 @@ import type { SpawnFn } from "./tool-runner";
  * stdin이 닫히거나 SIGTERM을 받으면 스스로 끝난다.
  */
 
-/** `build-system-audio.sh`가 스테이징하는 파일 이름. dev `desktop/build/system-audio`, packaged `Resources/system-audio`. */
+/** dev `desktop/build/system-audio`, packaged `Resources/system-audio`. */
 export const MIC_WATCH_HELPER = "damwha-mic-watch";
 
 export function micWatchHelperPath(bundleDir: string): string {
@@ -24,7 +24,7 @@ export type MicWatchEvent =
   | { kind: "error"; detail: string }
   | { kind: "exit" };
 
-/** 한 줄을 이벤트로. 모르는 줄은 null — 오류 줄을 빈 스냅숏으로 읽으면 "마이크 해제"로 오해한다. */
+/** 오류 줄을 빈 스냅숏으로 읽으면 "마이크 해제"로 오해한다. */
 export function parseMicWatchLine(line: string): MicWatchEvent | null {
   let value: unknown;
   try {
@@ -44,7 +44,6 @@ export interface MicWatchOptions {
   stopGraceMs?: number;
 }
 
-/** 헬퍼를 띄운다. 끝나면(정상·비정상·실행 실패) `exit`를 정확히 한 번 알린다. */
 export function startMicWatch(
   bin: string,
   onEvent: (e: MicWatchEvent) => void,

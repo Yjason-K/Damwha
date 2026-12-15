@@ -7,8 +7,6 @@ import { assertDataTree, type SnapshotInfo, type SnapshotManifest } from "./snap
 
 /**
  * 되돌리기 저널과 교체 (Phase 6b-2 스펙 §6.2·§6.3). D = data/, R = data.replaced-<rid>/, S = restore-staging/<rid>/.
- * step은 **일을 마친 뒤에** 다음 값으로 쓴다. 표에 없는 경로 조합은 아무것도 옮기지 않고 RestoreIncomplete로 멈춘다 —
- * 그 상태에서 initdb로 빠지는 길은 없다(가드가 저널을 처리하지 못하면 postgres launch로 넘어가지 않는다).
  */
 
 export type JournalStep = "requested" | "staged" | "moved-aside" | "hold";
@@ -103,7 +101,7 @@ export interface AdvanceDeps {
   verifyIdentity(dir: string, m: SnapshotManifest, signal: AbortSignal): Promise<boolean>;
   now(): Date;
   log(line: string): void;
-  /** 실측용(`DAMWHA_RESTORE_PAUSE_AFTER_STEP`, 스펙 §12.2-6). step을 쓴 **뒤**에 부른다. */
+  /** 실측용(`DAMWHA_RESTORE_PAUSE_AFTER_STEP`, 스펙 §12.2-6). */
   pauseAfterStep?(step: JournalStep): Promise<void>;
 }
 

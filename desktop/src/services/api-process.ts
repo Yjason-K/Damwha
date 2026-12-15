@@ -23,20 +23,18 @@ export interface LaunchOptions {
 export type ApiLaunchMode = "dev" | "packaged";
 
 /**
- * API 자식이 받는 env **전체** — 두 런처가 이것 하나를 쓴다.
+ * API 자식이 받는 env **전체**.
  *
- * - 상속 env 위에 감독자의 env를 얹고 HF_TOKEN을 뺀다 (config.ts의 nodeChildEnv, R-6b). 앱은 토큰을 쓰지
- *   않는다 — 개발자 셸에서 상속된 토큰도 여기서는 빠진다.
+ * - HF_TOKEN (config.ts의 nodeChildEnv, R-6b): 앱은 토큰을 쓰지 않는다.
  * - 상속분을 까는 이유: env를 주면 환경이 통째로 **대체**된다 — 예전엔 options.env만 줘서 packaged의 API 자식이
  *   PATH·HOME·TMPDIR·LANG 없이 돌았다. 실측 결과: be/src/system/capabilities.ts의 execFile('sysctl', …)이 이름만으로
  *   부르는데, PATH가 없으면 execvp가 /usr/bin:/bin으로 되돌아가고 /usr/sbin/sysctl은 거기 없어 ENOENT — packaged
  *   앱만 chip: null을 보고했다. utilityProcess의 env 타입이 Record<string, string>이라 값 없는 키도 여기서 빠진다.
- * - HOST가 **마지막**이다. config.json 한 줄로 LAN에 열리지 않는다.
+ * - HOST: config.json 한 줄로 LAN에 열리지 않는다.
  * - ALLOWED_ORIGINS·ALLOWED_HOSTS도 여기서 **최종값**을 정한다(spec 2026-10-08 §3.6). 상속 env나 config.json에서 온
  *   값은 남기지 않는다: packaged는 화면 origin `damwha://app` 하나(이슈 122 — 화면이 API를 http로 직접 부른다),
  *   dev는 Vite origin 하나다. ALLOWED_HOSTS는 둘 다 없다.
  *   (dev의 be는 be/.env를 dotenv로 읽지만 dotenv는 이미 있는 env를 덮지 않으므로 ALLOWED_ORIGINS는 이 값이 이긴다.)
- * - SHARE_API_URL: packaged는 상속값을 버려 be의 운영 기본 주소를 쓴다. dev는 그대로 통과한다.
  */
 export function apiChildEnv(
   env: ApiEnv,
@@ -45,7 +43,7 @@ export function apiChildEnv(
   extra: { instance: string; cliLauncher: string | null },
 ): Record<string, string> {
   const out: Record<string, string> = { ...nodeChildEnv(env, inherited), HOST: "127.0.0.1" };
-  // CLI 연결(spec 2026-10-20 §2.5): 상속분은 버리고 이 기동의 값만 둔다. 런처가 없으면 be가 연동 API를 404로 닫는다.
+  // CLI 연결(spec 2026-10-20 §2.5). 런처가 없으면 be가 연동 API를 404로 닫는다.
   delete out.DAMWHA_INSTANCE;
   delete out.DAMWHA_CLI_LAUNCHER;
   out.DAMWHA_INSTANCE = extra.instance;
@@ -179,7 +177,7 @@ export function launchDev(options: LaunchOptions): ProcessHandle {
   const child: ChildProcess = (options.spawnFn ?? spawn)("pnpm", ["--filter", "damwha-be", "run", "dev"], {
     cwd: options.cwd,
     stdio: ["ignore", "pipe", "pipe"],
-    // 필수다. detached가 없으면 자식이 부모의 프로세스 그룹에 들어가 process.kill(-pid)가
+    // detached가 없으면 자식이 부모의 프로세스 그룹에 들어가 process.kill(-pid)가
     // 그룹을 못 찾고, pnpm만 죽어 nest가 만든 손자 API가 남는다.
     detached: true,
     env: apiChildEnv(options.env, "dev", process.env, options),

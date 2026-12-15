@@ -111,7 +111,7 @@ function runnerFailureBlock(what: string, r: ToolResult): string {
   return `${what}: ${head[idx].trim()}${cont}`;
 }
 
-/** §5의 셋째·넷째 삭제. 앱이 만드는 이름 형식이고 실제 파일일 때만. */
+/** §5의 셋째·넷째 삭제. */
 function removeOwned(file: string, pattern: RegExp, log: (line: string) => void): void {
   if (!pattern.test(path.basename(file))) return;
   try {
@@ -188,7 +188,7 @@ export function runMigrationGate(deps: MigrationGateDeps, signal: AbortSignal): 
       const why = `마이그레이션 러너가 상태 줄을 내지 않았어요\n${s.stdout.trim().split("\n").slice(-6).join("\n")}`;
       throw new ServiceFailure(CAUSES.migrationStatusFailed.text(why), "manual");
     }
-    // 옛 API 코드가 새 스키마에서 돌지 않게 한다. 아무것도 지우지 않는다 (스펙 §6.5-2).
+    // 옛 API 코드가 새 스키마에서 돌지 않게 한다 (스펙 §6.5-2).
     if (status.unknown.length > 0) throw new ServiceFailure(CAUSES.migrationUnknown.text(status.unknown), "manual");
     if (status.pending.length === 0) return { kind: "up-to-date" };
 

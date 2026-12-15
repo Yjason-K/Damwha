@@ -23,7 +23,6 @@ const BASE_DIRS = [
 export function searchDirs(home: string, extra: readonly string[] = []): string[] {
   const all = [...extra, ...BASE_DIRS.map((d) => d.replace("{HOME}", home))];
   const seen = new Set<string>();
-  // 먼저 나온 자리를 남긴다 — EXTRA_PATH가 기본 목록을 이기게 하려면 이 방향이어야 한다.
   return all.filter((d) => (seen.has(d) ? false : (seen.add(d), true)));
 }
 
@@ -43,7 +42,6 @@ export function findExecutable(
 ): string | null {
   for (const dir of dirs) {
     const candidate = path.join(dir, name);
-    // 주입된 probe가 던질 수 있다. 한 디렉터리의 실패가 탐색 전체를 끝내면 안 된다.
     try {
       if (isExecutable(candidate)) return candidate;
     } catch {

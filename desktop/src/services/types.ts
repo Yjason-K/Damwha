@@ -24,14 +24,11 @@ export interface ServiceStatus {
   detail?: string;
   owned: boolean;
   restarts: number;
-  /** failed일 때만 뜻이 있다. 감독자가 실패의 부류를 여기로 옮기고, 다시 뜨거나 ready가 되면 지운다. */
   recovery?: Recovery;
   /**
-   * 앱이 이 서비스에 **종료 신호를 보냈는데 아직 안 끝났다** (스펙 §6.10 2층). 프로세스가 실제로
-   * 끝나면 감독자가 지운다.
+   * 앱이 이 서비스에 **종료 신호를 보냈는데 아직 안 끝났다** (스펙 §6.10 2층).
    *
-   * 이 표시가 있는 동안 "서비스 다시 시작"은 거부된다 — 두 번째 신호가 파괴적이기 때문이다.
-   * worker의 supervisor는 **자기 수명 전체에 걸쳐** 신호를 누적해 센다
+   * 두 번째 신호는 파괴적이다. worker의 supervisor는 **자기 수명 전체에 걸쳐** 신호를 누적해 센다
    * (`be/worker/damwha_worker/__main__.py`의 `child_holder["count"]`): 첫 신호는 `proc.terminate()`로
    * `--once` 자식이 안전한 지점에서 job을 큐로 돌려놓게 하지만, **두 번째부터는** `proc.kill()` +
    * `os._exit(1)`이라 처리 중이던 job이 graceful requeue 없이 버려진다 (P2-C5).
@@ -41,9 +38,7 @@ export interface ServiceStatus {
 
 export interface LaunchContext {
   /**
-   * 저장소 체크아웃. **dev 전용이다** — packaged는 번들 python·API로 돌아 저장소를 모르고, 항상 null이다
-   * (Phase 4 스펙 §6.3). 저장소가 필요한 소비자(dev API·dev 마이그레이션 러너·dev PYTHONPATH)는
-   * `path.join`에 닿기 전에 null을 `CAUSES.repoRootMissing`으로 바꾼다.
+   * 저장소 체크아웃. packaged는 번들 python·API로 돌아 저장소를 모른다 (Phase 4 스펙 §6.3).
    */
   repoRoot: string | null;
   userData: string;
@@ -62,22 +57,18 @@ export interface LaunchContext {
   env: ApiEnv;
   /**
    * 이 실행이 부르는 실행 파일. 셋 다 번들 트리 안의 절대 경로다 (process/runtime-paths.ts — python은
-   * `bin/python3.12` 실체). worker·embed는 python으로 뜨고(process/python-launcher.ts), 자식 PATH는
-   * python·ffmpeg의 `bin`뿐이다.
+   * `bin/python3.12` 실체). worker·embed는 python으로 뜬다(process/python-launcher.ts).
    */
   bins: { python: string; ffmpeg: string; ffprobe: string };
   /** 앱에 실린 화자 분리 모델 폴더의 절대 경로 (process/runtime-paths.ts의 diarizationModelDir). */
   diarizationModelDir: string;
   /** 이 실행의 식별자(`desktop-<uuid>`). 자식 argv의 `--run-id=`에 실려, 앱이 ps로 자기 자식을 알아본다 (스펙 §6.5). */
   runId: string;
-  /**
-   * **앱 자신의** 도구 탐색용. 번들 python 자식의 PATH에는 가지 않는다 (스펙 §6.2) — launchPython은
-   * 이 값을 읽지 않는다.
-   */
+  /** **앱 자신의** 도구 탐색용 (스펙 §6.2). */
   searchDirs: readonly string[];
   logFile(id: ServiceId): string;
   /**
-   * 기동 중단 신호. 감독자가 붙이고 stopAll 첫머리에서 abort한다 (Phase 3 스펙 §6.4). 감독자의 준비 유예는 launch()가
+   * 기동 중단 신호 (Phase 3 스펙 §6.4). 감독자의 준비 유예는 launch()가
    * 반환한 뒤에야 시작하고 stopAll은 진행 중인 기동을 끝까지 기다리므로, launch() 안의 도구(initdb·pg_dump·마이그레이션
    * 러너)가 멈추면 이 신호 없이는 ⌘Q도 멈춘다.
    */
@@ -136,7 +127,6 @@ export interface StopOutcome {
 
 export interface ServiceSpec {
   id: ServiceId;
-  /** 시작 순서와 종료 역순을 이 한 값이 결정한다. */
   dependsOn: readonly ServiceId[];
   gate: boolean;
   prepare?(ctx: LaunchContext): Promise<Partial<ApiEnv>>;
@@ -152,7 +142,7 @@ export interface ServiceSpec {
   /**
    * 나누어 둔 두 축은 관측이 있어야 뜻이 생긴다 (스펙 §6.6) — API는 부팅 뒤 DB가 끊겨도
    * 죽지 않으므로, 다시 묻지 않으면 감독자는 영원히 running/ok로 남고 모든 요청은 실패한다.
-   * 재프로브는 상태만 바꾼다. 재시작은 걸지 않는다 — 의존이 돌아오지 않는 한 같은 실패를
+   * 재프로브에 재시작으로 답하면 의존이 돌아오지 않는 한 같은 실패를
    * 반복하며 백오프만 태우고, 스펙 §6.8이 금지한 의존 캐스케이드가 된다.
    */
   healthIntervalMs?: number;

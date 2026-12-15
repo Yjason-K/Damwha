@@ -34,7 +34,7 @@ export function parseMarker(text: string): ClusterMarker | null {
   return { clusterId, databaseOid };
 }
 
-/** 임시 파일에 쓰고 rename한다. 반쯤 쓴 마커는 짝을 증명하지 못한다. */
+/** 반쯤 쓴 마커는 짝을 증명하지 못한다. */
 export function writeMarkerAtomic(markerPath: string, m: ClusterMarker): void {
   fs.mkdirSync(path.dirname(markerPath), { recursive: true, mode: 0o700 });
   const tmp = `${markerPath}.tmp-${process.pid}`;
@@ -44,7 +44,7 @@ export function writeMarkerAtomic(markerPath: string, m: ClusterMarker): void {
 
 export interface StorageFacts {
   markerText: string | null;
-  /** 마커·그 임시 파일·.DS_Store 말고 무엇이든 있으면 true. 빈 meetings/도 센다 — 누가 왜 만들었는지 모른다. */
+  /** 빈 meetings/도 센다 — 누가 왜 만들었는지 모른다. */
   hasFiles: boolean;
 }
 
@@ -125,7 +125,7 @@ export type DatabaseDecision =
   | { kind: "ok" }
   | { kind: "refuse"; reason: DatabaseRefusal };
 
-/** 판정표 2. 서버가 물리적으로 준비된 뒤, 게이트를 열기 전에 한다. */
+/** 판정표 2. */
 export function decideDatabase(input: { oid: number | null; marker: ClusterMarker; storageHasFiles: boolean }): DatabaseDecision {
   const { oid, marker, storageHasFiles } = input;
   if (oid === null) {

@@ -22,20 +22,18 @@ export function isRepoRoot(
 
 export interface RepoRootQuery {
   packaged: boolean;
-  /** config.json의 REPO_ROOT. 상대 경로면 main 프로세스의 cwd 기준으로 절대화한다. */
+  /** config.json의 REPO_ROOT. */
   configured: string | undefined;
   /** app.getAppPath() — dev에서는 저장소의 desktop/이다. */
   appPath: string;
 }
 
 /**
- * 이번 실행의 저장소. **packaged는 항상 null이다** — REPO_ROOT를 읽지도, 디스크를 보지도 않는다.
- * dev는 REPO_ROOT가 저장소면 그것, 아니면 `appPath/..`가 저장소면 그것, 둘 다 아니면 null이고
- * 부르는 쪽이 `CAUSES.repoRootMissing`으로 멈춘다.
+ * 이번 실행의 저장소. null이면 부르는 쪽이 `CAUSES.repoRootMissing`으로 멈춘다.
  *
- * **항상 절대 경로를 돌려준다.** 이 값이 dev PYTHONPATH(`<repo>/be/worker`)가 되는데, 자식의 cwd는
+ * 절대 경로여야 하는 이유: 이 값이 dev PYTHONPATH(`<repo>/be/worker`)가 되는데, 자식의 cwd는
  * 앱의 cwd와 다르다 — 상대 경로는 자식에게 다른 곳을 가리키고, Python은 없는 sys.path 항목을 조용히
- * 무시해 번들의 옛 worker를 돌린다. 그래서 절대화한 **그 경로로** 검증한다. 빈 문자열은 cwd로 읽지 않는다.
+ * 무시해 번들의 옛 worker를 돌린다.
  *
  * 사람에게 묻지 않는다. 예전에는 못 찾으면 폴더 선택창을 띄우고 고른 값을 config.json에 적었다 —
  * packaged 첫 실행이 그 창에서 상한 없이 멈췄고, 앱이 config.json에 쓰는 유일한 예외였다. dev는

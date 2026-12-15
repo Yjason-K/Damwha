@@ -12,7 +12,7 @@ export interface ProcessHandle {
    * 마이그레이션 경고는 `.warn()`이라 stderrTail()로는 절대 보이지 않는다 — 그런
    * advisory 판정은 이 꼬리를 읽어야 한다.
    *
-   * stderrTail과 절대 합치지 않는다. 합치면 평범한 stdout 로그 한 줄이
+   * stderrTail과 합치면 평범한 stdout 로그 한 줄이
    * lastMeaningfulLine·isAddrInUse·`database unreachable` 판정(모두 "실패의 원인"을
    * stderr에서 찾는다는 전제로 쓰였다)을 오염시켜, 실패 화면이 엉뚱한 원인을 말하게 된다.
    */

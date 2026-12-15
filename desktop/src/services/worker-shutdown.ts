@@ -230,8 +230,7 @@ export async function stopWorkerProcess(
    *
    * **P4-C17의 프로브 회수는 이 신호 하나에 달려 있다.** 프로브는 `[sys.executable, "-c", …]`라 `-m`
    * 토큰도 `--run-id`도 없다 — 스펙 §6.5의 네 조건 중 둘(모듈·run-id)을 못 채워, argv 표식으로 훑는
-   * 기동 시 고아 정리도 앱 종료 회수(B층, "내 run-id만")도 그것을 보지 못한다. 이 신호를 지우면
-   * 프로브가 ⌘Q 뒤에 남는다 (tests/services/worker-shutdown.test.ts가 잠근다).
+   * 기동 시 고아 정리도 앱 종료 회수(B층, "내 run-id만")도 그것을 보지 못한다.
    *
    * 이 신호가 안전한 이유 셋.
    * - **이중 배달이 없다.** supervisor는 이미 끝났으므로 이것을 "두 번째"로 읽을 프로세스가 없다.

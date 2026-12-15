@@ -184,7 +184,7 @@ export async function listExternalWorkers(deps: WorkerScanDeps): Promise<number[
   const ours = new Set<number>();
   const pid = deps.ownPid();
   if (pid !== undefined) {
-    // root 자신을 반드시 넣는다. descendants(root)는 자식만 돌려주므로 이 줄이 없으면
+    // descendants(root)는 자식만 돌려주므로 root를 넣는 이 줄이 없으면
     // 우리가 띄운 supervisor가 "외부 worker"로 분류되고, 스펙 §6.5의 stand-down이 우리
     // 자신을 향해 발화해 앱이 worker를 영영 띄우지 않는다 (P2-C6). verifyOwnListener가
     // main.ts에서 `pid === childPid || descendants.has(pid)`로 하는 것과 같은 보정이다.
