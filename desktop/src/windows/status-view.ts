@@ -156,12 +156,6 @@ export interface ServiceRow {
   cause?: string;
   hint?: string;
   warning?: string;
-  /**
-   * 이 줄의 "서비스 다시 시작"이 **안 되는가** (스펙 §6.10 2층). 감독자의 `restartRefused`가
-   * 그대로 실린다 — 채택한 외부 인스턴스·stand-down·정리 중 셋이 여기 걸린다. 프로덕션에서 이 필드를
-   * 읽는 곳은 없다(테스트만 본다) — 렌더러(services.html)는 버튼의 비활성을 `restart.disabled`로 정한다.
-   */
-  restartRefused?: true;
   restart: RestartButton;
   log: string;
   /** 실행 중인 내장 DB에 붙는 디버깅 접속 명령 (스펙 §6.3). 렌더러는 글자로만 넣는다. */
@@ -429,7 +423,6 @@ export function servicesView(input: ServicesInput): ServicesView {
       restart: restartButton(s, input.restarting ?? []),
       log: input.logPathOf(s.id),
     };
-    if (restartRefused(s)) row.restartRefused = true;
     const hint = recoveryHint(s);
     if (cause !== undefined) row.cause = cause;
     if (hint !== undefined) row.hint = hint;

@@ -7,10 +7,6 @@ import type { Rect } from "./pill-view";
 import { isSameShellPage } from "./shell-url";
 import { windowBackground } from "./window-background";
 
-// lastMeaningfulLine()의 순수 로직은 desktop/src/diagnostics/stderr.ts에 있다. 이 재노출을 가져가는 곳은
-// 지금 없다(renderer-target.ts도 stderr.ts에서 직접 가져온다) — 죽은 재노출이다.
-export { lastMeaningfulLine } from "../diagnostics/stderr";
-
 export type ShellState = "starting" | "quitting" | "failed";
 
 export interface ShellStatus {

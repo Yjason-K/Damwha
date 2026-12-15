@@ -526,12 +526,7 @@ export function loadConfig(userDataDir: string): LoadedConfig {
     }
     if (APP_SETTING_KEYS.includes(key)) {
       if (key === "EXTRA_PATH") {
-        // 문자열 **목록만** 받는다. 반쯤 맞는 목록을 탐색 목록 앞에 붙이면 앱의 도구 탐색이 조용히
-        // 엉뚱한 곳을 본다. 원소 타입까지 보는 이유는 섞인 배열이 Array.isArray를 통과한다는
-        // 것이다 — ["/opt/x", 3]은 searchDirs를 지나 findExecutable의 path.join(3, …)에서
-        // 던지고(그 try는 isExecutable 호출만 감싼다, process/executables.ts의 findExecutable), 사용자는
-        // 원인이 적히지 않은 `앱을 시작하지 못했어요: The "path" argument must be of type
-        // string`을 본다.
+        // 문자열 **목록만** 받는다 — 섞인 배열(["/opt/x", 3])도 Array.isArray를 통과하므로 원소 타입까지 본다.
         if (Array.isArray(value) && value.every((v) => typeof v === "string")) {
           settings.extraPath = value as string[];
         } else {

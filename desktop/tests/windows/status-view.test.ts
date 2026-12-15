@@ -2,6 +2,7 @@ import * as fs from "fs";
 import * as os from "os";
 import * as path from "path";
 import * as vm from "vm";
+import { restartRefused } from "../../src/services/supervisor";
 import { describe, expect, it } from "vitest";
 import { CAUSES } from "../../src/diagnostics/causes";
 import { DEGRADED_HINT, HINTS, RETRY_LAYERS } from "../../src/windows/shell-hints";
@@ -547,7 +548,7 @@ describe("정리 중인 서비스 (R-10c)", () => {
 
   it("marks the row so the restart button can disable itself", () => {
     const row = servicesView({ statuses: [cleaning()], restartNotice: null, logPathOf }).rows[0];
-    expect(row.restartRefused).toBe(true);
+    expect(row.restart.disabled).toBe(true);
   });
 
   it("marks an adopted and a stand-down row the same way, and leaves an owned healthy one alone", () => {
@@ -556,10 +557,10 @@ describe("정리 중인 서비스 (R-10c)", () => {
       restartNotice: null,
       logPathOf,
     });
-    expect(view.rows.map((r) => [r.id, r.restartRefused])).toEqual([
+    expect(view.rows.map((r) => [r.id, r.restart.disabled])).toEqual([
       ["embed", true],
       ["worker", true],
-      ["api", undefined],
+      ["api", false],
     ]);
   });
 
@@ -579,7 +580,7 @@ describe("정리 중인 서비스 (R-10c)", () => {
     }).rows[0];
     expect(row.tone).toBe("fail");
     expect(row.state).toBe("실패");
-    expect(row.restartRefused).toBeUndefined();
+    expect(row.restart.disabled).toBe(false);
   });
 });
 
@@ -752,11 +753,10 @@ describe("서비스 줄의 다시 시작 버튼 (스펙 §6.10 2층)", () => {
     const view = servicesView({ statuses: [adopted, cleaning], restartNotice: null, logPathOf });
     expect(view.rows[0].restart.disabled).toBe(true);
     expect(view.rows[0].restart.note).toBe(RESTART_NOT_OURS_NOTE);
-    expect(view.rows[0].restartRefused).toBe(true);
     expect(view.rows[1].restart.disabled).toBe(true);
     expect(view.rows[1].restart.note).toBe(RESTART_CLEANING_NOTE);
     // 버튼의 비활성과 감독자의 거부가 같은 술어에서 나온다.
-    for (const row of view.rows) expect(row.restart.disabled).toBe(row.restartRefused === true);
+    for (const [i, s] of [adopted, cleaning].entries()) expect(view.rows[i].restart.disabled).toBe(restartRefused(s));
   });
 
   it("아직 뜨지 않은 서비스는 막지 않는다 — 소유의 문제가 아니라 '띄운 적이 없다'이다", () => {
