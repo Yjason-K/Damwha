@@ -54,6 +54,13 @@ describe("apiChildEnv", () => {
     expect(final.ALLOWED_ORIGINS).toBe("http://localhost:5173");
   });
 
+  // afterDotenv는 override가 꺼진 dotenv다. 셸에서 물려받은 DOTENV_CONFIG_OVERRIDE가 있으면 dotenv/config는 값과
+  // 무관하게("false"도) be/.env로 HOST까지 덮는다 — 그 키를 자식에 넘기지 않는다.
+  it("does not let an inherited DOTENV_CONFIG_OVERRIDE through", () => {
+    const env = apiChildEnv(LIVE, "dev", { PATH: "/usr/bin", DOTENV_CONFIG_OVERRIDE: "false" }, { instance: "i", cliLauncher: null });
+    expect("DOTENV_CONFIG_OVERRIDE" in env).toBe(false);
+  });
+
   it("packaged: ALLOWED_ORIGINS is exactly the app screen origin, ALLOWED_HOSTS is gone (이슈 122)", () => {
     const env = apiChildEnv(
       { ...LIVE, ALLOWED_ORIGINS: "https://evil.example" },

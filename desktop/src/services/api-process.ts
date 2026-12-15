@@ -49,6 +49,8 @@ export function apiChildEnv(
   out.DAMWHA_INSTANCE = extra.instance;
   out.DAMWHA_CLI_LAUNCHER = extra.cliLauncher ?? "";
   out.ALLOWED_HOSTS = "";
+  // 위 보장은 dotenv가 덮어쓰지 않을 때만 선다 — dotenv/config는 이 키가 비어 있지 않으면 ("false"도) be/.env로 덮는다.
+  delete out.DOTENV_CONFIG_OVERRIDE;
   // 공유 서비스 주소(spec 2026-10-09 §2.7). packaged는 be의 기본값(운영 주소)을 쓴다 — 개발자 셸에서
   // 상속된 http://localhost:8787 같은 값이 서명된 앱으로 새지 않게 한다. dev는 be/.env·셸 값을 그대로 둔다.
   if (mode === "packaged") delete out.SHARE_API_URL;
