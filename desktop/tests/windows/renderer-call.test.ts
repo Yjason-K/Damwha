@@ -85,6 +85,18 @@ describe("runUntilGone", () => {
     expect(listeners.size).toBe(0);
   });
 
+  it("does not run the script when the caller gives up right after calling (codex 리뷰)", async () => {
+    const run = vi.fn(() => Promise.resolve(1));
+    const { target, listeners } = fakeRenderer({ run });
+    const ac = new AbortController();
+    const call = runUntilGone(target, "start()", { signal: ac.signal });
+    ac.abort();
+    await expect(call).rejects.toThrow();
+    await Promise.resolve();
+    expect(run).not.toHaveBeenCalled();
+    expect(listeners.size).toBe(0);
+  });
+
   it("does not run the script when the caller has already given up", async () => {
     const run = vi.fn(() => Promise.resolve(1));
     const { target, listeners } = fakeRenderer({ run });

@@ -45,9 +45,10 @@ export function runUntilGone(target: LiveRenderer | null, script: string, opts: 
       signal.removeEventListener("abort", onAbort);
       off();
     }
-    // 파괴된 webContents의 executeJavaScript는 동기로 던진다.
+    // 파괴된 webContents의 executeJavaScript는 동기로 던진다. 부른 직후 포기했으면 보내지 않는다 —
+    // 거부된 start가 녹음을 시작하면 안 된다.
     Promise.resolve()
-      .then(() => target.run(script, opts.userGesture ?? false))
+      .then(() => (signal.aborted ? undefined : target.run(script, opts.userGesture ?? false)))
       .then(resolve, reject)
       .finally(done);
   });

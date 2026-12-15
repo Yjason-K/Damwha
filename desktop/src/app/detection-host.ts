@@ -47,15 +47,14 @@ export async function askSnapshot(
     );
   let timer: NodeJS.Timeout | undefined;
   const expired = new Promise<"timeout">((resolve) => {
-    timer = setTimeout(() => {
-      ac.abort();
-      resolve("timeout");
-    }, timeoutMs);
+    timer = setTimeout(() => resolve("timeout"), timeoutMs);
   });
   try {
     return await Promise.race([asked, expired]);
   } finally {
     clearTimeout(timer);
+    // 결과가 정해진 뒤에 거둔다 — 먼저 거두면 그 거부가 "timeout"을 앞지른다.
+    ac.abort();
   }
 }
 
@@ -191,13 +190,11 @@ export function createRendererCalls(deps: {
 
   const ask = (what: string, script: string) => {
     const ac = new AbortController();
+    // 결과가 정해진 뒤에 거둔다 — onTimeout에서 거두면 그 거부가 상한의 결과를 앞지른다.
     return runWithin(() => run(script, { signal: ac.signal }), {
       timeoutMs: askTimeoutMs,
-      onTimeout: () => {
-        ac.abort();
-        log(`meeting-detection: ${what}에 ${askTimeoutMs}ms 안에 답이 없다`);
-      },
-    });
+      onTimeout: () => log(`meeting-detection: ${what}에 ${askTimeoutMs}ms 안에 답이 없다`),
+    }).finally(() => ac.abort());
   };
   // start에는 main 상한이 없다 — 사람이 권한 창에 답할 시간은 상태 기계(START_LIMIT_MS)가 잰다. 상태 기계가
   // 시작을 포기하는 길은 둘 다 cancelStart를 부르므로, 거기서 걸린 호출을 거둔다(#192).
@@ -229,15 +226,13 @@ export function createRendererCalls(deps: {
       const ac = new AbortController();
       let timer: NodeJS.Timeout | undefined;
       const expired = new Promise<never>((_, reject) => {
-        timer = setTimeout(() => {
-          ac.abort();
-          reject(new Error(`finish가 ${FINISH_TIMEOUT_MS}ms를 넘겼다`));
-        }, FINISH_TIMEOUT_MS);
+        timer = setTimeout(() => reject(new Error(`finish가 ${FINISH_TIMEOUT_MS}ms를 넘겼다`)), FINISH_TIMEOUT_MS);
       });
       try {
         await Promise.race([run(FINISH_SCRIPT, { signal: ac.signal }), expired]);
       } finally {
         clearTimeout(timer);
+        ac.abort();
       }
     },
     snapshot: () => askSnapshot((signal) => run(SNAPSHOT_SCRIPT, { signal }), askTimeoutMs),

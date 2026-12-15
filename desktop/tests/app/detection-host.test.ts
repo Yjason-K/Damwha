@@ -281,6 +281,9 @@ function callsHarness(run: (script: string, opts: RunOpts) => Promise<unknown> =
 }
 
 const never = () => new Promise<unknown>(() => undefined);
+/** 진짜 렌더러 호출처럼 포기하면 그 자리에서 거부한다(windows/renderer-call). */
+const abortable = (_s: string, opts: RunOpts) =>
+  new Promise<unknown>((_, reject) => opts.signal.addEventListener("abort", () => reject(new Error("포기했어요"))));
 
 describe("createRendererCalls", () => {
   it("start는 사용자 제스처로 부르고 main에서 상한을 걸지 않는다", async () => {
@@ -320,6 +323,18 @@ describe("createRendererCalls", () => {
     expect(startSignal.aborted).toBe(false);
     void h.calls.cancelStart();
     expect(startSignal.aborted).toBe(true);
+  });
+
+  // codex 리뷰: 상한에서 abort를 먼저 하면 렌더러 호출의 거부가 상한의 결과를 앞지른다.
+  it("상한의 결과가 렌더러 호출의 포기보다 앞선다", async () => {
+    const h = callsHarness(abortable);
+    const finished = h.calls.finish().catch((e: unknown) => e);
+    const asked = h.calls.cancelStart();
+    const snap = h.calls.snapshot();
+    await vi.advanceTimersByTimeAsync(90_000);
+    expect(String(await finished)).toContain("90000ms를 넘겼다");
+    await expect(asked).resolves.toBeUndefined();
+    await expect(snap).resolves.toBe("timeout");
   });
 
   it("snapshot은 묻기 상한을 쓴다", async () => {
