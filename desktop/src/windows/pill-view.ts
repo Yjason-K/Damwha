@@ -108,5 +108,7 @@ export function pillRenderCall(view: PillView, labels: { stop: string; open: str
     startedAt: view.startedAt,
     stop: labels.stop,
     open: labels.open,
+    // 페이지는 창 폭에서 줄어든 크기를 배우지 않는다 — 펼친 채 다시 로드되면 그 폭을 기억한다 (#189-16).
+    compactWidth: PILL_COMPACT.width,
   })});`;
 }

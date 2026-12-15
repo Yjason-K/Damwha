@@ -116,7 +116,7 @@ class FakeNode {
   }
 }
 
-function loadPage(file: string, search = "") {
+function loadPage(file: string, search = "", innerWidth: number = PILL_COMPACT.width) {
   const html = fs.readFileSync(path.join(__dirname, "..", "..", "shell", file), "utf8");
   const scripts = [...html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/g)];
   // 인라인 스크립트 하나. 외부 src가 생기면 이 테스트가 그 코드를 못 본다.
@@ -186,7 +186,7 @@ function loadPage(file: string, search = "") {
     location: { search },
     URLSearchParams,
     Date: FakeDate,
-    innerWidth: PILL_COMPACT.width,
+    innerWidth,
     innerHeight: PILL_COMPACT.height,
     setTimeout: (fn: () => void, ms: number) => addTimer(fn, ms),
     clearTimeout: (id: number) => void timers.delete(id),
@@ -638,6 +638,21 @@ describe("pill.html", () => {
     sandbox.innerWidth = PILL_COMPACT.width;
     windowFire("resize", {});
     expect(pill.classList.contains("wide")).toBe(false);
+  });
+
+  // #189-16: 펼친 채(164px) 다시 로드된 페이지가 그 폭을 "줄어든 크기"로 기억하면 다시는 wide가 붙지 않는다.
+  it("펼친 창에서 다시 로드돼도 main이 알려 준 줄어든 폭으로 판정한다", () => {
+    const page = loadPage("pill.html", "", PILL_HOVER.width);
+    const pill = page.byId.get("pill")!;
+    const render = page.sandbox.__damwha_pill_render as (v: unknown) => void;
+    render({ token: 1, startedAt: page.clock.now, ...LABELS, compactWidth: PILL_COMPACT.width });
+    expect(pill.classList.contains("wide")).toBe(true);
+    page.sandbox.innerWidth = PILL_COMPACT.width;
+    page.windowFire("resize", {});
+    expect(pill.classList.contains("wide")).toBe(false);
+    page.sandbox.innerWidth = PILL_HOVER.width;
+    page.windowFire("resize", {});
+    expect(pill.classList.contains("wide")).toBe(true);
   });
 
   it("왼쪽 버튼이 아니면 열기·드래그를 시작하지 않는다", async () => {
