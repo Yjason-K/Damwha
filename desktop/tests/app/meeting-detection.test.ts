@@ -1169,6 +1169,27 @@ describe("stop을 확인하지 못한 뒤 (#189-22)", () => {
     expect(s.last()?.kind).toBe("pill");
   });
 
+  // codex 리뷰: abandon이 세대를 올려 진행 중이던 finish의 결과가 버려지면, 되살린 뒤 failed·end 없음 스냅숏이 마감도
+  // 끝 카드도 못 가 알약이 영영 남는다.
+  it("abandon 전에 걸린 finish의 결과를 되살린 뒤에도 쓴다", async () => {
+    const s = setup();
+    await s.record();
+    const failedSnap: RecordingSnapshot = { ...recSnap, failed: true };
+    let settle!: () => void;
+    s.deps.finish.mockImplementationOnce(() => new Promise<undefined>((r) => (settle = () => r(undefined))));
+    s.h.snap = async () => failedSnap;
+    await s.advance(2000);
+    expect(s.deps.finish).toHaveBeenCalledTimes(1);
+    s.h.snap = async () => "timeout";
+    s.deps.stop.mockRejectedValueOnce(new Error("x"));
+    await s.advance(6000);
+    expect(s.last()).toMatchObject({ kind: "finished", variant: "stopUnconfirmed" });
+    settle();
+    s.h.snap = async () => failedSnap;
+    await s.advance(5 * 60_000);
+    expect(s.last()).toMatchObject({ kind: "finished", variant: "interrupted", meetingId: "m1" });
+  });
+
   it("dispose 뒤에는 묻지 않는다", async () => {
     const s = await unconfirmed();
     s.md.dispose();

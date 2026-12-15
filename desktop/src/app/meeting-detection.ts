@@ -145,6 +145,8 @@ export function createMeetingDetection(deps: DetectionDeps) {
   let timeouts = 0;
   /** unconfirmed에서 물은 횟수 — 다음 간격을 정한다. */
   let unconfirmedPolls = 0;
+  /** 녹음 세션 번호 — beginStart마다 오른다. gen과 달리 abandon·되살리기를 건너도 같은 녹음이면 같다. */
+  let session = 0;
 
   let settleCancel: (() => void) | null = null;
   let promptCancel: (() => void) | null = null;
@@ -285,6 +287,7 @@ export function createMeetingDetection(deps: DetectionDeps) {
     promptCancel = clear(promptCancel);
     const g = ++gen;
     const target = current;
+    session++;
     finishCalled = false;
     stopInFlight = null;
     finishSettledPolls = null;
@@ -381,12 +384,15 @@ export function createMeetingDetection(deps: DetectionDeps) {
         // 레코더가 실패해 서버 stop이 안 갔을 수 있다. 마감을 한 번 부르고 end가 나올 때까지 기다린다.
         finishCalled = true;
         const g = gen;
+        // 결과는 세대가 아니라 세션에 묶는다 — abandon이 세대를 올려도 같은 녹음을 되살리면 그 결과가 필요하다(#189-22).
+        const s = session;
         const settle = () => {
-          if (g === gen && phase === "recording") finishSettledPolls = 0;
+          if (s === session && finishSettledPolls === null) finishSettledPolls = 0;
         };
         deps.finish().then(settle, (e) => {
           deps.log(`meeting-detection: finish 실패 ${String(e)}`);
           if (g === gen && phase === "recording") showFinished("interrupted", meetingId, t);
+          else settle(); // 지금 끝 카드를 띄울 자리가 아니다 — 되살아나면 끝이 안 나오는 대로 몇 번 뒤 interrupted로 간다.
         });
       } else if (finishSettledPolls !== null && ++finishSettledPolls >= FINISH_POLL_LIMIT) {
         // finish가 끝났는데도 end가 안 나온다 — 더 기다려도 회의를 마감할 길이 없다.
