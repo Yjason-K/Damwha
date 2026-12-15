@@ -560,7 +560,7 @@ describe("Phase 3 causes", () => {
  */
 describe("causeOf·recoveryHint — 정리 중 (R-10c)", () => {
   /**
-   * 이 원인의 안내는 **서비스별**이어야 한다 — 기다리는 시간의 근거가 worker(job 마무리 90초)와
+   * 이 원인의 안내는 **서비스별**이어야 한다 — 기다리는 시간의 근거가 worker(job을 안전한 지점까지 마무리)와
    * embed(받던 모델)에서 다르다. 좁히는 이 함수가 그 모양을 단언한다.
    */
   const wait = (id: ServiceId): string => {
@@ -578,6 +578,13 @@ describe("causeOf·recoveryHint — 정리 중 (R-10c)", () => {
     restarts: 0,
     cleaningUp: true,
     detail,
+  });
+
+  // #189-14: 이 안내가 뜨는 것은 종료 유예(90초)를 이미 넘긴 뒤다 — 마칠 시간을 약속하지 않는다. 끝나면 감독자가 다시
+  // 띄운다(holdUnstoppedChild → scheduleRestart).
+  it("does not promise the worker a completion deadline, and says the app brings it back", () => {
+    expect(wait("worker")).not.toMatch(/\d|초|분/);
+    expect(wait("worker")).toMatch(/끝나면 앱이 다시 띄웁니다/);
   });
 
   it("shows the cause even though the service is running, ok and owned", () => {
