@@ -102,7 +102,7 @@ Zoom·Chrome(Meet)이 마이크를 쥐면 카드를 띄워 녹음을 권한다. 
   펼쳐졌다가 알약으로 돌아오고, 녹음 중 뜨는 카드는 알약이 있는 화면에 나타난다. 자리는 `detection-state.json`의
   `pill`에 저장한다.
 - **자동 정지는 카드로 시작한 녹음만.** 모달 등 다른 경로의 녹음은 건드리지 않는다.
-- **호출 상한.** 렌더러 호출 3초, `finish` 75초(flush 2 + drain 60 + POST 10 + 여유), 정지는 handshake,
+- **호출 상한.** 렌더러 호출 3초, `finish` 90초(flush 2 + drain 60 + POST 10 + 409 재POST 10 + 여유), 정지는 handshake,
   시작 60초는 상태 기계 안에서 잰다.
 - **상태 저장.** `<userData>/detection-state.json`(`{"enabled":bool,"pill":{x,y}|null}` — `pill`은 알약을 마지막으로 둔 자리)과 앱 메뉴의 체크박스. 끄면 헬퍼가 종료된다.
 - **T0 실측.** Zoom·Meet은 음소거여도 입력을 쥔다. 회의가 끝나면 입력이 내려간다. 백그라운드 시작은 Electron

@@ -234,6 +234,13 @@ describe("recoveryHint — 스펙 §6.12의 표가 말하는 것", () => {
     }
   });
 
+  // #189-10: 앱 경로에 공백이 있어도(`/Volumes/My Apps/…`) 번들 누락 안내가 붙는다.
+  it("recognises a missing bundled python under a path with spaces", () => {
+    const bin = "/Volumes/My Apps/Damwha.app/Contents/Resources/python/bin/python3.12";
+    expect(hintForDetail(CAUSES.spawnNotFound.text(bin), "worker")).toMatch(/다시 설치/);
+    expect(hintForDetail(`기동 실패 — spawn ${bin} ENOENT`, "embed")).toMatch(/다시 설치/);
+  });
+
   it("does not tell the API launcher about the Python bundle when pnpm is what went missing", () => {
     expect(recoveryHint(s({ id: "api", detail: CAUSES.spawnNotFound.text("pnpm") }))).toBeUndefined();
   });

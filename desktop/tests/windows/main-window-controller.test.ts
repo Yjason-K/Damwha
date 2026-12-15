@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { createMainWindowController, type MainWindowHost } from "../../src/windows/main-window-controller";
+import {
+  attachRenderer,
+  createMainWindowController,
+  type MainWindowHost,
+  type ReattachSteps,
+} from "../../src/windows/main-window-controller";
 import type { ShellStatus } from "../../src/windows/shell-window";
 
 const tick = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
@@ -127,5 +132,65 @@ describe("main-window-controller", () => {
     await ctrl.showShell(t, quittingStatus);
     expect(await attach(t)).toBe(true);
     expect(ctrl.updateTarget()).toBe(t);
+  });
+});
+
+// #189-11: 화면 주소를 기다리는 동안(dev는 Vite를 최대 30초) 창이 닫히거나 갈리거나 종료가 시작될 수 있다.
+// 그 뒤에 옛 창을 붙이거나 탐색하면 닫힌 창에 loadURL을 부르거나, 종료 화면을 앱 화면으로 덮는다.
+describe("attachRenderer (#189-11)", () => {
+  function steps(over: Partial<ReattachSteps> = {}) {
+    let current = true;
+    const log: string[] = [];
+    let resolveTarget!: (r: { url: string } | { error: string }) => void;
+    const s: ReattachSteps = {
+      stillCurrent: () => current,
+      target: () => new Promise((r) => (resolveTarget = r)),
+      showError: async (e) => void log.push(`error:${e}`),
+      load: async (url) => void log.push(`load:${url}`),
+      attached: () => void log.push("attached"),
+      ...over,
+    };
+    return { s, log, resolve: (r: { url: string } | { error: string }) => resolveTarget(r), leave: () => (current = false) };
+  }
+
+  it("loads and announces the attachment when the window is still current", async () => {
+    const { ctrl } = setup();
+    const w = ctrl.open();
+    const st = steps();
+    const done = attachRenderer(ctrl, w, st.s);
+    st.resolve({ url: "u" });
+    await expect(done).resolves.toBe(true);
+    expect(st.log).toEqual(["load:u", "attached"]);
+    expect(ctrl.updateTarget()).toBe(w);
+  });
+
+  it.each([
+    ["a url", { url: "u" }],
+    ["an error", { error: "vite" }],
+  ])("touches nothing when the window stopped being current while waiting for %s", async (_, result) => {
+    const { ctrl } = setup();
+    const w = ctrl.open();
+    const st = steps();
+    const done = attachRenderer(ctrl, w, st.s);
+    st.leave();
+    st.resolve(result);
+    await expect(done).resolves.toBe(false);
+    expect(st.log).toEqual([]);
+    expect(ctrl.attached()).toBeNull();
+  });
+
+  it("does not announce an attachment when the window stopped being current during the load", async () => {
+    const { ctrl } = setup();
+    const w = ctrl.open();
+    const st = steps();
+    st.s.load = async (url) => {
+      st.log.push(`load:${url}`);
+      st.leave();
+    };
+    const done = attachRenderer(ctrl, w, st.s);
+    st.resolve({ url: "u" });
+    await done;
+    expect(st.log).toEqual(["load:u"]);
+    expect(ctrl.updateTarget()).toBeNull();
   });
 });

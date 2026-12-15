@@ -328,14 +328,14 @@ describe("createRendererCalls", () => {
     expect(h.log).toHaveBeenCalledTimes(1);
   });
 
-  it("finish는 75초 상한을 넘기면 거부한다 — 그것이 상태 기계의 출구다", async () => {
-    expect(FINISH_TIMEOUT_MS).toBe(75_000);
+  it("finish는 90초 상한을 넘기면 거부한다 — 그것이 상태 기계의 출구다", async () => {
+    expect(FINISH_TIMEOUT_MS).toBe(90_000);
     const h = callsHarness(never);
     let settled: unknown = "pending";
     const pending = h.calls.finish().catch((e: unknown) => {
       settled = e;
     });
-    await vi.advanceTimersByTimeAsync(74_999);
+    await vi.advanceTimersByTimeAsync(89_999);
     expect(settled).toBe("pending");
     await vi.advanceTimersByTimeAsync(1);
     await pending;

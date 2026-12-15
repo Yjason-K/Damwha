@@ -681,6 +681,21 @@ describe("모델 준비 줄 (스펙 §6.9)", () => {
     expect(row.tone).toBe("fail");
   });
 
+  // #189-8: embed 다운로드의 디스크 부족은 코드 머리 없이 보이고, "다시 시작"만이 아니라 공간을 만들라는 안내가 붙는다.
+  it("shows an embed download's DISK_FULL without its code head and with the disk-full hint", () => {
+    const error = "DISK_FULL: 디스크 공간이 부족해요 — 남은 용량 1.2 GB, 필요한 용량 4.0 GB.";
+    const row = view([entry({ state: "failed", error, errorKind: "PERMANENT" })]).models[0];
+    expect(row.cause).toBe(CAUSES.modelDownloadFailed.text("BAAI/bge-m3", CAUSES.diskFull.text("1.2 GB", "4.0 GB")));
+    expect(row.hint).toBe(HINTS.diskFull);
+    expect(row.restart?.service).toBe("embed");
+  });
+
+  it("chooses the disk-full hint by the DISK_FULL code, not by the wording of its message", () => {
+    const row = (error: string) => view([entry({ state: "failed", error, errorKind: "PERMANENT" })]).models[0];
+    expect(row("DISK_FULL: no space left on device").hint).toBe(HINTS.diskFull);
+    expect(row("model_download_failed: 디스크 공간이 부족해요 — 아마도").hint).toBe(RETRY_LAYERS.service);
+  });
+
   it("코드를 알아볼 수 없으면 일반 PERMANENT 문구로 간다 (R-11a 폴백)", () => {
     for (const error of ["그냥 문장입니다", "Something: went wrong", null]) {
       const row = view([entry({ state: "failed", error, errorKind: "PERMANENT" })]).models[0];

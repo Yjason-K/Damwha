@@ -76,6 +76,12 @@ export function cardViewModel(view: CardOnlyView, lang: UiLanguage): CardViewMod
           return { title: t(lang, "detect.empty.title"), detail: "", buttons: [] };
         case "lost":
           return { title: t(lang, "detect.lost.title"), detail: t(lang, "detect.lost.detail"), buttons: [] };
+        case "stopUnconfirmed":
+          return {
+            title: t(lang, "detect.stopUnconfirmed.title"),
+            detail: t(lang, "detect.stopUnconfirmed.detail"),
+            buttons: [],
+          };
         case "startFailed":
           return { title: t(lang, "detect.startFailed.title"), detail: "", buttons: [] };
       }

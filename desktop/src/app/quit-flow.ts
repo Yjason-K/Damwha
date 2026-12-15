@@ -256,6 +256,8 @@ export async function runQuitFlow(deps: QuitFlowDeps): Promise<void> {
           `녹음을 정상 중지하지 못했어요 (${result.kind}). 다음 실행 때 서버가 마무리합니다.`,
         );
       }
+      // 핸드셰이크(최대 HANDSHAKE_TIMEOUT_MS) 동안 친 메모는 앞의 flush가 못 비웠다 — 아래 화면이 렌더러를 바꾼다 (#189-12).
+      await flushNotesWithin(deps);
     }
     try {
       // 이 잎(win.loadFile)은 **렌더러가 커밋해야** 끝나는 프라미스라, 봉쇄된
@@ -415,6 +417,8 @@ export async function runCloseFlow(deps: CloseFlowDeps): Promise<void> {
       `창을 닫는 중 녹음을 정상 중지하지 못했어요 (${result.kind}). 서버가 곧 마무리합니다.`,
     );
   }
+  // 핸드셰이크 동안 친 메모 — 창을 닫으면 렌더러가 cleanup 없이 죽는다 (#189-12).
+  await flushNotesWithin(deps);
   deps.close();
 }
 

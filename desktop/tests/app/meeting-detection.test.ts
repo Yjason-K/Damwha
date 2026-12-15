@@ -109,6 +109,73 @@ describe("카드 띄우기", () => {
     expect(s.deps.show).toHaveBeenCalledWith({ kind: "prompt", token: expect.any(Number) });
   });
 
+  // #189-9: 헬퍼는 바뀔 때만 쓰므로 스냅숏이 한 번 늦었다고 그냥 idle로 돌아가면 회의 내내 카드가 안 뜬다.
+  it("카드 전 스냅숏이 한 번 늦어도 다음 2초 뒤 다시 물어 카드를 띄운다", async () => {
+    const s = setup();
+    s.h.snap = async () => "timeout";
+    s.input(ZOOM);
+    await s.advance(2000);
+    expect(s.deps.show).not.toHaveBeenCalled();
+    s.h.snap = async () => idleSnap;
+    await s.advance(2000);
+    expect(s.h.snapshotCalls).toBe(2);
+    expect(s.deps.show).toHaveBeenCalledTimes(1);
+    expect(s.last()?.kind).toBe("prompt");
+  });
+
+  // 멈춘 렌더러에는 늦은 호출마다 리스너가 120초 남는다(renderer-call) — 2초마다 다시 물으면 수십 개가 쌓인다.
+  it("멈춘 렌더러에는 간격을 늘려 다시 묻고(최대 60초), 풀리면 카드를 띄운다", async () => {
+    const s = setup();
+    s.h.snap = async () => "timeout";
+    s.input(ZOOM);
+    await s.advance(10 * 60_000);
+    expect(s.h.snapshotCalls).toBeLessThanOrEqual(16);
+    const before = s.h.snapshotCalls;
+    await s.advance(120_000);
+    expect(s.h.snapshotCalls - before).toBeLessThanOrEqual(3);
+    s.h.snap = async () => idleSnap;
+    await s.advance(60_000);
+    expect(s.last()?.kind).toBe("prompt");
+  });
+
+  // 늘어난 간격은 그 렌더러의 것이다 — 렌더러가 내려갔다 다시 붙으면 처음처럼 2초 뒤 묻는다.
+  it("렌더러가 내려갔다 다시 붙으면 늘어난 간격을 물려받지 않는다", async () => {
+    const s = setup();
+    s.h.snap = async () => "timeout";
+    s.input(ZOOM);
+    await s.advance(5 * 60_000);
+    s.h.ready = false;
+    await s.advance(60_000);
+    s.h.ready = true;
+    s.h.snap = async () => idleSnap;
+    s.md.reevaluate();
+    await s.advance(2000);
+    expect(s.last()?.kind).toBe("prompt");
+  });
+
+  it("늘어난 간격을 기다리는 중에 렌더러가 새로 붙으면 2초 뒤 다시 묻는다", async () => {
+    const s = setup();
+    s.h.snap = async () => "timeout";
+    s.input(ZOOM);
+    await s.advance(5 * 60_000);
+    s.h.snap = async () => idleSnap;
+    s.md.reevaluate();
+    await s.advance(2000);
+    expect(s.last()?.kind).toBe("prompt");
+  });
+
+  it("늦은 스냅숏 사이에 마이크가 내려가면 다시 묻지 않는다", async () => {
+    const s = setup();
+    s.h.snap = async () => "timeout";
+    s.input(ZOOM);
+    await s.advance(2000);
+    s.input();
+    s.h.snap = async () => idleSnap;
+    await s.advance(10_000);
+    expect(s.h.snapshotCalls).toBe(1);
+    expect(s.deps.show).not.toHaveBeenCalled();
+  });
+
   it("2초 전에 꺼지면 안 뜬다", async () => {
     const s = setup();
     s.input(ZOOM);
@@ -703,11 +770,12 @@ describe("최종 리뷰 수정", () => {
     expect(s.last()).toMatchObject({ kind: "finished", variant: "lost", meetingId: null });
   });
 
-  it("timeout 뒤 stop이 실패해도 lost로 닫는다", async () => {
+  // #189-13: 멈추지 못했는데 "끊겼어요"라고 하면 아직 마이크를 쥐고 있을 수 있는 녹음을 끝났다고 말하는 셈이다.
+  it("timeout 뒤 stop이 실패하면 끊겼다고 하지 않고 멈췄는지 모른다고 닫는다", async () => {
     const s = await timedOut();
     s.deps.stop.mockRejectedValueOnce(new Error("x"));
     await s.advance(6000);
-    expect(s.last()).toMatchObject({ kind: "finished", variant: "lost" });
+    expect(s.last()).toMatchObject({ kind: "finished", variant: "stopUnconfirmed", meetingId: null });
   });
 
   it("중지 버튼의 stop이 진행 중이면 timeout이 겹쳐 부르지 않고 그 끝을 기다린다", async () => {
@@ -949,7 +1017,7 @@ describe("알약과 경고 카드", () => {
       expect(s.deps.show.mock.calls.length).toBe(shown);
     });
 
-    it("abandon의 stop이 실패해도 알약을 다시 보내지 않고 lost로 닫는다", async () => {
+    it("abandon의 stop이 실패해도 알약을 다시 보내지 않고 stopUnconfirmed로 닫는다", async () => {
       const s = setup();
       await s.record();
       s.h.snap = async () => "timeout";
@@ -960,7 +1028,7 @@ describe("알약과 경고 카드", () => {
       fail(new Error("x"));
       await s.advance(0);
       expect(s.deps.show.mock.calls.length).toBe(shown + 1);
-      expect(s.last()).toMatchObject({ kind: "finished", variant: "lost" });
+      expect(s.last()).toMatchObject({ kind: "finished", variant: "stopUnconfirmed" });
     });
   });
 

@@ -2,6 +2,7 @@ import { CAUSES, causeIn } from "../diagnostics/causes";
 import {
   EMBED_WRITER,
   isStalled,
+  readinessErrorCode,
   readinessErrorMessage,
   STALL_MS,
   type ReadinessEntry,
@@ -383,13 +384,16 @@ export function modelRows(
         hint: RETRY_LAYERS.download,
       };
     }
+    // 디스크 부족은 다시 시작만으로 풀리지 않는다 — 공간을 만들라는 안내로 바꾼다(버튼은 그대로, #189-8).
+    const two = layerTwo(e.writer);
     return {
       key: e.key,
       state: "실패",
       tone: "fail",
       notes,
       cause: CAUSES.modelDownloadFailed.text(e.key, message),
-      ...layerTwo(e.writer),
+      ...two,
+      ...(two.restart !== undefined && readinessErrorCode(e.error) === "DISK_FULL" ? { hint: HINTS.diskFull as string } : {}),
     };
   });
 }

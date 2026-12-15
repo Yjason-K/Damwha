@@ -305,7 +305,8 @@ export const CAUSES = {
    * 순서만 뒤로 미뤄도 그쪽이 먼저 잡는다.
    */
   spawnNotFound: {
-    match: /spawn \S+ ENOENT/,
+    // 경로에 공백이 있을 수 있다(`/Volumes/My Apps/…`) — 줄 안의 무엇이든 받는다 (#189-10).
+    match: /spawn [^\n]+ ENOENT/,
     text: (bin: string) => `spawn failed: spawn ${bin} ENOENT`,
     selfRecovers: false,
   },

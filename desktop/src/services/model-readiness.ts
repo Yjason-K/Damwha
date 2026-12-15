@@ -156,12 +156,18 @@ export function isStalled(e: ReadinessEntry, now: number, stallMs: number = STAL
  * 머리를 떼고 사람이 읽을 부분만 보인다 — **자유 문구를 보고 문구를 고르지 않는다.** HF의 메시지는
  * 번역·개정된다.
  *
- * 코드 모양 — worker의 상수는 전부 소문자·밑줄이다(지금은 `DISK_FULL`이 어긴다 — #189-19). 그 밖의 머리는 코드가
- * 아니라 문장이다.
+ * 코드 모양 — worker의 상수는 소문자·밑줄이고, `DISK_FULL` 하나만 대문자다. 그 값은 be API(507)·job 행·fe가 함께
+ * 쓰는 계약이라 worker 쪽을 바꾸지 않고 여기서 이름으로 받는다(#189-8). 그 밖의 머리는 코드가 아니라 문장이다 —
+ * 새 대문자 코드가 생기면 model-readiness.test.ts의 상수 전수 검사가 잡는다.
  */
-const CODE_SHAPE = /^([a-z][a-z0-9_]{0,63}): (.*)$/s;
+const CODE_SHAPE = /^([a-z][a-z0-9_]{0,63}|DISK_FULL): (.*)$/s;
 
 export function readinessErrorMessage(error: string | null): string {
   if (error === null) return "";
   return CODE_SHAPE.exec(error)?.[2] ?? error;
+}
+
+/** 머리의 worker 코드. 코드가 아니면 null — 안내는 문구가 아니라 이것으로 고른다. */
+export function readinessErrorCode(error: string | null): string | null {
+  return error === null ? null : (CODE_SHAPE.exec(error)?.[1] ?? null);
 }

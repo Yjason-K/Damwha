@@ -225,19 +225,18 @@ describe("main.ts wiring", () => {
   });
 
   // 로드 중에 들어온 상태 갱신이 방금 붙인 앱 화면을 준비 화면으로 되돌리지 않게 — 래치를 loadURL 바로 앞에 건다.
-  it("reattachWindow calls beginAttach right before loadURL and finishAttach right after", () => {
-    const stmts = functionDecl("reattachWindow").body!.statements;
-    const argsOf = (c: ts.CallExpression) => c.arguments.map((a) => a.getText(mainSf));
-    const i = stmts.findIndex((s) => ts.isExpressionStatement(s) && isCallOf("mainWindow", "beginAttach")(s.expression));
-    expect(i).toBeGreaterThanOrEqual(0);
-    expect(argsOf((stmts[i] as ts.ExpressionStatement).expression as ts.CallExpression)).toEqual(["target"]);
-    const load = stmts[i + 1];
-    expect(ts.isExpressionStatement(load) && ts.isAwaitExpression(load.expression) && isCallOf("target", "loadURL")(load.expression.expression)).toBe(true);
-    // 바로 다음 문이 `if (mainWindow.finishAttach(target))` 그대로다 — 앞에 다른 조건을 &&로 붙이면 그 경로에서 래치가 안 풀린다.
-    const done = stmts[i + 2];
-    expect(ts.isIfStatement(done) && isCallOf("mainWindow", "finishAttach")(done.expression) && argsOf(done.expression)).toEqual(["target"]);
-    expect(callsOf("mainWindow", "beginAttach")).toHaveLength(1);
-    expect(callsOf("mainWindow", "finishAttach")).toHaveLength(1);
+  // begin → await load → finish의 순서와 기다린 뒤의 재확인은 windows/main-window-controller의 attachRenderer가 지고
+  // 거기서 테스트된다(#189-11). 여기서는 main.ts가 그것을 거치고, "아직 이 창인가"를 이 세대의 activeWindow로 묻는지만 본다.
+  it("reattachWindow attaches only through attachRenderer, asking activeWindow(mine) whether the window is still current", () => {
+    const calls = findAll(functionDecl("reattachWindow").body!, (n) => ts.isCallExpression(n) && ts.isIdentifier(n.expression) && n.expression.text === "attachRenderer") as ts.CallExpression[];
+    expect(calls).toHaveLength(1);
+    const [ctrl, win, steps] = calls[0].arguments;
+    expect([ctrl.getText(mainSf), win.getText(mainSf)]).toEqual(["mainWindow", "target"]);
+    expect(ts.isObjectLiteralExpression(steps)).toBe(true);
+    const still = (steps as ts.ObjectLiteralExpression).properties.find((p) => p.name?.getText(mainSf) === "stillCurrent");
+    expect(still?.getText(mainSf).replace(/\s+/g, " ")).toBe("stillCurrent: () => lifecycle.activeWindow(mine) === target");
+    expect(callsOf("mainWindow", "beginAttach")).toHaveLength(0);
+    expect(callsOf("mainWindow", "finishAttach")).toHaveLength(0);
   });
 
   // window-flow는 onFailure의 거부를 삼키지 않는다 — .catch가 없으면 이중 실패가 main의 unhandled rejection이 되고 로그도 사라진다.
