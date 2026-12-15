@@ -206,6 +206,29 @@ describe("createApiFileSync", () => {
       expect(await exists()).toBe(false);
     });
 
+    it("a write that fails after removeNow was called does not come back", async () => {
+      let rejectWrite: (e: Error) => void = () => undefined;
+      const held = {
+        writeFile: () =>
+          new Promise<void>((_, reject) => {
+            rejectWrite = reject;
+          }),
+        rename: async () => undefined,
+        readFile: (file: string, encoding: "utf8") => fsp.readFile(file, encoding),
+        unlink: async () => undefined,
+      };
+      let writes = 0;
+      const counting = { ...held, writeFile: (...a: []) => (writes++, held.writeFile(...a)) };
+      const s = createApiFileSync({ dir, pid: 4242, version: "1.2.3", fs: counting, retryMs: 5 });
+      void s.update(up, launch);
+      await vi.waitFor(() => expect(writes).toBe(1));
+      const removed = s.removeNow();
+      rejectWrite(new Error("ENOSPC"));
+      await removed;
+      await new Promise((r) => setTimeout(r, 40));
+      expect(writes).toBe(1);
+    });
+
     it("removeNow cancels a pending retry", async () => {
       const s = createApiFileSync({ dir, pid: 4242, version: "1.2.3", fs: flakyFs({ n: 1 }), retryMs: 20 });
       await s.update(up, launch);

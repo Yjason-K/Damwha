@@ -141,12 +141,14 @@ export function createApiFileSync(opts: {
     },
     /** 종료 경로용. */
     removeNow(): Promise<void> {
-      cancelRetry();
       return enqueue(async () => {
+        // 큐 안에서 끈다 — 앞서 들어간 쓰기가 이 호출 뒤에 실패하며 재시도를 예약할 수 있다. 그 쓰기는 published를
+        // 비웠으므로, 퇴역은 마지막으로 본 instance에도 건다. 안 그러면 예약된 재시도가 종료 중에 파일을 되살린다.
+        cancelRetry();
+        retired = published ?? latest?.launch?.instance ?? null;
         if (published === null) return;
         const mine = published;
         published = null;
-        retired = mine;
         await takeDown(mine);
       });
     },
