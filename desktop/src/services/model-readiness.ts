@@ -166,3 +166,8 @@ export function readinessErrorMessage(error: string | null): string {
   if (error === null) return "";
   return CODE_SHAPE.exec(error)?.[2] ?? error;
 }
+
+/** 머리의 worker 코드. 코드가 아니면 null — 안내는 문구가 아니라 이것으로 고른다. */
+export function readinessErrorCode(error: string | null): string | null {
+  return error === null ? null : (CODE_SHAPE.exec(error)?.[1] ?? null);
+}

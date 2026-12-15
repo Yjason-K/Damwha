@@ -690,6 +690,12 @@ describe("모델 준비 줄 (스펙 §6.9)", () => {
     expect(row.restart?.service).toBe("embed");
   });
 
+  it("chooses the disk-full hint by the DISK_FULL code, not by the wording of its message", () => {
+    const row = (error: string) => view([entry({ state: "failed", error, errorKind: "PERMANENT" })]).models[0];
+    expect(row("DISK_FULL: no space left on device").hint).toBe(HINTS.diskFull);
+    expect(row("model_download_failed: 디스크 공간이 부족해요 — 아마도").hint).toBe(RETRY_LAYERS.service);
+  });
+
   it("코드를 알아볼 수 없으면 일반 PERMANENT 문구로 간다 (R-11a 폴백)", () => {
     for (const error of ["그냥 문장입니다", "Something: went wrong", null]) {
       const row = view([entry({ state: "failed", error, errorKind: "PERMANENT" })]).models[0];

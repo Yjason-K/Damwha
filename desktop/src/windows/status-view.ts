@@ -2,6 +2,7 @@ import { CAUSES, causeIn } from "../diagnostics/causes";
 import {
   EMBED_WRITER,
   isStalled,
+  readinessErrorCode,
   readinessErrorMessage,
   STALL_MS,
   type ReadinessEntry,
@@ -392,7 +393,7 @@ export function modelRows(
       notes,
       cause: CAUSES.modelDownloadFailed.text(e.key, message),
       ...two,
-      ...(two.restart !== undefined && CAUSES.diskFull.match.test(message) ? { hint: HINTS.diskFull as string } : {}),
+      ...(two.restart !== undefined && readinessErrorCode(e.error) === "DISK_FULL" ? { hint: HINTS.diskFull as string } : {}),
     };
   });
 }
