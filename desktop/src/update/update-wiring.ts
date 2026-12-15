@@ -24,7 +24,6 @@ export interface UpdateWiring {
    * 종료 확인에서 "취소"하면 앱은 계속 살고, 그때 타이머가 죽어 있으면 자동 확인이 영영 돌지 않는다 (Phase 6b-1 스펙 §3-7).
    */
   dispose(): void;
-  /** 메뉴 "업데이트 확인…". */
   manualCheck(): void;
 }
 

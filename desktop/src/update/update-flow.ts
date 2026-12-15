@@ -2,7 +2,7 @@ import { failureMessage, type NewerChoice } from "./dialogs";
 import { DEFAULT_RATE_LIMIT_WAIT_MS, type CheckResult } from "./release-check";
 
 /**
- * 새 버전 알림의 정책 (Phase 6b-1 스펙 §4.3). 잎은 main.ts가 주입한다.
+ * 새 버전 알림의 정책 (Phase 6b-1 스펙 §4.3).
  *
  * - **자동**은 방해하지 않는다: 실패는 로그만, 건너뛴 버전·이미 보인 버전은 조용히, 화면이 안 붙었거나
  *   녹음 중이거나 다른 모달이 떠 있거나 종료 중이면 보류한다. 보류 표시는 두지 않는다 — 다음 자동 확인이

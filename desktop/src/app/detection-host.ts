@@ -7,7 +7,6 @@ import { runHandshake, runWithin } from "../windows/recording-bridge";
  * 렌더러 호출의 상한은 여기서 정한다.
  */
 
-/** 재기동 백오프의 처음과 끝. */
 const BACKOFF_BASE_MS = 1_000;
 const BACKOFF_MAX_MS = 60_000;
 
@@ -20,7 +19,6 @@ const START_SCRIPT =
   "window.__damwha_desktop?.startDetectedRecording?.() ?? {started:false, reason:'no-bridge'}";
 const CANCEL_SCRIPT = "window.__damwha_desktop?.cancelDetectedRecording?.()";
 
-/** 시계를 주입받는 모듈에 줄 실제 타이머. 돌려주는 함수가 취소다. */
 export function setTimer(fn: () => void, ms: number): () => void {
   const t = setTimeout(fn, ms);
   return () => clearTimeout(t);
@@ -175,7 +173,6 @@ export function createDetectionControl(deps: {
 export function createRendererCalls(deps: {
   run(script: string, userGesture?: boolean): Promise<unknown>;
   stopRecording(): Promise<{ stopped: boolean; reason?: string }>;
-  /** 담화 창을 앞으로 가져온다. */
   reveal(): void;
   askTimeoutMs: number;
   handshakeTimeoutMs: number;

@@ -5,7 +5,6 @@
 
 // NestJS Logger는 stderr가 TTY가 아니어도 ANSI 색상 escape를 쓴다. textContent로
 // 넣으면 그 제어문자가 글자 그대로 남아, 원인을 알려 주는 화면이 깨져 보인다.
-// eslint-disable-next-line no-control-regex
 export const ANSI_SGR = /\x1b\[[0-9;]*m/g;
 
 /** be/src/main.ts의 fail-fast 계약: 부팅 실패는 항상 `startup failed: <message>` 한
@@ -15,17 +14,14 @@ export const ANSI_SGR = /\x1b\[[0-9;]*m/g;
 export const STARTUP_FAILED = "startup failed:";
 
 /** 최소한 글자나 숫자 하나는 있어야 "의미 있는 줄"로 친다. zod pretty-print의 `]`,
- *  `},`, `[` 같은 순수 괄호/구두점 줄은 원인을 설명하지 못한다. 유니코드 인식이라
- *  한글도 "글자"로 잡는다. */
+ *  `},`, `[` 같은 순수 괄호/구두점 줄은 원인을 설명하지 못한다. */
 const HAS_CONTENT = /[\p{L}\p{N}]/u;
 
 /**
  * API stderr에서 사람에게 보여줄 마지막 의미 있는 줄.
  *
- * 1순위: `startup failed:`를 담은 마지막 줄 — 우리 자신의 에러 계약이 찍는 줄이라
- *        가장 신뢰할 수 있다(한 줄짜리 원인이든, 여러 줄 메시지의 첫 줄이든).
- * 2순위: 그 줄이 없으면 괄호·구두점뿐인 줄을 건너뛰고 글자/숫자가 있는 마지막 줄.
- * 3순위: 그마저 없으면(입력이 비었거나 공백뿐이면) 빈 문자열.
+ * `startup failed:`를 담은 줄을 먼저 고른다 — 우리 자신의 에러 계약이 찍는 줄이라
+ * 가장 신뢰할 수 있다(한 줄짜리 원인이든, 여러 줄 메시지의 첫 줄이든).
  */
 export function lastMeaningfulLine(stderr: string): string {
   const lines = stderr
@@ -52,7 +48,6 @@ const BLOCK_LIMIT = 24;
  */
 export const BLOCK_MAX_CHARS = 3_000;
 
-/** 잘렸다는 표시. 잘린 쪽에 붙는다. */
 const ELIDED = "…";
 
 function headOf(text: string): string {
@@ -89,7 +84,6 @@ export function failureBlock(stderr: string, maxLines: number = BLOCK_LIMIT): st
   return headOf(lines.slice(start, start + maxLines).join("\n"));
 }
 
-/** 죽은 자식의 원인 블록에서 `startup failed:`가 없을 때 올리는 꼬리 줄 수. */
 const EXIT_TAIL_LINES = 12;
 
 /**

@@ -3,8 +3,6 @@ import type { UiLanguage } from "../i18n/locale";
 import { t } from "../i18n/dictionary";
 
 /**
- * 앱 메뉴 템플릿 — 순수 함수라 시험할 수 있다. 설치는 menu.ts가 한다.
- *
  * 메뉴에 두는 이유: 렌더러에서 main을 부르는 경로는 읽기 전용 커스텀 스킴 둘뿐이다 (스펙 §6.5·§6.11, desktop/CLAUDE.md
  * "화면 origin"). 메뉴는 main 프로세스 소유라 IPC가 필요 없다. 담화 화면이 붙은 뒤에는 준비 화면이 더
  * 이상 그려지지 않으므로, 서비스 상태를 볼 채널도 여기뿐이다.
@@ -17,13 +15,9 @@ import { t } from "../i18n/dictionary";
  */
 export interface MenuHandlers {
   onRetry(): void;
-  /** 서비스 상태 창을 연다 (status-window.ts). 이미 열려 있으면 앞으로 가져온다. */
   onShowStatus(): void;
-  /** 로그 폴더를 Finder로 연다 — 진단 자료를 넘길 길 (이슈 107 DCS-8). */
   onOpenLogs(): void;
-  /** 새 버전을 지금 확인한다 (update/update-flow.ts의 manualCheck). */
   onCheckForUpdates(): void;
-  /** 업데이트 전으로 되돌리기 (Phase 6b-2 스펙 §7.1). */
   onRestore(): void;
   /** 회의 감지를 켜고 끈다 (app/detection-state.ts). `on`은 누른 뒤의 체크 상태다. */
   onToggleMeetingDetection(on: boolean): void;

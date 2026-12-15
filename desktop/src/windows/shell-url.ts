@@ -1,8 +1,6 @@
 import { pathToFileURL } from "url";
 
 /**
- * 지금 창이 보여주는 file:// URL이 다음에 그리려는 셸 페이지(file, query)와 같은가.
- *
  * showStatus는 loadFile이라 부를 때마다 페이지가 통째로 다시 로드된다. 값이 하나도 안 바뀌었는데
  * 불러도 화면은 깜빡인다 — postgres/service.ts의 건강 검사(PG_HEALTH_INTERVAL_MS = 10초)가 상태가
  * 그대로여도 매번 emit하고, supervisor.ts의 set()은 그 emit을 그대로 흘린다. 이 판정이 "같은

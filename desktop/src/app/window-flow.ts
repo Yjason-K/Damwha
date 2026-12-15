@@ -35,7 +35,6 @@ export interface WindowFlowDeps {
    * 화면이 비지는 않는다 — 탈출구는 메뉴/화면의 "다시 시도" 버튼뿐이다.
    */
   autoRetryAllowed(): boolean;
-  /** 담화 화면을 붙인다. */
   attach(): Promise<void>;
   /** 붙이기 실패를 화면과 재시도로 바꾼다 (main.ts의 reportFailure). */
   onFailure(e: unknown): Promise<void>;
@@ -92,7 +91,6 @@ export async function openWindowFlow(deps: WindowFlowDeps): Promise<void> {
 export interface MenuRetryGate {
   /** before-quit이 이미 지나갔다. */
   quitting: boolean;
-  /** 메인 창이 살아 있다 (`win !== null && !win.isDestroyed()`). */
   hasWindow: boolean;
 }
 

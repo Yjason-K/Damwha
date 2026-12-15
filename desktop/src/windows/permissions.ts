@@ -31,7 +31,6 @@ export function applyNavigationBoundary(win: BrowserWindow, allowedOrigins: () =
     if (!isAllowedOrigin(url, allowedOrigins())) event.preventDefault();
   });
   win.webContents.setWindowOpenHandler(({ url }) => {
-    // 새 창을 만들지 않는다. 외부 링크는 기본 브라우저가 연다.
     if (/^https?:\/\//.test(url)) void shell.openExternal(url);
     return { action: "deny" };
   });

@@ -18,11 +18,8 @@ import type { ShellStatus } from "./shell-window";
  *   그 증거가 못 된다(스펙 §3-6) — loadURL이 성공한 뒤에만 여기 둔다. showShell이 둘을 함께 지운다.
  */
 export interface MainWindowHost<W> {
-  /** 창을 만든다 (main.ts의 createWindow — new BrowserWindow와 webContents 배선). */
   create(): W;
-  /** 창의 'closed'에 듣는다. */
   onClosed(win: W, cb: () => void): void;
-  /** 셸 화면을 건다 (shell-window.ts의 showStatus). */
   showStatus(target: W, status: ShellStatus): Promise<void>;
 }
 

@@ -28,7 +28,6 @@ export const STOP_GRACE_MS = 5_000;
 
 export type LaunchCtx = Omit<LaunchContext, "signal">;
 
-/** 감독자에서 이 모듈이 쓰는 면. 실제 타입은 ReturnType<typeof createSupervisor>. */
 export interface LifecycleSupervisor {
   statuses(): ServiceStatus[];
   start(): Promise<void>;
@@ -38,57 +37,41 @@ export interface LifecycleSupervisor {
 }
 
 export interface LifecycleHost<W, S extends LifecycleSupervisor, P, A> {
-  // 창·종료
   currentWindow(): W | null;
   isDestroyed(w: W): boolean;
   isQuitting(): boolean;
   showShell(w: W, status: ShellStatus): Promise<void>;
-  /** main의 shellStatusOf — 이 모듈의 조회를 읽는다. */
   shellStatus(): ShellStatus;
   logPath(id: ServiceId | "supervisor"): string;
   log(line: string): void;
   packaged: boolean;
-  // startServices의 잎
   reattach(mine: number): Promise<void>;
   announceRestart(mine: number, notice: string): void;
   reloadConfig(): { notice: string | null; isNew: boolean };
   refreshStatusWindow(): void;
-  // 감독자를 세우는 잎 (본문은 옛 createSupervisorFor 그대로)
-  /** removeLegacyToken + loadConfig + warning·notes 로그. */
   readConfig(): LoadedConfig;
   resolveRepo(cfg: LoadedConfig): string | null;
-  /** searchDirs·번들 경로·prepareUserDataForPython. */
   prepareLaunch(cfg: LoadedConfig): P;
   freePort(): Promise<number>;
-  /** launchEnv와 LaunchContext. */
   launchContext(cfg: LoadedConfig, repoRoot: string | null, port: number, prep: P): { ctx: LaunchCtx; baseline: ApiEnv };
-  /** 스트림이 열리기 전의 로그 회전. */
   rotateLogs(): void;
   knownTrees(ctx: LaunchCtx): KnownTree[];
   reapBeforeStart(runId: string, trees: KnownTree[]): Promise<unknown>;
-  /** 데이터 가드와 보류 대화상자 (true = 기동을 잇는다). */
   passDataGuard(mine: number, external: boolean): Promise<boolean>;
-  /** readiness 리더(4b 상태)·postgres 스펙·마이그레이션 게이트. */
   assembleParts(cfg: LoadedConfig, ctx: LaunchCtx, repoRoot: string | null): A;
-  /** buildSpecs + createSupervisor. */
   buildSupervisor(parts: A, ctx: LaunchCtx, trees: KnownTree[]): S;
-  /** 데이터 가드 한 번의 본문. guardIo 등록은 이 모듈이 한다. */
   runDataGuard(external: boolean, journal: "advance" | "refuse", signal: AbortSignal): Promise<GuardOutcome>;
-  // 정지의 잎
   removeApiFile(): Promise<void> | undefined;
   /** vite·viteApiBase를 비우고 옛 Vite를 준다 (4b에서 이 모듈로 들어온다). */
   takeVite(): ProcessHandle | null;
   askGraceExpired(): Promise<boolean>;
-  /** stopThenReap(stop, quitReapDeps(target, log)). */
   stopAndReap(stop: () => Promise<StopOutcome>, target: QuitReapTarget | null): Promise<StopOutcome>;
   descendants(pid: number): Promise<Set<number>>;
 }
 
 export interface ServiceLifecycle<W, S> {
-  /** 동시 호출을 직렬화한다. 메뉴 재시도와 자동 재시도가 겹칠 수 있다. */
   start(): Promise<void>;
   cancelRetry(): void;
-  /** 메뉴 "다시 시도" — 횟수를 되돌리고 걸린 타이머를 지운다. */
   resetRetries(): void;
   reportFailure(mine: number, what: string, e: unknown): Promise<void>;
   activeWindow(mine: number): W | null;
@@ -143,7 +126,6 @@ export function createServiceLifecycle<W, S extends LifecycleSupervisor, P, A>(
    * 없고, 그 침묵이 재리뷰 §4-1의 절반이었다.
    */
   let restartNotice: string | null = null;
-  /** config.json이 말했지만 앱이 쓰지 않은 값의 경고(loadConfig의 warning). 화면과 상태 창의 안내 줄에 남긴다. */
   let configWarning: string | null = null;
   /** 이번 실행이 쓰는 저장소 체크아웃. dev만 갖는다 — resolveRepoRoot가 정하고 Vite 기동도 이것을 쓴다. */
   let repoRoot: string | null = null;
@@ -157,7 +139,6 @@ export function createServiceLifecycle<W, S extends LifecycleSupervisor, P, A>(
    * 보고했다. 살아 있을 때 찍어 두는 일은 모듈 밖에서만 할 수 있어서 이 자리에 있다.
    */
   let knownWorkerDescendants: ReadonlySet<number> | undefined;
-  /** 데이터 가드의 파일 I/O. stopServices가 기다린다 (Phase 6b-2 스펙 §5.2). */
   const guardIo = createIoTracker();
   /** 감독자 없이 던진 마지막 기동 실패. 창 재열기가 manual 실패를 자동 재시도하지 않게 한다 (§5.2 "가드 실패의 상태"). */
   let lastStartFailure: unknown = null;
@@ -265,7 +246,6 @@ export function createServiceLifecycle<W, S extends LifecycleSupervisor, P, A>(
     await host.showShell(opening, { state: "starting" });
 
     const existing = supervisor;
-    // 담화 화면이 붙은 뒤에도 사용자에게 닿아야 하는 안내. 아래 reattach 다음에 쓴다.
     let announce: string | null = null;
     if (existing === null) {
       if (!(await createSupervisorFor(mine))) return;
@@ -303,7 +283,6 @@ export function createServiceLifecycle<W, S extends LifecycleSupervisor, P, A>(
       return;
     }
     retryCount = 0;
-    // origin은 감독자의 런타임에서 읽는다. Phase 1의 전역 apiOrigin은 이제 쓰지 않는다.
     await host.reattach(mine);
     // 여기까지 왔다는 것은 담화 화면이 붙었다는 뜻이고, 그 뒤로 shellStatusOf의 안내 줄은
     // **어떤 화면에도 닿지 않는다** — renderStatus는 붙은 창을 다시 그리지 않는다
@@ -316,10 +295,6 @@ export function createServiceLifecycle<W, S extends LifecycleSupervisor, P, A>(
     if (announce !== null) host.announceRestart(mine, announce);
   }
 
-  /**
-   * 감독자를 세운다. 세울 수 없는 이유(설정 오류)를 화면에 적었으면 false를 돌려주고,
-   * 부른 쪽은 물러난다. 던지는 실패(저장소 부재)는 startOnce의 catch가 받는다.
-   */
   async function createSupervisorFor(mine: number): Promise<boolean> {
     const cfg = host.readConfig();
     configWarning = cfg.warning ?? null;
@@ -414,7 +389,6 @@ export function createServiceLifecycle<W, S extends LifecycleSupervisor, P, A>(
     return true;
   }
 
-  /** 앱이 소유한 worker supervisor의 핸들. 없으면(외부 채택·미기동) undefined다. */
   function ownWorkerHandle() {
     return supervisor?.runtimeOf("worker")?.result?.handle ?? undefined;
   }

@@ -23,7 +23,6 @@ export interface LanguageBridgeDeps<W> {
   initial(): UiLanguage;
   /** 파일에 쓴다. 던지면 화면을 이전 값으로 되돌린다. */
   save(lang: UiLanguage): void;
-  /** 값이 실제로 바뀌었다 — 메뉴 재구성 등. */
   onChange(lang: UiLanguage): void;
   log(line: string): void;
 }

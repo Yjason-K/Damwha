@@ -5,20 +5,15 @@ import { READY_INTERVAL_MS, READY_TIMEOUT_MS, waitForReady, type ProbeResult } f
 
 export interface RendererTargetDeps {
   packaged: boolean;
-  /** packaged 화면의 고정 origin (APP_ORIGIN, 이슈 122). */
   appOrigin: string;
   /** 첫 화면 로드 전에 옛 origin의 화면 설정을 옮긴다 — 실행당 한 번, 거부하지 않는다. */
   migrateUi(): Promise<unknown>;
   repoRoot(): string | null;
   launchVite(cwd: string, apiBaseUrl: string): ProcessHandle;
-  /** VITE_ORIGIN에 한 번 묻는다. fetch는 main.ts의 잎이다. */
   probe(): Promise<ProbeResult>;
   stopGraceMs: number;
 }
 
-/**
- * 렌더러가 볼 주소와 dev Vite 자식 (이슈 #177 4b단계 — main.ts의 rendererTarget·vite·viteApiBase에서 옮겼다).
- */
 export function createRendererTarget(deps: RendererTargetDeps) {
   /** dev에서만 쓰인다. packaged는 API 자신의 origin을 로드하므로 Vite가 없다. */
   let vite: ProcessHandle | null = null;

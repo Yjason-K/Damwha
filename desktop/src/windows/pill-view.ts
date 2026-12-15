@@ -15,10 +15,8 @@ export const PILL_HOVER = { width: 164, height: 40 } as const;
 /** 접힐 때 알약이 줄어드는 시간(ms). pill.html의 `#pill` width 전환과 같아야 한다 — 창은 그 뒤에 줄인다. */
 export const PILL_SHRINK_MS = 200;
 
-/** 위쪽·오른쪽 여백(px). */
 const MARGIN = 12;
 
-/** 호버가 왼쪽으로 늘어나는 폭. */
 const GROW = PILL_HOVER.width - PILL_COMPACT.width;
 
 export interface Rect {
@@ -30,24 +28,20 @@ export interface Rect {
 
 export type PillView = Extract<CardView, { kind: "pill" }>;
 
-/** 표시 영역의 오른쪽 위. */
 export function pillDefaultPosition(area: Rect): PillPoint {
   return { x: area.x + area.width - PILL_COMPACT.width - MARGIN, y: area.y + MARGIN };
 }
 
-/** 창이 차지하는 사각형. 호버는 왼쪽으로 늘어난다. */
 export function pillBounds(p: PillPoint, hover: boolean): Rect {
   return hover
     ? { x: p.x - GROW, y: p.y, width: PILL_HOVER.width, height: PILL_HOVER.height }
     : { x: p.x, y: p.y, width: PILL_COMPACT.width, height: PILL_COMPACT.height };
 }
 
-/** 창 사각형에서 줄어든 알약의 왼쪽 위를 거꾸로 구한다. */
 export function pillPositionOf(bounds: Rect): PillPoint {
   return { x: bounds.x + bounds.width - PILL_COMPACT.width, y: bounds.y };
 }
 
-/** 호버 크기 기준으로 한 화면 안에 통째로 들어가는가. */
 export function pillFits(p: PillPoint, areas: Rect[]): boolean {
   const b = pillBounds(p, true);
   return areas.some(
@@ -61,7 +55,6 @@ function distanceTo(a: Rect, x: number, y: number): number {
   return Math.hypot(dx, dy);
 }
 
-/** 알약 중심에서 가장 가까운 화면을 골라, 호버 크기가 들어가게 자른다. */
 export function pillClamp(p: PillPoint, areas: Rect[]): PillPoint {
   if (areas.length === 0) return p;
   const cx = p.x + PILL_COMPACT.width / 2;

@@ -23,22 +23,15 @@ import type { ServiceId, ServiceStatus } from "../services/types";
  * 같은 논리다.
  */
 export interface StatusWindowHost<W> {
-  /** 창을 만들고 services.html을 건다. `focus`가 false면 포커스를 뺏지 않고 띄운다. */
   create(focus: boolean): W;
-  /** 파괴되지 않았는가. */
   alive(win: W): boolean;
-  /** 앞으로 가져온다. */
   focus(win: W): void;
   /** 문서가 로드를 마칠 때마다 — 첫 로드와 ⌘R 새로 고침 모두. */
   onLoad(win: W, listener: () => void): void;
   onClosed(win: W, listener: () => void): void;
-  /** main → 렌더러 한 방향 (executeJavaScript). */
   run(win: W, script: string): Promise<unknown>;
-  /** 지금 그릴 것. */
   view(): ServicesView;
-  /** 지금 감독자의 상태. 감독자가 없으면 빈 배열. */
   statuses(): readonly ServiceStatus[];
-  /** 앱이 스스로 창을 띄워도 되는 순간인가 (mayAutoOpen). */
   mayAutoOpen(): boolean;
   /**
    * 사람이 이 창에서 무언가 눌렀다 (스펙 §6.4·§6.10 2층). **던지지 않아야 한다** — 이 호출이 거부되면
@@ -58,9 +51,7 @@ export interface StatusWindowHost<W> {
 export interface AutoOpenGate {
   /** before-quit이 이미 지나갔다. 종료 중인 앱에 새 창을 띄우지 않는다(activate와 같은 규칙). */
   quitting: boolean;
-  /** 메인 창이 살아 있다. */
   hasWindow: boolean;
-  /** 메인 창이 지금 담화 화면을 보고 있다 (!mayRenderShell). */
   rendererAttached: boolean;
 }
 
@@ -79,13 +70,9 @@ export function mayAutoOpen(gate: AutoOpenGate): boolean {
 }
 
 export interface StatusWindow {
-  /** 메뉴의 "서비스 상태". 있으면 앞으로 가져오고, 없으면 만든다. */
   open(): void;
-  /** 감독자가 상태를 낼 때마다. 필요하면 창을 스스로 띄우고, 떠 있으면 다시 그린다. */
   onStatus(statuses: readonly ServiceStatus[]): void;
-  /** 담화 화면이 막 붙었다. 붙기 전에 미뤄 둔 실패가 있으면 지금 띄운다. */
   reconsider(): void;
-  /** 상태 밖의 재료(재시작 안내)가 바뀌었다. 떠 있으면 다시 그린다. */
   refresh(): void;
   /**
    * 지금 창이 떠 있나. 배선이 **볼 사람이 있을 때만** 값을 읽으려고 묻는다 — 모델 준비 행을 읽는
@@ -175,7 +162,6 @@ export function createStatusWindow<W>(host: StatusWindowHost<W>): StatusWindow {
    * - 모르는 모양은 버리고 계속 묻는다 — 한 번 이상한 값이 왔다고 버튼 전체를 죽이지 않는다.
    */
   const ask = async (win: W, mine: number) => {
-    /** 연달아 거부된 횟수. 한 번이라도 답이 오면 0으로 돌아간다. */
     let refusals = 0;
     while (mine === page && host.alive(win)) {
       let raw: unknown;

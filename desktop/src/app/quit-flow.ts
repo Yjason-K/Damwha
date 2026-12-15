@@ -9,7 +9,6 @@ export interface InFlight {
 
 export interface QuitDecision {
   quit: boolean;
-  /** 종료 전에 렌더러의 라이브 중지를 완주시켜야 하는가. */
   stopRecording: boolean;
 }
 
@@ -43,8 +42,6 @@ export async function decideQuit(
 }
 
 /**
- * ⌘Q·메뉴 종료가 실제로 무엇을 **어떤 순서로** 하는가.
- *
  * 순서 자체가 프로덕션 코드다. 세 가지가 순서에 매달려 있다.
  * - 핸드셰이크가 서비스 정지보다 **먼저 끝나야** 한다. 창이 먼저 죽으면 마지막 청크를
  *   잃고, 그것을 봉인하는 sweeper는 API의 @Cron이라 우리가 API도 내리는 이 경로에서는
@@ -64,7 +61,6 @@ export async function decideQuit(
 export interface QuitFlowDeps {
   /** 녹음 중인가·분석 중인가. 렌더러 훅과 `--once` 자식 조회가 채운다. */
   inFlight(): Promise<InFlight>;
-  /** 확인 대화상자. 사람이 종료를 승인했는가. */
   confirm(message: string): Promise<boolean>;
   /**
    * worker 자손을 지금 찍어 둔다. 흐름이 **두 번** 부르고, 구현은 마지막으로 성공한 것을
@@ -79,7 +75,7 @@ export interface QuitFlowDeps {
    */
   commit?(): Promise<void>;
   /**
-   * "종료 중" 화면을 건다. 창이 없으면 아무것도 하지 않는다.
+   * 창이 없으면 아무것도 하지 않는다.
    *
    * worker의 유예는 90초다(31분 오디오의 STT stage boundary가 분 단위일 수 있다). 그동안
    * 화면이 그대로면 ⌘Q를 누른 사람은 앱이 멎었다고 결론 내리고 **강제 종료**를 누른다 —
@@ -101,20 +97,15 @@ export interface QuitFlowDeps {
    * 것이지 종료의 전제가 아니므로, 안 뜨면 로그만 남기고 지나간다.
    */
   screenTimeoutMs: number;
-  /** 렌더러의 라이브 중지. 훅이 없거나 창이 죽었으면 stopped:false로 답한다. */
+  /** 훅이 없거나 창이 죽었으면 stopped:false로 답한다. */
   stopRecording(): Promise<{ stopped: boolean; reason?: string }>;
-  /** 그 핸드셰이크의 상한. 사람이 아니라 렌더러를 기다리는 시간이다. */
   handshakeTimeoutMs: number;
-  /** 렌더러의 메모 flush (#133). 상한은 noteFlushTimeoutMs가 건다. */
   flushNotes(): Promise<void>;
   noteFlushTimeoutMs: number;
   /** 감독자 역순 종료 (+ dev의 Vite). */
   stopServices(): Promise<StopOutcome>;
-  /** supervisor.log. */
   log(line: string): void;
-  /** 정리하지 못한 것을 사람에게 보인다. */
   warn(notice: QuitNotice): Promise<void>;
-  /** 진짜 종료. */
   quit(): void;
 }
 
@@ -166,7 +157,7 @@ async function flushNotesWithin(deps: {
   }
 }
 
-/** 대화상자 한 장의 글. 버튼과 아이콘은 부르는 쪽이 정한다. */
+/** 버튼과 아이콘은 부르는 쪽이 정한다. */
 export interface DialogCopy {
   message: string;
   detail: string;
@@ -373,12 +364,10 @@ export function leftoverNotice(out: StopOutcome): QuitNotice {
  * 강한 보증이다 — 부를 수 없는 호출부를 겨냥한 어떤 테스트보다 낫다.
  */
 export interface CloseFlowDeps {
-  /** 이 창이 지금 녹음 중인가. 렌더러 훅에 묻는다. */
   isRecording(): Promise<boolean>;
   confirm(message: string): Promise<boolean>;
   stopRecording(): Promise<{ stopped: boolean; reason?: string }>;
   handshakeTimeoutMs: number;
-  /** 이 창 렌더러의 메모 flush (#133). 상한은 noteFlushTimeoutMs가 건다. */
   flushNotes(): Promise<void>;
   noteFlushTimeoutMs: number;
   log(line: string): void;
@@ -554,9 +543,7 @@ export interface CloseLatch {
 }
 
 export interface FlowLatch {
-  /** 앱에 하나뿐인 종료 래치. */
   quit: QuitLatch;
-  /** 창마다 하나씩. 같은 `running`을 공유한다. */
   forWindow(): CloseLatch;
   /** 지금 도는 흐름. 판정은 위 두 래치가 하고, 이것은 **로그 문구**만을 위한 것이다. */
   running(): RunningFlow;

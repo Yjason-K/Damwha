@@ -35,7 +35,6 @@ export const PROCESS_LABELS: Record<ProcessState, string> = {
   failed: "실패",
 };
 
-/** 안내 줄의 머리. 실패 화면과 상태 줄이 같은 말을 쓴다. */
 export const HINT_PREFIX = "해결: ";
 
 /**
@@ -47,7 +46,6 @@ export const MIGRATION_CHECK_SKIPPED_WARNING =
   "마이그레이션 검사가 돌지 않았어요. 통과한 것이 아니에요 — 적용되지 않은 마이그레이션이 있어도 앱이 알아채지 못해요. " +
   "터미널에서 `pnpm be:migrate`를 실행하면 남은 마이그레이션이 적용됩니다.";
 
-/** 아직 감독자가 없을 때 두 화면이 말하는 것. */
 export const NO_SERVICES_YET = "아직 서비스를 띄우지 않았어요. 메뉴의 서비스 > 다시 시도를 눌러 주세요.";
 
 /** 외부 디버그 모드의 postgres 줄에 붙는 표시. 실패가 아니라 상시 경고다 (Phase 3 스펙 §6.1). */
@@ -70,7 +68,6 @@ export function causeWithFix(cause: string, hint: string | undefined): string {
   return hint === undefined ? cause : `${cause}\n${HINT_PREFIX}${hint}`;
 }
 
-/** 셸 화면의 서비스 한 줄. 원인이 있으면 그 아래 안내까지 붙인다. */
 export function statusLine(s: ServiceStatus, externalDatabase = false): string {
   const adopted =
     s.process === "running" && !s.owned
@@ -101,7 +98,6 @@ export interface ShellInput {
   logPathOf(id: ServiceId | "supervisor"): string;
   externalDatabase?: boolean;
   configWarning?: string | null;
-  /** 지금 "업데이트 전으로 되돌리기" 메뉴가 실제로 눌리는가 (Phase 6b-2 스펙 §7.1). */
   restoreAvailable?: boolean;
   /**
    * packaged 앱인가. 그렇다면 **시작 중** 화면에서 서비스 줄을 뺀다 — 사용자에게 필요한 것은 "준비 중"
@@ -115,7 +111,6 @@ export interface ShellInput {
 export const RESTORE_MENU_NOTE = "앱 메뉴 → 업데이트 전으로 되돌리기…로 업데이트 전 데이터로 돌아갈 수 있어요.";
 const RESTORE_RELEVANT = new Set(["migrationFailed", "migrationsStillPending"]);
 
-/** 감독자의 지금 상태를 셸 화면 한 장으로 접는다. 실패가 있으면 그 원인을 머리에 세운다. */
 export function shellStatusFrom(input: ShellInput): ShellStatus {
   // 화면이 "값을 고치면 다시 시도합니다"라고 적는 이상, 고쳐도 반영되지 않는 값은 화면이
   // 말해야 한다. 조용히 어긋난 채로 두는 것이 재리뷰 §4-1이 지적한 결함의 절반이다.
@@ -149,21 +144,17 @@ export function failureDetail(what: string, reason: string): string {
   return causeWithFix(`${what}: ${reason}`, hintForDetail(reason));
 }
 
-/** 상태 창의 줄 색. 강조는 이것 하나다. */
 export type Tone = "ok" | "warn" | "fail" | "idle";
 
 export interface ServiceRow {
   id: ServiceId;
   name: string;
-  /** 배지 글자. */
   state: string;
   tone: Tone;
-  /** 배지 옆의 작은 사실들 — "앱이 띄우지 않음", "재시작 2회". */
   notes: string[];
   /** 원인 원문. 서브프로세스 stderr가 들어온다 — 렌더러는 반드시 글자로만 넣는다. */
   cause?: string;
   hint?: string;
-  /** 실패는 아니지만 사람이 알아야 하는 것 — 검사를 건너뛴 게이트. */
   warning?: string;
   /**
    * 이 줄의 "서비스 다시 시작"이 **안 되는가** (스펙 §6.10 2층). 감독자의 `restartRefused`가
@@ -171,7 +162,6 @@ export interface ServiceRow {
    * 이 값으로 비활성을 정한다.
    */
   restartRefused?: true;
-  /** 이 줄의 "서비스 다시 시작" 버튼 (스펙 §6.10 2층). 판정은 `restartButton` 하나가 한다. */
   restart: RestartButton;
   log: string;
   /** 실행 중인 내장 DB에 붙는 디버깅 접속 명령 (스펙 §6.3). 렌더러는 글자로만 넣는다. */
@@ -204,11 +194,9 @@ export interface ModelRow {
   key: string;
   state: string;
   tone: Tone;
-  /** 진행·시도 횟수·어느 서비스가 받는가. */
   notes: string[];
   cause?: string;
   hint?: string;
-  /** 2층일 때만 있다. 1층(기다린다)에는 누를 것이 없다. */
   restart?: RestartButton;
 }
 
@@ -216,7 +204,6 @@ export interface ServicesView {
   rows: ServiceRow[];
   /** 모델 준비 (스펙 §6.9). 받은 적도 받는 중도 아니면 빈 목록이고, 화면은 그 절을 접는다. */
   models: ModelRow[];
-  /** 서비스 한 줄에 속하지 않는 안내 — 재시작이 필요한 설정, 아직 띄우지 않음. */
   notices: string[];
 }
 
@@ -225,7 +212,6 @@ export interface ServicesInput {
   statuses: readonly ServiceStatus[] | null;
   restartNotice: string | null;
   logPathOf(id: ServiceId | "supervisor"): string;
-  /** 지금 API 기동이 마이그레이션 검사를 건너뛰었다 (services/api.ts의 createMigrationCheckWatch). */
   migrationCheckSkipped?: boolean;
   externalDatabase?: boolean;
   configWarning?: string | null;
@@ -244,9 +230,7 @@ export interface ServicesInput {
    * 감독자는 실패로 적었다"가 생긴다. 없으면(외부 DB 모드·읽기 실패) 모델 절을 아예 그리지 않는다.
    */
   modelReadiness?: readonly ReadinessEntry[] | null;
-  /** 무진행 판정의 기준 시각. 테스트가 고정하려고 열어 둔다. */
   now?: number;
-  /** 지금 "서비스 다시 시작"이 도는 중인 서비스. 버튼이 죽은 것처럼 보이지 않게 진행을 보인다. */
   restarting?: readonly ServiceId[];
   /**
    * 방금 이 창에서 누른 것의 결과 — "다시 시작 · 작업 처리기 — 끝났어요." 같은 한 줄.
@@ -258,7 +242,6 @@ export interface ServicesInput {
 
 export const RESTART_LABEL = "서비스 다시 시작";
 export const RESTART_BUSY_LABEL = "다시 시작하는 중…";
-/** 앱이 만들지 않은 프로세스는 앱이 내릴 수 없다 (스펙 §5·§6.10 2층). */
 export const RESTART_NOT_OURS_NOTE = "앱이 띄운 서비스가 아니라 앱이 내릴 수 없어요.";
 /** 두 번째 종료 신호는 정리가 아니라 강제 종료다 (causes.ts의 restartStopFailed). */
 export const RESTART_CLEANING_NOTE = "내려가는 중이라 지금은 다시 시작할 수 없어요. 끝나면 앱이 다시 띄웁니다.";

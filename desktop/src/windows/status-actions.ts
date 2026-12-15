@@ -3,10 +3,8 @@ import { NO_SERVICES_YET, SERVICE_LABELS, type ServicesAction } from "./status-v
 
 export interface StatusActionsDeps {
   supervisor(): { restartService(id: ServiceId): Promise<void> } | null;
-  /** 상태 창을 다시 그린다 (statusWindow.refresh). */
   refresh(): void;
   log(line: string): void;
-  /** 오류를 사람이 읽을 한 줄로 (main.ts의 reasonOf). */
   describe(e: unknown): string;
 }
 
@@ -17,7 +15,6 @@ export interface StatusActionsDeps {
 export function createStatusActions(deps: StatusActionsDeps) {
   /** 지금 "서비스 다시 시작"이 도는 중인 서비스. 버튼이 죽은 것처럼 보이지 않게 화면이 진행을 보인다. */
   const restartingServices = new Set<ServiceId>();
-  /** 상태 창에서 방금 누른 것의 결과 한 줄. 다음 동작이 덮는다. */
   let actionNotice: string | null = null;
 
   /**

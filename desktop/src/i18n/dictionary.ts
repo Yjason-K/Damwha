@@ -37,7 +37,6 @@ const ko = {
 
 export type DesktopKey = keyof typeof ko;
 
-/** 같은 접두 키를 한꺼번에 검사하는 테스트용. */
 export const DESKTOP_KEYS = Object.keys(ko) as DesktopKey[];
 
 const en: Record<DesktopKey, string> = {

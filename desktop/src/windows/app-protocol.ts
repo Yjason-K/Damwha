@@ -19,11 +19,8 @@ export interface ApiTarget {
 }
 
 export interface AppProtocolDeps {
-  /** SPA 산출물 디렉터리(절대 경로). */
   root: string;
-  /** API가 running이고 origin·instance를 알 때만 값. */
   apiTarget(): ApiTarget | null;
-  /** 옛 origin 설정을 옮기는 중인가. */
   migrating(): boolean;
 }
 
@@ -46,7 +43,6 @@ const MIME: Record<string, string> = {
   ".wasm": "application/wasm",
 };
 
-/** be가 API·문서로 쓰는 경로. 이 스킴에서는 서빙하지 않는다. */
 const SERVER_ONLY = /^\/(api|docs)(\/|$)|^\/docs-json$/i;
 
 function plain(status: number, body: string): Response {
@@ -60,7 +56,6 @@ function json(status: number, body: unknown): Response {
   });
 }
 
-/** 디코드한 요청 경로. 루트 밖으로 나갈 수 있는 모양이면 null. */
 function safePath(pathname: string): string | null {
   let decoded: string;
   try {
@@ -122,7 +117,6 @@ export function createAppProtocol(deps: AppProtocolDeps): { handle(request: Requ
       const cache = rel.startsWith("/assets/") ? "public, max-age=31536000, immutable" : "no-cache";
       const hit = abs === root ? null : await file(abs, head, cache);
       if (hit !== null) return hit;
-      // be처럼 없는 경로는 전부 index.html — 클라이언트 라우터가 받는다.
       return (await file(path.join(root, "index.html"), head, "no-cache")) ?? plain(404, "not found");
     },
   };

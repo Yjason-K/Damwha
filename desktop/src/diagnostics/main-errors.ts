@@ -10,7 +10,6 @@ function cap(text: string): string {
   return text.length > MAX_CHARS ? `${text.slice(0, MAX_CHARS)}…` : text;
 }
 
-/** 아무 값이나 사람이 읽을 한 덩어리로. Error는 스택(없으면 이름: 메시지), 나머지는 JSON 또는 문자열. */
 export function describeError(value: unknown): string {
   try {
     if (value instanceof Error) return cap(value.stack ?? `${value.name}: ${value.message}`);

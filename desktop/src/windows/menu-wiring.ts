@@ -15,9 +15,7 @@ export interface MenuState {
 }
 
 export interface MenuWiringDeps {
-  /** installMenu. */
   install(handlers: MenuHandlers, state: MenuState): void;
-  /** 다시 그릴 때마다 부른다. */
   state(): MenuState;
 }
 

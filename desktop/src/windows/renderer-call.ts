@@ -9,7 +9,6 @@ export interface LiveRenderer {
   /** `webContents.isCrashed()`. 파괴된 창에서는 던지므로 `isDestroyed()` 뒤에만 부른다. */
   isCrashed(): boolean;
   run(script: string, userGesture?: boolean): Promise<unknown>;
-  /** 렌더러가 죽거나 webContents가 파괴되면 부른다. 돌려주는 함수가 해제다. */
   onGone(listener: () => void): () => void;
 }
 

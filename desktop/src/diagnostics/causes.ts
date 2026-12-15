@@ -1,8 +1,5 @@
 /**
- * 사람에게 보이는 실패 원인 문구의 **목록**. 어댑터·감독자·main.ts가 원인을 적을 때 여기서
- * 가져다 쓰고, shell-hints.ts의 HINTS가 같은 키로 복구 안내를 짝짓는다.
- *
- * 한 자리에 모으는 이유는 "원인의 종류"를 **셀 수 있게** 하기 위해서다. 전에는 문구가 다섯
+ * 원인 문구를 한 자리에 모으는 이유는 "원인의 종류"를 **셀 수 있게** 하기 위해서다. 전에는 문구가 다섯
  * 파일에 흩어진 문자열 리터럴이라 안내 매핑이 어느 원인을 빠뜨렸는지 아무도 알 수 없었고, 실제로
  * 브리프의 정규식 목록은 `/Docker Desktop/`이 "docker를 찾지 못했어요. Docker Desktop을
  * 설치했는지…"까지 먼저 삼켜 그 원인에 틀린 안내("실행하세요")를 붙였다. 키가 여기 하나로
@@ -23,7 +20,6 @@
 export interface Cause {
   /** detail 안에서 이 원인을 알아보는 모양. 다른 원인의 문구와 겹치면 안 된다(테스트가 본다). */
   match: RegExp;
-  /** 원인 문구. 값이 끼는 원인은 함수다. */
   text: string | ((...args: never[]) => string);
   /**
    * 사람이 **아무것도 하지 않아도** 풀리는 원인인가. degraded 서비스의 안내가 이것으로 갈린다
@@ -406,10 +402,8 @@ export const CAUSES = {
 
 export type CauseId = keyof typeof CAUSES;
 
-/** 매칭 우선순위대로 늘어놓은 키. 객체의 선언 순서다. */
 export const CAUSE_IDS = Object.keys(CAUSES) as CauseId[];
 
-/** detail에서 처음 맞는 원인. 모르는 원인이면 undefined다. */
 export function causeIn(detail: string): CauseId | undefined {
   return CAUSE_IDS.find((id) => CAUSES[id].match.test(detail));
 }

@@ -1,7 +1,7 @@
 import * as fs from "fs";
 import { ANSI_SGR } from "./stderr";
 
-/** 10 MB × 3세대. 근거는 결과 문서에 남긴다 — worker의 진행 바가 로그를 빠르게 불린다. */
+/** 근거는 결과 문서에 남긴다 — worker의 진행 바가 로그를 빠르게 불린다. */
 export const LOG_MAX_BYTES = 10 * 1024 * 1024;
 export const LOG_GENERATIONS = 3;
 

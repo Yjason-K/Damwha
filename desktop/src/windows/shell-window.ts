@@ -47,7 +47,7 @@ export function showStatus(win: BrowserWindow, status: ShellStatus): Promise<voi
 }
 
 /**
- * 서비스 상태 창을 만든다 (잎 — 수명과 갱신 규칙은 status-window.ts에 있다).
+ * 잎이다 — 수명과 갱신 규칙은 status-window.ts에 있다.
  *
  * 메인 창과 같은 webPreferences다 (스펙 §6.11). preload가 없으므로 이 창에서 main을 부를 길이 없고,
  * main은 executeJavaScript 한 방향으로만 그린다.
@@ -100,7 +100,7 @@ function floatPanel(win: BrowserWindow, file: "detect.html" | "pill.html", onLoa
 
 /**
  * 회의 감지 카드 창 (잎 — 수명은 detect-window.ts). 화면 위쪽 가운데에 포커스를 뺏지 않고 뜬다.
- * `anchor`는 알약의 자리다. 있으면 그 화면에, 없으면 커서가 있는 화면에 뜬다.
+ * `anchor`는 알약의 자리다.
  */
 export function createDetectBrowserWindow(onLoadError: (e: unknown) => void, anchor: PillPoint | null): BrowserWindow {
   const display = screen.getDisplayNearestPoint(anchor ?? screen.getCursorScreenPoint());

@@ -15,18 +15,15 @@
 export interface SpawnGate {
   /** before-quit이 이미 지나갔는가. 종료가 치운 것을 되살리면 안 된다. */
   quitting: boolean;
-  /** 지금 최신 기동 세대. */
   generation: number;
   /** 이 호출이 시작될 때의 세대. 더 새 start()가 있으면 이 호출의 관찰은 이미 낡았다. */
   mine: number;
-  /** 붙일 창이 아직 살아 있는가 (`win !== null && !win.isDestroyed()`). */
   hasWindow: boolean;
 }
 
 export function maySpawnServices(gate: SpawnGate): boolean {
   // 종료가 cancelRetry()를 이미 돌렸다. 여기서 자식을 띄우면 stopAll()은 그것을 못 본다.
   if (gate.quitting) return false;
-  // 더 새로운 start()가 시작됐으면 이 호출은 물러난다.
   if (gate.mine !== gate.generation) return false;
   // 'closed'가 win을 null로 만들기 전에도 창은 파괴돼 있을 수 있다. 그 창에 loadFile을 부르면
   // 'Object has been destroyed'가 **동기로** 던져진다 — 읽는 쪽이 둘을 합쳐 넘긴다.

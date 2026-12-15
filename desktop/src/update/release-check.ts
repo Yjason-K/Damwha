@@ -114,7 +114,6 @@ function saneWait(ms: number): number {
   return Number.isSafeInteger(ms) && ms > 0 && ms <= MAX_RATE_LIMIT_WAIT_MS ? ms : DEFAULT_RATE_LIMIT_WAIT_MS;
 }
 
-/** 403·429 중 한도로 읽히는 것의 대기 시간. 한도가 아니면 null. */
 function rateLimitWaitMs(status: number, headers: ReleaseFetchResponse["headers"], now: number): number | null {
   if (status !== 403 && status !== 429) return null;
   const retryAfter = headers.get("retry-after")?.trim() ?? null;

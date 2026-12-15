@@ -1,7 +1,6 @@
 import type { ApiLaunchInfo } from "../services/api-file";
 import type { ServiceStatus } from "../services/types";
 
-/** api.json 동기화에서 이 모듈이 쓰는 면. 실제 것은 services/api-file.ts의 createApiFileSync. */
 export interface ApiFileSyncLike {
   update(status: ServiceStatus | undefined, launch: ApiLaunchInfo | null): Promise<void>;
   removeNow(): Promise<void>;
@@ -9,15 +8,12 @@ export interface ApiFileSyncLike {
 
 export interface StatusFeedDeps<W> {
   log(line: string): void;
-  /** 상태 창으로 보낸다 (statusWindow.onStatus). */
   toStatusWindow(statuses: ServiceStatus[]): void;
   /** 감독자 런타임의 api origin·instance. 둘 중 하나라도 없으면 null. */
   apiLaunch(): ApiLaunchInfo | null;
   /** 첫 render 때 한 번 부른다 — app이 준비된 뒤라 userData가 정해져 있다. */
   makeApiFile(): ApiFileSyncLike;
-  /** 지금 세대의 메인 창 (수명주기의 activeWindow(generation)). */
   shellTarget(): W | null;
-  /** 그 창에 준비 화면을 다시 그려도 되는가 (mayRenderShell — 렌더러가 붙었으면 false). */
   mayRender(target: W): boolean;
   showShell(target: W): Promise<void>;
 }

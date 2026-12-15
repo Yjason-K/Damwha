@@ -6,11 +6,8 @@ export const READINESS_REFRESH_MS = DEFAULT_READINESS_POLL_MS;
 
 export interface ReadinessWatchDeps {
   isQuitting(): boolean;
-  /** 상태 창이 떠 있는가 (statusWindow.isOpen). */
   isOpen(): boolean;
-  /** 상태 창을 다시 그린다 (statusWindow.refresh). */
   refresh(): void;
-  /** 주기 타이머. main.ts는 setInterval + unref로 만든다. */
   every(fn: () => void, ms: number): { cancel(): void };
 }
 

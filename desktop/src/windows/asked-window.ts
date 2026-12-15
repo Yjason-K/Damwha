@@ -8,15 +8,12 @@ export interface AskedWindowHost<W, V, A> {
   /** 창을 만들고 페이지를 건다. 포커스를 뺏지 않고 띄워야 한다. */
   create(): W;
   alive(win: W): boolean;
-  /** 창을 닫는다. */
   close(win: W): void;
   /** 문서가 로드를 마칠 때마다 — 첫 로드와 ⌘R 모두. */
   onLoad(win: W, listener: () => void): void;
   onClosed(win: W, listener: () => void): void;
   run(win: W, script: string): Promise<unknown>;
-  /** view를 페이지에 그리는 호출문. */
   render(view: V): string;
-  /** 페이지에 다음 동작을 묻는 식. */
   askScript: string;
   /** 페이지가 보낸 값은 렌더러 데이터다. 모양이 맞지 않으면 null. */
   parse(raw: unknown): A | null;
@@ -31,9 +28,7 @@ export interface AskedWindow<W, V> {
   show(view: V): void;
   hide(): void;
   dispose(): void;
-  /** 지금 떠 있는 창. 없으면 null. */
   window(): W | null;
-  /** 지금 그리고 있는 view. 창이 닫혔으면 null. */
   view(): V | null;
 }
 

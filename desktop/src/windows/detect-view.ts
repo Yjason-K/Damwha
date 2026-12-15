@@ -7,10 +7,8 @@ import type { UiLanguage } from "../i18n/locale";
  * (shell/detect.html)는 여기서 나온 값만 다룬다.
  */
 
-/** 카드 창에 그리는 뷰. 알약은 따로 그린다. */
 export type CardOnlyView = Exclude<CardView, { kind: "pill" }>;
 
-/** 위쪽 여백(px). */
 const TOP_MARGIN = 12;
 
 /** 표시 영역의 위쪽 가운데. 보조 모니터는 원점(x, y)을 더해야 맞는다. */

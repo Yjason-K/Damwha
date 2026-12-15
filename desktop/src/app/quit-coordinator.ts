@@ -10,7 +10,6 @@ import { runQuitFlow, type FlowLatch, type QuitFlowDeps } from "./quit-flow";
  * `app.quit()`·`app.relaunch()`·대화상자·저널 쓰기는 deps다.
  */
 
-/** runQuitFlow에 그대로 넘기는 잎 — 코디네이터가 소유하는 beginQuit·commit·quit은 빠진다. */
 export type QuitLeaves = Omit<QuitFlowDeps, "beginQuit" | "commit" | "quit">;
 
 export interface QuitCoordinatorDeps extends QuitLeaves {
@@ -24,10 +23,8 @@ export interface QuitCoordinatorDeps extends QuitLeaves {
   cleanup(): void;
   /** 되돌리기 저널을 쓴다. 던지면 예약 실패. */
   writeRestoreJournal(snapshot: string): void;
-  /** 예약 실패 대화상자. 기다리지 않는다. */
   showRestoreError(e: unknown): void;
   relaunch(): void;
-  /** app.quit(). */
   appQuit(): void;
 }
 
