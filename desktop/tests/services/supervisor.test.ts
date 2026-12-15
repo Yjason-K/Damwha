@@ -145,7 +145,7 @@ describe("supervisor.start", () => {
   });
 
   it("stops a gate service that never becomes ready and reports failed", async () => {
-    const stop = vi.fn(async () => ({ stopped: true, leaked: [] }));
+    const stop = vi.fn(async (): Promise<StopOutcome> => ({ stopped: true, leaked: [] }));
     const s = createSupervisor(
       [spec("api", { readiness: async () => ({ kind: "not-ready" }), stop })],
       ctx(),
@@ -506,7 +506,7 @@ describe("supervisor.stopAll", () => {
   });
 
   it("never stops a service the app did not launch", async () => {
-    const stop = vi.fn(async () => ({ stopped: true, leaked: [] }));
+    const stop = vi.fn(async (): Promise<StopOutcome> => ({ stopped: true, leaked: [] }));
     const s = createSupervisor(
       [spec("embed", { detectExternal: async () => ({ kind: "adopt", detail: "외부" }), stop })],
       ctx(),
@@ -1025,7 +1025,7 @@ describe("supervisor 배경 실패 처리 (I1)", () => {
     // 온다. 잡지 않으면 bringOnce가 통째로 거부해 (1) 실패 정리가 건너뛰어져 rt.result가 남고,
     // 남은 rt.result는 재진입 가드에 걸려 이 서비스의 재시도를 앱이 사는 내내 막으며,
     // (2) 게이트라서 그 거부가 runFrom을 타고 start()까지 올라간다.
-    const stop = vi.fn(async () => ({ stopped: true, leaked: [] }));
+    const stop = vi.fn(async (): Promise<StopOutcome> => ({ stopped: true, leaked: [] }));
     const launch = vi.fn(async () => ({ handle: null, owned: true }));
     const later = vi.fn(async () => ({ handle: null, owned: true }));
     let throwing = true;
@@ -1067,7 +1067,7 @@ describe("supervisor 배경 실패 처리 (I1)", () => {
     // bringOnce의 catch가 없으면 그 거부가 runFrom을 타고 start()까지 오르고, 그 사이 배경으로 이미 뜬
     // embed는 버려진 감독자에만 적혀 있어 아무도 내리지 못한다(P2-C4). 최종 리뷰에서 그 catch를 지워도
     // 522개가 초록이었다.
-    const embedStop = vi.fn(async () => ({ stopped: true, leaked: [] }));
+    const embedStop = vi.fn(async (): Promise<StopOutcome> => ({ stopped: true, leaked: [] }));
     const embedLaunch = vi.fn(async () => ({ handle: null, owned: true }));
     const apiLaunch = vi.fn(async () => ({ handle: null, owned: true }));
     const s = createSupervisor(
@@ -1298,10 +1298,10 @@ describe("supervisor 단일 비행과 종료의 시야 (N1·N2)", () => {
             launches += 1;
             const pid = 7000 + launches;
             live.add(pid);
-            return { handle: null, owned: true, origin: String(pid) };
+            return { handle: null, owned: true, api: { origin: String(pid), instance: "i" } };
           },
           stop: async (result) => {
-            live.delete(Number(result.origin));
+            live.delete(Number(result.api?.origin));
             return { stopped: true, leaked: [] };
           },
         }),
@@ -2325,7 +2325,7 @@ describe("supervisor.restartService — 진행 중인 bring 뒤의 재판정", (
     let detects = 0;
     let launches = 0;
     const held: { resolve?: () => void } = {};
-    const stop = vi.fn(async () => ({ stopped: true, leaked: [] as number[] }));
+    const stop = vi.fn(async (): Promise<StopOutcome> => ({ stopped: true, leaked: [] }));
     const s = createSupervisor(
       [
         spec("embed", {

@@ -8,6 +8,7 @@ import type { ProbeResult } from "../process/readiness";
 import { CAUSES } from "../diagnostics/causes";
 import { ANSI_SGR, failureBlock } from "../diagnostics/stderr";
 import { manualUnlessTagged } from "./failure";
+import { stopOutcomeOf } from "./types";
 import type { LaunchContext, LaunchResult, ReadinessResult, ServiceHandle, ServiceSpec } from "./types";
 
 /**
@@ -186,7 +187,7 @@ export function apiSpec(deps: ApiDeps): ServiceSpec {
         const handle = ctx.packaged ? launchPackaged({ ...options, forkFn: deps.forkFn }) : launchDev(options);
         port = candidate;
         origin = `http://127.0.0.1:${candidate}`;
-        return { handle, owned: true, origin, instance };
+        return { handle, owned: true, api: { origin, instance } };
       }
       throw new Error(CAUSES.noFreePort.text(MAX_PORT_ATTEMPTS));
     },
@@ -205,7 +206,7 @@ export function apiSpec(deps: ApiDeps): ServiceSpec {
       if (handle === null) return { stopped: true, leaked: [] };
       await handle.stop(plan.graceMs);
       const leaked = handle.alive() && handle.pid !== undefined ? [handle.pid] : [];
-      return { stopped: leaked.length === 0, leaked };
+      return stopOutcomeOf(leaked);
     },
     restart: { maxAttempts: 3, backoffMs: [3_000, 8_000, 20_000] },
   };

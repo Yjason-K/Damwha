@@ -10,6 +10,7 @@ import type {
   StopOutcome,
   StopPlan,
 } from "./types";
+import { stopOutcomeOf } from "./types";
 
 /** supervisor가 DB에 실제로 붙은 뒤에만 찍는 줄(`__main__.py`). 재접속마다 다시 찍는다. */
 export const READY = /supervisor \S+ ready \(db connected\)/g;
@@ -144,7 +145,7 @@ export function workerSpec(deps: WorkerDeps): ServiceSpec {
       if (handle === null) return { stopped: true, leaked: [] };
       await handle.stop(plan.graceMs);
       const leaked = handle.alive() && handle.pid !== undefined ? [handle.pid] : [];
-      return { stopped: leaked.length === 0, leaked };
+      return stopOutcomeOf(leaked);
     },
     restart: { maxAttempts: 3, backoffMs: [3_000, 8_000, 20_000] },
   };

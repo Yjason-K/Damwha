@@ -3,6 +3,7 @@ import { knownTrees, parseDamwhaScan, psRows } from "../process/orphans";
 import { launchPython } from "../process/python-launcher";
 import type { SpawnFn } from "../process/tool-runner";
 import type { EmbedProbe } from "./embed-probe";
+import { stopOutcomeOf } from "./types";
 import type { LaunchContext, ReadinessResult, ServiceSpec } from "./types";
 
 export interface EmbedDeps {
@@ -144,7 +145,7 @@ export function embedSpec(deps: EmbedDeps): ServiceSpec {
       if (handle === null) return { stopped: true, leaked: [] };
       await handle.stop(plan.graceMs);
       const leaked = handle.alive() && handle.pid !== undefined ? [handle.pid] : [];
-      return { stopped: leaked.length === 0, leaked };
+      return stopOutcomeOf(leaked);
     },
     restart: { maxAttempts: 3, backoffMs: [3_000, 8_000, 20_000] },
   };

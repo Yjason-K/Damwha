@@ -11,7 +11,7 @@ import {
   type ReapPlan,
   type ReapRun,
 } from "../process/orphans";
-import type { StopOutcome } from "../services/types";
+import type { QuitStopOutcome, StopOutcome } from "../services/types";
 import { STOP_DETAIL } from "../services/worker-shutdown";
 import { systemReapDeps } from "./reap-on-start";
 
@@ -154,7 +154,7 @@ function freshReasons(out: StopOutcome, gone: readonly number[], allGone: boolea
 }
 
 /**
- * B층의 결과를 A층의 `StopOutcome`에 합친다 — 이 값이 runQuitFlow(quit-flow.ts)의 "남은 것" 판정
+ * B층의 결과를 A층의 `StopOutcome`에 합쳐 종료의 결과(`QuitStopOutcome`)를 만든다 — 이 값이 runQuitFlow(quit-flow.ts)의 "남은 것" 판정
  * (`!out.stopped` → `leftoverNotice`)으로 간다.
  *
  * 1. **A층의 `leaked`를 다시 본다.** 이제 없는 pid는 뺀다 — A층이 남겼다고 한 `llm_entry`(자기 세션이라 그룹
@@ -170,7 +170,7 @@ function freshReasons(out: StopOutcome, gone: readonly number[], allGone: boolea
  *    "정리했다"고 적는다.
  * B층이 아무것도 보내지 않고 스캔을 끝냈으면 A층의 판정(1을 거친 것)이 그대로 결과다.
  */
-export function withReaped(out: StopOutcome, run: ReapRun, exists: (pid: number) => boolean): StopOutcome {
+export function withReaped(out: StopOutcome, run: ReapRun, exists: (pid: number) => boolean): QuitStopOutcome {
   const aLeft = out.leaked.filter((pid) => exists(pid));
   const gone = out.leaked.filter((pid) => !aLeft.includes(pid));
   const allGone = out.leaked.length > 0 && aLeft.length === 0;
@@ -190,7 +190,7 @@ export function withReaped(out: StopOutcome, run: ReapRun, exists: (pid: number)
   const leaked = [...aLeft, ...bLeft];
   const cleanedUp = acted && !run.failed && aClean && leaked.length === 0;
   return cleanedUp
-    ? { stopped: false, leaked, detail: lines.join("\n"), cleanedUp: true }
+    ? { stopped: false, leaked: [], detail: lines.join("\n"), cleanedUp: true }
     : { stopped: false, leaked, detail: lines.join("\n") };
 }
 
@@ -202,7 +202,7 @@ export function withReaped(out: StopOutcome, run: ReapRun, exists: (pid: number)
  * - **A층이 던져도 B층은 돈다.** 그 뒤 A층의 예외를 그대로 다시 던진다 — quit-coordinator.ts의 `.catch`가 그것을 받아
  *   `quitNow()`로 간다. B층의 존재 이유가 "A층이 놓친 경로"인데 그중 하나를 놓치면 안 된다.
  */
-export async function stopThenReap(stop: () => Promise<StopOutcome>, deps: ReapDeps | null): Promise<StopOutcome> {
+export async function stopThenReap(stop: () => Promise<StopOutcome>, deps: ReapDeps | null): Promise<QuitStopOutcome> {
   let out: StopOutcome;
   try {
     out = await stop();

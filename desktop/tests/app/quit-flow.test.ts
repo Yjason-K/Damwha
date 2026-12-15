@@ -630,12 +630,6 @@ describe("leftoverNotice", () => {
     expect(n.detail).not.toContain("없다는 뜻이 아닙니다");
     expect(n.detail).not.toContain("후보이지 증거가 아니");
   });
-
-  it("keeps the leftover wording whenever a pid is still listed, cleaned-up flag or not", () => {
-    const n = leftoverNotice({ stopped: false, leaked: [8002], detail: "x", cleanedUp: true });
-    expect(n.message).toBe("아직 살아 있을 수 있는 프로세스가 있어요.");
-    expect(n.detail).toContain("터미널");
-  });
 });
 
 

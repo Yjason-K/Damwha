@@ -76,16 +76,19 @@ export interface LaunchContext {
   signal: AbortSignal;
 }
 
+/** api의 기동이 내놓는 주소와 nonce. 둘은 함께 있거나 함께 없다(#192). */
+export interface ApiEndpoint {
+  /** 렌더러가 붙을 주소. */
+  origin: string;
+  /** 이 기동의 nonce. api.json에 실리고 API가 /api/health로 되돌려 준다. */
+  instance: string;
+}
+
 export interface LaunchResult {
   handle: ServiceHandle | null;
   owned: boolean;
-  /** api만 채운다 — 렌더러가 붙을 주소. 검사는 두지 않는다: 읽는 곳이 api뿐이고, 타입이 맡을 규칙이다. */
-  origin?: string;
-  /**
-   * api만 채운다 — 이 기동의 nonce. api.json에 실리고 API가 /api/health로 되돌려 준다. 검사는 두지 않는다: 읽는
-   * 곳이 api뿐이고, 타입이 맡을 규칙이다.
-   */
-  instance?: string;
+  /** api만 채운다. 읽는 곳도 api 하나라 서비스별 타입으로 가르지 않았다 — 지키는 것은 둘이 짝이라는 것까지다. */
+  api?: ApiEndpoint;
 }
 
 export type ExternalState =
@@ -106,29 +109,44 @@ export interface StopPlan {
   onGraceExpired?: (id: ServiceId) => Promise<boolean>;
 }
 
-export interface StopOutcome {
-  stopped: boolean;
-  leaked: number[];
-  /**
-   * **왜** 깨끗하지 않은가. `stopped:false`일 때만 채운다 — 검사는 두지 않는다: 테스트로는 모든 어댑터를 덮지 못해
-   * 판별 유니온(#192)이 맡는다.
-   *
-   * 이 필드가 없으면 종료 대화상자가 구분해 말할 수 없는 상태가 셋이다 — (a) 고아가
-   * 살아 있다, (b) 자손 스냅샷을 못 찍어 남은 것이 있는지 **증명하지 못했다**, (c) 사람이
-   * 강제 종료를 고르지 않아 그 프로세스가 스스로 마무리하는 중이다. 스펙 §6.9는 (b)를
-   * `{stopped:false, leaked:[]}`라는 정상 상태로 두면서 "종료 대화상자와 상태 창은 이
-   * 상태를 '남은 것 없음'과 구별해 표시해야 한다"고 못 박는데, `{stopped, leaked}`만으로는
-   * (b)가 "아무것도 안 남았다"와 글자 그대로 같은 값이다. (c)는 사용자가 방금 고른 것이라
-   * 실패로 적으면 거짓말이 된다.
-   */
-  detail?: string;
-  /**
-   * 앱 종료의 B층(app/reap-on-quit.ts)이 서비스별 정지가 놓친 프로세스를 내렸고, 그 뒤 **남은 것이 없음을
-   * 확인했다.** `stopped:false`는 서비스별 정지가 깨끗하지 않았다는 사실 그대로이고, 종료 대화상자는 이 표시를
-   * 보고 "확인하지 못했다" 대신 "정리했다"고 적는다(quit-flow.ts의 leftoverNotice). 서비스 어댑터는 채우지 않는다 —
-   * 검사는 두지 않는다: 막는 것은 타입 분리가 맞다.
-   */
-  cleanedUp?: true;
+/**
+ * 서비스 하나(또는 감독자 전체)를 내린 결과. 깨끗하면 남은 것도 사유도 없다 — 그 규칙을 판별 유니온이 맡는다(#192).
+ * `?: undefined` 자리는 읽을 수는 있고 값을 실을 수는 없다는 뜻이다 — 부르는 쪽이 갈래를 좁히지 않고 `out.detail`을 읽는다.
+ */
+export type StopOutcome =
+  | { stopped: true; leaked: []; detail?: undefined; cleanedUp?: undefined }
+  | {
+      stopped: false;
+      cleanedUp?: undefined;
+      leaked: number[];
+      /**
+       * **왜** 깨끗하지 않은가.
+       *
+       * 이 필드가 없으면 종료 대화상자가 구분해 말할 수 없는 상태가 셋이다 — (a) 고아가
+       * 살아 있다, (b) 자손 스냅샷을 못 찍어 남은 것이 있는지 **증명하지 못했다**, (c) 사람이
+       * 강제 종료를 고르지 않아 그 프로세스가 스스로 마무리하는 중이다. 스펙 §6.9는 (b)를
+       * `{stopped:false, leaked:[]}`라는 정상 상태로 두면서 "종료 대화상자와 상태 창은 이
+       * 상태를 '남은 것 없음'과 구별해 표시해야 한다"고 못 박는데, `{stopped, leaked}`만으로는
+       * (b)가 "아무것도 안 남았다"와 글자 그대로 같은 값이다. (c)는 사용자가 방금 고른 것이라
+       * 실패로 적으면 거짓말이 된다.
+       */
+      detail?: string;
+    };
+
+/**
+ * 앱 종료가 내놓는 결과 — 서비스의 결과에 B층(app/reap-on-quit.ts)의 판정 하나를 더한다. B층이 서비스별 정지가
+ * 놓친 프로세스를 내렸고 그 뒤 **남은 것이 없음을 확인했으면** `cleanedUp`이다. `stopped:false`는 서비스별 정지가
+ * 깨끗하지 않았다는 사실 그대로이고, 종료 대화상자는 이 표시를 보고 "확인하지 못했다" 대신 "정리했다"고 적는다
+ * (quit-flow.ts의 leftoverNotice). 서비스 어댑터의 `StopOutcome`에는 실을 수 없다.
+ */
+export type QuitStopOutcome =
+  | StopOutcome
+  | { stopped: false; leaked: []; detail: string; cleanedUp: true };
+
+/** 남은 pid와 사유로 결과를 만든다. 둘 다 없을 때만 깨끗하다. */
+export function stopOutcomeOf(leaked: number[], detail?: string): StopOutcome {
+  if (leaked.length === 0 && detail === undefined) return { stopped: true, leaked: [] };
+  return detail === undefined ? { stopped: false, leaked } : { stopped: false, leaked, detail };
 }
 
 export interface ServiceSpec {

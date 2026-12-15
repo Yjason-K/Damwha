@@ -1,4 +1,4 @@
-import type { StopOutcome } from "../services/types";
+import type { QuitStopOutcome } from "../services/types";
 import { STOP_DETAIL } from "../services/worker-shutdown";
 import { runHandshake, runWithin } from "../windows/recording-bridge";
 
@@ -107,7 +107,7 @@ export interface QuitFlowDeps {
   flushNotes(): Promise<void>;
   noteFlushTimeoutMs: number;
   /** 감독자 역순 종료 (+ dev의 Vite). */
-  stopServices(): Promise<StopOutcome>;
+  stopServices(): Promise<QuitStopOutcome>;
   log(line: string): void;
   warn(notice: QuitNotice): Promise<void>;
   quit(): void;
@@ -353,11 +353,11 @@ export function graceExpiryPrompt(analysing: Analysing): DialogCopy {
  * 방법이 없었다. 예전의 "사람이 강제를 고르지 않아 스스로 마무리 중"은 F2가 없애 이 화면에 오지
  * 않는다(위 QuitNotice).
  */
-export function leftoverNotice(out: StopOutcome): QuitNotice {
+export function leftoverNotice(out: QuitStopOutcome): QuitNotice {
   const why = out.detail ?? STOP_DETAIL.unverifiable;
   // 종료 회수(B층)가 서비스별 정지가 놓친 것을 내렸고, 내린 것이 모두 끝난 것을 확인했다. 위와 다른 상태다 — "확인하지
   // 못했다"도 "살아 있을 수 있다"도 거짓이고, 사람이 터미널에서 할 일도 없다. 놓쳤다는 사실만은 알린다.
-  if (out.cleanedUp === true && out.leaked.length === 0) {
+  if (out.cleanedUp === true) {
     return {
       message: "종료하면서 남아 있던 프로세스를 정리했어요.",
       detail: `${why}\n\n내린 프로세스가 모두 끝난 것을 확인했어요. 자세한 내용은 supervisor.log에 있습니다.`,
