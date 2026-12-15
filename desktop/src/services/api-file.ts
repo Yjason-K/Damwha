@@ -141,11 +141,13 @@ export function createApiFileSync(opts: {
     },
     /** 종료 경로용. */
     removeNow(): Promise<void> {
+      // 부른 순간 본 instance다 — 큐에서 기다리는 동안 뒤에 들어온 새 기동의 instance로 바뀌면 그것을 퇴역시킨다.
+      const seen = latest?.launch?.instance ?? null;
       return enqueue(async () => {
         // 큐 안에서 끈다 — 앞서 들어간 쓰기가 이 호출 뒤에 실패하며 재시도를 예약할 수 있다. 그 쓰기는 published를
-        // 비웠으므로, 퇴역은 마지막으로 본 instance에도 건다. 안 그러면 예약된 재시도가 종료 중에 파일을 되살린다.
+        // 비웠으므로, 퇴역은 부른 순간 본 instance에도 건다. 안 그러면 정지 중 갱신이 파일을 되살린다.
         cancelRetry();
-        retired = published ?? latest?.launch?.instance ?? null;
+        retired = published ?? seen;
         if (published === null) return;
         const mine = published;
         published = null;

@@ -238,6 +238,18 @@ describe("createApiFileSync", () => {
       expect(await exists()).toBe(false);
     });
 
+    it("retires the instance seen when removeNow was called, not a newer one queued after it", async () => {
+      const s = createApiFileSync({ dir, pid: 4242, version: "1.2.3", fs: flakyFs({ n: 1 }), retryMs: 10_000 });
+      const b = { origin: "http://127.0.0.1:3002", instance: "inst-b" };
+      await s.update(up, launch);
+      const removed = s.removeNow();
+      const next = s.update(up, b);
+      await removed;
+      await next;
+      expect((await read()).instance).toBe("inst-b");
+      await s.removeNow();
+    });
+
     it("removeNow cancels a pending retry", async () => {
       const s = createApiFileSync({ dir, pid: 4242, version: "1.2.3", fs: flakyFs({ n: 1 }), retryMs: 20 });
       await s.update(up, launch);
