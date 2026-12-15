@@ -552,6 +552,51 @@ describe("stopWorkerProcess", () => {
   // 반환값을 확인하지 않는다 — "escalates with a SECOND SIGTERM"과 "finally SIGKILLs..."는
   // signals/killed 배열만 보고 out은 버린다. 그래서 `handle.alive() ? [pid] : []`의 두
   // 갈래를 뒤집어도(mutate) 기존 15개 중 아무것도 빨개지지 않는다 — 직접 확인함(아래 보고).
+  it("names both reasons when an orphan survives and a snapshot also failed", async () => {
+    let call = 0;
+    const out = await stopWorkerProcess(handle(999), {
+      log: () => undefined,
+      graceMs: 10,
+      pollMs: 5,
+      signal: () => undefined,
+      descendants: async () => {
+        // 진입 스냅샷만 실패한다. 뒤의 스냅샷들은 자손 5001을 본다.
+        if (++call === 1) throw new Error("ps 실패");
+        return new Set([5001]);
+      },
+      onGraceExpired: async () => true,
+      maxWaits: 2,
+      stillAlive: async (pids) => pids.filter((p) => p === 5001),
+    });
+    expect(out).toEqual({
+      stopped: false,
+      leaked: [5001],
+      detail: `${STOP_DETAIL.orphans} ${STOP_DETAIL.unverifiable}`,
+    });
+  });
+
+  it("never asks again about a pid it already read as gone — a reused number is not ours", async () => {
+    // 5단계의 settle. 6002는 첫 확인에서 죽었다고 읽히고, 그 뒤로는 OS가 그 번호를 남에게 준다.
+    const asked: number[][] = [];
+    const out = await stopWorkerProcess(handle(999), {
+      log: () => undefined,
+      graceMs: 10,
+      pollMs: 5,
+      signal: () => undefined,
+      descendants: async () => new Set([6001, 6002]),
+      onGraceExpired: async () => true,
+      maxWaits: 2,
+      stillAlive: async (pids) => {
+        asked.push([...pids]);
+        return asked.length === 1 ? pids.filter((p) => p !== 6002) : [...pids];
+      },
+    });
+    expect(asked.length).toBeGreaterThan(1);
+    expect(asked[0]).toContain(6002);
+    expect(asked.slice(1).some((pids) => pids.includes(6002))).toBe(false);
+    expect(out.leaked).not.toContain(6002);
+  });
+
   it("reports honest success through the default alive-check when the sweep actually finishes it off", async () => {
     // 진입 가드(1콜) + 1단계 대기(2회 폴 + 마지막 확인 = 3콜) + 3단계 대기(같은 모양 = 3콜)
     // 뒤, 4단계 SIGKILL 스윕 직후의 5단계 확인이 정확히 8번째 콜이다. aliveFor=7이면 그

@@ -88,7 +88,7 @@ export interface WorkerDeps {
 
 export function workerSpec(deps: WorkerDeps): ServiceSpec {
   /**
-   * 기동마다 하나. 핸들로 드는 이유는 api.ts의 createMigrationCheckWatch와 같다 — 재시작한 worker는
+   * 핸들로 드는 이유는 api.ts의 createMigrationCheckWatch와 같다 — 재시작한 worker는
    * 새 핸들이라 사건을 처음부터 다시 본다. 불리언 하나로 들면 옛 기동의 ready가 새 기동에 남는다.
    */
   const watches = new WeakMap<ServiceHandle, ReadinessWatch>();
@@ -110,7 +110,8 @@ export function workerSpec(deps: WorkerDeps): ServiceSpec {
     async launch(ctx) {
       // be/worker/.env를 확인하지 않는다 (Phase 4 스펙 §6.2). 번들에는 그 파일이 없고, worker가 필요한 값은
       // 앱이 env로 전부 넣는다(config.ts의 childEnv) — 검사를 남기면 packaged에서 항상 실패한다.
-      // 감시를 spawn **전에** 만들어 onStderr로 넘긴다 — 첫 청크부터 빠짐없이 본다.
+      // 감시를 spawn **전에** 만들어 onStderr로 넘긴다 — 첫 청크부터 빠짐없이 본다. 검사는 두지 않는다:
+      // onStderr를 인자로 넘기는 구조가 순서를 이미 강제한다.
       const watch = makeReadinessWatch();
       const result = launchPython({
         ctx,

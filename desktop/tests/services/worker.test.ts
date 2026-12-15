@@ -172,6 +172,27 @@ describe("workerSpec readiness — stderr 스트림의 마지막 준비 이벤�
   });
 });
 
+describe("workerSpec readiness — 기동마다 감시가 따로다", () => {
+  it("does not carry an earlier launch's ready over to the next launch of the same spec", async () => {
+    tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "damwha-worker-"));
+    const dir = tmpDir;
+    const first = fakeChild();
+    const second = fakeChild();
+    const spawnFn = vi.fn().mockReturnValueOnce(first).mockReturnValueOnce(second);
+    // 재시작은 같은 spec으로 launch를 다시 부른다.
+    const spec = workerSpec({ listExternal: async () => [], spawnFn });
+    const launchCtx = ctx({ logFile: (id) => path.join(dir, `${id}.log`) });
+    const a = await spec.launch(launchCtx);
+    const b = await spec.launch(launchCtx);
+    first.stderr.emit("data", Buffer.from(`${STARTED}\n${READY}\n`));
+    second.stderr.emit("data", Buffer.from(`${STARTED}\n`));
+    expect((await spec.readiness(a, launchCtx)).kind).toBe("ready");
+    expect((await spec.readiness(b, launchCtx)).kind).toBe("not-ready");
+    first.emit("exit", 0);
+    second.emit("exit", 0);
+  });
+});
+
 describe("workerSpec", () => {
   const deps = (over = {}) => ({
     listExternal: async () => [] as number[],
