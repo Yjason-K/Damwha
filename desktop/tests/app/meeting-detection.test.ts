@@ -1127,6 +1127,10 @@ describe("stop을 확인하지 못한 뒤 (#189-22)", () => {
     expect(s.deps.stop).toHaveBeenCalledTimes(1);
     expect(s.h.snapshotCalls - before).toBeGreaterThan(0);
     expect(s.h.snapshotCalls - before).toBeLessThanOrEqual(16);
+    // 상한에 닿은 뒤에도 60초마다 묻는다 — 녹음이 이어지는데 감시가 점점 멀어지면 안 된다.
+    const capped = s.h.snapshotCalls;
+    await s.advance(120_000);
+    expect(s.h.snapshotCalls - capped).toBeGreaterThanOrEqual(2);
   });
 
   it("끝 카드가 닫힌 뒤에도 계속 지켜본다", async () => {
