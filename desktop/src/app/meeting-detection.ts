@@ -215,6 +215,13 @@ export function createMeetingDetection(deps: DetectionDeps) {
       snap = "timeout";
     }
     if (g !== gen || !current) return;
+    if (snap === "timeout" && deps.ready()) {
+      // 헬퍼는 바뀔 때만 쓴다 — 여기서 그냥 idle로 두면 마이크가 그대로인 회의 내내 다시 묻지 않는다.
+      // consider가 아직 입력 중인지·억제됐는지를 다시 보고 2초 뒤에 다시 묻는다 (#189-9).
+      phase = "idle";
+      consider();
+      return;
+    }
     if (snap === "timeout" || snap === "gone" || !deps.ready()) {
       phase = "idle";
       return;

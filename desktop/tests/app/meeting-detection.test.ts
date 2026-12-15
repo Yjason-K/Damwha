@@ -109,6 +109,32 @@ describe("카드 띄우기", () => {
     expect(s.deps.show).toHaveBeenCalledWith({ kind: "prompt", token: expect.any(Number) });
   });
 
+  // #189-9: 헬퍼는 바뀔 때만 쓰므로 스냅숏이 한 번 늦었다고 그냥 idle로 돌아가면 회의 내내 카드가 안 뜬다.
+  it("카드 전 스냅숏이 한 번 늦어도 다음 2초 뒤 다시 물어 카드를 띄운다", async () => {
+    const s = setup();
+    s.h.snap = async () => "timeout";
+    s.input(ZOOM);
+    await s.advance(2000);
+    expect(s.deps.show).not.toHaveBeenCalled();
+    s.h.snap = async () => idleSnap;
+    await s.advance(2000);
+    expect(s.h.snapshotCalls).toBe(2);
+    expect(s.deps.show).toHaveBeenCalledTimes(1);
+    expect(s.last()?.kind).toBe("prompt");
+  });
+
+  it("늦은 스냅숏 사이에 마이크가 내려가면 다시 묻지 않는다", async () => {
+    const s = setup();
+    s.h.snap = async () => "timeout";
+    s.input(ZOOM);
+    await s.advance(2000);
+    s.input();
+    s.h.snap = async () => idleSnap;
+    await s.advance(10_000);
+    expect(s.h.snapshotCalls).toBe(1);
+    expect(s.deps.show).not.toHaveBeenCalled();
+  });
+
   it("2초 전에 꺼지면 안 뜬다", async () => {
     const s = setup();
     s.input(ZOOM);
