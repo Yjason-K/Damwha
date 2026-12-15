@@ -41,6 +41,7 @@ import {
   HANDSHAKE_TIMEOUT_MS,
   NOTE_FLUSH_TIMEOUT_MS,
   runCloseFlow,
+  runEach,
   type QuitNotice,
 } from "./app/quit-flow";
 import { stopWorkerProcess } from "./services/worker-shutdown";
@@ -243,20 +244,25 @@ const quitCoordinator = createQuitCoordinator({
   },
   confirm: confirmQuit,
   captureDescendants: () => lifecycle.captureDescendants(),
-  cleanup: () => {
-    lifecycle.cancelRetry();
-    // 모델 준비 리더도 여기서 끈다 — 이 타이머는 리더가 있고 상태 창이 열려 있는 동안 번들 psql을 주기마다
-    // 새로 띄운다(감독자의 준비 유예 폴링도 같은 리더를 부르지만 stopping 뒤에는 읽지 않는다). 끄지 않으면 stopAll의 fast-shutdown과 겹친 psql이
-    // 종료 뒤까지 남는다 (P4-C17·C19).
-    readiness.dispose();
-    // 업데이트 확인 타이머를 before-quit에서 끄지 않는 까닭 — 종료 확인에서 "취소"하면 앱은
-    // 계속 살고, 그때 타이머가 죽어 있으면 자동 확인이 영영 돌지 않는다 (Phase 6b-1 스펙 §3-7).
-    updates.dispose();
-    systemAudio.stopAll();
-    detectionControl.dispose();
-    detectWindow.dispose();
-    pillWindow.dispose();
-  },
+  // 하나가 던져도 나머지를 돈다 (runEach, #189-6).
+  cleanup: () =>
+    runEach(
+      [
+        ["cancelRetry", () => lifecycle.cancelRetry()],
+        // 모델 준비 리더도 여기서 끈다 — 이 타이머는 리더가 있고 상태 창이 열려 있는 동안 번들 psql을 주기마다
+        // 새로 띄운다(감독자의 준비 유예 폴링도 같은 리더를 부르지만 stopping 뒤에는 읽지 않는다). 끄지 않으면 stopAll의 fast-shutdown과 겹친 psql이
+        // 종료 뒤까지 남는다 (P4-C17·C19).
+        ["readiness", () => readiness.dispose()],
+        // 업데이트 확인 타이머를 before-quit에서 끄지 않는 까닭 — 종료 확인에서 "취소"하면 앱은
+        // 계속 살고, 그때 타이머가 죽어 있으면 자동 확인이 영영 돌지 않는다 (Phase 6b-1 스펙 §3-7).
+        ["updates", () => updates.dispose()],
+        ["systemAudio", () => systemAudio.stopAll()],
+        ["detectionControl", () => detectionControl.dispose()],
+        ["detectWindow", () => detectWindow.dispose()],
+        ["pillWindow", () => pillWindow.dispose()],
+      ],
+      appendSupervisorLog,
+    ),
   // activeWindow를 쓰지 않는다 — quitting이 이미 참이라 그것은 항상 null을 돌려준다
   // (spawn-guard). 여기서 보고 싶은 것은 "지금 창이 있는가"뿐이다.
   showQuitting: () => {

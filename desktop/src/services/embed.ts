@@ -1,5 +1,5 @@
 import { exitCauseBlock } from "../diagnostics/stderr";
-import { knownTrees, parseDamwhaScan } from "../process/orphans";
+import { knownTrees, parseDamwhaScan, psRows } from "../process/orphans";
 import { launchPython } from "../process/python-launcher";
 import type { SpawnFn } from "../process/tool-runner";
 import type { EmbedProbe } from "./embed-probe";
@@ -50,11 +50,16 @@ function baseUrl(host: string, port: string): string {
  * (start()가 거부할 수 있는 지점은 어떤 launch보다 앞선 prepare뿐이다). 그래도 나온다면 거부는 우리 embed 옆에
  * 두 번째 모델을 올리는 일이고, 채택하면 종료 회수가 run-id로 거둔다.
  *
- * 주인을 읽지 못하면(ps 실패, 또는 그 리스너가 아는 트리의 읽을 수 없는 줄) 채택하지 않는다 — 고아가 아니라고
+ * 주인을 읽지 못하면(lsof·ps 실패, 또는 그 리스너가 아는 트리의 읽을 수 없는 줄) 채택하지 않는다 — 고아가 아니라고
  * 증명하지 못했다.
  */
 async function refusal(deps: EmbedDeps, ctx: LaunchContext, port: string): Promise<string | null> {
-  const pids = new Set(await deps.listenerPids(Number(port)));
+  let pids: Set<number>;
+  try {
+    pids = new Set(await deps.listenerPids(Number(port)));
+  } catch (e) {
+    return `${port} 포트의 embed가 누구인지 확인하지 못했어요 — ${e instanceof Error ? e.message : String(e)}`;
+  }
   if (pids.size === 0) return null;
   let text: string;
   try {
@@ -62,6 +67,10 @@ async function refusal(deps: EmbedDeps, ctx: LaunchContext, port: string): Promi
   } catch (e) {
     return `${port} 포트의 embed가 누구인지 확인하지 못했어요 — ${e instanceof Error ? e.message : String(e)}`;
   }
+  // 리스너의 줄이 ps에 없으면 그것이 누구인지 모른다 — 빈 출력·머리만·그 사이 사라짐 모두 증명 실패다.
+  const listed = new Set(psRows(text).map((row) => row.pid));
+  const missing = [...pids].find((pid) => !listed.has(pid));
+  if (missing !== undefined) return `${port} 포트의 embed(pid ${missing})를 ps에서 찾지 못했어요`;
   const scan = parseDamwhaScan(text, knownTrees(ctx));
   const cut = scan.unreadable.find((row) => pids.has(row.pid));
   if (cut !== undefined) return `${port} 포트의 embed(pid ${cut.pid})의 명령줄을 읽을 수 없어요`;

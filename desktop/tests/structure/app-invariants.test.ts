@@ -177,13 +177,20 @@ describe("main.ts wiring", () => {
   it("the update timer is disposed only in the quit coordinator's cleanup", () => {
     const calls = callsOf("updates", "dispose");
     expect(calls).toHaveLength(1);
-    // 조건 없이 도는 문이어야 한다 — cleanup 본문 블록의 직속 문.
-    const stmt = calls[0].parent;
-    expect(ts.isExpressionStatement(stmt)).toBe(true);
-    const block = stmt.parent;
-    expect(ts.isBlock(block)).toBe(true);
-    const fn = block.parent;
-    expect(ts.isArrowFunction(fn) || ts.isFunctionExpression(fn)).toBe(true);
+    // 조건 없이 도는 단계여야 한다 — cleanup이 곧바로 부르는 runEach의 단계 목록에 `[이름, () => updates.dispose()]`로
+    // 들어 있다. runEach는 앞 단계가 던져도 모든 단계를 돈다(#189-6, quit-flow.test.ts).
+    const step = calls[0].parent;
+    expect(ts.isArrowFunction(step) && step.body === calls[0]).toBe(true);
+    const tuple = step.parent;
+    expect(ts.isArrayLiteralExpression(tuple)).toBe(true);
+    const steps = tuple.parent;
+    expect(ts.isArrayLiteralExpression(steps)).toBe(true);
+    const run = steps.parent;
+    expect(
+      ts.isCallExpression(run) && ts.isIdentifier(run.expression) && run.expression.text === "runEach" && run.arguments[0] === steps,
+    ).toBe(true);
+    const fn = run.parent;
+    expect(ts.isArrowFunction(fn) && fn.body === run).toBe(true);
     const prop = fn.parent;
     expect(ts.isPropertyAssignment(prop) && prop.name.getText(mainSf)).toBe("cleanup");
     // 그 cleanup은 createQuitCoordinator에 넘기는 deps 객체의 것이다.

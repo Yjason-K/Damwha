@@ -133,10 +133,15 @@ interface Runtime {
   everReady: boolean;
   /**
    * ready 뒤 주기 재프로브. 서비스마다 하나만 돈다 — 두 갈래로 돌면 겹친 프로브가 순서 없이 끝나, 늦게 끝난
-   * 옛 degraded 판정이 그 뒤의 ok 판정을 덮어쓸 수 있다. 지금은 restartService를 사이에 둔
-   * 프로브가 이 규칙을 깬다(#189-20, supervisor.test.ts의 it.fails).
+   * 옛 degraded 판정이 그 뒤의 ok 판정을 덮어쓸 수 있다. 끄는 것은 stopProbes 하나로만 한다.
    */
   healthTimer: NodeJS.Timeout | null;
+  /**
+   * 재프로브 세대. stopProbes가 올린다 — 타이머는 끌 수 있어도 이미 await 중인 프로브는 못 멈추므로,
+   * 그 프로브가 깨어나 세대가 바뀐 것을 보면 아무것도 적지 않고 루프도 잇지 않는다. result 대조로는
+   * 모자라다: restartService의 정지 실패 분기는 **같은** result를 되돌려 놓는다(#189-4).
+   */
+  probeEpoch: number;
   budgetTimer: NodeJS.Timeout | null;
   /**
    * 예약된 백오프 재시작. restartService가 이것도 끈다 — 사람이 지금 다시 띄우는데 몇 초 뒤
@@ -181,6 +186,7 @@ export function createSupervisor(
         result: null,
         everReady: false,
         healthTimer: null,
+        probeEpoch: 0,
         budgetTimer: null,
         restartTimer: null,
         inFlight: null,
@@ -355,8 +361,16 @@ export function createSupervisor(
     });
   }
 
+  /** 재프로브를 멈춘다 — 예약된 타이머를 끄고, await 중인 프로브의 결과는 버리게 한다. */
+  function stopProbes(rt: Runtime): void {
+    disarm(rt.healthTimer);
+    rt.healthTimer = null;
+    rt.probeEpoch += 1;
+  }
+
   async function probeHealth(rt: Runtime, intervalMs: number): Promise<void> {
     const result = rt.result;
+    const epoch = rt.probeEpoch;
     if (stopping || result === null) return;
     let r: ReadinessResult;
     try {
@@ -366,7 +380,8 @@ export function createSupervisor(
       r = { kind: "failed", detail: CAUSES.healthProbeThrew.text(reason(e)) };
     }
     // await 사이에 종료가 지나갔을 수 있다. 그 뒤의 set은 이미 내려간 서비스를 되살려 적는다.
-    if (stopping || rt.result === null) return;
+    // 재시작이 지나갔으면 세대가 바뀌었다 — 옛 판정을 새 기동(또는 되돌린 참조)에 적지 않는다.
+    if (stopping || rt.result === null || rt.probeEpoch !== epoch) return;
     if (!applyReadiness(rt.spec.id, r)) {
       const detail = r.kind === "failed" ? r.detail : CAUSES.notAnswering.text;
       set(rt.spec.id, { health: "degraded", detail });
@@ -452,8 +467,7 @@ export function createSupervisor(
     if (stopping) return false;
     // 두 번째 bring은 첫 핸들의 유일한 참조인 rt.result를 덮어써 그 프로세스를 영원히 놓친다 (P2-C4).
     if (rt.result !== null) return rt.status.process === "running";
-    disarm(rt.healthTimer);
-    rt.healthTimer = null;
+    stopProbes(rt);
     disarm(rt.budgetTimer);
     rt.budgetTimer = null;
 
@@ -616,8 +630,7 @@ export function createSupervisor(
       // 이 아래 세 줄이 **새 인스턴스**를 failed로 적고 그 유일한 참조(rt.result)를 지운 뒤 백오프
       // 재시작까지 건다 — 사람이 부른 재시작 한 번이 아무도 못 찾는 자식 하나를 남긴다.
       if (rt.result?.handle !== handle) return;
-      disarm(rt.healthTimer);
-      rt.healthTimer = null;
+      stopProbes(rt);
       disarm(rt.budgetTimer);
       rt.budgetTimer = null;
       set(rt.spec.id, {
@@ -753,8 +766,7 @@ export function createSupervisor(
     if (stopping) return;
     // 기다리는 동안 채택·stand-down이 정해졌을 수 있다.
     if (refuse()) return;
-    disarm(rt.healthTimer);
-    rt.healthTimer = null;
+    stopProbes(rt);
     disarm(rt.budgetTimer);
     rt.budgetTimer = null;
     disarm(rt.restartTimer);

@@ -7,7 +7,7 @@ import { bundleTreeOfInterpreter, knownBundleDirs, pythonBinaries, PY_MINOR } fr
  * `ps eww`는 SIP 때문에 남의 env를 주지 않는다.
  *
  * 네 조건의 분담:
- *  - `parseDamwhaProcesses`가 **조건 1·2**로 목록에 넣는다 — argv[0]이 절대 경로이고 basename이
+ *  - `parseDamwhaScan`이 **조건 1·2**로 목록에 넣는다 — argv[0]이 절대 경로이고 basename이
  *    `python3.12`, `-m` 다음 토큰이 우리 모듈 셋 중 하나. 이 둘이 `grep --run-id=…`·`zsh -c "…"`·
  *    `uv run …` 같은 줄을 거른다(run-id만 보면 그런 줄이 걸린다).
  *  - `classify`가 **조건 3·4**로 딱지를 붙인다 — argv[0]이 담화 번들 트리(아는 트리, 또는 그 모양)인가, run-id가 있는가.
@@ -285,10 +285,6 @@ export function parseDamwhaScan(psText: string, trees: readonly KnownTree[]): Da
   return { processes, unreadable };
 }
 
-/** 조건 1·2를 만족하고 읽을 수 있는 줄. 읽을 수 없는 우리 줄까지 봐야 하는 쪽은 `parseDamwhaScan`을 쓴다. */
-export function parseDamwhaProcesses(psText: string, trees: readonly KnownTree[]): DamwhaProcess[] {
-  return parseDamwhaScan(psText, trees).processes;
-}
 
 export type ProcessKind = "mine" | "orphan" | "external";
 
@@ -373,8 +369,9 @@ export interface ReapEntry {
  *
  * 자손은 표식이 없어도 함께 내린다 — 증명된 고아의 자손이라는 계보가 곧 소유의 증거다(A층의
  * stopWorkerProcess도 자손을 SIGKILL한다). 스펙 §6.5 처분표의 "`LENS_LLM_SERVER_BIN` 서버는 손대지 않는다"는
- * **맨 위에서 알아보는** 규칙이라, 고아 `--once` 아래에 뜬 그 서버는 여기서 함께 내려간다 (판정 R-7i). 판독이
- * 대상과 다른 딱지로 가른 pid만은 자손이어도 건드리지 않는다.
+ * **맨 위에서 알아보는** 규칙이라, 고아 `--once` 아래에 뜬 그 서버는 여기서 함께 내려간다 (판정 R-7i). worker
+ * 재시작 회수의 `--once` 아래 이번 실행 서버도 같다(#189-1). 판독이 대상과 다른 딱지로 가른 pid만은 자손이어도
+ * 건드리지 않는다.
  */
 async function signalOrder(
   roots: readonly DamwhaProcess[],
@@ -425,9 +422,10 @@ export interface ReapPlan {
   target: Exclude<ProcessKind, "external">;
   words: ReapWords;
   /**
-   * 딱지가 맞아도 이 술어가 거짓이면 **건드리지 않는다**(untouchable). worker 재시작이
-   * 이번 실행의 `--once` 자식만 거두기 위한 좁힘이다 — 같은 run-id의 supervisor 자신과
-   * embed는 재시작 절차가 따로 다룬다.
+   * 딱지가 맞아도 이 술어가 거짓이면 **맨 위로 고르지 않는다**. worker 재시작이 이번 실행의 `--once` 자식만 거두기
+   * 위한 좁힘이다 — 같은 run-id의 supervisor 자신과 embed는 재시작 절차가 따로 다룬다. 고른 대상의 **자손**이면
+   * 술어와 상관없이 함께 내린다: `--once` 아래의 이번 실행 `llm_entry`가 그렇다(#189-1). 그 둘은 `--once`의
+   * 자손이 아니라 영향이 없다.
    */
   only?(p: DamwhaProcess): boolean;
 }
@@ -496,7 +494,8 @@ export async function reapByKind(d: ReapDeps, plan: ReapPlan, signalled: ReapEnt
       targets.push(p);
       continue;
     }
-    untouchable.add(p.pid);
+    // `only`에서 빠진 같은 딱지는 맨 위로 고르지 않을 뿐, 대상의 자손이면 함께 내린다(#189-1) — 다른 딱지만 막는다.
+    if (kind !== plan.target) untouchable.add(p.pid);
     const line = words.bystander(p, kind);
     if (line !== null) say(line);
   }
@@ -608,9 +607,12 @@ export async function reapOrphans(d: ReapDeps): Promise<{ reaped: number[] } | {
  * 정말 살아 있는 것만 센다.
  */
 export async function survivingOrphans(d: Pick<ReapDeps, "ps" | "trees" | "runId" | "exists">): Promise<number[]> {
-  return parseDamwhaProcesses(await d.ps(), d.trees)
-    .filter((p) => classify(p, d.runId) === "orphan" && d.exists(p.pid))
-    .map((p) => p.pid);
+  // 첫 스캔(reapByKind)과 같은 기준이다 — 빈 출력과 읽을 수 없는 우리 줄은 "생존자 없음"이 아니라 증명 실패다(#189-7).
+  const text = await d.ps();
+  if (psRows(text).length === 0) throw new Error("ps 출력에 프로세스가 하나도 없어요");
+  const scan = parseDamwhaScan(text, d.trees);
+  if (scan.unreadable.length > 0) throw new Error(`읽을 수 없는 줄이 있어요 — pid ${scan.unreadable.map((r) => r.pid).join(", ")}`);
+  return scan.processes.filter((p) => classify(p, d.runId) === "orphan" && d.exists(p.pid)).map((p) => p.pid);
 }
 
 const OWN_ONCE_PLAN: ReapPlan = {
