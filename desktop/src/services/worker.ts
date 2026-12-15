@@ -72,7 +72,6 @@ export function makeReadinessWatch(): ReadinessWatch {
 export interface WorkerDeps {
   /** 외부 supervisor의 pid들. Task 4의 parseWorkerProcesses가 채운다. */
   listExternal(): Promise<number[]>;
-  /** 테스트 주입용. launch()가 그대로 launchPython에 넘긴다 — 기본은 실제 child_process.spawn. */
   spawnFn?: SpawnFn;
   /**
    * 종료 절차. Task 11의 stopWorkerProcess를 main.ts가 넘긴다.
@@ -131,7 +130,6 @@ export function workerSpec(deps: WorkerDeps): ServiceSpec {
         // 자르면 줄바꿈 없는 한 줄이 상한 없이 화면에 오른다.
         return { kind: "failed", detail: exitCauseBlock(handle.stderrTail()) };
       }
-      // 이 spec의 launch()가 만든 핸들만 여기로 온다. 감시가 없으면 준비를 증명할 근거도 없다.
       const state = watches.get(handle)?.state() ?? "not-ready";
       if (state === "degraded") {
         // "자동으로 복구됩니다"는 shell-hints.ts의 DEGRADED_HINT가 붙인다.

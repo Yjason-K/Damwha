@@ -20,9 +20,7 @@ export function systemAudioHelperPath(bundleDir: string): string {
   return path.join(bundleDir, SYSTEM_AUDIO_HELPER);
 }
 
-/** READY까지의 상한. */
 export const READY_TIMEOUT_MS = 5_000;
-/** stdin을 닫은 뒤 스스로 끝나기를 기다리는 시간. 넘기면 SIGTERM, 다시 넘기면 SIGKILL. */
 export const STOP_GRACE_MS = 1_000;
 
 export interface SystemAudioSession {

@@ -16,8 +16,6 @@ export interface OwnListenerDeps {
 }
 
 /**
- * 이 리스너들 중 하나라도 우리 것인가.
- *
  * `pid === childPid`를 함께 보는 이유는 descendants(root)가 root를 빼고 돌려주기 때문이다.
  * packaged에서는 자식(utilityProcess 헬퍼)이 리스너 **자신**이라 이 항이 없으면 우리가 띄운
  * API를 남의 것으로 보고 영영 준비되지 않는다. dev에서는 자식이 pnpm이고 실제 리스너는

@@ -7,12 +7,10 @@ import { embeddedDatabaseUrl, pgLayout } from "../services/postgres/layout";
 import type { LaunchContext } from "../services/types";
 import type { UiLanguage } from "../i18n/locale";
 
-/** 자식 API에 넣을 환경변수. 값은 항상 문자열이다. */
 export type ApiEnv = Record<string, string>;
 
 export interface LoadedConfig {
   env: ApiEnv;
-  /** config.json을 이번 실행에서 만들었으면 true */
   created: boolean;
   /** 화면에 보일 경고. 사람이 적은 값을 앱이 쓰지 않았을 때. */
   warning?: string;
@@ -82,7 +80,6 @@ export function defaultConfig(_userDataDir: string): ApiEnv {
 const LOOPBACK = "127.0.0.1";
 
 interface AppOwnedKey {
-  /** 경고 문구의 "왜". */
   rule: string;
   /** 값을 경고에 싣지 않는다. 그 문구는 화면과 supervisor.log에 남는다. */
   secret?: true;
@@ -263,8 +260,6 @@ export function childEnv(
   ctx: LaunchContext,
   inherited: Record<string, string | undefined> = process.env,
 ): Record<string, string> {
-  // 상속분에서 HF 토큰 키(HF_TOKEN_ENV_KEYS)를 제거한다. 앱은 토큰을 쓰지 않는다 — 셸 토큰이 남으면
-  // 번들이 없을 때의 hub 폴백이 조용히 성공해 설치가 깨진 것을 가린다(스펙 2026-09-30 §5.1).
   const rest = { ...inherited };
   for (const key of HF_TOKEN_ENV_KEYS) delete rest[key];
   return { ...sanitizeChildEnv({ ...rest, ...ctx.env }), ...appOwnedChildEnv(ctx) };
@@ -347,21 +342,15 @@ export function launchEnv(
   return { env, baseline: withoutDbKeys(cfg.env) };
 }
 
-/** 파일과 실행 중인 값이 다르지만 **바꾸지 않은** 키. 앱을 다시 켜야 반영된다. */
 export interface RestartOnlyKey {
   key: string;
-  /** config.json이 지금 말하는 값. */
   file: string;
-  /** 살아 있는 감독자가 쓰고 있는 값. */
   live: string;
 }
 
 export interface EnvRefresh {
-  /** 살아 있는 env에 실제로 얹은 키. */
   changed: string[];
-  /** 파일에서 사라져 살아 있는 env에서도 지운 키. */
   removed: string[];
-  /** 파일이 바꾸라고 했지만 실행 중에는 바꿀 수 없는 키. */
   needsRestart: RestartOnlyKey[];
 }
 
@@ -533,7 +522,6 @@ export function loadConfig(userDataDir: string): LoadedConfig {
       continue;
     }
     if ((DB_ENV_KEYS as readonly string[]).includes(key)) {
-      // 모드가 정한다. 여기서는 옛 키 판정을 위해 파일 값만 기억한다.
       if (typeof value === "string") fileDb[key as (typeof DB_ENV_KEYS)[number]] = value;
       continue;
     }

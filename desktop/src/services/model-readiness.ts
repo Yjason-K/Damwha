@@ -32,7 +32,6 @@ export const MODEL_READINESS_KEY = "model_readiness";
 export const EMBED_WRITER = "embed";
 
 export interface ReadinessEntry {
-  /** `entries` 맵의 key. HF repo id다. */
   key: string;
   state: "downloading" | "ready" | "failed";
   bytesDone: number;
@@ -159,7 +158,6 @@ export function isStalled(e: ReadinessEntry, now: number, stallMs: number = STAL
  */
 const CODE_SHAPE = /^([a-z][a-z0-9_]{0,63}): (.*)$/s;
 
-/** `error`에서 사람이 읽을 부분. 코드가 없으면 원문 그대로다. */
 export function readinessErrorMessage(error: string | null): string {
   if (error === null) return "";
   return CODE_SHAPE.exec(error)?.[2] ?? error;

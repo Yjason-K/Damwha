@@ -22,7 +22,6 @@ export function parsePostmasterPid(text: string): PostmasterPid | null {
 }
 
 export interface ProcessInfo {
-  /** `ps -o comm=` — 실행 파일 경로. */
   comm: string;
   /** `ps -o args=` — 인자를 공백으로 이은 한 줄. PGDATA의 공백은 그대로 나온다. */
   args: string;

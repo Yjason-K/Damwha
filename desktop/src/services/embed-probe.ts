@@ -68,7 +68,6 @@ export async function probeEmbedContract(
       deadline,
     ]);
   } catch {
-    // 연결 거부·JSON 파싱 실패·fetchImpl의 동기 예외는 전부 "거기 쓸 만한 게 없다"와 같다.
     return { kind: "absent" };
   } finally {
     clearTimeout(timer);

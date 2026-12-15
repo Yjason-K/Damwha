@@ -1,12 +1,9 @@
 /**
- * 앱이 띄운 자식 프로세스 하나. API·worker·embed·postmaster·Vite 런처가 모두 이 모양을 돌려주고, 감독자는 서비스
- * 종류를 모른 채 이것만 본다(services/types.ts의 ServiceHandle). Phase 1의 API 핸들에서 시작한 모양이라 아래 주석이
- * NestJS를 예로 든다.
+ * Phase 1의 API 핸들에서 시작한 모양이라 아래 주석이 NestJS를 예로 든다.
  */
 export interface ProcessHandle {
   readonly pid: number | undefined;
   alive(): boolean;
-  /** 실패 화면에 올릴 stderr 꼬리. 사람이 읽을 마지막 줄이 여기서 나온다. */
   stderrTail(): string;
   /**
    * stdout 꼬리. NestJS 기본 ConsoleLogger는 `.error()`만 stderr로 보내고

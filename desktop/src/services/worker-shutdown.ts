@@ -20,9 +20,7 @@ export interface StopWorkerOptions {
    *   "기다린다"와 "물을 데가 없다"를 겸할 수 없는 이유다.
    */
   onGraceExpired?(id: ServiceId): Promise<boolean>;
-  /** 테스트가 폴링 횟수를 묶는다. */
   maxWaits?: number;
-  /** 주어진 pid 중 아직 살아 있는 것을 돌려준다. 안 주면 아래 기본 구현을 쓴다. */
   stillAlive?(pids: number[]): Promise<number[]>;
   /**
    * 호출자가 **진입 전에**, supervisor가 아직 살아 있던 시점에 찍어 둔 자손 집합.
@@ -54,16 +52,12 @@ export interface StopWorkerOptions {
  * 존재 이유 전부이기 때문이다 (types.ts의 StopOutcome.detail 주석).
  */
 export const STOP_DETAIL = {
-  /** 신호를 보냈는데도 살아 있는 것이 있다. */
   orphans: "종료 신호를 보냈지만 아직 살아 있는 프로세스가 있어요.",
-  /** ps를 못 읽었다. 남은 것이 있는지 **없는지도** 모른다. */
   unverifiable: "프로세스 목록을 읽지 못해서, 남은 것이 있는지 확인하지 못했어요.",
   /** 물어볼 사람이 없어 강제로 올리지 않았다 (기동 실패 정리 경로). 화면에는 닿지 않는다. */
   unattended:
     "강제 종료 여부를 물을 수 있는 사람이 없어서 그대로 두었어요. 작업 처리기는 종료 신호를 받았으니 안전한 지점에 닿으면 스스로 끝납니다.",
-  /** supervisor가 먼저 죽었고, 그 자식이 아직 살아 있다. */
   diedFirst: "작업 처리기가 먼저 종료돼서, 그 아래에 있던 프로세스가 남았어요.",
-  /** supervisor가 먼저 죽었고, 우리는 그 자식을 본 적이 없다. */
   diedUnseen:
     "작업 처리기가 이미 종료된 뒤라, 그 아래에 남은 프로세스가 있는지 확인할 방법이 없었어요.",
 } as const;

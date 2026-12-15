@@ -131,7 +131,6 @@ export function spawnPostmaster(o: PostmasterLaunch): ServiceHandle {
   };
 }
 
-/** 그 pid가 살아 있나. 신호 0은 존재만 묻는다. */
 export function processExists(pid: number): boolean {
   try {
     process.kill(pid, 0);
@@ -165,7 +164,6 @@ export async function psInfo(pid: number): Promise<ProcessInfo | null> {
   return args === null ? null : { comm, args };
 }
 
-/** 이전 실행이 남긴 postmaster(우리 자식이 아니다)를 내린다. */
 export function stopOrphanPostmaster(pid: number, fastGraceMs: number, immediateGraceMs: number): Promise<PostmasterStopResult> {
   return stopPostmaster(pid, fastGraceMs, immediateGraceMs, {
     signal: (p, sig) => {

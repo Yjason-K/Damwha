@@ -55,7 +55,6 @@ export interface MigrationGateDeps {
   layout: PgLayout;
   log(line: string): void;
   now?: () => Date;
-  /** 그때 data/.damwha-generation의 snapshot (Phase 6b-2 스펙 §8). 없으면 null. */
   generation?: () => string | null;
 }
 
@@ -95,7 +94,6 @@ function logRunnerOutput(deps: MigrationGateDeps, r: ToolResult): void {
 
 /** pg DatabaseError의 원인 줄. `error: relation "x" does not exist`처럼 서두에 온다. */
 const ERROR_LINE = /^\s*(?:error|[A-Za-z]*Error)(?:\s*\[[^\]]*\])?:\s.*/;
-/** DETAIL:·HINT: 같은 psql류 이어붙임 줄. 원인 줄 바로 다음일 때만 함께 보여준다. */
 const CONTINUATION_LINE = /^\s*(?:DETAIL|HINT):/;
 
 /**
@@ -125,7 +123,6 @@ function removeOwned(file: string, pattern: RegExp, log: (line: string) => void)
   log(`마이그레이션 게이트: 지웠다 — ${file}`);
 }
 
-/** sidecar의 generation. 없거나 못 읽거나 null이면 null — 그 덤프는 고정 대상이 아니다. */
 function sidecarGeneration(file: string): string | null {
   try {
     const v = JSON.parse(fs.readFileSync(file, "utf8")) as { generation?: unknown };

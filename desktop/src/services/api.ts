@@ -36,7 +36,6 @@ export function migrationCheckSkipped(stdout: string): boolean {
 }
 
 export interface ApiDeps {
-  /** Phase 1의 소유 증명. main.ts가 그대로 넘긴다. */
   verifyOwnListener(port: number, pid: number | undefined): Promise<boolean>;
   isPortOccupied(port: number): Promise<boolean>;
   onPendingMigrations(info: { count: number; names: string }): void;
@@ -82,7 +81,6 @@ export function createMigrationCheckWatch(log: (line: string) => void) {
       skipped.add(handle);
       log(MIGRATION_CHECK_SKIPPED_LOG);
     },
-    /** 지금 API 핸들이 검사를 건너뛴 기동인가. 핸들이 없으면(안 떴다·죽었다) 아니다. */
     skippedFor(handle: ServiceHandle | null | undefined): boolean {
       return handle !== null && handle !== undefined && skipped.has(handle);
     },
@@ -177,7 +175,6 @@ export function apiSpec(deps: ApiDeps): ServiceSpec {
 
       for (let i = 0; i < MAX_PORT_ATTEMPTS; i += 1) {
         const candidate = await choosePort(base, i);
-        // 메커니즘 (a): 스폰 전 사전 점검 (Phase 1 §6.4).
         if (await deps.isPortOccupied(candidate)) continue;
 
         // 기동마다 새 nonce — 재시작 뒤에도 옛 api.json이 새 API를 가리키는 일이 없다.

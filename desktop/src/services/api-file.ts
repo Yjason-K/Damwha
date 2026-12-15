@@ -23,7 +23,6 @@ export const API_FILE_FIELDS = ["port", "app_pid", "instance", "version"] as con
 
 export const API_FILE_NAME = "api.json";
 
-/** 테스트가 가짜를 꽂을 수 있게 쓰는 fs 조각. 기본은 fs/promises다. */
 export interface ApiFileFs {
   writeFile(file: string, data: string, options: { mode: number }): Promise<void>;
   rename(from: string, to: string): Promise<void>;
@@ -78,7 +77,6 @@ export function createApiFileSync(opts: {
   pid: number;
   version: string;
   fs?: ApiFileFs;
-  /** 쓰기·지우기 실패를 남길 곳(main.ts의 supervisor.log). 없으면 조용하다. */
   log?: (line: string) => void;
 }) {
   let published: string | null = null;

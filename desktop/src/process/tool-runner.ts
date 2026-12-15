@@ -32,7 +32,6 @@ export interface ToolOptions {
   cwd?: string;
   deadlineMs?: number;
   signal?: AbortSignal;
-  /** SIGTERM 뒤 SIGKILL까지. */
   killGraceMs?: number;
   spawnFn?: SpawnFn;
 }

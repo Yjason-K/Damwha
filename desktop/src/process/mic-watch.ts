@@ -17,7 +17,6 @@ export function micWatchHelperPath(bundleDir: string): string {
   return path.join(bundleDir, MIC_WATCH_HELPER);
 }
 
-/** stdin을 닫은 뒤 스스로 끝나기를 기다리는 시간. 넘기면 SIGTERM, 다시 넘기면 SIGKILL. */
 export const STOP_GRACE_MS = 1_000;
 
 export type MicWatchEvent =

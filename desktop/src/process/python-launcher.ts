@@ -8,7 +8,6 @@ import type { SpawnFn } from "./tool-runner";
 
 export interface PythonLaunchOptions {
   ctx: LaunchContext;
-  /** `-m` 뒤의 모듈. `"damwha_worker"` | `"damwha_worker.embed_service"`. */
   module: string;
   /** 모듈 뒤에 붙는 인자. `--run-id`는 런처가 **맨 뒤에** 붙인다. */
   args?: readonly string[];
@@ -19,7 +18,6 @@ export interface PythonLaunchOptions {
    * detached를 지워도, 'error' 리스너를 지워도 당시 테스트 전부가 그대로 통과했다). 기본은 실제 spawn.
    */
   spawnFn?: SpawnFn;
-  /** stderr 청크를 싱크와 같은 순서로 받는다. worker의 ReadinessWatch가 여기 붙는다. */
   onStderr?: (text: string) => void;
 }
 

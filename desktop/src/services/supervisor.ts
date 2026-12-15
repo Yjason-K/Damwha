@@ -15,13 +15,10 @@ import type {
 } from "./types";
 
 export interface SupervisorHooks {
-  /** 상태가 바뀔 때마다 부른다. 화면 갱신이 여기에 붙는다. */
   onStatus?(statuses: ServiceStatus[]): void;
-  /** 감독자 자신의 판단 기록. supervisor.log가 여기로 온다. */
   log?(line: string): void;
   readyTimeoutMs?: number;
   readyIntervalMs?: number;
-  /** 재시작 예산을 돌려주는 안정 창. 기본값은 분 단위라 테스트가 줄이려고 열어 둔다. */
   stableResetMs?: number;
   /**
    * `app_setting.model_readiness` 행을 **날것 그대로** 돌려준다 (스펙 §6.9). 배선은 main.ts가
@@ -53,9 +50,7 @@ const DEFAULT_READY_INTERVAL_MS = 400;
  * 만족한다 — 플래핑은 창을 못 넘고, 진짜 복구는 넘는다.
  */
 const DEFAULT_STABLE_RESET_MS = 60_000;
-/** bring()이 준비 못 한 자식을 치울 때 주는 유예. */
 const CLEANUP_GRACE_MS = 5_000;
-/** model_readiness를 다시 읽는 최소 간격. 근거는 SupervisorHooks.readinessPollMs. */
 export const DEFAULT_READINESS_POLL_MS = 2_000;
 /**
  * restartService가 **plan에 싣는** 유예. 실제로 기다리는 시간이 이것이라는 뜻은 아니다 —
@@ -137,7 +132,6 @@ interface Runtime {
   everReady: boolean;
   /** ready 뒤 주기 재프로브. 서비스마다 하나만 돈다. */
   healthTimer: NodeJS.Timeout | null;
-  /** 안정 창이 지나면 재시작 예산을 돌려주는 타이머. */
   budgetTimer: NodeJS.Timeout | null;
   /**
    * 예약된 백오프 재시작. restartService가 이것도 끈다 — 사람이 지금 다시 띄우는데 몇 초 뒤
@@ -238,8 +232,6 @@ export function createSupervisor(
    * worker 쪽 writer는 **이번 실행의 `WORKER_ID`**다. 그 값을 자식 env에 싣는 것도 `ctx.env`이고
    * (config.ts의 `childEnv`가 `{...ctx.env}`로 펼친다 — 값 자체는 `withAppOwned`의 `RUN_WORKER_ID`),
    * 여기서도 같은 자리에서 읽는다. 두 곳이 갈리면 감독자가 자기 worker의 다운로드를 남의 것으로 본다.
-   *
-   * postgres·api는 모델을 받지 않으므로 null이다 — 리더를 부르지도 않는다.
    */
   function readinessWriter(id: ServiceId): string | null {
     if (id === "embed") return EMBED_WRITER;
@@ -286,7 +278,6 @@ export function createSupervisor(
     const intervalMs = hooks.readyIntervalMs ?? DEFAULT_READY_INTERVAL_MS;
     const pollMs = hooks.readinessPollMs ?? DEFAULT_READINESS_POLL_MS;
     const writer = readinessWriter(rt.spec.id);
-    /** 유예를 **실제로 소모한** 시간의 누적. 다운로드 중인 구간은 여기 들어오지 않는다. */
     let spent = 0;
     let lastTick = Date.now();
     let downloadingNow = false;
@@ -300,8 +291,6 @@ export function createSupervisor(
       // 이미 stopped로 적었으므로 덧쓰지 않는다.
       const result = rt.result;
       if (stopping || result === null) return false;
-      // 프로세스가 있는 서비스는 죽으면 더 기다릴 이유가 없다. 핸들이 없는 서비스
-      // (postgres 컨테이너, 채택한 외부 인스턴스)는 이 검사를 건너뛴다.
       if (result.handle !== null && !result.handle.alive()) {
         set(rt.spec.id, {
           process: "failed",
@@ -557,7 +546,6 @@ export function createSupervisor(
     log(`${id}: 준비 못 한 자식이 내려가지 않아 참조를 쥔다 — ${lines.join(" / ")}`);
     if (handle === null) return;
     handle.onExit(() => {
-      // 종료가 지나갔으면 stopAll이 이미 이 참조를 다뤘다.
       if (stopping || rt.result?.handle !== handle) return;
       rt.result = null;
       set(id, { cleaningUp: undefined });
@@ -608,7 +596,7 @@ export function createSupervisor(
     });
   }
 
-  /** ready 뒤 자식이 죽는 것을 감시한다. degraded는 여기 오지 않는다 — 프로세스는 살아 있다. */
+  /** ready 뒤 자식이 죽는 것을 감시한다. */
   function watchForDeath(rt: Runtime): void {
     const handle = rt.result?.handle;
     if (handle === null || handle === undefined) return;
@@ -619,7 +607,6 @@ export function createSupervisor(
       // 이 아래 세 줄이 **새 인스턴스**를 failed로 적고 그 유일한 참조(rt.result)를 지운 뒤 백오프
       // 재시작까지 건다 — 사람이 부른 재시작 한 번이 아무도 못 찾는 자식 하나를 남긴다.
       if (rt.result?.handle !== handle) return;
-      // 죽은 프로세스에 계속 물어볼 이유가 없다. 재기동한 bring이 새로 건다.
       disarm(rt.healthTimer);
       rt.healthTimer = null;
       disarm(rt.budgetTimer);
@@ -707,8 +694,6 @@ export function createSupervisor(
    * `retry()`로는 안 된다. 그쪽의 needsRetry는 `process !== "running" || result === null`이라
    * **살아 있는 서비스를 건너뛴다**. 상태 창의 버튼이 필요한 것은 정확히 그 반대다 — 살아 있지만
    * 멈춘(예: 모델 받기가 무진행) 서비스를 내렸다가 다시 띄운다.
-   *
-   * 감독자 객체의 **메서드**다. 자유 함수로 만들 수 없다 — 클로저의 runtimes·bring이 필요하다.
    *
    * 거부는 던지지 않는다. 까닭은 supervisor.log에 남는다.
    */
@@ -830,14 +815,12 @@ export function createSupervisor(
     }
   }
 
-  /** 기동 시퀀스 본문. 게이트 의미(실패하면 뒤를 띄우지 않는다)는 여기 한 곳에만 있다. */
   async function runFrom(list: readonly ServiceSpec[]): Promise<void> {
     for (const spec of list) {
       const rt = runtimes.get(spec.id)!;
       // failed로 고정된 서비스는 예산을 다 썼다. 사람이 다시 시도했으니 예산도 새로 준다.
       if (rt.status.restarts !== 0 && rt.status.process !== "running") set(spec.id, { restarts: 0 });
       if (!spec.gate) {
-        // 배경으로 돌린다. 실패해도 기동 전체를 멈추지 않는다.
         background(spec);
         continue;
       }

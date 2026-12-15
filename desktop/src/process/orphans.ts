@@ -154,7 +154,6 @@ export function splitPsArgs(
   return [candidate, ...tokens(args.slice(cut))];
 }
 
-/** 조건 1. */
 function isBundledInterpreterName(argv0: string): boolean {
   return argv0.startsWith("/") && basename(argv0) === INTERPRETER;
 }
@@ -197,7 +196,6 @@ function under(root: string, p: string): boolean {
   return p.startsWith(root.endsWith("/") ? root : `${root}/`);
 }
 
-/** `a`가 `b`의 비어 있지 않은 **진부분** 접두사인가. */
 function properPrefix(a: string, b: string): boolean {
   return a !== "" && a !== b && b.startsWith(a);
 }
@@ -225,7 +223,6 @@ function cutFlag(rest: readonly string[]): boolean {
 }
 
 export interface DamwhaScan {
-  /** 조건 1·2를 만족하고 읽을 수 있는 줄. */
   processes: DamwhaProcess[];
   /**
    * **아는 트리의 인터프리터 줄인데 읽을 수 없는 것** — 잘렸거나 망가진 줄. 조용히 빼면 그 고아가 "없음"으로
@@ -328,7 +325,6 @@ export interface ReapDeps {
    * SIGKILL한다. 던지는 규칙은 `kill`과 같다. 기동 정리와 종료 회수가 모두 이 모드를 쓴다(판정 R-7e).
    */
   terminate?(pid: number): void;
-  /** 유예 동안의 폴 간격 대기. 없으면 실제 타이머. 테스트가 시간을 대신 흘린다. */
   sleep?(ms: number): Promise<void>;
 }
 
@@ -344,7 +340,6 @@ const KILL_CHECKS = 10;
 
 const realSleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
-/** 예외를 로그 한 줄의 까닭으로. 종료 회수(app/reap-on-quit.ts)도 이것을 쓴다. */
 export function reasonOf(e: unknown): string {
   return e instanceof Error ? e.message : String(e);
 }
@@ -360,7 +355,6 @@ function argsByPid(psText: string): Map<number, string> {
   return new Map(psRows(psText).map((r) => [r.pid, r.args]));
 }
 
-/** 로그 한 줄에 싣는 프로세스의 정체 — pid·모듈·`--once`·run-id. */
 export function processLabel(p: DamwhaProcess): string {
   return `pid ${p.pid} ${p.module}${p.once ? " --once" : ""} (run-id ${p.runId ?? "없음"})`;
 }

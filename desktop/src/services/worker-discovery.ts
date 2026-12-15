@@ -136,11 +136,7 @@ function readsAsSupervisor(args: string, interpreters: readonly string[]): boole
  * `descendantPids(root)`는 frontier를 `[root]`로 시작해 **자식만** result에 넣으므로
  * root 자신은 반환값에 들어 있지 않다. `verifyOwnListener`도 그것을
  * 알고 호출부에서 root를 도로 합친다 — `pid === childPid || descendants.has(pid)`
- * (process/own-listener.ts). 이 함수의 호출부(Task 12)도 똑같이 해야 한다:
- *
- *     const ours = await descendantPids(handle.pid);
- *     ours.add(handle.pid);        // ← 이 줄이 없으면 런처 root가 안 빠진다
- *     parseWorkerProcesses(psText, ours);
+ * (process/own-listener.ts). 이 함수의 호출부(Task 12)도 똑같이 해야 한다.
  *
  * 지금은 root가 uv라서 위 허용 목록이 어차피 걸러 주지만 그것은 우연이다. 앱이 python을
  * 직접 spawn하는 순간(Phase 4의 번들 런타임) root 자신이 supervisor 줄이 되고, 그때
@@ -167,12 +163,7 @@ export function parseWorkerProcesses(
 }
 
 export interface WorkerScanDeps {
-  /** `ps -axwwo pid,args`의 출력 (process/process-tree.ts의 psArgs). */
   ps(): Promise<string>;
-  /**
-   * 앱이 정확히 아는 번들 인터프리터 경로들 (process/orphans.ts의 knownTrees). 공백 든 설치 경로를
-   * 접두사로 잘라 읽는 데 쓴다 — 판정은 바꾸지 않는다.
-   */
   interpreters: readonly string[];
   /** 우리가 띄운 worker 런처의 pid. 아직 안 띄웠으면 undefined. */
   ownPid(): number | undefined;

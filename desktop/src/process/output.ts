@@ -7,13 +7,11 @@ const TAIL_LIMIT = 8_000;
 export interface SinkOptions {
   maxBytes?: number;
   generations?: number;
-  /** 회전의 파일 작업 — 테스트가 실패를 흉내 낸다. */
   io?: RotateIo;
 }
 
 /**
- * 자식의 stdout·stderr 싱크. 로그 파일에 쓰고, 판정과 화면에 쓸 꼬리를 스트림별로 쌓는다. API·worker·embed·postmaster
- * 런처가 같은 싱크를 쓴다 — 두 스트림을 나누는 규칙이 런처마다 갈라지지 않게 한곳에 둔다.
+ * 자식의 stdout·stderr 싱크. 로그 파일에 쓰고, 판정과 화면에 쓸 꼬리를 스트림별로 쌓는다.
  *
  * 파일 쓰기는 **동기**(O_APPEND fd + writeSync)다 (이슈 107 DCS-9). 앱은 몇 주씩 떠 있으므로 실행 중에 크기 상한에서
  * 돌려야 하는데, 비동기 WriteStream은 열림·버퍼 비우기가 뒤에 일어나 end() 직후의 rename이 순서를 깨거나 내용을

@@ -8,17 +8,13 @@ import { makeSink, sinkTails } from "../process/output";
 import type { ForkFn, SpawnFn } from "../process/tool-runner";
 
 export interface LaunchOptions {
-  /** packaged면 Resources/api/dist/main.js. dev에서는 쓰이지 않는다. */
   entry: string;
   cwd: string;
   env: ApiEnv;
-  /** 있으면 stdout·stderr를 여기에도 쓴다. */
   logFile?: string;
-  /** launchDev의 스폰. 없으면 child_process.spawn — 테스트가 자식이 받는 env를 본다. */
   spawnFn?: SpawnFn;
   /** launchPackaged의 fork — main.ts가 electron utilityProcess.fork를 넘긴다. launchDev는 쓰지 않는다. */
   forkFn?: ForkFn;
-  /** 이 기동의 nonce — API가 /api/health에 되돌려 준다 (api-file.ts). */
   instance: string;
   /** 번들된 `damwha` 런처. 없으면(dev에서 빌드 안 함) null. */
   cliLauncher: string | null;
@@ -121,7 +117,6 @@ export function launchPackaged(options: LaunchOptions & { forkFn: ForkFn }): Pro
   const child: UtilityProcess = options.forkFn(options.entry, [], {
     cwd: options.cwd,
     stdio: "pipe",
-    // 상속 env·HF_TOKEN 제외·HOST 고정 — 그 이유는 apiChildEnv에 있다. launchDev와 같은 함수다.
     env: apiChildEnv(options.env, "packaged", process.env, options),
   });
   // utilityProcess.pid는 fork() 직후 undefined이고 'spawn'에서야 채워진다(Fix round 2 실측).
@@ -187,7 +182,6 @@ export function launchDev(options: LaunchOptions): ProcessHandle {
     // 필수다. detached가 없으면 자식이 부모의 프로세스 그룹에 들어가 process.kill(-pid)가
     // 그룹을 못 찾고, pnpm만 죽어 nest가 만든 손자 API가 남는다.
     detached: true,
-    // 상속 env·HF_TOKEN 제외·HOST 고정 — launchPackaged와 같은 함수다 (apiChildEnv).
     env: apiChildEnv(options.env, "dev", process.env, options),
   });
   const pid = child.pid;

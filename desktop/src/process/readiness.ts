@@ -21,11 +21,9 @@ export const PROBE_TIMEOUT_MS = 2_000;
 
 export interface WaitOptions {
   probe: () => Promise<ProbeResult>;
-  /** 자식이 아직 살아 있나. 죽었으면 폴링을 계속할 이유가 없다. */
   isAlive: () => boolean;
   timeoutMs: number;
   intervalMs: number;
-  /** 개별 probe의 상한. 기본 PROBE_TIMEOUT_MS. */
   probeTimeoutMs?: number;
   sleep?: (ms: number) => Promise<void>;
   /** probe 상한을 재는 타이머. 기본은 unref한 setTimeout — sleep과 따로 둬야 가짜 시계가 둘을 구분한다. */

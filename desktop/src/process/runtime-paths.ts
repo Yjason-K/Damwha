@@ -67,18 +67,12 @@ function stripSuffix(dir: string, parts: readonly string[]): string | null {
   return segments.slice(0, -parts.length).join(path.sep) || path.sep;
 }
 
-/**
- * 어디에 놓였든 담화 번들의 python 트리라고 **모양으로** 알아볼 수 있는 꼬리. packaged는
- * `<어디든>/Damwha.app/Contents/Resources/python`, dev는 `<저장소>/desktop/build/python`이다.
- */
 const BUNDLE_PYTHON_SHAPES: readonly (readonly string[])[] = [
   ["Damwha.app", "Contents", "Resources", "python"],
   DEV_PYTHON_IN_REPO,
 ];
 
 /**
- * `python`이 어떤 담화 번들 트리의 `<트리>/bin/python3.12`면 그 트리, 아니면 null. 디스크를 보지 않는다.
- *
  * `knownBundleDirs`가 모르는 사본을 위한 것이다 (process/orphans.ts의 `parseDamwhaScan`). 2026-09-30 실측:
  * `/Applications/Damwha.app`이 `<저장소>/desktop/out/mac-arm64/Damwha.app`(9/26 패키징 확인 실행)이 남긴
  * worker·embed를 알아보지 못했다. 고아는 트리 밖이라 `external`로 갈려 기동 정리를 피했고, worker 탐지는 그것을

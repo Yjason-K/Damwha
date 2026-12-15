@@ -26,7 +26,6 @@ import { PREPARE_DERIVED_KEYS } from "../services/embed";
  */
 export const RESTART_ONLY_KEYS: readonly string[] = [...PREPARE_DERIVED_KEYS, "WORKER_ID"];
 
-/** 재적용 한 번의 결과. */
 export interface ConfigReloadResult {
   /** 실패 화면에 얹을 "다시 켜야 바뀌어요" 안내. 어긋남이 없으면 null. */
   notice: string | null;
