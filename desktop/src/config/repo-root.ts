@@ -29,7 +29,8 @@ export interface RepoRootQuery {
 }
 
 /**
- * 이번 실행의 저장소. null이면 부르는 쪽이 `CAUSES.repoRootMissing`으로 멈춘다.
+ * 이번 실행의 저장소. packaged는 저장소를 쓰지 않아 늘 null이고, dev에서 null이면 부르는 쪽이
+ * `CAUSES.repoRootMissing`으로 멈춘다.
  *
  * 절대 경로여야 하는 이유: 이 값이 dev PYTHONPATH(`<repo>/be/worker`)가 되는데, 자식의 cwd는
  * 앱의 cwd와 다르다 — 상대 경로는 자식에게 다른 곳을 가리키고, Python은 없는 sys.path 항목을 조용히
