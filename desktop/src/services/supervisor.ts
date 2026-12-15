@@ -897,9 +897,8 @@ export function createSupervisor(
       rt.result = null;
       set(spec.id, { process: "stopped", health: "unknown", owned: false, cleaningUp: undefined });
     }
-    return details.length === 0
-      ? { stopped, leaked }
-      : { stopped, leaked, detail: details.join("\n") };
+    if (stopped) return { stopped: true, leaked: [] };
+    return details.length === 0 ? { stopped: false, leaked } : { stopped: false, leaked, detail: details.join("\n") };
   }
 
   return { start, retry, restartService, stopAll, statuses, runtimeOf: (id: ServiceId) => runtimes.get(id) };

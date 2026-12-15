@@ -1,3 +1,4 @@
+import { stopOutcomeOf } from "./types";
 import type { ServiceHandle, ServiceId, StopOutcome } from "./types";
 
 export interface StopWorkerOptions {
@@ -199,9 +200,7 @@ export async function stopWorkerProcess(
     const why: string[] = [];
     if (leaked.length > 0) why.push(STOP_DETAIL.orphans);
     if (snapshotFailed) why.push(STOP_DETAIL.unverifiable);
-    return why.length === 0
-      ? { stopped: true, leaked }
-      : { stopped: false, leaked, detail: why.join(" ") };
+    return stopOutcomeOf(leaked, why.length === 0 ? undefined : why.join(" "));
   };
 
   /**

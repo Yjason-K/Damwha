@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { createQuitCoordinator, type QuitCoordinatorDeps } from "../../src/app/quit-coordinator";
 import { createFlowLatch, type FlowLatch } from "../../src/app/quit-flow";
+import type { QuitStopOutcome } from "../../src/services/types";
 
 /** 흐름이 끝날 때까지 매크로태스크 몇 번을 넘긴다. 잎이 전부 즉시 끝나는 가짜라 이것으로 충분하다. */
 const settle = async () => {
@@ -31,7 +32,7 @@ function setup(over: Partial<QuitCoordinatorDeps> = {}, flows: FlowLatch = creat
     handshakeTimeoutMs: 1_000,
     flushNotes: vi.fn(async () => {}),
     noteFlushTimeoutMs: 1_000,
-    stopServices: vi.fn(async () => ({ stopped: true, leaked: [] })),
+    stopServices: vi.fn(async (): Promise<QuitStopOutcome> => ({ stopped: true, leaked: [] })),
     log: (line: string) => void log.push(line),
     warn: vi.fn(async () => {}),
     ...over,

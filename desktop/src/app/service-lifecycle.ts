@@ -3,7 +3,7 @@ import { CAUSES } from "../diagnostics/causes";
 import type { KnownTree } from "../process/orphans";
 import type { ProcessHandle } from "../process/handle";
 import { captureDescendants as captureWorkerDescendants } from "../services/worker-shutdown";
-import type { LaunchContext, ServiceId, ServiceStatus, StopOutcome } from "../services/types";
+import type { LaunchContext, QuitStopOutcome, ServiceId, ServiceStatus, StopOutcome } from "../services/types";
 import type { ShellStatus } from "../windows/shell-window";
 import { failureDetail } from "../windows/status-view";
 import type { GuardOutcome } from "./data-guard";
@@ -65,7 +65,7 @@ export interface LifecycleHost<W, S extends LifecycleSupervisor, P, A> {
   /** vite·viteApiBase를 비우고 옛 Vite를 준다 (windows/renderer-target.ts의 takeVite). */
   takeVite(): ProcessHandle | null;
   askGraceExpired(): Promise<boolean>;
-  stopAndReap(stop: () => Promise<StopOutcome>, target: QuitReapTarget | null): Promise<StopOutcome>;
+  stopAndReap(stop: () => Promise<StopOutcome>, target: QuitReapTarget | null): Promise<QuitStopOutcome>;
   descendants(pid: number): Promise<Set<number>>;
 }
 
@@ -86,7 +86,7 @@ export interface ServiceLifecycle<W, S> {
   knownDescendants(): ReadonlySet<number> | undefined;
   captureDescendants(): Promise<void>;
   guard(external: boolean, journal: "advance" | "refuse", signal: AbortSignal): Promise<GuardOutcome>;
-  stopServices(): Promise<StopOutcome>;
+  stopServices(): Promise<QuitStopOutcome>;
 }
 
 function reasonOf(e: unknown): string {
@@ -424,7 +424,7 @@ export function createServiceLifecycle<W, S extends LifecycleSupervisor, P, A>(
    * 정중한 정지(유예 90초) 한가운데인데 runQuitFlow가 앱을 끝내 버린다. 거부는 그 뒤에 그대로 던진다 — 감독자 쪽 거부를
    * 먼저 본다.
    */
-  async function stopServicesNow(): Promise<StopOutcome> {
+  async function stopServicesNow(): Promise<QuitStopOutcome> {
     // 서비스를 내리기 전에 지운다 — 내려가는 동안 CLI가 죽어 가는 API에 붙지 않게.
     await host.removeApiFile();
     const v = host.takeVite();

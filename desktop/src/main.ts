@@ -558,24 +558,22 @@ const appMenu = createMenuWiring({
 
 /** 앱이 정한 API origin. 감독자의 런타임에서 읽는다 — 전역 변수를 따로 두면 갈린다. */
 function currentApiOrigin(): string | null {
-  return lifecycle.supervisor()?.runtimeOf("api")?.result?.origin ?? null;
+  return lifecycle.supervisor()?.runtimeOf("api")?.result?.api?.origin ?? null;
 }
 
 function currentApiTarget(): ApiTarget | null {
   const status = lifecycle.supervisor()?.statuses().find((s) => s.id === "api");
-  const result = lifecycle.supervisor()?.runtimeOf("api")?.result;
-  if (status?.process !== "running" || result?.origin === undefined || result.instance === undefined) return null;
-  return { base: `${result.origin}/api`, instance: result.instance };
+  const api = lifecycle.supervisor()?.runtimeOf("api")?.result?.api;
+  if (status?.process !== "running" || api === undefined) return null;
+  return { base: `${api.origin}/api`, instance: api.instance };
 }
 
 const uiOriginMigration = createUiMigrationOnce((setMigrating) =>
   runUiOriginMigration({
     ...migrationWindowDeps({ userData: app.getPath("userData"), setMigrating }),
     api: () => {
-      const result = lifecycle.supervisor()?.runtimeOf("api")?.result;
-      return currentApiTarget() === null || result?.origin === undefined || result.instance === undefined
-        ? null
-        : { origin: result.origin, instance: result.instance };
+      const api = lifecycle.supervisor()?.runtimeOf("api")?.result?.api;
+      return currentApiTarget() === null || api === undefined ? null : { origin: api.origin, instance: api.instance };
     },
     log: appendSupervisorLog,
     timeoutMs: 5_000,
@@ -1262,10 +1260,8 @@ const statusFeed = createStatusFeed<BrowserWindow>({
   log: appendSupervisorLog,
   toStatusWindow: (statuses) => statusWindow.onStatus(statuses),
   apiLaunch: (): ApiLaunchInfo | null => {
-    const result = lifecycle.supervisor()?.runtimeOf("api")?.result;
-    return result?.origin !== undefined && result.instance !== undefined
-      ? { origin: result.origin, instance: result.instance }
-      : null;
+    const api = lifecycle.supervisor()?.runtimeOf("api")?.result?.api;
+    return api === undefined ? null : { origin: api.origin, instance: api.instance };
   },
   makeApiFile: () =>
     createApiFileSync({

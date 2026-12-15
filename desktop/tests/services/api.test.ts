@@ -408,11 +408,11 @@ describe("apiSpec — instance nonce", () => {
     const spec = apiSpec({ ...fakeDeps(), cliLauncher: () => "/x/cli/damwha" });
     const a = await spec.launch(ctx());
     const b = await spec.launch(ctx());
-    expect(a.instance).toBeTruthy();
-    expect(b.instance).not.toBe(a.instance);
+    expect(a.api?.instance).toBeTruthy();
+    expect(b.api?.instance).not.toBe(a.api?.instance);
     expect(launched).toEqual([
-      { instance: a.instance, cliLauncher: "/x/cli/damwha" },
-      { instance: b.instance, cliLauncher: "/x/cli/damwha" },
+      { instance: a.api?.instance, cliLauncher: "/x/cli/damwha" },
+      { instance: b.api?.instance, cliLauncher: "/x/cli/damwha" },
     ]);
   });
 
