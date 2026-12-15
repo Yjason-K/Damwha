@@ -73,6 +73,7 @@ import {
 } from "./app/restore-flow";
 import { releaseHold, runDataGuard, type GuardOutcome } from "./app/data-guard";
 import { makeClone } from "./process/clone";
+import { strayDotenvWarning } from "./process/python-launcher";
 import { restorableSnapshots } from "./services/postgres/snapshot";
 import { chooseRestoreId, readJournal, writeJournalAtomic } from "./services/postgres/restore-journal";
 import { buildIdOf, parseBuildInfo, readGeneration } from "./services/postgres/generation";
@@ -1221,9 +1222,7 @@ function prepareUserDataForPython(userData: string): void {
     );
   }
   if (fs.existsSync(path.join(userData, ".env"))) {
-    appendSupervisorLog(
-      `${path.join(userData, ".env")}가 있어요 — worker가 cwd의 .env를 읽지만 앱이 넣는 값이 이깁니다. 앱은 이 파일을 쓰지 않으니 지워도 됩니다.`,
-    );
+    appendSupervisorLog(strayDotenvWarning(path.join(userData, ".env")));
   }
 }
 
