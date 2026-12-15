@@ -2,9 +2,12 @@ import type { StopOutcome } from "../services/types";
 import { STOP_DETAIL } from "../services/worker-shutdown";
 import { runHandshake, runWithin } from "../windows/recording-bridge";
 
+/** 분석 중인가. `"unknown"`은 판정 도구(ps)가 실패했다는 뜻이다 — 아니라고 단정하지 않는다(#192). */
+export type Analysing = boolean | "unknown";
+
 export interface InFlight {
   recording: boolean;
-  analysing: boolean;
+  analysing: Analysing;
 }
 
 export interface QuitDecision {
@@ -30,12 +33,16 @@ export async function decideQuit(
     nouns.push("녹음");
     promises.push("종료하면 녹음을 먼저 안전하게 마무리합니다.");
   }
-  if (state.analysing) {
+  if (state.analysing === true) {
     nouns.push("분석");
     promises.push("진행 중인 분석은 안전한 지점에서 멈추고 다시 큐에 넣습니다.");
   }
+  // 모르면 묻는다 — 확인 창 하나가 분석을 소리 없이 끊는 것보다 싸다. 진행 중이라고 단정하지는 않는다.
+  const unknown = state.analysing === "unknown" ? "분석이 진행 중인지 확인하지 못했어요." : null;
+  if (unknown !== null) promises.push("진행 중인 분석이 있었다면 안전한 지점에서 멈추고 다시 큐에 넣습니다.");
 
-  const ok = await ask(`${nouns.join("과 ")}이 진행 중이에요. ${promises.join(" ")} 종료할까요?`);
+  const lead = nouns.length > 0 ? `${nouns.join("과 ")}이 진행 중이에요.` : "";
+  const ok = await ask(`${[lead, unknown, ...promises].filter((x) => x).join(" ")} 종료할까요?`);
   return { quit: ok, stopRecording: ok && state.recording };
 }
 
@@ -315,7 +322,14 @@ export function runEach(steps: ReadonlyArray<readonly [string, () => void]>, log
  * 강제 종료를 권하는 꼴이다. 반대로 정말 봉쇄된 worker에게 "마무리하는 중"이라고 하면
  * 영영 오지 않을 것을 기다리게 한다.
  */
-export function graceExpiryPrompt(analysing: boolean): DialogCopy {
+export function graceExpiryPrompt(analysing: Analysing): DialogCopy {
+  if (analysing === "unknown") {
+    return {
+      message: "작업 처리기가 유예 시간 안에 끝나지 않았어요.",
+      detail:
+        "분석 중인지 확인하지 못했어요. 분석 중이었다면 조금 더 기다리면 안전한 지점까지 저장되고, 지금 강제 종료하면 그 작업은 처음부터 다시 큐에 들어갑니다.",
+    };
+  }
   if (analysing) {
     return {
       message: "작업 처리기가 분석을 마무리하는 중이에요.",

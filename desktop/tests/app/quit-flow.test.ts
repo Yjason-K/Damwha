@@ -569,6 +569,14 @@ describe("graceExpiryPrompt", () => {
     expect(p.message).toContain("응답하지");
     expect(p.message).not.toContain("마무리");
   });
+
+  // #192: 모르는데 "잃을 진행 상황은 없어 보입니다"라고 하면 분석 중인 사람에게 강제 종료를 권한다.
+  it("says it could not tell, instead of promising nothing will be lost", async () => {
+    const p = graceExpiryPrompt("unknown");
+    expect(p.detail).toContain("확인하지 못했어요");
+    expect(p.detail).not.toContain("잃을 진행 상황은 없어");
+    expect(p.message).not.toContain("마무리하는 중");
+  });
 });
 
 describe("leftoverNotice", () => {
@@ -961,6 +969,28 @@ describe("decideQuit", () => {
   it("cancels the quit when the user says no", async () => {
     const d = await decideQuit({ recording: true, analysing: false }, async () => false);
     expect(d.quit).toBe(false);
+  });
+
+  // #192: ps 조회가 실패하면 "분석 중 아님"으로 보고 묻지 않고 끝냈다 — 분석이 소리 없이 끊길 수 있었다.
+  it("asks when it could not tell whether a job is running, without claiming one is", async () => {
+    const ask = vi.fn(async (_message: string) => true);
+    const d = await decideQuit({ recording: false, analysing: "unknown" }, ask);
+    expect(ask).toHaveBeenCalledTimes(1);
+    const message = ask.mock.calls[0][0];
+    expect(message).toMatch(/분석이 진행 중인지 확인하지 못했어요/);
+    expect(message).not.toMatch(/분석이 진행 중이에요/);
+    expect(message).toMatch(/다시 큐에 넣습니다/);
+    expect(d).toEqual({ quit: true, stopRecording: false });
+  });
+
+  it("keeps the recording promise when the analysis is unknown", async () => {
+    const ask = vi.fn(async (_message: string) => true);
+    const d = await decideQuit({ recording: true, analysing: "unknown" }, ask);
+    const message = ask.mock.calls[0][0];
+    expect(message).toMatch(/녹음이 진행 중이에요/);
+    expect(message).toMatch(/녹음을 먼저 안전하게 마무리합니다/);
+    expect(message).toMatch(/분석이 진행 중인지 확인하지 못했어요/);
+    expect(d).toEqual({ quit: true, stopRecording: true });
   });
 });
 
