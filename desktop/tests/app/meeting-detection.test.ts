@@ -123,6 +123,21 @@ describe("카드 띄우기", () => {
     expect(s.last()?.kind).toBe("prompt");
   });
 
+  // 멈춘 렌더러에는 늦은 호출마다 리스너가 120초 남는다(renderer-call) — 2초마다 다시 물으면 수십 개가 쌓인다.
+  it("멈춘 렌더러에는 간격을 늘려 다시 묻고(최대 60초), 풀리면 카드를 띄운다", async () => {
+    const s = setup();
+    s.h.snap = async () => "timeout";
+    s.input(ZOOM);
+    await s.advance(10 * 60_000);
+    expect(s.h.snapshotCalls).toBeLessThanOrEqual(16);
+    const before = s.h.snapshotCalls;
+    await s.advance(120_000);
+    expect(s.h.snapshotCalls - before).toBeLessThanOrEqual(3);
+    s.h.snap = async () => idleSnap;
+    await s.advance(60_000);
+    expect(s.last()?.kind).toBe("prompt");
+  });
+
   it("늦은 스냅숏 사이에 마이크가 내려가면 다시 묻지 않는다", async () => {
     const s = setup();
     s.h.snap = async () => "timeout";

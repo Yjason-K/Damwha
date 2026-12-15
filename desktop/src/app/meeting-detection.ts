@@ -76,6 +76,8 @@ export type SuspendReason = "quit" | "close" | "sleep";
 
 /** 입력이 이만큼 이어져야 카드를 띄운다 (음성 검색 같은 찰나의 사용을 거른다). */
 const SETTLE_MS = 2_000;
+/** 카드 전 스냅숏이 연달아 늦을 때 다시 묻는 간격의 상한. 늦은 호출의 리스너는 renderer-call이 120초 쥔다 (#189-9). */
+const SETTLE_RETRY_MAX_MS = 60_000;
 /** 카드를 이만큼 두고 응답이 없으면 닫기와 같다. */
 const PROMPT_MS = 30_000;
 /** 시작 상한. 사람이 권한 창에 답할 시간이다. */
@@ -121,6 +123,8 @@ export function createMeetingDetection(deps: DetectionDeps) {
   let startedAt = 0;
   let finishCalled = false;
   /** 진행 중인 stop. 어떤 결과로 끝나든 풀린다 — 끝났는지는 poll이 판단한다. */
+  /** 카드 전 스냅숏이 연달아 늦은 횟수 — 다시 묻는 간격을 정한다. */
+  let snapshotMisses = 0;
   /** 결과는 stop이 성공했는가. 거부하지 않는다. */
   let stopInFlight: Promise<boolean> | null = null;
   /** 실패한 stop의 수. 알약의 같은 view를 다시 그리게 해 눌린 중지를 푼다. */
@@ -188,11 +192,13 @@ export function createMeetingDetection(deps: DetectionDeps) {
     current = t;
     phase = "settling";
     const g = ++gen;
-    settleCancel = deps.setTimer(() => void settled(g), SETTLE_MS);
+    const delay = Math.min(SETTLE_MS * 2 ** Math.max(0, snapshotMisses - 1), SETTLE_RETRY_MAX_MS);
+    settleCancel = deps.setTimer(() => void settled(g), delay);
   }
 
   function backToIdle(): void {
     phase = "idle";
+    snapshotMisses = 0;
     gen++;
     settleCancel = clear(settleCancel);
     promptCancel = clear(promptCancel);
@@ -218,11 +224,13 @@ export function createMeetingDetection(deps: DetectionDeps) {
     if (g !== gen || !current) return;
     if (snap === "timeout" && deps.ready()) {
       // 헬퍼는 바뀔 때만 쓴다 — 여기서 그냥 idle로 두면 마이크가 그대로인 회의 내내 다시 묻지 않는다.
-      // consider가 아직 입력 중인지·억제됐는지를 다시 보고 2초 뒤에 다시 묻는다 (#189-9).
+      // consider가 아직 입력 중인지·억제됐는지를 다시 보고 다시 묻는다 — 연달아 늦으면 간격을 두 배씩 늘린다 (#189-9).
       phase = "idle";
+      snapshotMisses++;
       consider();
       return;
     }
+    snapshotMisses = 0;
     if (snap === "timeout" || snap === "gone" || !deps.ready()) {
       phase = "idle";
       return;
