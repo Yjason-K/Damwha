@@ -94,8 +94,20 @@ const POLL_MS = 2_000;
 const TIMEOUT_LIMIT = 3;
 /** finish가 끝난 뒤 end가 이만큼 연속 null이면 중단으로 닫는다(#192). */
 const FINISH_POLL_LIMIT = 3;
+/** 확인하지 못한 stop 뒤에 묻는 간격의 상한. 멈춘 렌더러에는 늦은 호출마다 리스너가 남는다(renderer-call). */
+const UNCONFIRMED_POLL_MAX_MS = 60_000;
 
-type Phase = "idle" | "settling" | "prompting" | "starting" | "recording" | "abandoning" | "external" | "finished";
+type Phase =
+  | "idle"
+  | "settling"
+  | "prompting"
+  | "starting"
+  | "recording"
+  | "abandoning"
+  /** abandon의 stop이 실패했다 — 녹음이 아직 돌 수 있어 간격을 늘려 가며 계속 묻는다 (#189-22). */
+  | "unconfirmed"
+  | "external"
+  | "finished";
 
 export function createMeetingDetection(deps: DetectionDeps) {
   const { targets } = deps;
@@ -131,6 +143,8 @@ export function createMeetingDetection(deps: DetectionDeps) {
   let stopRetry = 0;
   let finishSettledPolls: number | null = null;
   let timeouts = 0;
+  /** unconfirmed에서 물은 횟수 — 다음 간격을 정한다. */
+  let unconfirmedPolls = 0;
 
   let settleCancel: (() => void) | null = null;
   let promptCancel: (() => void) | null = null;
@@ -319,7 +333,8 @@ export function createMeetingDetection(deps: DetectionDeps) {
   function schedulePoll(): void {
     cancelPoll();
     if (suspended.size > 0) return;
-    pollCancel = deps.setTimer(() => void poll(), POLL_MS);
+    const ms = phase === "unconfirmed" ? Math.min(POLL_MS * 2 ** unconfirmedPolls, UNCONFIRMED_POLL_MAX_MS) : POLL_MS;
+    pollCancel = deps.setTimer(() => void poll(), ms);
   }
 
   function cancelPoll(): void {
@@ -339,7 +354,8 @@ export function createMeetingDetection(deps: DetectionDeps) {
     if (g !== pollGen || disposed) return;
     if (phase === "recording") judgeRecording(r);
     else if (phase === "external") judgeExternal(r);
-    if (g === pollGen && (phase === "recording" || phase === "external")) schedulePoll();
+    else if (phase === "unconfirmed") judgeUnconfirmed(r);
+    if (g === pollGen && (phase === "recording" || phase === "external" || phase === "unconfirmed")) schedulePoll();
   }
 
   /** 끝난 방식별 카드 (§4.7). */
@@ -406,8 +422,48 @@ export function createMeetingDetection(deps: DetectionDeps) {
     const g = ++gen;
     // 멈추지 못했으면 "끊겼어요"는 거짓이다 — 렌더러가 아직 녹음 중일 수 있다 (#189-13).
     void stopped.then((ok) => {
-      if (g === gen) showFinished(ok ? "lost" : "stopUnconfirmed", null, t);
+      if (g !== gen) return;
+      // ++gen 때문에 requestStop의 done()이 이 래치를 풀지 못했다 — 남으면 되살린 알약의 중지가 낡은 결과에 얹힌다.
+      stopInFlight = null;
+      if (ok) showFinished("lost", null, t);
+      else enterUnconfirmed();
     });
+  }
+
+  /**
+   * 멈췄는지 모른다고 알리되 감시는 놓지 않는다 (#189-22). stop은 다시 보내지 않고 간격을 늘려 가며 묻는다 — 같은 회의가
+   * 아직 녹음 중이면 알약과 자동 정지를 되살리고, 끝났거나 사라졌으면 평소의 끝 카드로 간다. 카드는 10초 뒤 닫는다.
+   */
+  function enterUnconfirmed(): void {
+    phase = "unconfirmed";
+    gen++;
+    unconfirmedPolls = 0;
+    token++;
+    present({ kind: "finished", token, variant: "stopUnconfirmed", meetingId: null });
+    finishedCancel = clear(finishedCancel);
+    finishedCancel = deps.setTimer(() => {
+      finishedCancel = null;
+      if (phase === "unconfirmed" && view?.kind === "finished") closeCard();
+    }, FINISHED_MS);
+    schedulePoll();
+  }
+
+  function judgeUnconfirmed(r: RecordingSnapshot | "timeout" | "gone"): void {
+    if (r === "timeout") {
+      unconfirmedPolls++;
+      return;
+    }
+    finishedCancel = clear(finishedCancel);
+    phase = "recording";
+    timeouts = 0;
+    judgeRecording(r);
+    if (phase !== "recording") return; // 끝났거나 사라졌다 — judgeRecording이 끝 카드를 띄웠다.
+    deps.log("meeting-detection: 확인 못 한 녹음이 아직 돈다 — 알약을 되살린다");
+    if (view?.kind !== "recording") {
+      token++;
+      presentPill();
+    }
+    syncCountdown();
   }
 
   function judgeExternal(r: RecordingSnapshot | "timeout" | "gone"): void {
@@ -545,6 +601,10 @@ export function createMeetingDetection(deps: DetectionDeps) {
       closeCard();
       backToIdle();
       consider();
+    } else if (phase === "unconfirmed" && (action === "dismiss" || action === "open")) {
+      // 카드만 닫는다 — 녹음이 아직 돌 수 있으니 감시는 이어간다. 이 카드에는 열 회의가 없다.
+      finishedCancel = clear(finishedCancel);
+      closeCard();
     } else if (phase === "finished" && action === "dismiss") {
       closeCard();
       backToIdle();
@@ -593,7 +653,7 @@ export function createMeetingDetection(deps: DetectionDeps) {
 
   function resume(reason: SuspendReason): void {
     if (disposed || !suspended.delete(reason) || suspended.size > 0) return;
-    if (phase === "recording" || phase === "external") schedulePoll();
+    if (phase === "recording" || phase === "external" || phase === "unconfirmed") schedulePoll();
   }
 
   function dispose(): void {
