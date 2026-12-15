@@ -455,7 +455,9 @@ export function createMeetingDetection(deps: DetectionDeps) {
   }
 
   function judgeUnconfirmed(r: RecordingSnapshot | "timeout" | "gone"): void {
-    if (r === "timeout") {
+    // 같은 회의가 멈추는 중이면 처음의 stop이 아직 끝나는 중이다 — 되살리면 자동 정지가 stop을 다시 건다. 끝을 기다린다.
+    const stopping = r !== "timeout" && r !== "gone" && r.phase === "stopping" && r.end === null && r.meetingId === meetingId;
+    if (r === "timeout" || stopping) {
       unconfirmedPolls++;
       return;
     }

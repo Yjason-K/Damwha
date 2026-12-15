@@ -1142,6 +1142,20 @@ describe("stop을 확인하지 못한 뒤 (#189-22)", () => {
     expect(s.last()?.kind).toBe("pill");
   });
 
+  // codex 리뷰: 멈추는 중인 녹음을 되살리면 자동 정지가 이미 멈추는 세션에 stop을 다시 건다.
+  it("같은 회의가 멈추는 중이면 되살리지 않고 끝을 기다린다", async () => {
+    const s = await unconfirmed();
+    s.input(); // 마이크를 놓았다 — 되살렸다면 자동 정지가 섰을 것이다
+    s.h.snap = async () => ({ ...recSnap, phase: "stopping" });
+    await s.advance(60_000);
+    expect(s.last()?.kind).not.toBe("pill");
+    expect(s.deps.stop).toHaveBeenCalledTimes(1);
+    s.h.snap = async () => ({ ...recSnap, phase: "ended", end: "acked" });
+    await s.advance(60_000);
+    expect(s.last()).toMatchObject({ kind: "finished", variant: "done", meetingId: "m1" });
+    expect(s.deps.stop).toHaveBeenCalledTimes(1);
+  });
+
   it("녹음이 끝나 있으면 평소처럼 끝 카드로 간다", async () => {
     const s = await unconfirmed();
     s.h.snap = async () => ({ ...recSnap, phase: "ended", end: "acked" });
