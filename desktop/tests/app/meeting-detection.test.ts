@@ -729,11 +729,12 @@ describe("최종 리뷰 수정", () => {
     expect(s.last()).toMatchObject({ kind: "finished", variant: "lost", meetingId: null });
   });
 
-  it("timeout 뒤 stop이 실패해도 lost로 닫는다", async () => {
+  // #189-13: 멈추지 못했는데 "끊겼어요"라고 하면 아직 마이크를 쥐고 있을 수 있는 녹음을 끝났다고 말하는 셈이다.
+  it("timeout 뒤 stop이 실패하면 끊겼다고 하지 않고 멈췄는지 모른다고 닫는다", async () => {
     const s = await timedOut();
     s.deps.stop.mockRejectedValueOnce(new Error("x"));
     await s.advance(6000);
-    expect(s.last()).toMatchObject({ kind: "finished", variant: "lost" });
+    expect(s.last()).toMatchObject({ kind: "finished", variant: "stopUnconfirmed", meetingId: null });
   });
 
   it("중지 버튼의 stop이 진행 중이면 timeout이 겹쳐 부르지 않고 그 끝을 기다린다", async () => {
@@ -975,7 +976,7 @@ describe("알약과 경고 카드", () => {
       expect(s.deps.show.mock.calls.length).toBe(shown);
     });
 
-    it("abandon의 stop이 실패해도 알약을 다시 보내지 않고 lost로 닫는다", async () => {
+    it("abandon의 stop이 실패해도 알약을 다시 보내지 않고 stopUnconfirmed로 닫는다", async () => {
       const s = setup();
       await s.record();
       s.h.snap = async () => "timeout";
@@ -986,7 +987,7 @@ describe("알약과 경고 카드", () => {
       fail(new Error("x"));
       await s.advance(0);
       expect(s.deps.show.mock.calls.length).toBe(shown + 1);
-      expect(s.last()).toMatchObject({ kind: "finished", variant: "lost" });
+      expect(s.last()).toMatchObject({ kind: "finished", variant: "stopUnconfirmed" });
     });
   });
 

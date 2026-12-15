@@ -96,6 +96,11 @@ describe("cardViewModel", () => {
       detail: "담화에서 회의를 확인해 주세요",
       buttons: [],
     });
+    expect(cardViewModel(finished("stopUnconfirmed"), "ko")).toMatchObject({
+      title: "녹음이 멈췄는지 확인하지 못했어요",
+      detail: "담화에서 녹음 상태를 확인해 주세요",
+      buttons: [],
+    });
     expect(cardViewModel(finished("startFailed"), "ko")).toMatchObject({
       title: "녹음을 시작하지 못했어요",
       buttons: [],

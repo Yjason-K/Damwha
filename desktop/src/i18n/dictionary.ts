@@ -31,6 +31,8 @@ const ko = {
   "detect.empty.title": "녹음된 내용이 없어요",
   "detect.lost.title": "녹음이 끊겼어요",
   "detect.lost.detail": "담화에서 회의를 확인해 주세요",
+  "detect.stopUnconfirmed.title": "녹음이 멈췄는지 확인하지 못했어요",
+  "detect.stopUnconfirmed.detail": "담화에서 녹음 상태를 확인해 주세요",
   "detect.startFailed.title": "녹음을 시작하지 못했어요",
 };
 
@@ -65,6 +67,8 @@ const en: Record<DesktopKey, string> = {
   "detect.empty.title": "Nothing was recorded",
   "detect.lost.title": "Recording was cut off",
   "detect.lost.detail": "Check the meeting in Damwha",
+  "detect.stopUnconfirmed.title": "Couldn't confirm the recording stopped",
+  "detect.stopUnconfirmed.detail": "Check the recording status in Damwha",
   "detect.startFailed.title": "Couldn't start recording",
 };
 

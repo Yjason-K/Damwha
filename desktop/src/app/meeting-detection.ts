@@ -34,7 +34,7 @@ export type CardView =
   | {
       kind: "finished";
       token: number;
-      variant: "done" | "interrupted" | "empty" | "lost" | "startFailed";
+      variant: "done" | "interrupted" | "empty" | "lost" | "stopUnconfirmed" | "startFailed";
       meetingId: string | null;
     };
 
@@ -121,7 +121,8 @@ export function createMeetingDetection(deps: DetectionDeps) {
   let startedAt = 0;
   let finishCalled = false;
   /** 진행 중인 stop. 어떤 결과로 끝나든 풀린다 — 끝났는지는 poll이 판단한다. */
-  let stopInFlight: Promise<void> | null = null;
+  /** 결과는 stop이 성공했는가. 거부하지 않는다. */
+  let stopInFlight: Promise<boolean> | null = null;
   /** 실패한 stop의 수. 알약의 같은 view를 다시 그리게 해 눌린 중지를 푼다. */
   let stopRetry = 0;
   let finishSettledPolls: number | null = null;
@@ -394,8 +395,9 @@ export function createMeetingDetection(deps: DetectionDeps) {
     phase = "abandoning";
     const stopped = requestStop();
     const g = ++gen;
-    void stopped.then(() => {
-      if (g === gen) showFinished("lost", null, t);
+    // 멈추지 못했으면 "끊겼어요"는 거짓이다 — 렌더러가 아직 녹음 중일 수 있다 (#189-13).
+    void stopped.then((ok) => {
+      if (g === gen) showFinished(ok ? "lost" : "stopUnconfirmed", null, t);
     });
   }
 
@@ -463,7 +465,7 @@ export function createMeetingDetection(deps: DetectionDeps) {
    * 돌려주는 프라미스는 거부하지 않는다. 실패했는데 녹음이 이어지면 지금 표시를 다시 보내 눌린 중지를 푼다 —
    * 자동 종료의 실패도 그렇다. 사람이 누른 중지가 진행 중인 그 stop에 얹혀 있을 수 있다.
    */
-  function requestStop(): Promise<void> {
+  function requestStop(): Promise<boolean> {
     if (stopInFlight) return stopInFlight;
     const g = gen;
     const done = () => {
@@ -471,15 +473,23 @@ export function createMeetingDetection(deps: DetectionDeps) {
       stopInFlight = null;
       syncCountdown();
     };
-    stopInFlight = deps.stop().then(done, (e) => {
-      deps.log(`meeting-detection: stop 실패 ${String(e)}`);
-      const live = g === gen && phase === "recording";
-      done();
-      if (!live) return;
-      stopRetry++;
-      if (view?.kind === "recording") present(view);
-      else presentPill();
-    });
+    stopInFlight = deps.stop().then(
+      () => {
+        done();
+        return true;
+      },
+      (e) => {
+        deps.log(`meeting-detection: stop 실패 ${String(e)}`);
+        const live = g === gen && phase === "recording";
+        done();
+        if (live) {
+          stopRetry++;
+          if (view?.kind === "recording") present(view);
+          else presentPill();
+        }
+        return false;
+      },
+    );
     return stopInFlight;
   }
 
