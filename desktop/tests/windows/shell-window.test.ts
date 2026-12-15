@@ -32,11 +32,12 @@ function windowOptions(name: string): ts.ObjectLiteralExpression {
   return arg;
 }
 
-/** 옵션 객체에서 `key`의 값 — 정확히 한 번, `false` 리터럴이어야 통과한다. */
+/** 옵션 객체에서 `key`의 값 — 정확히 한 번, `false` 리터럴이어야 통과한다. 그 뒤의 spread는 값을 덮을 수 있어 거부한다. */
 function expectFalseOption(opts: ts.ObjectLiteralExpression, key: string): void {
   const props = opts.properties.filter((p) => p.name !== undefined && ts.isIdentifier(p.name) && p.name.text === key);
   expect(props).toHaveLength(1);
   const p = props[0];
+  expect(opts.properties.slice(opts.properties.indexOf(p) + 1).filter(ts.isSpreadAssignment)).toHaveLength(0);
   expect(ts.isPropertyAssignment(p) && p.initializer.kind === ts.SyntaxKind.FalseKeyword).toBe(true);
 }
 
