@@ -2,9 +2,11 @@ import { describe, expect, it } from "vitest";
 import {
   downloadInProgress,
   parseModelReadiness,
+  readinessErrorMessage,
   STALL_MS,
   type ReadinessEntry,
 } from "../../src/services/model-readiness";
+import { readPeer } from "../contracts/peer";
 
 /** worker가 쓰는 고정 정밀도 UTC 문자열 (db/core.py의 `_ISO_FORMAT`). */
 function iso(ms: number): string {
@@ -145,5 +147,23 @@ describe("downloadInProgress", () => {
   it("says no when an unreadable timestamp left the entry at 0", () => {
     const e = parseModelReadiness({ entries: { m: row({ updated_at: null, writer: "embed" }) } });
     expect(downloadInProgress(e, "embed", now, STALL_MS)).toBe(false);
+  });
+});
+
+describe("readinessErrorMessage — worker code constants", () => {
+  // be/worker/damwha_worker/errors.py의 `NAME = "value"` 상수 값. 화면은 이 값을 머리로 알아보고 뗀다.
+  const codes = [...readPeer("be/worker/damwha_worker/errors.py").matchAll(/^[A-Z][A-Z0-9_]* = "([^"]*)"/gm)].map(
+    (m) => m[1],
+  );
+
+  it("finds the worker's code constants — an empty list would make the check below vacuous", () => {
+    expect(codes.length).toBeGreaterThan(10);
+    expect(codes).toContain("model_download_failed");
+  });
+
+  // #189-19: DISK_FULL = "DISK_FULL"이 소문자 규칙을 어겨 머리가 떼어지지 않는다. 고치면 it.fails를 it으로 바꾼다.
+  it.fails("strips every worker code from the head of the error (#189-19: DISK_FULL breaks it)", () => {
+    const leftovers = codes.filter((c) => readinessErrorMessage(`${c}: disk is full`) !== "disk is full");
+    expect(leftovers).toEqual([]);
   });
 });

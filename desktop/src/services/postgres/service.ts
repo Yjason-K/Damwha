@@ -280,7 +280,7 @@ export function embeddedPostgresSpec(deps: EmbeddedPostgresDeps): ServiceSpec {
 
 /**
  * 외부 디버그 모드 (스펙 §6.1). DB에 닿는지는 api의 /api/health가 보여준다 —
- * desktop에 pg 클라이언트를 넣지 않는다.
+ * desktop에 pg 클라이언트를 넣지 않는다(검사는 두지 않는다: 앞으로의 금지라 지금 지킬 자리가 없다).
  */
 export function externalPostgresSpec(): ServiceSpec {
   return {

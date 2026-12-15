@@ -118,6 +118,45 @@ describe("createApiFileSync", () => {
     expect(await read()).toMatchObject({ port: 3002, instance: "inst-b" });
   });
 
+  it("runs overlapping calls one after another — a slow write never lands after the removal", async () => {
+    // status-feed.ts의 feedApiFile은 await하지 않는다. 쓰기가 삭제 뒤에 끝나면 죽은 API를 가리키는 api.json이 남는다.
+    const slow = {
+      writeFile: async (file: string, data: string, options: { mode: number }) => {
+        await new Promise((r) => setTimeout(r, 20));
+        await fsp.writeFile(file, data, options);
+      },
+      rename: (from: string, to: string) => fsp.rename(from, to),
+      readFile: (file: string, encoding: "utf8") => fsp.readFile(file, encoding),
+      unlink: (file: string) => fsp.unlink(file),
+    };
+    const s = createApiFileSync({ dir, pid: 1, version: "1", fs: slow });
+    const launch = { origin: "http://127.0.0.1:3001", instance: "inst-a" };
+    const first = s.update(up, launch);
+    const second = s.update({ process: "failed", health: "unknown" }, launch);
+    await Promise.all([first, second]);
+    expect(await exists()).toBe(false);
+  });
+
+  it("retries a failed write on the next update of the same launch", async () => {
+    // 되돌리지 않으면 앱을 다시 켤 때까지 CLI가 앱을 못 찾는다.
+    let failures = 1;
+    const flaky = {
+      writeFile: async (file: string, data: string, options: { mode: number }) => {
+        if (failures-- > 0) throw new Error("ENOSPC");
+        await fsp.writeFile(file, data, options);
+      },
+      rename: (from: string, to: string) => fsp.rename(from, to),
+      readFile: (file: string, encoding: "utf8") => fsp.readFile(file, encoding),
+      unlink: (file: string) => fsp.unlink(file),
+    };
+    const s = createApiFileSync({ dir, pid: 4242, version: "1.2.3", fs: flaky });
+    const launch = { origin: "http://127.0.0.1:3001", instance: "inst-a" };
+    await s.update(up, launch);
+    expect(await exists()).toBe(false);
+    await s.update(up, launch);
+    expect(await read()).toEqual(DATA);
+  });
+
   it("reports write and remove failures through the injected log", async () => {
     const lines: string[] = [];
     const failing = {

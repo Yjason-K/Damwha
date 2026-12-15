@@ -416,6 +416,15 @@ describe("reapOrphans", () => {
     expect(k.events.filter((e) => e === "KILL 5003")).toHaveLength(1);
   });
 
+  it("does not drop orphans that each see the other as a descendant", async () => {
+    // 두 스냅샷이 어긋나면 5001과 5002가 서로의 자손으로 보인다 — 둘 다 covered라 첫 바퀴에서 건너뛴다.
+    const k = fakeKernel({ alive: ALL, tree: { 5001: [5002], 5002: [5001] } });
+    const out = await reapOrphans(k.deps);
+    expect(k.events).toContain("KILL 5001");
+    expect(k.events).toContain("KILL 5002");
+    expect("reaped" in out && out.reaped).toEqual(expect.arrayContaining([5001, 5002]));
+  });
+
   it("re-checks each pid right before signalling it", async () => {
     // 5002는 스캔과 신호 사이에 끝났다 — 그 번호는 이미 다른 프로세스의 것일 수 있다.
     const k = fakeKernel({ alive: ALL.filter((p) => p !== 5002) });

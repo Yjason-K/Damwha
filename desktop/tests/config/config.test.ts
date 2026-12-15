@@ -133,6 +133,15 @@ describe("loadConfig", () => {
     expect(env.DEMO_READ_ONLY).toBe("false");
   });
 
+  it("ignores objects, arrays and null instead of stringifying them", () => {
+    // String()으로 접으면 API가 "[object Object]"·"null"을 값으로 받는다.
+    fs.writeFileSync(path.join(dir, "config.json"), JSON.stringify({ X_OBJ: { a: 1 }, X_ARR: [1], X_NULL: null }));
+    const env = loadConfig(dir).env;
+    expect(env.X_OBJ).toBeUndefined();
+    expect(env.X_ARR).toBeUndefined();
+    expect(env.X_NULL).toBeUndefined();
+  });
+
   it("resolves a relative STORAGE_ROOT against the user data directory in external debug mode", () => {
     fs.writeFileSync(path.join(dir, "config.json"), JSON.stringify({ DEBUG_EXTERNAL_DATABASE_URL: "postgres://x@h/db", STORAGE_ROOT: "./audio" }));
     expect(loadConfig(dir).env.STORAGE_ROOT).toBe(path.join(dir, "audio"));

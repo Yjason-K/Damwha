@@ -1,5 +1,6 @@
 /**
- * `app_setting.model_readiness` 해석 (Phase 4 스펙 §6.9). **순수하다** — DB도 프로세스도 모른다.
+ * `app_setting.model_readiness` 해석 (Phase 4 스펙 §6.9). **순수하다** — DB도 프로세스도 모른다(검사는 두지 않는다:
+ * 깨져도 화면 증상이 없다).
  *
  * 그 행을 쓰는 것은 worker·embed·`llm_entry` 셋이고(`be/worker/damwha_worker/db/core.py`의
  * `merge_model_readiness`), 앱은 읽기만 한다. 읽는 경로가 둘이라 이 모듈이 따로 있다: 감독자의
@@ -118,7 +119,7 @@ export function parseModelReadiness(json: unknown): ReadinessEntry[] {
 
 /**
  * `writer`가 **지금** 받고 있나. 감독자와 `llm_server._wait_ready`가 같은 규칙을 각각 쓴다
- * (스펙 §6.9 — "두 곳에서 따로").
+ * (스펙 §6.9 — "두 곳에서 따로"). 둘이 같은지는 검사하지 않는다: 언어 경계라 desktop 테스트만으로는 볼 수 없다.
  *
  * - 판정은 `bytesDone` 증가가 아니라 **`updatedAt`**이다. `bytesTotal`을 모르는 다운로드가 있고,
  *   그럴 때 바이트만 보면 진행 중인 것을 멈춘 것으로 본다.
@@ -155,7 +156,8 @@ export function isStalled(e: ReadinessEntry, now: number, stallMs: number = STAL
  * 머리를 떼고 사람이 읽을 부분만 보인다 — **자유 문구를 보고 문구를 고르지 않는다.** HF의 메시지는
  * 번역·개정된다.
  *
- * 코드 모양 — worker의 상수는 전부 소문자·밑줄이다. 그 밖의 머리는 코드가 아니라 문장이다.
+ * 코드 모양 — worker의 상수는 전부 소문자·밑줄이다(지금은 `DISK_FULL`이 어긴다 — #189-19). 그 밖의 머리는 코드가
+ * 아니라 문장이다.
  */
 const CODE_SHAPE = /^([a-z][a-z0-9_]{0,63}): (.*)$/s;
 

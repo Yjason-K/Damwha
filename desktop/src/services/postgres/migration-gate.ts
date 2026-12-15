@@ -6,7 +6,8 @@ import { DB_NAME, DB_SUPERUSER, pgToolEnv, type PgBinaries, type PgLayout } from
 import { describeToolFailure, toolOk, type ToolOptions, type ToolResult } from "../../process/tool-runner";
 
 /**
- * 마이그레이션 실행 게이트 (Phase 3 스펙 §6.5). api 어댑터가 API를 스폰하기 **전에** 부른다. 내장 모드에서만 돈다.
+ * 마이그레이션 실행 게이트 (Phase 3 스펙 §6.5). 내장 모드에서만 돈다 — 검사는 두지 않는다: main.ts의 배선이라
+ * vitest가 보지 못한다.
  *
  * 판정을 desktop이 재구현하지 않는다 — 상태는 be/src/database/migrate.ts가 한 줄 JSON으로 말한다. 그 줄을 파싱할 수
  * 없으면 통과시키지 않는다. 러너가 아무것도 하지 않고 exit 0으로 끝나는 경우를 성공으로 읽지 않기 위해서다.

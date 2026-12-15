@@ -53,7 +53,7 @@ export interface LaunchContext {
   /**
    * config.json에서 온 값 + 앱이 이 실행에 정한 값(config/config.ts의 launchEnv — LENS_LLM_BASE_URL, SUMMARY_LANGUAGE)
    * + 어댑터들의 prepare()가 기여한 값. **통째로 로그·화면에 싣지 않는다** — DB 비밀번호 같은 값이 들어 있을
-   * 수 있다.
+   * 수 있다. 검사는 두지 않는다: 간접 로그까지는 테스트가 따라가지 못한다.
    */
   env: ApiEnv;
   /**
@@ -79,9 +79,12 @@ export interface LaunchContext {
 export interface LaunchResult {
   handle: ServiceHandle | null;
   owned: boolean;
-  /** api만 채운다 — 렌더러가 붙을 주소. */
+  /** api만 채운다 — 렌더러가 붙을 주소. 검사는 두지 않는다: 읽는 곳이 api뿐이고, 타입이 맡을 규칙이다. */
   origin?: string;
-  /** api만 채운다 — 이 기동의 nonce. api.json에 실리고 API가 /api/health로 되돌려 준다. */
+  /**
+   * api만 채운다 — 이 기동의 nonce. api.json에 실리고 API가 /api/health로 되돌려 준다. 검사는 두지 않는다: 읽는
+   * 곳이 api뿐이고, 타입이 맡을 규칙이다.
+   */
   instance?: string;
 }
 
@@ -107,7 +110,8 @@ export interface StopOutcome {
   stopped: boolean;
   leaked: number[];
   /**
-   * **왜** 깨끗하지 않은가. `stopped:false`일 때만 채운다(판별 유니온은 #192).
+   * **왜** 깨끗하지 않은가. `stopped:false`일 때만 채운다 — 검사는 두지 않는다: 테스트로는 모든 어댑터를 덮지 못해
+   * 판별 유니온(#192)이 맡는다.
    *
    * 이 필드가 없으면 종료 대화상자가 구분해 말할 수 없는 상태가 셋이다 — (a) 고아가
    * 살아 있다, (b) 자손 스냅샷을 못 찍어 남은 것이 있는지 **증명하지 못했다**, (c) 사람이
@@ -121,7 +125,8 @@ export interface StopOutcome {
   /**
    * 앱 종료의 B층(app/reap-on-quit.ts)이 서비스별 정지가 놓친 프로세스를 내렸고, 그 뒤 **남은 것이 없음을
    * 확인했다.** `stopped:false`는 서비스별 정지가 깨끗하지 않았다는 사실 그대로이고, 종료 대화상자는 이 표시를
-   * 보고 "확인하지 못했다" 대신 "정리했다"고 적는다(quit-flow.ts의 leftoverNotice). 서비스 어댑터는 채우지 않는다.
+   * 보고 "확인하지 못했다" 대신 "정리했다"고 적는다(quit-flow.ts의 leftoverNotice). 서비스 어댑터는 채우지 않는다 —
+   * 검사는 두지 않는다: 막는 것은 타입 분리가 맞다.
    */
   cleanedUp?: true;
 }

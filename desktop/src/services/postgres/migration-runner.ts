@@ -72,7 +72,10 @@ export function forkNodeTool(
   });
 }
 
-/** `env`는 감독자의 살아 있는 ctx.env다. 자식 env는 실행할 때 nodeChildEnv로 만든다. */
+/**
+ * `env`는 감독자의 살아 있는 ctx.env다. 자식 env는 실행할 때 nodeChildEnv로 만든다 — 검사는 두지 않는다: main.ts가
+ * 게이트를 돌 때마다 러너를 새로 만들어 만든 때와 실행 때 사이에 env가 바뀔 틈이 없다.
+ */
 export function packagedMigrationRunner(o: { apiDir: string; env: ApiEnv; forkFn: ForkFn }): MigrationRunner {
   const entry = path.join(o.apiDir, "dist", "database", "migrate.js");
   const base = () => ({ cwd: o.apiDir, env: nodeChildEnv(o.env), forkFn: o.forkFn });

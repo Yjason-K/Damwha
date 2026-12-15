@@ -68,7 +68,7 @@ export interface ApiLaunchInfo {
  * 이것만 부른다.
  *
  * - degraded(DB 끊김)는 프로세스가 살아 있으므로 파일을 둔다. 처음부터 degraded인 서버는 CLI가 받을 수 없다.
- * - 호출이 겹쳐도 한 줄로 이어 처리한다(status-feed.ts의 feedApiFile은 await하지 않는다).
+ * - status-feed.ts의 feedApiFile은 await하지 않아 호출이 겹친다 — 아래 chain이 그 때문에 있다.
  */
 export function createApiFileSync(opts: {
   dir: string;
@@ -109,7 +109,7 @@ export function createApiFileSync(opts: {
             { port, app_pid: opts.pid, instance: launch.instance, version: opts.version },
             opts.fs,
           ).catch((err) => {
-            published = null; // 못 썼다 — 다음 상태 갱신이 다시 시도한다.
+            published = null; // 못 썼다 — 남겨 두면 앱을 다시 켤 때까지 CLI가 앱을 못 찾는다.
             fail("쓰기", err);
           });
         } else if ((api.process === "stopped" || api.process === "failed") && published !== null) {

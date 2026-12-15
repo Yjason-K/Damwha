@@ -308,8 +308,8 @@ export interface ReapDeps {
   /** `ps -axwwo pid,args`. 비영 종료는 거부로 온다. */
   ps(): Promise<string>;
   /**
-   * 그 pid의 자손 — root는 빼고, **부모가 자식보다 앞선** 순서(process-tree.ts의 descendantPids BFS).
-   * 이 순서를 뒤집어 자손을 부모보다 먼저 내린다.
+   * 그 pid의 자손 — root는 빼고, process-tree.ts의 descendantPids 순서. 그 BFS 순서를 뒤집어 자손을
+   * 부모보다 먼저 내린다.
    */
   descendantsOf(pid: number): Promise<number[]>;
   /**
@@ -398,7 +398,7 @@ async function signalOrder(
     for (const pid of [...(trees.get(r.pid) ?? [])].reverse()) push(pid, byPid.get(pid) ?? null);
     push(r.pid, r);
   }
-  // 두 스냅샷이 어긋나 서로를 자손으로 본 고아가 있으면 위에서 둘 다 건너뛴다. 조용히 빠뜨리지 않는다.
+  // 두 스냅샷이 어긋나 서로를 자손으로 본 고아가 있으면 위에서 둘 다 건너뛴다.
   for (const r of roots) push(r.pid, r);
   return order;
 }
@@ -458,8 +458,8 @@ export interface ReapRun {
  *    `signalled`와 로그에 있다.
  * 7. 신호가 한 번이라도 닿은 칸을 `signalled`에 쌓는다. 신호마다 `words.sent`의 줄이 남는다.
  *
- * `signalled`를 부르는 쪽이 넘기면 이 함수가 도중에 던져도 그때까지 보낸 것이 거기 남는다 — 던지지 않아야 하는
- * 종료 회수가 "보낸 것"을 잃지 않게 한다.
+ * `signalled`를 부르는 쪽이 넘길 수 있는 이유 — 던지지 않아야 하는 종료 회수가 도중의 예외로 "보낸 것"을
+ * 잃지 않게 한다.
  *
  * `exists`·args 대조로도 막지 못하는 창: 두 번째 `ps`와 SIGKILL 사이(밀리초), 그리고 같은 args로 다시 뜬
  * 프로세스. run-id가 실행마다 달라 다른 실행의 줄과는 갈리지만, 한 실행의 `--once` 자식들은 argv가 글자 그대로
@@ -572,7 +572,7 @@ export async function reapByKind(d: ReapDeps, plan: ReapPlan, signalled: ReapEnt
   return { failed: false, signalled };
 }
 
-/** 기동 정리의 말. 이 문구들은 Task 7이 정한 그대로다. */
+/** 기동 정리의 말. 이 문구들은 Task 7이 정한 그대로다 — 전부를 고정하는 검사는 두지 않는다: 문구는 스타일이다. */
 const ORPHAN_PLAN: ReapPlan = {
   target: "orphan",
   words: {

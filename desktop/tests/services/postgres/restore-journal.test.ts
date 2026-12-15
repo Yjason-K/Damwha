@@ -68,6 +68,15 @@ function deps(over: Partial<AdvanceDeps> = {}): AdvanceDeps & { paused: JournalS
     ...over,
   };
 }
+/** 디렉터리 아래 모든 파일의 상대 경로와 내용. 스냅샷이 손대지 않은 채 남았는지 비교한다. */
+function treeOf(dir: string): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const rel of fs.readdirSync(dir, { recursive: true, encoding: "utf8" }).sort()) {
+    const abs = path.join(dir, rel);
+    if (fs.statSync(abs).isFile()) out[rel] = fs.readFileSync(abs, "utf8");
+  }
+  return out;
+}
 const journal = (step: JournalStep): RestoreJournal => ({ id: RID, snapshot: snap.id, step, requestedAt: "2026-09-25T01:02:03.000Z", completedAt: null });
 const R = () => replacedDirOf(layout, RID);
 const S = () => stagingDirOf(layout, RID);
@@ -91,6 +100,13 @@ describe("advanceJournal — happy path", () => {
     writeGenerationAtomic(path.join(snap.dir, "data", ".damwha-generation"), { build: "0.3.9+aaaaaaaaaaaa", snapshot: "OLD" });
     await advanceJournal(deps(), journal("requested"), signal);
     expect(readGeneration(layout.generationFile)).toEqual({ build: "0.3.9+aaaaaaaaaaaa", snapshot: "OLD", restoredFrom: RID });
+  });
+  it("leaves every file of the snapshot untouched — restoring goes through a staging clone", async () => {
+    writeGenerationAtomic(path.join(snap.dir, "data", ".damwha-generation"), { build: "0.3.9+aaaaaaaaaaaa", snapshot: "OLD" });
+    fs.writeFileSync(path.join(snap.dir, "manifest.json"), JSON.stringify(snap.manifest));
+    const before = treeOf(snap.dir);
+    expect(await advanceJournal(deps(), journal("requested"), signal)).toMatchObject({ kind: "hold" });
+    expect(treeOf(snap.dir)).toEqual(before);
   });
   it("writes restoredFrom with null build/snapshot when the snapshot had no record", async () => {
     await advanceJournal(deps(), journal("requested"), signal);

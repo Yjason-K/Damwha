@@ -2,7 +2,8 @@
  * DATABASE_URL 문자열의 비밀번호를 가리는 곳을 하나로 모은다. config.ts(옛 키 경고)와
  * config-reload.ts(describeMode)가 둘 다 이것을 쓴다 — config-reload.ts는 config.ts를
  * 이미 값으로 import하므로(refreshEnv 등), 그 반대 방향으로 다시 import하면 순환이 생긴다.
- * 이 파일은 아무것도 import하지 않아 양쪽에서 안전하게 가져다 쓸 수 있다.
+ * 이 파일은 아무것도 import하지 않아 양쪽에서 안전하게 가져다 쓸 수 있다 — 검사는 두지 않는다: 순환이 생겨도
+ * 호출 시점 참조라 바로 깨지지 않는다.
  */
 
 /**
