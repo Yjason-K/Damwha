@@ -44,7 +44,7 @@ export interface WindowFlowDeps {
  * 여기서 onFailure의 거부를 삼키면 main.ts의
  * `.catch(…)` 한 줄이 죽고, 그 줄은 "붙이기도 실패했고 실패 처리도 실패했다"는 이중 실패의
  * 유일한 기록이다 — 하필 화면이 이미 잘못된 순간이라 로그가 가장 필요한 때다. 부르는 쪽이 void 프라미스로 띄우므로 거부를 잡지 않으면
- * Electron main의 uncaught exception이 되고, 그래서 main.ts가 반드시 .catch를 단다.
+ * Electron main의 uncaught exception이 된다.
  */
 export async function openWindowFlow(deps: WindowFlowDeps): Promise<void> {
   try {

@@ -325,7 +325,7 @@ export function createMeetingDetection(deps: DetectionDeps) {
     if (g === pollGen && (phase === "recording" || phase === "external")) schedulePoll();
   }
 
-  /** 끝난 방식별 카드 (§4.7). 판정 순서가 곧 우선순위다. */
+  /** 끝난 방식별 카드 (§4.7). */
   function judgeRecording(r: RecordingSnapshot | "timeout" | "gone"): void {
     const t = current;
     if (!t) return;
@@ -335,7 +335,7 @@ export function createMeetingDetection(deps: DetectionDeps) {
       return;
     }
     timeouts = 0;
-    // 다른 id는 다른 세션이다. 카드의 세션은 끝났고, 그 세션을 자동 종료하면 안 된다.
+    // 다른 id는 다른 세션이다 — 카드의 세션은 이미 끝났다.
     if (r.meetingId !== null && r.meetingId !== meetingId) return showFinished("lost", null, t);
     if (r.end === "discarded") return showFinished("empty", null, t);
     if (r.end !== null) {

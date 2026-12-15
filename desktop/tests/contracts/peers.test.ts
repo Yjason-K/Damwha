@@ -11,6 +11,7 @@ import { EMBED_WRITER, MODEL_READINESS_KEY, STALL_MS } from "../../src/services/
 import { APP_ORIGIN } from "../../src/windows/origin";
 import { parseReleaseTag } from "../../src/update/release-check";
 import { releaseTagFor } from "../../scripts/lib/release-tag.mjs";
+import { readSrc, stripComments } from "../structure/source";
 import { extractOne, readPeer } from "./peer";
 
 const num = (s: string) => Number(s.replace(/_/g, ""));
@@ -111,5 +112,12 @@ describe("be·fe·cli·빌드 설정과 맞춰야 하는 값", () => {
     expect(extractOne(yml, /^mac:\n\s+target:\s*["']?([^"'\s]+)["']?\s*$/m, "mac.target")).toBe("dir");
     expect(extractOne(yml, /^productName:\s*["']?([^"'\s]+)["']?\s*$/m, "productName")).toBe(PACKAGED_PYTHON_IN_REPO[3].replace(/\.app$/, ""));
     expect(PACKAGED_PYTHON_IN_REPO.slice(0, 3)).toEqual(["desktop", "out", "mac-arm64"]);
+  });
+
+  // 창이 AppShell보다 좁아지면 창 안에 가로 스크롤이 생긴다. main.ts는 electron을 값으로 import해 소스 글자로 읽는다.
+  it("main window minWidth equals the fe AppShell min-w", () => {
+    const fe = extractOne(readPeer("fe/src/app/app-shell.tsx"), /\bmin-w-\[(\d+)px\]/, "AppShell min-w");
+    const desktop = extractOne(stripComments(readSrc("main.ts")), /\bminWidth:\s*(\d+)/, "main.ts minWidth");
+    expect(Number(desktop)).toBe(Number(fe));
   });
 });
