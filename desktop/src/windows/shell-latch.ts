@@ -9,8 +9,9 @@
  * 그것이 지금 창인지 비교한다 — 창이 갈리면 래치는 저절로 낡는다.
  *
  * main.ts에 두면 어떤 테스트도 이것을 부를 수 없다(electron을 값으로 import하는 파일은
- * vitest가 못 불러온다 — shell-window.ts:1). 그래서 BrowserWindow가 아니라 동일성만 보는
- * 제네릭을 받는다. 창을 고르는 배선은 main.ts에 남고, 규칙은 여기서 돈다.
+ * vitest가 못 불러온다 — shell-window.ts처럼). 그래서 BrowserWindow가 아니라 동일성만 보는
+ * 제네릭을 받는다. 창을 고르는 배선은 밖에 있고(래치는 main-window-controller.ts의 attached,
+ * 그리기는 app/status-feed.ts의 mayRender), 규칙은 여기서 돈다.
  */
 
 /**
@@ -18,7 +19,8 @@
  * 끼워진다. ready 이후의 사망은 감독자가 백오프로 되살리는 중이므로(스펙 §6.8) 그 복구를
  * 화면 전환으로 덮지 않는다.
  *
- * 파괴 여부는 보지 않는다. 부르는 쪽(main.ts의 activeWindow)이 파괴된 창을 이미 걸러 내므로
+ * 파괴 여부는 보지 않는다. 부르는 쪽이 파괴된 창을 이미 걸러 내므로(status-feed.ts는
+ * app/service-lifecycle.ts의 activeWindow로, main.ts의 mayAutoOpen은 `!w.isDestroyed()`로)
  * 여기서 한 번 더 보면 어느 쪽도 혼자서는 하중을 받지 않는 두 줄이 되고, 그러면 둘 중 무엇을
  * 지워도 테스트가 초록으로 남는다 — 이 프로젝트가 반복해 온 모양이 정확히 그것이다.
  */

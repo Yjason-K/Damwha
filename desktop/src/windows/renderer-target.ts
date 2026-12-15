@@ -14,7 +14,7 @@ export interface RendererTargetDeps {
 }
 
 export function createRendererTarget(deps: RendererTargetDeps) {
-  /** dev에서만 쓰인다. packaged는 API 자신의 origin을 로드하므로 Vite가 없다. */
+  /** dev에서만 쓰인다. packaged는 API 포트와 무관한 고정 origin(appOrigin, damwha://app)을 로드하므로 Vite가 없다. */
   let vite: ProcessHandle | null = null;
   /** 마지막으로 Vite에 준 API base. VITE_API_BASE_URL은 Vite 기동 시점에 고정된다. */
   let viteApiBase: string | null = null;

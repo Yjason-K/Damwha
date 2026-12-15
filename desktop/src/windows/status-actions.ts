@@ -20,8 +20,8 @@ export function createStatusActions(deps: StatusActionsDeps) {
   /**
    * 상태 창에서 사람이 누른 것 (§6.10 2층 "서비스 다시 시작").
    *
-   * **던지지 않는다.** 이 호출이 거부되면 묻는 고리가 끊겨 그 뒤의 버튼이 전부 죽는다
-   * (windows/status-window.ts의 ask). 실패는 화면의 한 줄과 supervisor.log로 바뀐다.
+   * **던지지 않는다.** 거부가 새면 windows/status-window.ts의 ask가 마지막 방어선으로 받아 로그에만
+   * 적으므로 사람은 아무것도 보지 못한다. 실패는 여기서 화면의 한 줄과 supervisor.log로 바뀐다.
    */
   async function handle(action: ServicesAction): Promise<void> {
     try {

@@ -4,7 +4,7 @@
  * - `run`이 void인 까닭: 기동 경로가 알림을 기다리면 안 된다.
  * - 개발용 env 주기를 범위 안의 정수로만 받는 까닭: Node는 NaN·2³¹−1 초과를 1ms로 바꾼다.
  *   env가 유효할 때 첫 확인을 한 주기 미루는 것은 보류 시나리오를 실측할 수 있게 하려는 것이다(스펙 §8.2-4).
- * - 해제는 main.ts의 beginQuit에서 한다. before-quit이 아니다(종료 확인에서 취소하면 앱이 산다).
+ * - 해제는 beginQuit(`app/quit-coordinator.ts`, main.ts의 cleanup을 부른다)에서 한다. before-quit이 아니다(종료 확인에서 취소하면 앱이 산다).
  */
 export const DEFAULT_INTERVAL_MS = 86_400_000;
 export const MIN_INTERVAL_MS = 60_000;

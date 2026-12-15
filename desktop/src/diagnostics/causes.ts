@@ -73,8 +73,8 @@ export const CAUSES = {
   },
   /**
    * 기동 게이트 — 이전 실행이 남긴 고아를 찾는 `ps` 스캔이 실패했다 (Phase 4 스펙 §6.5·§8, P4-C22). 서비스를
-   * 하나도 띄우지 않는다: 그대로 진행하면 고아 worker와 새 worker가 같은 job을 집는다. main.ts가 manual 실패로
-   * 던진다(app/reap-on-start.ts) — 같은 ps가 3·8·20초 뒤에 달라질 근거가 없고, 메뉴의 "다시 시도"가 스캔을
+   * 하나도 띄우지 않는다: 그대로 진행하면 고아 worker와 새 worker가 같은 job을 집는다. app/reap-on-start.ts가
+   * manual 실패로 던진다 — 같은 ps가 3·8·20초 뒤에 달라질 근거가 없고, 메뉴의 "다시 시도"가 스캔을
    * 다시 돈다. 실패한 까닭(ps의 오류)은 supervisor.log에 있다.
    */
   orphanScanFailed: {
@@ -120,9 +120,10 @@ export const CAUSES = {
    *     요청 스레드에서 받으므로 `llm_server.py`의 `run_guarding_disk_full`이 그 job을 실패시키고
    *     (R16) 요약 카드에 뜬다. 렌즈 칸은 사유를 그리지 않는다(최종 리뷰 M3).
    *   - API의 `storage/disk-full.filter.ts`가 업로드 ENOSPC를 507 + `code: "DISK_FULL"`로 바꾼다.
+   *     문구는 싣지 않고, fe의 `diskFullMessage`(`fe/src/shared/api/client.ts`)가 같은 모양으로 짓는다.
    *     업로드 시점에는 "필요한 용량"을 모르므로 화면은 남은 용량만 말한다.
    *
-   * 두 곳이 **같은 문구**에 닿는 것이 요점이다. worker 쪽 문자열은 아래 `match`가 알아본다 —
+   * worker와 fe가 **같은 문구**에 닿는 것이 요점이다. worker 쪽 문자열은 아래 `match`가 알아본다 —
    * 그 둘이 어긋나면 사유가 로그에만 남고 화면은 벙어리가 된다.
    */
   diskFull: {
@@ -151,7 +152,7 @@ export const CAUSES = {
       `데이터와 파일 저장소의 짝이 맞지 않아 데이터베이스를 열지 않았어요 — ${why} (데이터베이스: ${pgdata}, 파일 저장소: ${storage})`,
     selfRecovers: false,
   },
-  /** postgres — PG_VERSION이 번들 메이저와 다르다. 메이저 업그레이드는 Phase 6. */
+  /** postgres — PG_VERSION이 번들 메이저와 다르다. 메이저 업그레이드(`pg_upgrade`)는 맡은 Phase가 없다 — Phase 6b 스펙이 범위에서 뺐다. */
   pgVersionMismatch: {
     match: /데이터 폴더의 PostgreSQL 버전\(/,
     text: (found: string, want: string) => `데이터 폴더의 PostgreSQL 버전(${found})이 앱의 버전(${want})과 달라요.`,

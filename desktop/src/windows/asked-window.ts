@@ -19,7 +19,7 @@ export interface AskedWindowHost<W, V, A> {
   parse(raw: unknown): A | null;
   /** 로그에 쓰는 창 이름. 받침 없는 말이어야 조사가 맞는다. */
   what: string;
-  /** 던지지 않아야 한다 — 거부되면 묻는 고리가 끊긴다. */
+  /** 던지거나 거부해도 묻는 고리는 끊기지 않는다 — 로그만 남기고 다음 답을 묻는다. */
   onAction(answer: A): Promise<void> | void;
   log(line: string): void;
 }

@@ -16,7 +16,7 @@ import type { ProcessState, ServiceId, ServiceStatus } from "../services/types";
  * (services.html)이 같은 이름표·같은 원인·같은 안내를 쓰도록 둘의 재료를 여기서 만든다.
  *
  * main.ts에 있던 statusLine·shellStatusOf를 옮겼다. 그 자리에 있는 동안 둘은 구조적으로
- * 무검증이었고(electron을 값으로 import하는 파일은 vitest가 못 불러온다 — shell-window.ts:1),
+ * 무검증이었고(electron을 값으로 import하는 파일은 vitest가 못 불러온다 — shell-window.ts가 그렇다),
  * "postgres가 넘어지면 Docker 전용 화면"이라는 판정도 함께 거기 있었다(Phase 3에서 없앴다). main.ts에는
  * 전역을 읽어 넘기는 잎만 남는다.
  */
@@ -60,9 +60,10 @@ function indent(text: string, pad: string): string {
  *
  * 실패 화면으로 가는 두 길이 **이것 하나**를 쓴다: 감독자 상태에서 오는 원인(statusLine →
  * shellStatusFrom)과 감독자를 세우기 전의 예외(failureDetail). 원인 문구에서 고치는 방법을 떼어
- * HINTS로 옮겼으므로(causes.ts), 이 조립이 빠지면 화면에는 원인만 남는다 — "Docker Desktop을
- * 실행하세요"(P2-C7), "config.json의 UV_BIN·DOCKER_BIN"(P2-C8), "`pnpm be:migrate`"(P2-C9)가 전부
- * 그 줄에 있다. main.ts는 이 결과를 넘기기만 한다.
+ * HINTS로 옮겼으므로(causes.ts), 이 조립이 빠지면 화면에는 원인만 남는다 — "`pnpm be:migrate`"
+ * (P2-C9)나 번들 재설치 안내(shell-hints.ts) 같은 해결 문구가 전부 그 줄에 있다. P2-C7·C8의
+ * "Docker Desktop을 실행하세요"·"config.json의 UV_BIN·DOCKER_BIN"은 앱이 Docker를 부르지 않고(Phase 3)
+ * config.json의 UV_BIN을 더 읽지 않게 되며(Phase 4) HINTS에서 빠졌다. main.ts는 이 결과를 넘기기만 한다.
  */
 export function causeWithFix(cause: string, hint: string | undefined): string {
   return hint === undefined ? cause : `${cause}\n${HINT_PREFIX}${hint}`;
@@ -156,8 +157,8 @@ export interface ServiceRow {
   warning?: string;
   /**
    * 이 줄의 "서비스 다시 시작"이 **안 되는가** (스펙 §6.10 2층). 감독자의 `restartRefused`가
-   * 그대로 실린다 — 채택한 외부 인스턴스·stand-down·정리 중 셋이 여기 걸린다. Task 11의 버튼이
-   * 이 값으로 비활성을 정한다.
+   * 그대로 실린다 — 채택한 외부 인스턴스·stand-down·정리 중 셋이 여기 걸린다. 이 필드를 읽는 곳은
+   * 없다 — 렌더러(services.html)는 버튼의 비활성을 `restart.disabled`로 정한다.
    */
   restartRefused?: true;
   restart: RestartButton;
@@ -170,9 +171,9 @@ export interface ServiceRow {
  * 화면의 "서비스 다시 시작" 버튼 하나 (스펙 §6.10 **2층**). 서비스 줄과 모델 줄이 같은 모양을 쓴다 —
  * 모델 다운로드가 멈췄을 때 사람이 눌러야 하는 것도 결국 그 모델을 받던 서비스다.
  *
- * `disabled`의 근거는 감독자의 `restartRefused` 하나이고, `note`가 **왜** 회색인지를 말한다. 이유를
- * 말하지 않는 회색 버튼은 "앱이 멈췄다"로 읽힌다 (판정 R-10c가 `cleaningUp`을 화면에 올린 것과 같은
- * 까닭).
+ * `disabled`는 감독자의 `restartRefused`이거나 재시작이 진행 중일 때 참이다. 거부로 회색이면 `note`가
+ * **왜** 회색인지를 말하고, 진행 중이면 글자가 그것을 말한다. 이유를 말하지 않는 회색 버튼은
+ * "앱이 멈췄다"로 읽힌다 (판정 R-10c가 `cleaningUp`을 화면에 올린 것과 같은 까닭).
  */
 export interface RestartButton {
   service: ServiceId;
@@ -240,9 +241,9 @@ export const RESTART_NOT_OURS_NOTE = "앱이 띄운 서비스가 아니라 앱�
 export const RESTART_CLEANING_NOTE = "내려가는 중이라 지금은 다시 시작할 수 없어요. 끝나면 앱이 다시 띄웁니다.";
 
 /**
- * 한 서비스의 버튼. **판정처는 여기 하나다** — 감독자의 `restartRefused`가 비활성을 정하고, 진행 중인
- * 재시작이 글자를 바꾼다. 화면이 자기 조건을 따로 적으면 버튼이 켜져 있는데 눌러도 아무 일이 없는
- * 상태가 생긴다 (스펙 §6.10이 "다시 시도 하나로 뭉치지 않는다"로 막으려는 바로 그것).
+ * 한 서비스의 버튼. **판정처는 여기 하나다** — 진행 중인 재시작이 글자를 바꾸고 버튼을 잠그며, 그
+ * 밖에는 감독자의 `restartRefused`가 비활성을 정한다. 화면이 자기 조건을 따로 적으면 버튼이 켜져
+ * 있는데 눌러도 아무 일이 없는 상태가 생긴다 (스펙 §6.10이 "다시 시도 하나로 뭉치지 않는다"로 막으려는 바로 그것).
  */
 export function restartButton(
   s: ServiceStatus,
@@ -424,9 +425,6 @@ export function servicesView(input: ServicesInput): ServicesView {
       restart: restartButton(s, input.restarting ?? []),
       log: input.logPathOf(s.id),
     };
-    // "서비스 다시 시작" 버튼의 활성 여부 (스펙 §6.10 2층, Task 11이 쓴다). 술어는 감독자의
-    // `restartRefused` **하나**다 — 화면이 자기 조건을 따로 적으면 버튼이 켜져 있는데 눌러도
-    // 아무 일이 없는 상태가 생긴다.
     if (restartRefused(s)) row.restartRefused = true;
     const hint = recoveryHint(s);
     if (cause !== undefined) row.cause = cause;

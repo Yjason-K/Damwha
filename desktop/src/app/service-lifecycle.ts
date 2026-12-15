@@ -62,7 +62,7 @@ export interface LifecycleHost<W, S extends LifecycleSupervisor, P, A> {
   buildSupervisor(parts: A, ctx: LaunchCtx, trees: KnownTree[]): S;
   runDataGuard(external: boolean, journal: "advance" | "refuse", signal: AbortSignal): Promise<GuardOutcome>;
   removeApiFile(): Promise<void> | undefined;
-  /** vite·viteApiBase를 비우고 옛 Vite를 준다 (4b에서 이 모듈로 들어온다). */
+  /** vite·viteApiBase를 비우고 옛 Vite를 준다 (windows/renderer-target.ts의 takeVite). */
   takeVite(): ProcessHandle | null;
   askGraceExpired(): Promise<boolean>;
   stopAndReap(stop: () => Promise<StopOutcome>, target: QuitReapTarget | null): Promise<StopOutcome>;
@@ -284,7 +284,7 @@ export function createServiceLifecycle<W, S extends LifecycleSupervisor, P, A>(
     retryCount = 0;
     await host.reattach(mine);
     // 여기까지 왔다는 것은 담화 화면이 붙었다는 뜻이고, 그 뒤로 shellStatusOf의 안내 줄은
-    // **어떤 화면에도 닿지 않는다** — renderStatus는 붙은 창을 다시 그리지 않는다
+    // **어떤 화면에도 닿지 않는다** — app/status-feed.ts의 render는 붙은 창을 다시 그리지 않는다
     // (mayRenderShell, shell-latch.ts). 그런데 embed는 게이트가 아니라서 "API는 running,
     // embed만 failed"가 설계상 정상이고(스펙 §6.7), 그 상태에서 사용자가 고치는 값이 바로
     // EMBED_SERVICE_PORT다 — 안내가 가장 필요한 조합이 정확히 안내가 사라지는 조합이었다

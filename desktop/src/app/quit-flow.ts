@@ -52,7 +52,7 @@ export async function decideQuit(
  *   없이 남아 다시는 끝나지 않는다 (Phase 1이 값을 치른 자리다). 그래서 finally다.
  *
  * main.ts에 두면 어떤 테스트도 이것을 부를 수 없다 — electron을 값으로 import하는 파일은
- * vitest가 못 불러온다(shell-window.ts:1). 그 자리에 있는 동안 `await`를 지우는 변이도,
+ * vitest가 못 불러온다(windows/shell-window.ts처럼). 그 자리에 있는 동안 `await`를 지우는 변이도,
  * finally를 지우는 변이도 초록불로 살아남는다. 잎(대화상자·executeJavaScript·app.quit)만
  * 주입으로 받는다 — window-flow.ts와 같은 분리다.
  */
@@ -125,8 +125,9 @@ export const HANDSHAKE_TIMEOUT_MS = 90_000;
 /**
  * 렌더러가 대기 중인 메모를 보내고 저장을 마치기를 기다리는 상한 (#133).
  *
- * 메모 자동저장은 800ms debounce이고, 그 창을 비우는 것은 React cleanup뿐이다. 창 닫기·종료는
- * 렌더러를 cleanup 없이 파괴하므로("종료 중" 화면도 내비게이션이다) 그 전에 불러야 한다.
+ * 메모 자동저장은 800ms debounce이고, 그 창을 비우는 것은 React cleanup과 데스크톱 브리지의
+ * `flushNotes`(fe `flushPendingNotes`)뿐이다. 창 닫기·종료는 렌더러를 cleanup 없이 파괴하므로
+ * ("종료 중" 화면도 내비게이션이다) 그 전에 브리지 쪽을 불러야 한다.
  * 루프백 API 한 번의 PUT이라 정상 비용은 수십 ms다. fe의 apiClient에는 timeout이 없어 이 상한이
  * 유일한 바운드다 — 봉쇄된 렌더러나 응답 없는 API가 종료를 막지 않게 짧게 둔다.
  */
@@ -188,7 +189,7 @@ export async function runQuitFlow(deps: QuitFlowDeps): Promise<void> {
   await snapshot();
 
   // **묻지도 못했을 때**(최종 리뷰 I-2). before-quit이 이미 preventDefault를 불렀으므로 여기서
-  // 거부를 밖으로 던지면 main.ts의 catch가 app.quit()만 불러, worker·embed(dev면 API·Vite까지)가
+  // 거부를 밖으로 던지면 quit-coordinator.ts의 catch가 app.quit()만 불러, worker·embed(dev면 API·Vite까지)가
   // 정지 신호 한 번 없이 남는다 — 알림도 없다. 반대로 "종료하지 않는다"로 닫으면 대화상자가
   // 계속 실패하는 동안 ⌘Q가 영영 먹지 않는다. 이 앱이 이미 세운 규칙 둘 — 실패가 앱의 종료를
   // 막지 않는다, 그리고 우리 자식을 남기지 않는다 — 을 둘 다 지키는 답은 하나다: **아래의 정상
@@ -311,13 +312,14 @@ export function graceExpiryPrompt(analysing: boolean): DialogCopy {
  * 정리하지 못한 것을 어떻게 말할 것인가. `StopOutcome.detail`이 **왜**를, 여기가 **그래서
  * 무엇을 하면 되는가**를 맡는다.
  *
- * 세 상태를 한 문장으로 뭉개지 않는 것이 detail 필드의 존재 이유다 (types.ts):
- * 고아가 살아 있다 / 확인하지 못했다 / 사람이 강제를 고르지 않아 스스로 마무리 중이다.
- * 셋째를 "정리 실패"라고 적으면 사용자가 방금 고른 것을 오류라고 말하는 셈이다.
+ * 여러 상태를 한 문장으로 뭉개지 않는 것이 detail 필드의 존재 이유다 (types.ts, worker-shutdown.ts의
+ * STOP_DETAIL): 고아가 살아 있다 / 확인하지 못했다 / 작업 처리기가 먼저 끝나 그 아래가 남았거나 볼
+ * 방법이 없었다. 예전의 "사람이 강제를 고르지 않아 스스로 마무리 중"은 F2가 없애 이 화면에 오지
+ * 않는다(위 QuitNotice).
  */
 export function leftoverNotice(out: StopOutcome): QuitNotice {
   const why = out.detail ?? STOP_DETAIL.unverifiable;
-  // 종료 회수(B층)가 서비스별 정지가 놓친 것을 내렸고, 내린 것이 모두 끝난 것을 확인했다. 넷째 상태다 — "확인하지
+  // 종료 회수(B층)가 서비스별 정지가 놓친 것을 내렸고, 내린 것이 모두 끝난 것을 확인했다. 위와 다른 상태다 — "확인하지
   // 못했다"도 "살아 있을 수 있다"도 거짓이고, 사람이 터미널에서 할 일도 없다. 놓쳤다는 사실만은 알린다.
   if (out.cleanedUp === true && out.leaked.length === 0) {
     return {
@@ -346,7 +348,8 @@ export function leftoverNotice(out: StopOutcome): QuitNotice {
  * 창을 닫는 것은 종료가 아니다 — 앱도 네 서비스도 계속 산다(P2-C12). 그런데 창을 닫으면
  * 렌더러가 파괴되고, `fe/src`에 `beforeunload`·`pagehide` 훅이 0건이라 `LiveRecorder.stop()`이
  * 아예 불리지 않는다. 마지막 tail 청크가 서버에 못 들어가고, ⌘Q와 달리 API가 살아 있으므로
- * `LiveOrphanService.sweep`이 90초 뒤 **실제로 발화해** `capture_error`를 `producer_abandoned`로
+ * 30초마다 도는 `LiveOrphanService.sweep`이 마지막 입력이 90초(`ORPHAN_SECONDS`)보다 오래된 세션을
+ * 보고 **실제로 발화해** `capture_error`를 `producer_abandoned`로
  * 봉인한다. 즉 조용한 데이터 유실이고, 그래서 §6.10이 여기에도 같은 확인과 같은 핸드셰이크를
  * 요구한다.
  *
@@ -386,7 +389,7 @@ export async function runCloseFlow(deps: CloseFlowDeps): Promise<void> {
   await flushNotesWithin(deps);
   const result = await runHandshake(deps.stopRecording, { timeoutMs: deps.handshakeTimeoutMs });
   if (result.kind !== "stopped") {
-    // 여기서는 API가 살아 있으므로 sweeper가 90초 뒤 봉인한다 —
+    // 여기서는 API가 살아 있으므로 sweeper가 곧 봉인한다(마지막 입력 90초 뒤 첫 30초 주기 검사) —
     // 봉인은 되고 tail 청크만 잃는다. 그 사실을 조용히 넘기지 않고 적는다.
     deps.log(
       `창을 닫는 중 녹음을 정상 중지하지 못했어요 (${result.kind}). 서버가 곧 마무리합니다.`,
@@ -470,7 +473,7 @@ export function decideCloseEvent(state: {
  *
  * 그래서 통과의 근거는 **`quitting`이 아니다.** `quitting`은 되돌릴 수 없는 지점을 표시하려고
  * 일부러 이르게 올리는 래치이고(그 자리를 옮기면 "취소"한 앱이 종료된 앱처럼 군다 —
- * main.ts의 주석이 값을 치른 자리다), 그것을 통과 신호로 쓴 것이 정확히 이 결함이다.
+ * quit-coordinator.ts의 주석이 값을 치른 자리다), 그것을 통과 신호로 쓴 것이 정확히 이 결함이다.
  * 통과의 근거는 오직 **`quitAllowed` — 우리가 마무리를 끝내고 `app.quit()`을 부르기로 했다는
  * 사실** 하나뿐이다. `closed`가 창 쪽에서 하는 역할과 같다.
  *
@@ -537,7 +540,10 @@ export interface CloseLatch {
 export interface FlowLatch {
   quit: QuitLatch;
   forWindow(): CloseLatch;
-  /** 지금 도는 흐름. 판정은 위 두 래치가 하고, 이것은 **로그 문구**만을 위한 것이다. */
+  /**
+   * 지금 도는 흐름. ⌘Q·⌘W 판정은 위 두 래치가 한다. 이것은 로그 문구와, main.ts의 업데이트 알림
+   * `isShuttingDown`(흐름이 도는 동안 알림을 띄우지 않는다)이 읽는다.
+   */
   running(): RunningFlow;
 }
 

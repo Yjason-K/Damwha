@@ -21,9 +21,11 @@ import { systemReapDeps } from "./reap-on-start";
  * 종료는 두 층이다. A층은 감독자가 핸들을 쥔 서비스마다 `stop()`(SIGTERM → 유예 → 자손 SIGKILL)이고, B층은
  * `ps`의 argv 표식만 보고 **이번 실행의 run-id를 단 모든 프로세스**를 내린다. B층이 따로 있는 이유가 둘 겹친다:
  *
- *  1. Python supervisor는 두 번째 신호에서 `--once` 자식을 `proc.kill()`하고 `os._exit(1)`한다
- *     (be/worker/damwha_worker/__main__.py의 `_on_signal`). 자식은 `start_new_session=True`라 별도 세션이어서,
- *     부모가 먼저 사라지면 자손 SIGKILL이 훑을 트리가 없다.
+ *  1. Python supervisor는 두 번째 신호에서 `--once` 자식의 **프로세스 그룹**을 SIGKILL하고(`_kill_child_group`,
+ *     그룹 신호가 실패하면 `proc.kill()`) `os._exit(1)`한다(be/worker/damwha_worker/__main__.py의 `_on_signal`).
+ *     자식은 `start_new_session=True`라 별도 세션이어서 그 세션 안의 것은 함께 내려가지만, 세션 밖으로 나간
+ *     자손(스스로 `setsid`하는 탈출구 바이너리, 그룹 킬이 없던 옛 worker가 남긴 것)은 부모가 먼저 사라지면
+ *     자손 SIGKILL이 훑을 트리가 없다.
  *  2. **감독자는 죽은 서비스의 `stop()`을 아예 부르지 않는다.** `watchForDeath`가 `rt.result = null`로 만들고
  *     `stopAll`이 `rt.result === null`인 서비스를 건너뛴다(services/supervisor.ts). `stop()` 안에 무엇을 넣어도
  *     그 경로에서는 돌지 않는다.
@@ -110,7 +112,7 @@ export async function reapOwnedOnQuit(d: ReapDeps): Promise<{ reaped: DamwhaProc
   return { reaped: signalled.flatMap((e) => (e.root === null ? [] : [e.root])) };
 }
 
-/** B층이 볼 이번 실행의 표식과 트리. main.ts가 트리를 계산하는 자리(어떤 자식보다 먼저)에서 채운다. */
+/** B층이 볼 이번 실행의 표식과 트리. app/service-lifecycle.ts의 createSupervisorFor가 트리를 계산하는 자리(어떤 자식보다 먼저)에서 채운다. */
 export interface QuitReapTarget {
   runId: string;
   trees: readonly KnownTree[];
@@ -193,11 +195,11 @@ export function withReaped(out: StopOutcome, run: ReapRun, exists: (pid: number)
 }
 
 /**
- * main.ts `stopServices()`의 순서. A층(`stop` — 감독자 역순 종료)이 **끝난 뒤에** B층을 돈다.
+ * 종료의 서비스 정지(app/service-lifecycle.ts의 `stopServicesNow`)의 순서. A층(`stop` — 감독자 역순 종료)이 **끝난 뒤에** B층을 돈다.
  *
  * - A층이 도는 동안에는 B층을 시작하지 않는다. worker의 정중한 정지(유예 90초, P2-C5) 한가운데에 B층의
  *   SIGTERM → 3초 → SIGKILL이 끼면 그 정지가 깨진다.
- * - **A층이 던져도 B층은 돈다.** 그 뒤 A층의 예외를 그대로 다시 던진다 — main.ts의 `.catch`가 그것을 받아
+ * - **A층이 던져도 B층은 돈다.** 그 뒤 A층의 예외를 그대로 다시 던진다 — quit-coordinator.ts의 `.catch`가 그것을 받아
  *   `quitNow()`로 간다. B층의 존재 이유가 "A층이 놓친 경로"인데 그중 하나를 놓치면 안 된다.
  */
 export async function stopThenReap(stop: () => Promise<StopOutcome>, deps: ReapDeps | null): Promise<StopOutcome> {

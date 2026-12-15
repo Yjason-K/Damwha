@@ -1,7 +1,8 @@
 /**
  * 렌더러와의 왕복 — "녹음 중인가" 묻기, 라이브 중지 핸드셰이크, 렌더러가 끝내 줘야 끝나는 대기. 셋 다 **상한**이 존재
  * 이유다: 봉쇄된 렌더러가 ⌘Q나 창 닫기를 영영 막으면 안 된다. 실제 호출(executeJavaScript·loadFile)은 main.ts가
- * 주입하고, 순서는 app/quit-flow.ts가 정한다. 통신 방식을 바꿀 때 바뀌는 자리가 여기다.
+ * 주입하고, 순서는 app/quit-flow.ts(종료·창 닫기)와 app/detection-host.ts(감지 카드의 중지·취소)가 정한다.
+ * 통신 방식을 바꿀 때 바뀌는 자리가 여기다.
  */
 
 /**
@@ -20,7 +21,7 @@
  *   상한(runHandshake)이 있어 그쪽에서 다시 막히지 않는다.
  *
  * main.ts에 두면 어떤 테스트도 이것을 부를 수 없다 — electron을 값으로 import하는 파일은
- * vitest가 못 불러온다(shell-window.ts:1). 저 자리에 있는 동안에는 상한을 통째로 지우는
+ * vitest가 못 불러온다(shell-window.ts처럼). 저 자리에 있는 동안에는 상한을 통째로 지우는
  * 변이도, 시간 초과의 답을 false로 뒤집는 변이도 초록불로 살아남는다.
  */
 export async function askIsRecording(
@@ -154,7 +155,7 @@ export function stopRecordingIn(target: RendererTarget): Promise<{ stopped: bool
 }
 
 /**
- * 렌더러의 메모 flush (#133). 훅이 없으면(셀 화면·구버전 fe) 곧바로 끝난다. 파괴된 webContents의
+ * 렌더러의 메모 flush (#133). 훅이 없으면(셸 화면·구버전 fe) 곧바로 끝난다. 파괴된 webContents의
  * executeJavaScript는 동기로 던지므로 then 안에서 부른다(askIsRecording과 같은 이유). 상한은 quit-flow.ts가 건다.
  */
 export function flushNotesIn(target: RendererTarget): Promise<void> {

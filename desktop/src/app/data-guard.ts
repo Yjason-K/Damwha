@@ -25,14 +25,6 @@ import {
   type SnapshotManifest,
 } from "../services/postgres/snapshot";
 
-/**
- * 데이터 가드 (Phase 6b-2 스펙 §5.2). postgres가 떠 있지 않을 때, 감독자가 postgres를 launch하기 **전에** 반드시 한 번
- * 통과한다 — 첫 기동과 "다시 시도" 둘 다.
- *
- * 대화상자는 여기 없다 — 보류는 결과로 돌려주고 main이 띄운다. 그래서 main은 이 함수 전체를 파일 I/O로 보고 종료
- * 흐름이 기다리게 등록할 수 있다(사람의 선택을 기다리는 순환이 없다).
- */
-
 export interface DataGuardDeps {
   packaged: boolean;
   external: boolean;
@@ -80,6 +72,13 @@ async function verifyIdentity(d: DataGuardDeps, dir: string, m: SnapshotManifest
   }
 }
 
+/**
+ * 데이터 가드 (Phase 6b-2 스펙 §5.2). postgres가 떠 있지 않을 때, 감독자가 postgres를 launch하기 **전에** 반드시 한 번
+ * 통과한다 — 첫 기동과 "다시 시도" 둘 다.
+ *
+ * 대화상자는 여기 없다 — 보류는 결과로 돌려주고 main.ts가 띄운다. 그래서 app/service-lifecycle.ts는 이 함수 전체를 파일
+ * I/O로 보고 종료 흐름이 기다리게 등록할 수 있다(사람의 선택을 기다리는 순환이 없다).
+ */
 export function runDataGuard(d: DataGuardDeps, signal: AbortSignal): Promise<GuardOutcome> {
   return manualUnlessTagged(async () => {
     const { layout } = d;

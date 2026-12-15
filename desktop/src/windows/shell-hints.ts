@@ -37,12 +37,16 @@ const PYTHON_BUNDLE_MISSING =
 export const RETRY_LAYERS = {
   /**
    * 1층. 버튼을 주지 않는 것이 요점이다: 서비스는 멀쩡히 돌고 있고 눌러 봐야 같은 자리로 돌아온다.
-   * TRANSIENT로 분류된 다운로드 실패는 job이 `queued`로 돌아가 다음 차례에 다시 받는다.
+   * TRANSIENT로 분류된 다운로드 실패는 시도 예산(`max_attempts`)이 남아 있는 동안에만 job이 `queued`로 돌아가
+   * 다음 차례에 다시 받는다(worker의 dispatch.py). 예산을 다 쓰면 job은 `failed`로 남아 3층이 된다.
    */
   download: "네트워크가 돌아오면 다음 처리에서 이어받아요. 지금 누를 것은 없어요.",
   /** 2층. 버튼은 그 서비스 줄에 있고, 앱이 소유하지 않은 서비스에서는 비활성이다(restartRefused). */
   service: "이 줄의 “서비스 다시 시작”을 눌러 주세요.",
-  /** 3층. `POST /meetings/:id/reprocess` — 담화 화면의 기존 재처리다. 상태 창은 길만 알려 준다. */
+  /**
+   * 3층. `POST /meetings/:id/reprocess` — 담화 화면의 기존 재처리다. 지금 이 문구를 쓰는 곳은 없다(화면에
+   * 나오지 않는다). 문구 속 버튼 이름도 fe의 실제 메뉴 이름("회의 재처리")과 다르다.
+   */
   job: "담화 화면에서 그 회의를 열어 “이 회의를 다시 처리하기”를 눌러 주세요.",
 } as const;
 
@@ -123,8 +127,9 @@ export const HINTS: Record<CauseId, Hint> = {
    * worker에게 강제 종료다(처리 중인 job이 requeue 없이 버려진다 — P2-C5). 감독자도 그동안
    * 버튼을 잠근다(`ServiceStatus.cleaningUp`). 사람이 할 일은 기다리는 것뿐이다.
    *
-   * 서비스마다 기다리는 시간의 근거가 달라 id별로 적는다 — worker는 job 하나를 마치는 데 최대
-   * 90초를 쓰고(main.ts의 WORKER_GRACE_MS), embed는 받던 모델을 마무리한다.
+   * 서비스마다 기다리는 시간의 근거가 달라 id별로 적는다 — worker 문구의 "최대 90초"는 main.ts의
+   * WORKER_GRACE_MS(종료 유예)이고 job을 마치는 시간의 상한이 아니다. 유예를 넘기면 "계속 기다리기"로 유예가
+   * 반복될 수 있다(문구는 #189). embed는 받던 모델을 마무리한다.
    */
   restartStopFailed: {
     worker: "처리 중인 작업을 안전한 지점까지 마치고 내려갑니다. 최대 90초가 걸릴 수 있어요.",

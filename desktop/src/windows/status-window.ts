@@ -34,8 +34,9 @@ export interface StatusWindowHost<W> {
   statuses(): readonly ServiceStatus[];
   mayAutoOpen(): boolean;
   /**
-   * 사람이 이 창에서 무언가 눌렀다 (스펙 §6.4·§6.10 2층). **던지지 않아야 한다** — 이 호출이 거부되면
-   * 묻는 고리가 끊겨 그 뒤의 버튼이 전부 죽는다. 배선(main.ts)이 자기 실패를 화면과 로그로 바꾼다.
+   * 사람이 이 창에서 무언가 눌렀다 (스펙 §6.4·§6.10 2층). **던지지 않아야 한다** — 배선
+   * (windows/status-actions.ts의 handle)이 자기 실패를 화면과 로그로 바꾼다. 그래도 거부하면 아래
+   * `ask`가 로그에만 적고 계속 묻는다 — 사람에게는 눌렀는데 아무 일도 없었던 것으로 보인다.
    */
   onAction(action: ServicesAction): Promise<void> | void;
   /**
@@ -59,7 +60,8 @@ export interface AutoOpenGate {
  * 실패가 났을 때 상태 창을 앱이 스스로 띄워도 되는가.
  *
  * - 담화 화면이 붙기 **전**에는 띄우지 않는다. 그때의 실패는 메인 창의 실패 화면이 이미 원인과
- *   안내를 보여주고, 게이트 실패면 자동 재시도(3·8·20초)마다 같은 창이 또 튀어나온다.
+ *   안내를 보여주고, 게이트 실패면 자동 재시도(service-lifecycle의 RETRY_DELAYS_MS)마다 같은 창이
+ *   또 튀어나온다.
  * - 메인 창이 **없으면** 띄우지 않는다. 사용자가 방금 닫은 앱이 화면 한가운데 창을 여는 셈이다 —
  *   announceRestartNotice가 같은 이유로 창 없을 때 대화상자를 띄우지 않는다. 그 실패는 버리지
  *   않고 남겨 뒀다가, 창을 다시 열어 담화 화면이 붙은 뒤(reconsider) 띄운다.
@@ -75,8 +77,9 @@ export interface StatusWindow {
   reconsider(): void;
   refresh(): void;
   /**
-   * 지금 창이 떠 있나. 배선이 **볼 사람이 있을 때만** 값을 읽으려고 묻는다 — 모델 준비 행을 읽는
-   * 것은 psql 프로세스 하나라(main.ts의 modelReadinessReader) 닫힌 창을 위해 2초마다 띄우면 낭비다.
+   * 지금 창이 떠 있나. app/readiness-watch가 **볼 사람이 있을 때만** 값을 읽으려고 묻는다 — 모델
+   * 준비 행을 읽는 것은 psql 프로세스 하나라(main.ts의 modelReadinessReader) 닫힌 창을 위해 2초마다
+   * 띄우면 낭비다.
    */
   isOpen(): boolean;
 }
@@ -191,8 +194,9 @@ export function createStatusWindow<W>(host: StatusWindowHost<W>): StatusWindow {
       try {
         await host.onAction(action);
       } catch (e) {
-        // 배선이 자기 실패를 삼키기로 돼 있지만, 삼키지 못한 것 때문에 묻는 고리가 끊기면
-        // 그 뒤의 모든 버튼이 죽는다. 적고 계속 묻는다.
+        // 마지막 방어선이다. onAction은 던지지 않는다는 계약이 있고 배선(status-actions.ts의 handle)이
+        // 자기 실패를 화면과 로그로 바꾼다 — 그래도 새는 거부가 이 고리를 끊으면 그 뒤의 모든 버튼이
+        // 죽는다. 적고 계속 묻는다.
         host.log(`상태 창의 요청을 처리하지 못했어요 — ${reasonOf(e)}`);
       }
     }
