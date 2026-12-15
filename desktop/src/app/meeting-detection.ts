@@ -553,6 +553,8 @@ export function createMeetingDetection(deps: DetectionDeps) {
   }
 
   function reevaluate(): void {
+    // 새 렌더러가 붙었다 — 늦던 렌더러 때문에 늘어난 재시도 간격을 기다리지 않고 처음처럼 2초 뒤 묻는다.
+    if (phase === "settling" && snapshotMisses > 0) backToIdle();
     consider();
   }
 

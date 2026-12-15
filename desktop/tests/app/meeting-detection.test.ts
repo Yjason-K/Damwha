@@ -153,6 +153,17 @@ describe("카드 띄우기", () => {
     expect(s.last()?.kind).toBe("prompt");
   });
 
+  it("늘어난 간격을 기다리는 중에 렌더러가 새로 붙으면 2초 뒤 다시 묻는다", async () => {
+    const s = setup();
+    s.h.snap = async () => "timeout";
+    s.input(ZOOM);
+    await s.advance(5 * 60_000);
+    s.h.snap = async () => idleSnap;
+    s.md.reevaluate();
+    await s.advance(2000);
+    expect(s.last()?.kind).toBe("prompt");
+  });
+
   it("늦은 스냅숏 사이에 마이크가 내려가면 다시 묻지 않는다", async () => {
     const s = setup();
     s.h.snap = async () => "timeout";
