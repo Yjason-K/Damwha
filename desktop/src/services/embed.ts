@@ -50,11 +50,16 @@ function baseUrl(host: string, port: string): string {
  * (start()가 거부할 수 있는 지점은 어떤 launch보다 앞선 prepare뿐이다). 그래도 나온다면 거부는 우리 embed 옆에
  * 두 번째 모델을 올리는 일이고, 채택하면 종료 회수가 run-id로 거둔다.
  *
- * 주인을 읽지 못하면(ps 실패, 또는 그 리스너가 아는 트리의 읽을 수 없는 줄) 채택하지 않는다 — 고아가 아니라고
+ * 주인을 읽지 못하면(lsof·ps 실패, 또는 그 리스너가 아는 트리의 읽을 수 없는 줄) 채택하지 않는다 — 고아가 아니라고
  * 증명하지 못했다.
  */
 async function refusal(deps: EmbedDeps, ctx: LaunchContext, port: string): Promise<string | null> {
-  const pids = new Set(await deps.listenerPids(Number(port)));
+  let pids: Set<number>;
+  try {
+    pids = new Set(await deps.listenerPids(Number(port)));
+  } catch (e) {
+    return `${port} 포트의 embed가 누구인지 확인하지 못했어요 — ${e instanceof Error ? e.message : String(e)}`;
+  }
   if (pids.size === 0) return null;
   let text: string;
   try {

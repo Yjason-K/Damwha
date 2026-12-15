@@ -157,6 +157,18 @@ describe("embedSpec — 채택 규칙 (Phase 4 스펙 §6.5)", () => {
     expect(r.logs.join("\n")).toMatch(/Command failed/);
   });
 
+  // #189-3: lsof가 실패하면 주인을 모른다 — "리스너 없음"으로 채택하면 고아 embed 옆에 하나 더 붙는다.
+  it("does not adopt when the port's listeners cannot be listed", async () => {
+    const r = await adoptedWith({
+      listenerPids: async () => {
+        throw new Error("Command failed: /usr/sbin/lsof (timed out)");
+      },
+    });
+    expect(r.ext.kind).toBe("absent");
+    expect(r.env.EMBED_SERVICE_PORT).toBe("51234");
+    expect(r.logs.join("\n")).toMatch(/lsof/);
+  });
+
   it("does not adopt a listener whose line under a known tree cannot be read (a cut run-id)", async () => {
     const r = await adoptedWith({
       listenerPids: async () => [4327],
