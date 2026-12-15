@@ -92,9 +92,13 @@ const CARD_RETURN_MS = 10_000;
 const POLL_MS = 2_000;
 /** 응답 없음이 이만큼 연속이면 끊긴 것으로 본다 (§4.7). */
 const TIMEOUT_LIMIT = 3;
-/** finish가 끝난 뒤 end가 이만큼 연속 null이면 중단으로 닫는다(#192). */
+/**
+ * finish가 끝난 뒤 end가 이만큼 연속 null이면 중단으로 닫는다. finish는 결과를 돌려주지 않아 다음 폴링들로 end를 읽는다 —
+ * 정책이다(#192): 결과를 직접 받으려면 fe `finishRecording()`의 반환형을 바꾸는 계약 변경이 필요하고, 지금의 비용은
+ * 최대 세 번(약 6초) 늦은 끝 카드뿐이다.
+ */
 const FINISH_POLL_LIMIT = 3;
-/** 확인하지 못한 stop 뒤에 묻는 간격의 상한. 멈춘 렌더러에는 늦은 호출마다 리스너가 남는다(renderer-call). */
+/** 확인하지 못한 stop 뒤에 묻는 간격의 상한. 멈춘 렌더러를 2초마다 두드리지 않으면서 회복은 1분 안에 본다. */
 const UNCONFIRMED_POLL_MAX_MS = 60_000;
 
 type Phase =

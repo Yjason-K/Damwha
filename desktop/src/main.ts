@@ -53,7 +53,7 @@ import {
   type RendererTarget,
 } from "./windows/recording-bridge";
 import { decideRendererGone, rendererGoneChoice, rendererGoneDialogOptions } from "./windows/renderer-recovery";
-import { isRendererAlive, runUntilGone, type LiveRenderer } from "./windows/renderer-call";
+import { isRendererAlive, runUntilGone, type LiveRenderer, type RunOptions } from "./windows/renderer-call";
 import { describeChildGone, describeFailLoad, installMainErrorLogging } from "./diagnostics/main-errors";
 import { createDetectionControl, createRendererCalls, createWatchLoop, setTimer } from "./app/detection-host";
 import { makeDetectionStateStore } from "./app/detection-state";
@@ -979,8 +979,8 @@ function attachedRenderer(): LiveRenderer | null {
   };
 }
 
-function runInAttached(script: string, userGesture = false): Promise<unknown> {
-  return runUntilGone(attachedRenderer(), script, userGesture);
+function runInAttached(script: string, opts: RunOptions): Promise<unknown> {
+  return runUntilGone(attachedRenderer(), script, opts);
 }
 
 const detection = createMeetingDetection({

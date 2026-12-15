@@ -23,6 +23,12 @@ export interface MainWindowHost<W> {
   showStatus(target: W, status: ShellStatus): Promise<void>;
 }
 
+/** beginAttach가 준 표. 그 뒤 showShell이나 다른 beginAttach가 오면 낡는다. */
+export interface AttachToken<W> {
+  readonly target: W;
+  readonly generation: number;
+}
+
 export interface MainWindowController<W> {
   /** 창을 만들고 current로 세운다. 창 생성은 이 한 자리뿐이다. */
   open(): W;
@@ -35,18 +41,20 @@ export interface MainWindowController<W> {
    * attached를 올린다. loadURL이 끝난 뒤에 올리면 그 사이에
    * 들어온 상태 갱신이 방금 붙인 앱 화면을 준비 화면으로 되돌린다.
    */
-  beginAttach(target: W): void;
+  beginAttach(target: W): AttachToken<W>;
   /**
-   * loadURL이 **성공한 뒤** 부른다. 그 사이 showShell이 끼어들지 않았으면 updateTarget을 올리고 true.
-   * 둘 다 동기다 — microtask 순서에 기댄다(#192).
+   * loadURL이 **성공한 뒤** 부른다. 그 사이 showShell도 다른 beginAttach도 없었으면 updateTarget을 올리고 true.
+   * 창이 아니라 세대로 판정한다(#192) — 창만 보면 셸로 되돌린 뒤 같은 창을 다시 붙이는 사이 끝난 앞 load가 통과한다.
    */
-  finishAttach(target: W): boolean;
+  finishAttach(token: AttachToken<W>): boolean;
 }
 
 export function createMainWindowController<W>(host: MainWindowHost<W>): MainWindowController<W> {
   let current: W | null = null;
   let attached: W | null = null;
   let updateTarget: W | null = null;
+  /** showShell·beginAttach마다 오른다. */
+  let generation = 0;
 
   return {
     open() {
@@ -61,18 +69,20 @@ export function createMainWindowController<W>(host: MainWindowHost<W>): MainWind
     attached: () => attached,
     updateTarget: () => updateTarget,
     showShell(target, status) {
+      generation++;
       attached = null;
       updateTarget = null;
       return host.showStatus(target, status);
     },
     beginAttach(target) {
       attached = target;
+      return { target, generation: ++generation };
     },
-    finishAttach(target) {
-      // 새 버전 알림이 "붙었다"로 읽는 것은 여기서부터다 — load가 성공했고, 그 사이 showShell이
-      // 이 창을 준비 화면으로 되돌리지 않았을 때만 (Phase 6b-1 스펙 §3-6).
-      if (attached !== target) return false;
-      updateTarget = target;
+    finishAttach(token) {
+      // 새 버전 알림이 "붙었다"로 읽는 것은 여기서부터다 — load가 성공했고, 그 사이 showShell이 이 창을 준비
+      // 화면으로 되돌리지도, 다른 attach가 앞지르지도 않았을 때만 (Phase 6b-1 스펙 §3-6).
+      if (token.generation !== generation) return false;
+      updateTarget = token.target;
       return true;
     },
   };
@@ -85,7 +95,7 @@ export function createMainWindowController<W>(host: MainWindowHost<W>): MainWind
  * 그래서 기다린 뒤에, 그리고 load가 끝난 뒤에 다시 `stillCurrent`를 본다 — 앞을 빼면 닫힌 창에 loadURL을 부르거나
  * 종료 화면을 앱 화면으로 덮고, 뒤를 빼면 이미 떠난 창을 "붙었다"고 알린다.
  *
- * begin → `await load` → finish의 await 경계는 하나다(#192). `load`는 loadURL의 프라미스를 그대로 돌려줘야 한다.
+ * begin → `await load` → finish의 await 경계는 하나다. `load`는 loadURL의 프라미스를 그대로 돌려줘야 한다.
  * 반환값은 load를 불렀는가.
  */
 export interface ReattachSteps {
@@ -109,8 +119,8 @@ export async function attachRenderer<W>(
     await steps.showError(renderer.error);
     return false;
   }
-  ctrl.beginAttach(win);
+  const token = ctrl.beginAttach(win);
   await steps.load(renderer.url);
-  if (steps.stillCurrent() && ctrl.finishAttach(win)) steps.attached();
+  if (steps.stillCurrent() && ctrl.finishAttach(token)) steps.attached();
   return true;
 }

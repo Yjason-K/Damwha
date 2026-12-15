@@ -33,9 +33,9 @@ function setup() {
    * 컨트롤러가 load를 감싸지 않는 이유는 await 경계 하나 — 감싸면 호출부가 microtask 하나 늦게 돈다(PR #181 리뷰).
    */
   const attach = async (t: FakeWin, load: () => Promise<void> = tick) => {
-    ctrl.beginAttach(t);
+    const token = ctrl.beginAttach(t);
     await load();
-    return ctrl.finishAttach(t);
+    return ctrl.finishAttach(token);
   };
   return { ctrl, shown, close, attach };
 }
@@ -95,8 +95,29 @@ describe("main-window-controller", () => {
     // 프라미스를 돌려주면 reattachWindow가 await 경계를 하나 더 지게 된다 — 옛 main.ts와 타이밍이 달라진다.
     const { ctrl } = setup();
     const t = ctrl.open();
-    ctrl.beginAttach(t);
-    expect(ctrl.finishAttach(t)).toBe(true);
+    expect(ctrl.finishAttach(ctrl.beginAttach(t))).toBe(true);
+  });
+
+  // #192: 래치가 창만 들면, 셸로 되돌린 뒤 같은 창을 다시 붙이는 사이 끝난 **앞** load가 "붙었다"로 통과한다.
+  it("an older load finishing after showShell and a newer attach of the same window does not count", () => {
+    const { ctrl } = setup();
+    const t = ctrl.open();
+    const first = ctrl.beginAttach(t);
+    void ctrl.showShell(t, quittingStatus);
+    const second = ctrl.beginAttach(t);
+    expect(ctrl.finishAttach(first)).toBe(false);
+    expect(ctrl.updateTarget()).toBeNull();
+    expect(ctrl.finishAttach(second)).toBe(true);
+    expect(ctrl.updateTarget()).toBe(t);
+  });
+
+  it("a superseded attach of the same window does not count", () => {
+    const { ctrl } = setup();
+    const t = ctrl.open();
+    const first = ctrl.beginAttach(t);
+    const second = ctrl.beginAttach(t);
+    expect(ctrl.finishAttach(first)).toBe(false);
+    expect(ctrl.finishAttach(second)).toBe(true);
   });
 
   it("showShell during load makes finishAttach answer false", async () => {
