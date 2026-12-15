@@ -109,7 +109,9 @@ export function createApiFileSync(opts: {
             { port, app_pid: opts.pid, instance: launch.instance, version: opts.version },
             opts.fs,
           ).catch((err) => {
-            published = null; // 못 썼다 — 남겨 두면 앱을 다시 켤 때까지 CLI가 앱을 못 찾는다.
+            // 못 썼다. 남겨 두면 같은 instance의 다음 갱신이 다시 쓰지 않아, 정지가 비우거나 새 기동이 새
+            // instance를 가져올 때까지 CLI가 이 API를 못 찾는다.
+            published = null;
             fail("쓰기", err);
           });
         } else if ((api.process === "stopped" || api.process === "failed") && published !== null) {

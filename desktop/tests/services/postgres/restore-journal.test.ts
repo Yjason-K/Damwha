@@ -107,6 +107,10 @@ describe("advanceJournal — happy path", () => {
     const before = treeOf(snap.dir);
     expect(await advanceJournal(deps(), journal("requested"), signal)).toMatchObject({ kind: "hold" });
     expect(treeOf(snap.dir)).toEqual(before);
+    // 되돌린 data/에 postgres가 쓰는 것이 스냅샷으로 새지 않는다 — 하드 링크 "복사"라면 같은 inode라 같이 바뀐다.
+    fs.writeFileSync(path.join(layout.dataDir, "postgres", "TAG"), "written after restore");
+    expect(tagOf(layout.dataDir)).toBe("written after restore");
+    expect(treeOf(snap.dir)).toEqual(before);
   });
   it("writes restoredFrom with null build/snapshot when the snapshot had no record", async () => {
     await advanceJournal(deps(), journal("requested"), signal);

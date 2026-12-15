@@ -120,20 +120,39 @@ describe("createApiFileSync", () => {
 
   it("runs overlapping calls one after another — a slow write never lands after the removal", async () => {
     // status-feed.ts의 feedApiFile은 await하지 않는다. 쓰기가 삭제 뒤에 끝나면 죽은 API를 가리키는 api.json이 남는다.
+    const events: string[] = [];
+    let release!: () => void;
+    const held = new Promise<void>((r) => (release = r));
     const slow = {
       writeFile: async (file: string, data: string, options: { mode: number }) => {
-        await new Promise((r) => setTimeout(r, 20));
+        events.push("write:start");
+        await held;
         await fsp.writeFile(file, data, options);
+        events.push("write:end");
       },
-      rename: (from: string, to: string) => fsp.rename(from, to),
-      readFile: (file: string, encoding: "utf8") => fsp.readFile(file, encoding),
-      unlink: (file: string) => fsp.unlink(file),
+      rename: async (from: string, to: string) => {
+        await fsp.rename(from, to);
+        events.push("rename");
+      },
+      readFile: (file: string, encoding: "utf8") => {
+        events.push("read");
+        return fsp.readFile(file, encoding);
+      },
+      unlink: async (file: string) => {
+        events.push("unlink");
+        await fsp.unlink(file);
+      },
     };
     const s = createApiFileSync({ dir, pid: 1, version: "1", fs: slow });
     const launch = { origin: "http://127.0.0.1:3001", instance: "inst-a" };
     const first = s.update(up, launch);
     const second = s.update({ process: "failed", health: "unknown" }, launch);
+    // 쓰기를 붙잡은 동안 삭제는 시작조차 하지 않는다.
+    for (let i = 0; i < 5; i++) await new Promise((r) => setImmediate(r));
+    expect(events).toEqual(["write:start"]);
+    release();
     await Promise.all([first, second]);
+    expect(events).toEqual(["write:start", "write:end", "rename", "read", "unlink"]);
     expect(await exists()).toBe(false);
   });
 

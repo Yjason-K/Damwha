@@ -6,7 +6,8 @@ import { parseControldataClusterId, parseControldataState, parseMarker } from ".
 
 /**
  * 판올림 스냅샷 (Phase 6b-2 스펙 §5). `<userData>/snapshots/<id>/{data/, manifest.json}`.
- * `manifest.complete === true`이고 이름이 `.partial`이 아닌 것만 스냅샷이다.
+ * `manifest.complete === true`이고 이름이 `.partial`이 아닌 것만 스냅샷이다. 되돌리기는 스냅샷을 그대로 쓰지 않고 늘
+ * staging clone을 거친다(§6.3).
  */
 
 export interface SnapshotManifest {

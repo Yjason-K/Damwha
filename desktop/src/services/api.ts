@@ -108,7 +108,7 @@ export async function judgeAfterProbe(
     if (!(await deps.verifyOwnListener(port, handle.pid))) return { kind: "not-ready" };
 
     // 게이트는 health 200 뒤에만 본다. 이보다 이르면 경고가 아직 로그에 없어
-    // 게이트가 매번 통과한다. 검사는 두지 않는다: 이 함수는 probe가 ready일 때만 여기 닿아 더 이른 자리가 없다.
+    // 게이트가 매번 통과한다.
     const stdoutTail = handle.stdoutTail();
     const pending = pendingMigrations(stdoutTail);
     if (pending !== null) {

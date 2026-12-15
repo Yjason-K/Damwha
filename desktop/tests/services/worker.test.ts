@@ -183,10 +183,11 @@ describe("workerSpec readiness — 기동마다 감시가 따로다", () => {
     const spec = workerSpec({ listExternal: async () => [], spawnFn });
     const launchCtx = ctx({ logFile: (id) => path.join(dir, `${id}.log`) });
     const a = await spec.launch(launchCtx);
-    const b = await spec.launch(launchCtx);
     first.stderr.emit("data", Buffer.from(`${STARTED}\n${READY}\n`));
-    second.stderr.emit("data", Buffer.from(`${STARTED}\n`));
     expect((await spec.readiness(a, launchCtx)).kind).toBe("ready");
+    // 첫 기동이 ready에 닿은 **뒤에** 다시 띄운다 — 그 ready가 새 기동으로 넘어오면 안 된다.
+    const b = await spec.launch(launchCtx);
+    second.stderr.emit("data", Buffer.from(`${STARTED}\n`));
     expect((await spec.readiness(b, launchCtx)).kind).toBe("not-ready");
     first.emit("exit", 0);
     second.emit("exit", 0);

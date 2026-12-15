@@ -1776,10 +1776,18 @@ describe("supervisor — 다운로드 중에는 준비 유예를 멈춘다 (Task
         log: (l) => void log.push(l),
       },
     );
-    await s.start();
-    await vi.waitFor(() => expect(s.statuses()[0].process).toBe("failed"));
+    // 가짜 시계 — 유예 30ms 안에 폴링이 몇 번 도는지가 기계 속도에 달리지 않게 한다(5ms 간격이면 정확히 여러 번).
+    vi.useFakeTimers();
+    try {
+      await s.start();
+      await vi.advanceTimersByTimeAsync(200);
+      expect(s.statuses()[0].process).toBe("failed");
+      expect(s.statuses()[0].detail).toBe(CAUSES.readyTimeout.text);
+    } finally {
+      vi.useRealTimers();
+    }
     // 리더는 폴링마다 다시 던졌지만 로그에는 한 줄만 남는다.
-    expect(reads).toBeGreaterThan(1);
+    expect(reads).toBeGreaterThanOrEqual(5);
     expect(log.filter((l) => l.includes("psql이 죽었어요"))).toHaveLength(1);
     await s.stopAll({ graceMs: 5 });
   });

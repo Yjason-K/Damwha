@@ -9,9 +9,11 @@ import { pgBinaries, pgLayout } from "../../../src/services/postgres/layout";
 /** psInfo가 부르는 `/bin/ps`의 가짜 답. 나머지 child_process는 진짜를 쓴다(spawnPostmaster는 spawnFn을 주입받는다). */
 type PsAnswer = { err: (Error & { code?: unknown }) | null; stdout: string };
 const psAnswers: PsAnswer[] = [];
+const psCalls: { file: string; args: readonly string[]; opts: unknown }[] = [];
 vi.mock("child_process", async (importOriginal) => ({
   ...(await importOriginal<typeof import("child_process")>()),
-  execFile: (_file: string, _args: readonly string[], _opts: unknown, cb: (err: Error | null, stdout: string) => void) => {
+  execFile: (file: string, args: readonly string[], opts: unknown, cb: (err: Error | null, stdout: string) => void) => {
+    psCalls.push({ file, args, opts });
     const a = psAnswers.shift();
     if (a === undefined) throw new Error("ps 답이 준비되지 않았다");
     setImmediate(() => cb(a.err, a.stdout));
@@ -24,6 +26,7 @@ function psFailure(code: unknown): Error & { code?: unknown } {
 
 afterEach(() => {
   psAnswers.length = 0;
+  psCalls.length = 0;
   vi.restoreAllMocks();
 });
 
@@ -83,6 +86,13 @@ describe("psInfo", () => {
   it("answers with comm and args when ps finds the pid", async () => {
     psAnswers.push({ err: null, stdout: "postgres\n" }, { err: null, stdout: "/B/postgres/bin/postgres -D /U\n" });
     expect(await psInfo(4242)).toEqual({ comm: "postgres", args: "/B/postgres/bin/postgres -D /U" });
+    // 물은 pid와 필드가 맞아야 답도 맞다. 시간 제한이 없으면 멈춘 ps가 잠금 판정을 붙잡는다.
+    const bounded = expect.objectContaining({ timeout: expect.any(Number) });
+    expect(psCalls).toEqual([
+      { file: "/bin/ps", args: ["-o", "comm=", "-p", "4242"], opts: bounded },
+      { file: "/bin/ps", args: ["-o", "args=", "-p", "4242"], opts: bounded },
+    ]);
+    expect((psCalls[0].opts as { timeout: number }).timeout).toBeGreaterThan(0);
   });
 
   it("answers null when ps exits 1 with no output — the pid is gone, which is not a failure", async () => {
@@ -144,6 +154,28 @@ describe("spawnPostmaster", () => {
       const late = vi.fn();
       h.onExit(late);
       expect(late).toHaveBeenCalledWith(1);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("calls an onExit registered after a clean exit (code 0) too", () => {
+    // 0도 "이미 끝났다"다 — 거짓 값이라고 대기열에 넣으면 아무도 다시 부르지 않는다.
+    const child = Object.assign(new EventEmitter(), { stdout: new EventEmitter(), stderr: new EventEmitter(), pid: 4242, kill: vi.fn() });
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "dw-pm-"));
+    try {
+      const h = spawnPostmaster({
+        binaries: pgBinaries("/B/postgres"),
+        layout: pgLayout("/U/Damwha"),
+        logFile: path.join(dir, "postgres.log"),
+        immediateGraceMs: 10,
+        spawnFn: (() => child) as never,
+      });
+      child.emit("exit", 0, null);
+      expect(h.exitCode()).toBe(0);
+      const late = vi.fn();
+      h.onExit(late);
+      expect(late).toHaveBeenCalledWith(0);
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
     }

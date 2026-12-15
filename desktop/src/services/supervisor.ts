@@ -132,8 +132,8 @@ interface Runtime {
    */
   everReady: boolean;
   /**
-   * ready 뒤 주기 재프로브. 서비스마다 하나만 돈다 — 검사는 두지 않는다: 두 갈래로 돌아도 판정은 같고
-   * 프로브 횟수만 는다.
+   * ready 뒤 주기 재프로브. 서비스마다 하나만 돈다 — 두 갈래로 돌면 겹친 프로브가 순서 없이 끝나, 늦게 끝난
+   * 옛 degraded 판정이 그 뒤의 ok 판정을 덮어쓸 수 있다. 이 규칙을 지키는 검사는 아직 없다.
    */
   healthTimer: NodeJS.Timeout | null;
   budgetTimer: NodeJS.Timeout | null;
@@ -825,7 +825,8 @@ export function createSupervisor(
   async function runFrom(list: readonly ServiceSpec[]): Promise<void> {
     for (const spec of list) {
       const rt = runtimes.get(spec.id)!;
-      // failed로 고정된 서비스는 예산을 다 쓴 것이고, 사람이 다시 시도했다.
+      // 사람이 다시 시도했으니 예산도 새로 준다. failed로 고정된 까닭이 예산 소진만은 아니다 — 외부 감지·처음
+      // 게이트 실패·manual 실패는 예산이 남은 채 고정된다. 어느 쪽이든 running이 아니면 쓴 횟수를 지운다.
       if (rt.status.restarts !== 0 && rt.status.process !== "running") set(spec.id, { restarts: 0 });
       if (!spec.gate) {
         background(spec);

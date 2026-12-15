@@ -160,6 +160,21 @@ describe("judgeAfterProbe — 게이트가 읽는 스트림 고정", () => {
   });
 });
 
+describe("judgeAfterProbe — 게이트는 health 200 뒤에만 본다", () => {
+  // 200 전에 보면 경고가 아직 로그에 없어 게이트가 매번 통과한다. 경고가 이미 있어도 200 전에는 판정하지 않는다.
+  it.each(["no-response", "db-unreachable"] as const)("probe가 %s이면 stdout의 경고가 있어도 게이트를 보지 않는다", async (probe) => {
+    const onPendingMigrations = vi.fn();
+    const onMigrationCheckSkipped = vi.fn();
+    const handle = fakeHandle({ stdout: `${WARN}\nWARN pending migration check skipped: ENOENT`, stderr: "" });
+
+    const result = await judgeAfterProbe(handle, probe, 3000, fakeDeps({ onPendingMigrations, onMigrationCheckSkipped }));
+
+    expect(result.kind).toBe(probe === "no-response" ? "not-ready" : "degraded");
+    expect(onPendingMigrations).not.toHaveBeenCalled();
+    expect(onMigrationCheckSkipped).not.toHaveBeenCalled();
+  });
+});
+
 describe("judgeAfterProbe — 소유 증명이 게이트보다 먼저다", () => {
   // Phase 1 §6.4: health 200은 "그 포트에서 누군가 200을 줬다"는 뜻일 뿐, 우리 자식이
   // 준 200이라는 증거가 아니다 — 다른 프로세스가 같은 포트를 먼저 잡았을 수 있다.
