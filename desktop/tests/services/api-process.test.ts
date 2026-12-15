@@ -18,6 +18,13 @@ afterEach(() => {
   vi.unstubAllEnvs();
 });
 
+/** dev의 be는 `import 'dotenv/config'`로 be/.env를 읽는다 — dotenv는 env에 **없는** 키만 채운다. */
+function afterDotenv(env: Record<string, string>, file: Record<string, string>): Record<string, string> {
+  const out = { ...env };
+  for (const [k, v] of Object.entries(file)) if (!(k in out)) out[k] = v;
+  return out;
+}
+
 describe("apiChildEnv", () => {
   it("drops an inherited HF_TOKEN, keeps the rest, and pins HOST last", () => {
     const env = apiChildEnv(LIVE, "dev", { HF_TOKEN: SHELL_TOKEN, PATH: "/usr/bin:/bin", HOST: "0.0.0.0" }, EXTRA);
@@ -34,7 +41,17 @@ describe("apiChildEnv", () => {
       EXTRA,
     );
     expect(env.ALLOWED_ORIGINS).toBe("http://localhost:5173");
-    expect("ALLOWED_HOSTS" in env).toBe(false);
+    // be는 빈 값을 "없음"으로 읽는다(기본값 '').
+    expect(env.ALLOWED_HOSTS).toBe("");
+  });
+
+  // #189-5: 지우기만 하면 be/.env의 값이 dotenv로 되살아난다.
+  it("dev: be/.env cannot bring back ALLOWED_HOSTS or a launcher the app did not give", () => {
+    const env = apiChildEnv(LIVE, "dev", { PATH: "/usr/bin" }, { instance: "inst-a", cliLauncher: null });
+    const final = afterDotenv(env, { ALLOWED_HOSTS: "evil.example", DAMWHA_CLI_LAUNCHER: "/stale/damwha", ALLOWED_ORIGINS: "https://evil.example" });
+    expect(final.ALLOWED_HOSTS).toBe("");
+    expect(final.DAMWHA_CLI_LAUNCHER).toBe("");
+    expect(final.ALLOWED_ORIGINS).toBe("http://localhost:5173");
   });
 
   it("packaged: ALLOWED_ORIGINS is exactly the app screen origin, ALLOWED_HOSTS is gone (이슈 122)", () => {
@@ -46,7 +63,7 @@ describe("apiChildEnv", () => {
     );
     // 화면은 damwha://app에서 뜨고 API를 http로 직접 부른다 — be는 이 Origin만 CORS로 받는다.
     expect(env.ALLOWED_ORIGINS).toBe("damwha://app");
-    expect("ALLOWED_HOSTS" in env).toBe(false);
+    expect(env.ALLOWED_HOSTS).toBe("");
     expect(env.HOST).toBe("127.0.0.1");
   });
 
@@ -73,10 +90,10 @@ describe("apiChildEnv — CLI 연결", () => {
     expect(env.DAMWHA_CLI_LAUNCHER).toBe("/Applications/Damwha.app/Contents/Resources/cli/damwha");
   });
 
-  it("apiChildEnv omits launcher when null", () => {
+  it("apiChildEnv leaves the launcher empty when null — be reads an empty launcher as none", () => {
     const env = apiChildEnv({ PORT: "3000" }, "dev", inherited, { instance: "inst-a", cliLauncher: null });
     expect(env.DAMWHA_INSTANCE).toBe("inst-a");
-    expect("DAMWHA_CLI_LAUNCHER" in env).toBe(false);
+    expect(env.DAMWHA_CLI_LAUNCHER).toBe("");
   });
 
   it("does not let an inherited launcher or instance through", () => {
@@ -85,7 +102,7 @@ describe("apiChildEnv — CLI 연결", () => {
       cliLauncher: null,
     });
     expect(env.DAMWHA_INSTANCE).toBe("inst-a");
-    expect("DAMWHA_CLI_LAUNCHER" in env).toBe(false);
+    expect(env.DAMWHA_CLI_LAUNCHER).toBe("");
   });
 });
 
