@@ -9,7 +9,7 @@ import { PREPARE_DERIVED_KEYS } from "../services/embed";
  * 이 파일이 생긴 이유는 재리뷰가 낸 결함 둘이 정확히 여기 있었기 때문이다 — 파생 키를 다시
  * 읽으면서 파생을 다시 돌리지 않은 것(§4-1)과, WORKER_ID가 재시도마다 새로 발급된 것(§4-2).
  * 둘 다 main.ts의 열 줄짜리 함수 안이라 어떤 테스트도 부를 수 없었다(electron을 값으로
- * import하는 파일은 vitest가 못 불러온다 — shell-window.ts:1).
+ * import하는 파일은 vitest가 못 불러온다 — 예: windows/shell-window.ts).
  */
 
 /**
@@ -26,7 +26,6 @@ import { PREPARE_DERIVED_KEYS } from "../services/embed";
  */
 export const RESTART_ONLY_KEYS: readonly string[] = [...PREPARE_DERIVED_KEYS, "WORKER_ID"];
 
-/** 재적용 한 번의 결과. */
 export interface ConfigReloadResult {
   /** 실패 화면에 얹을 "다시 켜야 바뀌어요" 안내. 어긋남이 없으면 null. */
   notice: string | null;
@@ -38,7 +37,6 @@ export interface ConfigReloadResult {
    * "API는 running, embed만 failed"가 설계상 정상이고(스펙 §6.7) 그 상태에서 사용자가
    * 고치는 값이 바로 EMBED_SERVICE_PORT다 — 안내가 가장 필요한 조합이 정확히 안내가
    * 사라지는 조합이었다 (재재리뷰 §3-2). 그렇다고 재시도마다 띄우면 모달이 쌓인다.
-   * 어긋남이 없을 때는 항상 false다 — 띄울 것이 없다.
    */
   isNew: boolean;
 }
@@ -68,13 +66,13 @@ function sameMode(a: DatabaseMode, b: DatabaseMode): boolean {
 
 /**
  * 재적용기를 만든다. 돌려주는 함수는 "이 값은 앱을 다시 켜야 바뀝니다" 안내와, 그것이 **새
- * 내용인지**를 돌려주고, 부르는 쪽(main.ts)이 앞엣것을 실패 화면에 얹고 뒤엣것으로 대화상자를
+ * 내용인지**를 돌려주고, 부르는 쪽(app/service-lifecycle.ts)이 앞엣것을 실패 화면에 얹고 뒤엣것으로 대화상자를
  * 가른다. 화면이 말하지 않으면 사용자는 자기 수정이 왜 안 먹는지 알 길이 없고, 그 침묵이
  * §4-1의 절반이었다.
  *
  * 팩토리인 이유는 **중복 로그 억제 상태**를 들기 위해서다. 같은 경고를 재시도마다(3·8·20초)
- * 다시 적으면 supervisor.log에서 새 사건과 반복이 구별되지 않는다. renderStatus는 이미
- * lastStatusLine으로 같은 일을 하는데 이 경로에만 그것이 없었다 (재리뷰 §4-6).
+ * 다시 적으면 supervisor.log에서 새 사건과 반복이 구별되지 않는다. 상태 줄은 이미
+ * lastStatusLine으로 같은 일을 하는데(app/status-feed.ts의 render) 이 경로에만 그것이 없었다 (재리뷰 §4-6).
  */
 export function createConfigReloader(deps: ConfigReloadDeps): () => ConfigReloadResult {
   let lastWarning = "";
@@ -91,7 +89,7 @@ export function createConfigReloader(deps: ConfigReloadDeps): () => ConfigReload
       if (warning !== "") deps.log(warning);
     }
 
-    // DB 키는 넘기지 않는다. 모드가 정하는 값이라 파일로 바뀌지 않고, 지운다고 사라지지도 않는다 (스펙 §6.6).
+    // DB 키는 모드가 정하는 값이라 파일로 바뀌지 않고, 지운다고 사라지지도 않는다 (스펙 §6.6).
     const { changed, removed, needsRestart } = refreshEnv(
       live.env,
       live.baseline,

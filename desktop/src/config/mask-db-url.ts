@@ -6,8 +6,7 @@
  */
 
 /**
- * scheme·user·host·db는 남기고 비밀번호만 `***`로 바꾼다. 파싱조차 안 되면 null — 사람이 적은
- * 값을 화면과 supervisor.log에 원문으로 옮기지 않는다는 규칙에는 "가릴 자리를 못 찾았다"도
+ * 사람이 적은 값을 화면과 supervisor.log에 원문으로 옮기지 않는다는 규칙에는 "가릴 자리를 못 찾았다"도
  * 포함된다. 부르는 쪽이 null을 값을 아예 보이지 않는 문구로 바꾼다.
  */
 export function maskDatabaseUrl(value: string): string | null {

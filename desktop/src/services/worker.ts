@@ -32,7 +32,7 @@ function lastIndexOfMatch(text: string, re: RegExp): number {
 export type WorkerReadinessState = "not-ready" | "ready" | "degraded";
 
 export interface ReadinessWatch {
-  /** stderr 청크를 받는 순서대로 넣는다. 줄 경계는 청크 경계와 무관하다. */
+  /** stderr 청크를 받는 순서대로 넣는다. */
   feed(text: string): void;
   state(): WorkerReadinessState;
 }
@@ -70,12 +70,11 @@ export function makeReadinessWatch(): ReadinessWatch {
 }
 
 export interface WorkerDeps {
-  /** 외부 supervisor의 pid들. Task 4의 parseWorkerProcesses가 채운다. */
+  /** 외부 supervisor의 pid들. main.ts가 worker-discovery.ts의 listExternalWorkers로 채운다. */
   listExternal(): Promise<number[]>;
-  /** 테스트 주입용. launch()가 그대로 launchPython에 넘긴다 — 기본은 실제 child_process.spawn. */
   spawnFn?: SpawnFn;
   /**
-   * 종료 절차. Task 11의 stopWorkerProcess를 main.ts가 넘긴다.
+   * 종료 절차. main.ts가 stopOwnWorker(→ worker-shutdown.ts의 stopWorkerProcess)를 넘긴다.
    *
    * `graceMs`가 아니라 **StopPlan 전체**를 받는다. 유예 초과 대화상자를 띄우는 것은
    * `plan.onGraceExpired`이고, 그것을 여기서 넘겨주지 않으면 어댑터가 그 콜백에 닿을 길이
@@ -131,7 +130,6 @@ export function workerSpec(deps: WorkerDeps): ServiceSpec {
         // 자르면 줄바꿈 없는 한 줄이 상한 없이 화면에 오른다.
         return { kind: "failed", detail: exitCauseBlock(handle.stderrTail()) };
       }
-      // 이 spec의 launch()가 만든 핸들만 여기로 온다. 감시가 없으면 준비를 증명할 근거도 없다.
       const state = watches.get(handle)?.state() ?? "not-ready";
       if (state === "degraded") {
         // "자동으로 복구됩니다"는 shell-hints.ts의 DEGRADED_HINT가 붙인다.

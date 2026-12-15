@@ -19,8 +19,9 @@ export function recoveryOf(e: unknown): Recovery | undefined {
 }
 
 /**
- * 본문 전체를 감싸, 명시적으로 부류를 붙이지 않은 실패를 manual로 만든다. postgres 어댑터와 마이그레이션 게이트가
- * 이것으로 launch()를 감싼다 — "명시적으로 auto라고 적은 경로가 아니면 manual"이 스펙의 규칙이다.
+ * 본문 전체를 감싸, 명시적으로 부류를 붙이지 않은 실패를 manual로 만든다. postgres 어댑터의 launch()·마이그레이션
+ * 게이트(api 어댑터도 그 호출을 감싼다)·데이터 가드(app/data-guard.ts)가 이것으로 본문을 감싼다 — "명시적으로 auto라고
+ * 적은 경로가 아니면 manual"이 스펙의 규칙이다.
  */
 export async function manualUnlessTagged<T>(body: () => Promise<T>): Promise<T> {
   try {

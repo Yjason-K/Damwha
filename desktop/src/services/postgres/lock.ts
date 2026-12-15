@@ -8,7 +8,7 @@ import { classifyLockOwner, parsePostmasterPid, type ProcessInfo } from "./pidfi
 
 /**
  * 앞 실행의 postmaster 락 처리 (Phase 3 스펙 §6.4, Phase 6b-2 스펙 §5.2-5). postgres 어댑터와 데이터 가드가 함께 쓴다 —
- * 가드는 스냅샷·교체 **전에** 살아 있는 postmaster가 없음을 증명해야 한다. 거부는 아무것도 지우지 않는다.
+ * 가드는 스냅샷·교체 **전에** 살아 있는 postmaster가 없음을 증명해야 한다.
  */
 export interface LockDeps {
   layout: PgLayout;

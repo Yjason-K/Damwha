@@ -7,9 +7,10 @@ export type ReadyOutcome =
   | { kind: "timeout" };
 
 /**
- * NestJS의 콜드 스타트는 이 기계에서 수 초다. 30초는 느린 첫 실행까지 덮는 값이고,
- * 250ms는 사람이 "멈췄다"고 느끼기 전에 상태가 바뀌게 하는 값이다. 실측치는 결과
- * 문서에 기록한다 (스펙 §12).
+ * 처음에는 NestJS 콜드 스타트(이 기계에서 수 초)를 기준으로 잡은 값이다. 30초는 느린 첫 실행까지 덮고,
+ * 250ms는 사람이 "멈췄다"고 느끼기 전에 상태가 바뀌게 한다 (스펙 §12). 지금 `waitForReady`와 이 두 값을 쓰는
+ * 곳은 dev Vite 대기(windows/renderer-target.ts)뿐이다. API 준비는 감독자(services/supervisor.ts)의
+ * 준비 유예가 정한다.
  */
 export const READY_TIMEOUT_MS = 30_000;
 export const READY_INTERVAL_MS = 250;
@@ -21,11 +22,9 @@ export const PROBE_TIMEOUT_MS = 2_000;
 
 export interface WaitOptions {
   probe: () => Promise<ProbeResult>;
-  /** 자식이 아직 살아 있나. 죽었으면 폴링을 계속할 이유가 없다. */
   isAlive: () => boolean;
   timeoutMs: number;
   intervalMs: number;
-  /** 개별 probe의 상한. 기본 PROBE_TIMEOUT_MS. */
   probeTimeoutMs?: number;
   sleep?: (ms: number) => Promise<void>;
   /** probe 상한을 재는 타이머. 기본은 unref한 setTimeout — sleep과 따로 둬야 가짜 시계가 둘을 구분한다. */
@@ -44,8 +43,7 @@ export async function waitForReady(options: WaitOptions): Promise<ReadyOutcome> 
   for (;;) {
     if (!options.isAlive()) return { kind: "child-exited" };
     if (remaining() <= 0) return { kind: "timeout" };
-    // probe가 스스로 끝나지 않을 수 있으므로 상한과 경주시킨다. probe에 자체 상한이
-    // 있어도 이중으로 막는다 — 루프가 멈추는 것이 probe 구현에 의존하면 안 된다.
+    // probe에 자체 상한이 있어도 이중으로 막는다 — 루프가 멈추는 것이 probe 구현에 의존하면 안 된다.
     const noResponse = timer(probeTimeoutMs).then((): ProbeResult => "no-response");
     const result = await Promise.race([options.probe(), noResponse]);
     if (result === "ready") return { kind: "ready" };
@@ -74,8 +72,8 @@ export async function probeHealth(
   fetchImpl: FetchLike = (url, init) => fetch(url, init),
   timeoutMs: number = PROBE_TIMEOUT_MS,
 ): Promise<ProbeResult> {
-  // 소켓은 붙었는데 응답이 없으면 fetch는 스스로 끝나지 않는다. abort로 실제 요청을
-  // 끊고, race로 호출자에게는 시간 안에 돌려준다 — signal을 무시하는 구현도 막힌다.
+  // 소켓은 붙었는데 응답이 없으면 fetch는 스스로 끝나지 않는다. abort로 실제 요청을 끊고, race로 호출자에게는
+  // 시간 안에 돌려준다 — signal을 무시하는 구현도 막힌다.
   const controller = new AbortController();
   let timer: ReturnType<typeof setTimeout> | undefined;
   const expired = new Promise<null>((resolve) => {

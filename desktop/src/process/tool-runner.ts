@@ -6,8 +6,8 @@ import type { ForkOptions, UtilityProcess } from "electron";
  * 러너(dev)가 이것 하나를 거친다. deadline과 중단 신호 중 먼저 오는 쪽이 도구를 끝낸다 — 도구 프로세스이지
  * postmaster가 아니므로 SIGTERM 뒤 SIGKILL로 올라가도 된다.
  *
- * 던지지 않는다. 실행 파일이 없어도, 시간이 넘어도, 중단돼도 결과로 돌려준다. 부르는 쪽이 그것을 원인 문구와 부류로
- * 바꾼다.
+ * 실행 파일이 없어도, 시간이 넘어도, 중단돼도 거부하지 않고 결과로 돌려준다. 부르는 쪽이 그것을 원인 문구와 부류로
+ * 바꾼다. spawn이 동기로 던지는 예외(인자 형식 오류, 주입한 spawnFn의 예외)는 잡지 않아 거부로 올라간다.
  */
 
 /**
@@ -32,7 +32,6 @@ export interface ToolOptions {
   cwd?: string;
   deadlineMs?: number;
   signal?: AbortSignal;
-  /** SIGTERM 뒤 SIGKILL까지. */
   killGraceMs?: number;
   spawnFn?: SpawnFn;
 }

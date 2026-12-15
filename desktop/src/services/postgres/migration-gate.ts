@@ -55,7 +55,6 @@ export interface MigrationGateDeps {
   layout: PgLayout;
   log(line: string): void;
   now?: () => Date;
-  /** 그때 data/.damwha-generation의 snapshot (Phase 6b-2 스펙 §8). 없으면 null. */
   generation?: () => string | null;
 }
 
@@ -80,8 +79,9 @@ function splitLines(text: string): string[] {
 }
 
 /**
- * 러너의 stdout·stderr 전체를 supervisor.log에 남긴다 (스펙 §6.5-4). 화면에는 원인 줄 하나만 보이므로,
- * 그 줄을 못 찾을 때도 전체 진단이 로그에는 남아 있어야 한다.
+ * 러너의 stdout·stderr를 스트림마다 앞 MAX_LOGGED_LINES줄까지 supervisor.log에 남긴다 (스펙 §6.5-4). 화면에는
+ * 원인 줄 하나만 보이므로, 그 줄을 못 찾을 때도 진단이 로그에는 남아 있어야 한다. packaged 러너는 이 함수에
+ * 넘기기 전에 이미 스트림마다 끝 256,000자만 쥔다(migration-runner.ts의 OUTPUT_LIMIT).
  */
 function logRunnerOutput(deps: MigrationGateDeps, r: ToolResult): void {
   for (const [stream, text] of [["stdout", r.stdout], ["stderr", r.stderr]] as const) {
@@ -95,7 +95,6 @@ function logRunnerOutput(deps: MigrationGateDeps, r: ToolResult): void {
 
 /** pg DatabaseError의 원인 줄. `error: relation "x" does not exist`처럼 서두에 온다. */
 const ERROR_LINE = /^\s*(?:error|[A-Za-z]*Error)(?:\s*\[[^\]]*\])?:\s.*/;
-/** DETAIL:·HINT: 같은 psql류 이어붙임 줄. 원인 줄 바로 다음일 때만 함께 보여준다. */
 const CONTINUATION_LINE = /^\s*(?:DETAIL|HINT):/;
 
 /**
@@ -113,7 +112,7 @@ function runnerFailureBlock(what: string, r: ToolResult): string {
   return `${what}: ${head[idx].trim()}${cont}`;
 }
 
-/** §5의 셋째·넷째 삭제. 앱이 만드는 이름 형식이고 실제 파일일 때만. */
+/** §5의 셋째·넷째 삭제. */
 function removeOwned(file: string, pattern: RegExp, log: (line: string) => void): void {
   if (!pattern.test(path.basename(file))) return;
   try {
@@ -125,7 +124,6 @@ function removeOwned(file: string, pattern: RegExp, log: (line: string) => void)
   log(`마이그레이션 게이트: 지웠다 — ${file}`);
 }
 
-/** sidecar의 generation. 없거나 못 읽거나 null이면 null — 그 덤프는 고정 대상이 아니다. */
 function sidecarGeneration(file: string): string | null {
   try {
     const v = JSON.parse(fs.readFileSync(file, "utf8")) as { generation?: unknown };
@@ -191,7 +189,7 @@ export function runMigrationGate(deps: MigrationGateDeps, signal: AbortSignal): 
       const why = `마이그레이션 러너가 상태 줄을 내지 않았어요\n${s.stdout.trim().split("\n").slice(-6).join("\n")}`;
       throw new ServiceFailure(CAUSES.migrationStatusFailed.text(why), "manual");
     }
-    // 옛 API 코드가 새 스키마에서 돌지 않게 한다. 아무것도 지우지 않는다 (스펙 §6.5-2).
+    // 옛 API 코드가 새 스키마에서 돌지 않게 한다 (스펙 §6.5-2).
     if (status.unknown.length > 0) throw new ServiceFailure(CAUSES.migrationUnknown.text(status.unknown), "manual");
     if (status.pending.length === 0) return { kind: "up-to-date" };
 

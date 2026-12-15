@@ -4,6 +4,8 @@ import { MIGRATION_STATUS_DEADLINE_MS } from "./migration-gate";
 import type { ForkFn, ToolResult } from "../../process/tool-runner";
 import { nodeChildEnv, type ApiEnv } from "../../config/config";
 
+const OUTPUT_LIMIT = 256_000;
+
 /**
  * packaged 러너 — Electron의 Node로 `Resources/api/dist/database/migrate.js`를 돌린다 (Phase 3 스펙 §6.5-1).
  * utilityProcess에서 `require.main === module`이 참이고 인자가 process.argv로 온다(2026-09-14 실측, 결과 문서 §2.4).
@@ -15,8 +17,6 @@ import { nodeChildEnv, type ApiEnv } from "../../config/config";
  * nodeChildEnv로 상속 env 위에 얹고 HF_TOKEN을 뺀다 (R-6b) — 개발자 셸의 토큰을 흘리지 않는다.
  * DATABASE_URL은 항상 실린다 — dev의 cwd(be/)에서 dotenv가 be/.env를 읽지만 이미 있는 값을 덮지 않는다(스펙 §6.5-1).
  */
-const OUTPUT_LIMIT = 256_000;
-
 export function forkNodeTool(
   entry: string,
   args: readonly string[],

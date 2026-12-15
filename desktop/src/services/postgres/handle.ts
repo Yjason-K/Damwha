@@ -10,8 +10,7 @@ import type { ServiceHandle } from "../types";
  *
  * Phase 1·2의 launchDev/launchPackaged 핸들을 쓰지 않는다. 그 stop()은 유예를 넘기면 끝을 보장하려고 더 센 신호로
  * 올라가고(api-process.ts의 escalate), dev 런처는 프로세스 그룹 전체에 신호를 보낸다. postmaster에는 둘 다 금지다 —
- * 백엔드 자식과 공유 메모리를 남기고, 자식에게 신호를 전달하는 것은 postmaster 자신의 일이다. 그래서 이 파일의 신호
- * 타입에는 SIGINT(fast)와 SIGQUIT(immediate)만 있다.
+ * 백엔드 자식과 공유 메모리를 남기고, 자식에게 신호를 전달하는 것은 postmaster 자신의 일이다.
  */
 
 export type PostmasterSignal = "SIGINT" | "SIGQUIT";
@@ -30,7 +29,7 @@ export async function stopPostmaster(
   deps: PostmasterStopDeps,
 ): Promise<PostmasterStopResult> {
   if (!deps.alive()) return "fast";
-  // 믿을 수 없는 pid에는 신호를 보내지 않는다. process.kill(0, …)은 우리 프로세스 그룹 전체다.
+  // process.kill(0, …)은 우리 프로세스 그룹 전체다.
   if (pid === undefined || !Number.isInteger(pid) || pid <= 0) return "leaked";
   const pollMs = deps.pollMs ?? 100;
   const gone = async (ms: number): Promise<boolean> => {
@@ -51,7 +50,7 @@ export function postmasterArgs(layout: PgLayout): string[] {
   return [
     "-D",
     layout.pgdata,
-    // TCP를 열지 않는다. Docker의 5432·Homebrew PostgreSQL과 포트가 부딪힐 수 없게 구조로 막는다 (스펙 §6.3).
+    // Docker의 5432·Homebrew PostgreSQL과 포트가 부딪힐 수 없게 구조로 막는다 (스펙 §6.3).
     ...c("listen_addresses="),
     ...c(`unix_socket_directories=${layout.runDir}`),
     ...c("unix_socket_permissions=0700"),
@@ -131,7 +130,6 @@ export function spawnPostmaster(o: PostmasterLaunch): ServiceHandle {
   };
 }
 
-/** 그 pid가 살아 있나. 신호 0은 존재만 묻는다. */
 export function processExists(pid: number): boolean {
   try {
     process.kill(pid, 0);
@@ -165,7 +163,6 @@ export async function psInfo(pid: number): Promise<ProcessInfo | null> {
   return args === null ? null : { comm, args };
 }
 
-/** 이전 실행이 남긴 postmaster(우리 자식이 아니다)를 내린다. */
 export function stopOrphanPostmaster(pid: number, fastGraceMs: number, immediateGraceMs: number): Promise<PostmasterStopResult> {
   return stopPostmaster(pid, fastGraceMs, immediateGraceMs, {
     signal: (p, sig) => {

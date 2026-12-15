@@ -13,21 +13,19 @@ import type { SpawnFn } from "./tool-runner";
  * stdout 청크는 샘플 경계와 맞지 않을 수 있다(홀수 바이트). 소비자가 이어 붙여 2바이트 단위로 자른다.
  */
 
-/** `build-system-audio.sh`가 스테이징하는 파일 이름. dev `desktop/build/system-audio`, packaged `Resources/system-audio`. */
+/** dev `desktop/build/system-audio`, packaged `Resources/system-audio`. */
 export const SYSTEM_AUDIO_HELPER = "damwha-system-audio";
 
 export function systemAudioHelperPath(bundleDir: string): string {
   return path.join(bundleDir, SYSTEM_AUDIO_HELPER);
 }
 
-/** READY까지의 상한. */
 export const READY_TIMEOUT_MS = 5_000;
-/** stdin을 닫은 뒤 스스로 끝나기를 기다리는 시간. 넘기면 SIGTERM, 다시 넘기면 SIGKILL. */
 export const STOP_GRACE_MS = 1_000;
 
 export interface SystemAudioSession {
   pcm: Readable;
-  /** 헬퍼가 끝나면 settle한다 — 정상 종료든 신호든. 거부하지 않는다. */
+  /** 헬퍼가 끝나면 settle한다 — 정상 종료든 신호든. */
   exited: Promise<{ code: number | null; signal: NodeJS.Signals | null }>;
   /** 여러 번 불러도 된다. stdin을 닫고(정리 경로), 끝나지 않으면 신호로 올린다. */
   stop(): void;
@@ -42,8 +40,7 @@ export interface StartOptions {
 }
 
 /**
- * 헬퍼를 띄우고 READY를 기다린다. READY 전에 ERROR·종료·시간 초과가 오면 프로세스가 **끝난 뒤에** 던진다 —
- * 반쯤 뜬 헬퍼를 남기면 tap이 열린 채 아무도 읽지 않는다.
+ * 헬퍼를 띄우고 READY를 기다린다. READY 전에 실패하면서 반쯤 뜬 헬퍼를 남기면 tap이 열린 채 아무도 읽지 않는다.
  */
 export function startSystemAudio(bin: string, opts: StartOptions = {}): Promise<SystemAudioSession> {
   const child: ChildProcess = (opts.spawnFn ?? spawn)(bin, [], {

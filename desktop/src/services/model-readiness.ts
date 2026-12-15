@@ -3,11 +3,12 @@
  *
  * 그 행을 쓰는 것은 worker·embed·`llm_entry` 셋이고(`be/worker/damwha_worker/db/core.py`의
  * `merge_model_readiness`), 앱은 읽기만 한다. 읽는 경로가 둘이라 이 모듈이 따로 있다: 감독자의
- * 준비 유예(아래 `downloadInProgress`)와 상태 창·FE의 진행 표시. 둘이 같은 해석을 써야
- * "화면에는 받는 중인데 감독자는 실패로 적었다"가 생기지 않는다.
+ * 준비 유예(아래 `downloadInProgress`)와 상태 창의 진행 표시. 둘이 같은 해석을 써야
+ * "화면에는 받는 중인데 감독자는 실패로 적었다"가 생기지 않는다. FE 설정 화면은 이 모듈을 쓰지 않고
+ * 따로 구현한다(`fe/src/features/settings/lib/model-readiness.ts`) — 무진행 기준만 계약 테스트로 맞춘다.
  *
  * 들어오는 값은 **남이 쓴 jsonb**다 — 손으로 넣은 스칼라, 옛 스키마, 읽다 만 문자열이 올 수
- * 있다. 그래서 이 모듈의 두 함수는 **던지지 않는다.** 알아볼 수 없는 것은 조용히 버린다.
+ * 있다.
  */
 
 /**
@@ -32,11 +33,10 @@ export const MODEL_READINESS_KEY = "model_readiness";
 export const EMBED_WRITER = "embed";
 
 export interface ReadinessEntry {
-  /** `entries` 맵의 key. HF repo id다. */
   key: string;
   state: "downloading" | "ready" | "failed";
   bytesDone: number;
-  /** 모르는 구간은 0이다. 진행 판정은 이 값이 아니라 `updatedAt`으로 한다 (스펙 §6.9). */
+  /** 모르는 구간은 0이다. */
   bytesTotal: number;
   startedAt: number;
   updatedAt: number;
@@ -72,7 +72,7 @@ function ms(v: unknown): number {
 }
 
 /**
- * 저장된 jsonb(또는 그것을 읽어 온 **텍스트**)를 항목 목록으로. 알아볼 수 없으면 빈 목록이다.
+ * 저장된 jsonb(또는 그것을 읽어 온 **텍스트**)를 항목 목록으로.
  *
  * 텍스트도 받는 이유: 감독자의 리더는 번들 `psql`이라 돌려주는 것이 문자열이다(main.ts의 배선,
  * R-P8). 그 JSON.parse를 main.ts에 두면 어떤 테스트도 그것을 못 본다 — 여기가 유일한 해석처다.
@@ -94,7 +94,7 @@ export function parseModelReadiness(json: unknown): ReadinessEntry[] {
   for (const [key, raw] of Object.entries(entries)) {
     if (!isObject(raw)) continue;
     const state = raw.state;
-    // 모르는 state는 버린다. 채워 넣을 기본값이 없다 — "받는 중"으로 읽으면 유예가 늘고
+    // 채워 넣을 기본값이 없다 — "받는 중"으로 읽으면 유예가 늘고
     // "실패"로 읽으면 멀쩡한 준비를 실패로 적는다.
     if (typeof state !== "string" || !STATES.includes(state)) continue;
     out.push({
@@ -159,7 +159,6 @@ export function isStalled(e: ReadinessEntry, now: number, stallMs: number = STAL
  */
 const CODE_SHAPE = /^([a-z][a-z0-9_]{0,63}): (.*)$/s;
 
-/** `error`에서 사람이 읽을 부분. 코드가 없으면 원문 그대로다. */
 export function readinessErrorMessage(error: string | null): string {
   if (error === null) return "";
   return CODE_SHAPE.exec(error)?.[2] ?? error;

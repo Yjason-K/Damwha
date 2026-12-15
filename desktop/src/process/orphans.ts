@@ -13,8 +13,9 @@ import { bundleTreeOfInterpreter, knownBundleDirs, pythonBinaries, PY_MINOR } fr
  *  - `classify`가 **조건 3·4**로 딱지를 붙인다 — argv[0]이 담화 번들 트리(아는 트리, 또는 그 모양)인가, run-id가 있는가.
  *    그래서 저장소 `.venv`의 worker는 목록에 들어온 뒤 조건 3에서 `external`로 갈린다 (P4-C21).
  *
- * 회수 절차는 한 벌(`reapByKind`)이고, 두 단계가 대상 딱지만 달리해 쓴다 — 기동 전 정리(`reapOrphans`,
- * `orphan`)와 앱 종료 회수(app/reap-on-quit.ts, `mine`).
+ * 회수 절차는 한 벌(`reapByKind`)이고, 세 곳이 대상 딱지·술어만 달리해 쓴다 — 기동 전 정리(`reapOrphans`,
+ * `orphan`), 앱 종료 회수(app/reap-on-quit.ts, `mine`), worker 재시작 전 `--once` 회수(`reapOwnOnceChildren`,
+ * `mine` 중 `--once`).
  *
  * `ps` 왕복 같은 실제 의존은 부르는 쪽이 넣는다(app/reap-on-start.ts).
  */
@@ -29,7 +30,7 @@ export const DAMWHA_MODULES: readonly string[] = [
 /** worker(`runtime_report.py`)도 이 접두를 단 첫 토큰만 읽는다. */
 export const RUN_ID_FLAG = "--run-id=";
 
-/** 조건 1 — 런처가 명시하는 실체 이름 (runtime-paths.ts). `python`·`python3` 링크로 뜬 것은 빠진다. */
+/** 조건 1 — 런처가 명시하는 실체 이름 (runtime-paths.ts). */
 const INTERPRETER = `python${PY_MINOR}`;
 
 /**
@@ -83,7 +84,7 @@ export function knownTrees(ctx: Pick<LaunchContext, "bins" | "repoRoot">): Known
   return knownBundleDirs(ctx).map((dir) => ({ root: dir, python: pythonBinaries(dir).python }));
 }
 
-/** `ps -axwwo pid,args`의 한 줄. 헤더("  PID ARGS")와 빈 줄은 여기서 걸러진다. */
+/** `ps -axwwo pid,args`의 한 줄. */
 const PS_ROW = /^\s*(\d+)\s+(\S.*?)\s*$/;
 
 export interface PsRow {
@@ -154,7 +155,6 @@ export function splitPsArgs(
   return [candidate, ...tokens(args.slice(cut))];
 }
 
-/** 조건 1. */
 function isBundledInterpreterName(argv0: string): boolean {
   return argv0.startsWith("/") && basename(argv0) === INTERPRETER;
 }
@@ -197,7 +197,6 @@ function under(root: string, p: string): boolean {
   return p.startsWith(root.endsWith("/") ? root : `${root}/`);
 }
 
-/** `a`가 `b`의 비어 있지 않은 **진부분** 접두사인가. */
 function properPrefix(a: string, b: string): boolean {
   return a !== "" && a !== b && b.startsWith(a);
 }
@@ -225,7 +224,6 @@ function cutFlag(rest: readonly string[]): boolean {
 }
 
 export interface DamwhaScan {
-  /** 조건 1·2를 만족하고 읽을 수 있는 줄. */
   processes: DamwhaProcess[];
   /**
    * **아는 트리의 인터프리터 줄인데 읽을 수 없는 것** — 잘렸거나 망가진 줄. 조용히 빼면 그 고아가 "없음"으로
@@ -319,7 +317,7 @@ export interface ReapDeps {
    * 읽어 첫 스캔과 args가 같은 pid에만 보낸다.
    */
   kill(pid: number): void;
-  /** 그 pid가 있는가 (신호 0). 신호 직전마다 부른다. */
+  /** 그 pid가 있는가 (신호 0). */
   exists(pid: number): boolean;
   log(line: string): void;
   /**
@@ -328,7 +326,6 @@ export interface ReapDeps {
    * SIGKILL한다. 던지는 규칙은 `kill`과 같다. 기동 정리와 종료 회수가 모두 이 모드를 쓴다(판정 R-7e).
    */
   terminate?(pid: number): void;
-  /** 유예 동안의 폴 간격 대기. 없으면 실제 타이머. 테스트가 시간을 대신 흘린다. */
   sleep?(ms: number): Promise<void>;
 }
 
@@ -344,7 +341,6 @@ const KILL_CHECKS = 10;
 
 const realSleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
-/** 예외를 로그 한 줄의 까닭으로. 종료 회수(app/reap-on-quit.ts)도 이것을 쓴다. */
 export function reasonOf(e: unknown): string {
   return e instanceof Error ? e.message : String(e);
 }
@@ -360,7 +356,6 @@ function argsByPid(psText: string): Map<number, string> {
   return new Map(psRows(psText).map((r) => [r.pid, r.args]));
 }
 
-/** 로그 한 줄에 싣는 프로세스의 정체 — pid·모듈·`--once`·run-id. */
 export function processLabel(p: DamwhaProcess): string {
   return `pid ${p.pid} ${p.module}${p.once ? " --once" : ""} (run-id ${p.runId ?? "없음"})`;
 }
@@ -373,8 +368,8 @@ export interface ReapEntry {
 
 /**
  * 고아 하나하나의 자손을 **신호 전에** 모두 찍고, 자손이 부모보다 앞서는 한 줄로 편다. 다른 고아의 자손인
- * 고아(`--once` 아래의 `llm_entry`)는 그 위 고아의 목록에서 한 번만 나온다 — 한 스냅샷 안의 BFS 순서라
- * 서로 다른 ps 호출의 순서가 섞이지 않는다.
+ * 고아(`--once` 아래의 `llm_entry`)는 그 위 고아의 목록에서 한 번만 나온다. 목록 하나는 `descendantsOf` 한 번의
+ * BFS 순서다 — 대상마다 따로 부르므로 목록끼리는 다른 `ps` 스냅샷일 수 있고, 그 어긋남은 아래 마지막 줄이 덮는다.
  *
  * 자손은 표식이 없어도 함께 내린다 — 증명된 고아의 자손이라는 계보가 곧 소유의 증거다(A층의
  * stopWorkerProcess도 자손을 SIGKILL한다). 스펙 §6.5 처분표의 "`LENS_LLM_SERVER_BIN` 서버는 손대지 않는다"는
@@ -409,8 +404,8 @@ async function signalOrder(
 }
 
 /**
- * 회수 한 판을 로그에 **어떤 말로** 적는가. 절차는 기동 정리와 종료 회수가 같고(스펙 §6.5 "같은 코드를 쓰되
- * 대상이 '내 run-id'인 점만 다르다"), 말만 다르다 — 종료 회수의 줄을 "이전 실행이 남긴"으로 적으면 거짓이다.
+ * 회수 한 판을 로그에 **어떤 말로** 적는가. 절차는 기동 정리·종료 회수·worker 재시작 회수가 같고(스펙 §6.5 "같은
+ * 코드를 쓰되 대상이 '내 run-id'인 점만 다르다"), 말만 다르다 — 종료 회수의 줄을 "이전 실행이 남긴"으로 적으면 거짓이다.
  */
 export interface ReapWords {
   /** 모든 줄의 머리. 같은 supervisor.log에 두 단계의 줄이 섞이므로 종료 회수는 자기 이름을 붙인다. */
@@ -445,7 +440,8 @@ export interface ReapRun {
 }
 
 /**
- * 기동 정리(`reapOrphans`, 대상 `orphan`)와 종료 회수(`reapOwnedOnQuit`, 대상 `mine`)가 함께 쓰는 한 판.
+ * 기동 정리(`reapOrphans`, 대상 `orphan`)·종료 회수(`reapOwnedOnQuit`, 대상 `mine`)·worker 재시작 회수
+ * (`reapOwnOnceChildren`, 대상 `mine` 중 `--once`)가 함께 쓰는 한 판.
  *
  * 1. `ps`가 거부됐거나 프로세스 줄이 하나도 없으면 실패 — 신호는 하나도 보내지 않는다. 실제 `ps`는 적어도
  *    launchd와 자기 자신을 내므로 빈 목록은 "대상 없음"이 아니라 스캔 실패다.
@@ -466,7 +462,8 @@ export interface ReapRun {
  * 종료 회수가 "보낸 것"을 잃지 않게 한다.
  *
  * `exists`·args 대조로도 막지 못하는 창: 두 번째 `ps`와 SIGKILL 사이(밀리초), 그리고 같은 args로 다시 뜬
- * 프로세스(우리 argv에는 run-id가 있어 같은 줄은 그 프로세스 자신뿐이다).
+ * 프로세스. run-id가 실행마다 달라 다른 실행의 줄과는 갈리지만, 한 실행의 `--once` 자식들은 argv가 글자 그대로
+ * 같다(be/worker/damwha_worker/__main__.py의 `--once` spawn argv) — 유예 중 번호를 물려받은 다음 `--once`는 가려내지 못한다.
  */
 export async function reapByKind(d: ReapDeps, plan: ReapPlan, signalled: ReapEntry[] = []): Promise<ReapRun> {
   const { words } = plan;

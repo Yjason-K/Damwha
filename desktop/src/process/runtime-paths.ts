@@ -9,15 +9,10 @@ import type { LaunchContext } from "../services/types";
  * 어느 쪽인지는 부르는 쪽(main.ts)이 정하고, 여기서는 그 bundleDir 아래만 계산한다.
  */
 
-/**
- * `build-python.sh`의 `PY_VERSION`과 짝이다. 어긋나면 런타임에 "파일 없음"으로만 드러나므로
- * 테스트가 스크립트를 읽어 둘을 맞춰 본다 (tests/process/runtime-paths.test.ts).
- */
 export const PY_MINOR = "3.12";
 
 /**
- * `python`은 `<bundleDir>/bin/python3.12` — **심볼릭 링크가 아니라 실체다.** 번들 `bin/`에는
- * `python ⇒ python3.12`·`python3 ⇒ python3.12` 링크가 함께 있고, 그 둘로 띄우면 argv[0]이 링크
+ * 번들 `bin/`에는 `python ⇒ python3.12`·`python3 ⇒ python3.12` 링크가 함께 있고, 그 둘로 띄우면 argv[0]이 링크
  * 이름으로 남아 스펙 §6.5 조건 1(basename `python3.12`)에서 빠진다.
  *
  * site-packages 경로는 싣지 않는다. 계획의 초안 계약에는 `sitePackages`가 있었지만 그것을 읽는
@@ -45,8 +40,7 @@ export function ffmpegBinaries(bundleDir: string): FfmpegBinaries {
 }
 
 /**
- * 앱에 실린 화자 분리 모델 폴더 (스펙 2026-09-30 §4.3). `build-models.sh`의 `NAME`과 짝이다 —
- * 테스트가 스크립트를 읽어 맞춰 본다. `HF_HOME`(= `<userData>/models`, HF 캐시)과는 다른 자리다.
+ * 앱에 실린 화자 분리 모델 폴더 (스펙 2026-09-30 §4.3). `HF_HOME`(= `<userData>/models`, HF 캐시)과는 다른 자리다.
  */
 export const DIARIZATION_BUNDLE_NAME = "pyannote-speaker-diarization-community-1";
 
@@ -58,7 +52,7 @@ export function diarizationModelDir(modelsBundleDir: string): string {
 export const PACKAGED_PYTHON_IN_REPO = ["desktop", "out", "mac-arm64", "Damwha.app", "Contents", "Resources", "python"] as const;
 const DEV_PYTHON_IN_REPO = ["desktop", "build", "python"] as const;
 
-/** `dir`이 `<X>/<parts…>` 모양이면 X, 아니면 null. 경로 조각 단위로 맞춘다 — 문자열 끝만 보면 `xdesktop/…`도 맞는다. */
+/** `dir`이 `<X>/<parts…>` 모양이면 X, 아니면 null. 문자열 끝만 보면 `xdesktop/…`도 맞는다. */
 function stripSuffix(dir: string, parts: readonly string[]): string | null {
   const segments = path.normalize(dir).split(path.sep);
   if (segments.length <= parts.length) return null;
@@ -67,18 +61,12 @@ function stripSuffix(dir: string, parts: readonly string[]): string | null {
   return segments.slice(0, -parts.length).join(path.sep) || path.sep;
 }
 
-/**
- * 어디에 놓였든 담화 번들의 python 트리라고 **모양으로** 알아볼 수 있는 꼬리. packaged는
- * `<어디든>/Damwha.app/Contents/Resources/python`, dev는 `<저장소>/desktop/build/python`이다.
- */
 const BUNDLE_PYTHON_SHAPES: readonly (readonly string[])[] = [
   ["Damwha.app", "Contents", "Resources", "python"],
   DEV_PYTHON_IN_REPO,
 ];
 
 /**
- * `python`이 어떤 담화 번들 트리의 `<트리>/bin/python3.12`면 그 트리, 아니면 null. 디스크를 보지 않는다.
- *
  * `knownBundleDirs`가 모르는 사본을 위한 것이다 (process/orphans.ts의 `parseDamwhaScan`). 2026-09-30 실측:
  * `/Applications/Damwha.app`이 `<저장소>/desktop/out/mac-arm64/Damwha.app`(9/26 패키징 확인 실행)이 남긴
  * worker·embed를 알아보지 못했다. 고아는 트리 밖이라 `external`로 갈려 기동 정리를 피했고, worker 탐지는 그것을
@@ -94,15 +82,9 @@ export function bundleTreeOfInterpreter(python: string): string | null {
 }
 
 /**
- * 이 앱이 **자기 것으로 알아볼 수 있는** 번들 python 트리들. 순서는 `[packaged, dev]`이고 모르는 쪽은
- * 빠진다. 두 벌인 이유: 하나의 userData를 dev와 packaged 빌드가 함께 쓰므로, dev로 띄운 고아를
- * packaged가, 또 그 반대도 만난다 — `ctx.bins`는 이번 실행의 한 벌뿐이라 거기서 둘을 만들 수 없다
- * (Task 7이 각각에 `pythonBinaries()`를 적용한다).
- *
- * 디스크를 보지 않는다. 자기 트리는 `ctx.bins.python`(`<트리>/bin/python3.12`)에서, 다른 트리는
- * 저장소 안의 고정 배치에서 파생한다:
- *  - dev(`repoRoot`가 있다): packaged 트리는 `<repo>/desktop/out/mac-arm64/Damwha.app/Contents/Resources/python`.
- *  - packaged: 자기 트리가 바로 그 모양일 때만 `<X>/desktop/build/python`을 dev 트리로 안다.
+ * 이 앱이 **자기 것으로 알아볼 수 있는** 번들 python 트리들. 두 벌인 이유: 하나의 userData를 dev와 packaged
+ * 빌드가 함께 쓰므로, dev로 띄운 고아를 packaged가, 또 그 반대도 만난다 — `ctx.bins`는 이번 실행의 한 벌뿐이라
+ * 거기서 둘을 만들 수 없다 (process/orphans.ts의 `knownTrees`가 각각에 `pythonBinaries()`를 적용한다).
  *
  * **한계:** `out/` 밖으로 옮겨 설치한 packaged 사본(예: `/Applications/Damwha.app`)은 저장소가
  * 어디인지 알 길이 없어 dev 트리도, `out/`의 packaged 트리도 모른다. 그 사본이 고아를 알아보는 길은

@@ -21,7 +21,7 @@ import { parsePostmasterPid, type ProcessInfo } from "./pidfile";
 import { describeToolFailure, toolOk, type ToolOptions, type ToolResult } from "../../process/tool-runner";
 import type { LaunchContext, LaunchResult, ReadinessResult, ServiceHandle, ServiceSpec } from "../types";
 
-/** crash recovery를 포함한 상한. Task 13이 실측과 대조한다. */
+/** crash recovery를 포함한 상한. Phase 3 실측: 기동 약 0.5초, crash recovery(redo) 0.08초. */
 export const PG_READY_TIMEOUT_MS = 180_000;
 /** 재확인은 파일 읽기라 값싸다. */
 export const PG_HEALTH_INTERVAL_MS = 10_000;
@@ -40,7 +40,7 @@ export interface EmbeddedPostgresDeps {
   log(line: string): void;
   /**
    * launch의 맨 앞, 어떤 판정·파일 작업보다 먼저 (Phase 6b-2 스펙 §5.2). main이 데이터 가드를 건다 — 첫 기동·다시 시도·
-   * 상태 창 재시작이 모두 이 한 곳을 지난다. 던지면 launch가 거부로 끝난다.
+   * 상태 창 재시작이 모두 이 한 곳을 지난다.
    */
   preLaunch?(signal: AbortSignal): Promise<void>;
 }
@@ -61,7 +61,6 @@ function reasonOf(e: unknown): string {
   return e instanceof Error ? e.message : String(e);
 }
 
-/** 거부. 부류는 manual이고, 부르기 전에 아무것도 바꾸지 않았어야 한다 (스펙 §5). */
 function refuse(text: string): never {
   throw new ServiceFailure(text, "manual");
 }
@@ -90,7 +89,7 @@ function isExecutable(file: string): boolean {
 export function embeddedPostgresSpec(deps: EmbeddedPostgresDeps): ServiceSpec {
   const { binaries, layout } = deps;
   const env = pgToolEnv();
-  /** 판정표 2를 통과한 핸들. 핸들마다 한 번이고, 10초 재확인은 물리적 준비만 본다. */
+  /** 판정표 2를 통과한 핸들. */
   const verified = new WeakSet<ServiceHandle>();
   const pairing = (reason: keyof typeof REASON_TEXT) => CAUSES.pgPairingRefused.text(REASON_TEXT[reason], layout.pgdata, layout.storage);
   const tool = (bin: string, args: readonly string[], deadlineMs: number, signal: AbortSignal) =>
@@ -111,7 +110,7 @@ export function embeddedPostgresSpec(deps: EmbeddedPostgresDeps): ServiceSpec {
     fs.mkdirSync(layout.logDir, { recursive: true });
   }
 
-  /** §5의 첫 번째 삭제 — 앱이 만든 이름이고 실제 디렉터리일 때만. 심볼릭 링크를 따라가 지우지 않는다. */
+  /** §5의 첫 번째 삭제. */
   function removeInitdbLeftovers(): void {
     for (const name of fs.readdirSync(layout.dataDir)) {
       if (!INITDB_LEFTOVER.test(name)) continue;
@@ -166,8 +165,8 @@ export function embeddedPostgresSpec(deps: EmbeddedPostgresDeps): ServiceSpec {
 
   /** 판정표 2 (§6.2). */
   async function verifyDatabase(signal: AbortSignal): Promise<"ok" | "retry"> {
-    // 파일이 아예 없는 것과 있는데 못 읽는 것은 다른 이유다 — decideCluster(판정표 1)가 자신이 읽는 마커에 이미
-    // 같은 구분을 두므로(pairing.ts), 판정표 2도 같은 어휘를 쓴다.
+    // 마커를 읽지 못한 것(없거나 읽기 실패)과 읽었는데 해석할 수 없는 것은 다른 이유다 — decideCluster(판정표 1)가
+    // 자신이 읽는 마커에 이미 같은 구분을 두므로(pairing.ts), 판정표 2도 같은 어휘를 쓴다.
     const markerText = readIfExists(layout.marker);
     if (markerText === null) refuse(pairing("cluster-without-marker"));
     const marker = parseMarker(markerText);
@@ -249,7 +248,7 @@ export function embeddedPostgresSpec(deps: EmbeddedPostgresDeps): ServiceSpec {
         return { kind: "failed", recovery: "auto", detail: failureBlock(handle.stderrTail()) || CAUSES.processExited.text(handle.exitCode() ?? "?") };
       const text = readIfExists(path.join(layout.pgdata, "postmaster.pid"));
       const pidfile = text === null ? null : parsePostmasterPid(text);
-      // pid를 대조한다. 고아를 내린 직후나 재시작 직후에는 이전 postmaster의 ready가 파일에 남아 있을 수 있다.
+      // 고아를 내린 직후나 재시작 직후에는 이전 postmaster의 ready가 파일에 남아 있을 수 있다.
       if (pidfile === null || pidfile.pid !== handle.pid) return { kind: "not-ready" };
       // 판정표 2를 아직 통과하지 않은 핸들의 stopping은 degraded가 아니다 — 감독자는 degraded를 게이트가 열려도
       // 되는 신호로 읽으므로, 검증 전에 이 상태를 주면 마이그레이션을 못 마친 데이터베이스로 게이트가 열린다.
@@ -280,7 +279,7 @@ export function embeddedPostgresSpec(deps: EmbeddedPostgresDeps): ServiceSpec {
 }
 
 /**
- * 외부 디버그 모드 (스펙 §6.1). 아무것도 띄우지 않고 내리지 않는다. DB에 닿는지는 api의 /api/health가 보여준다 —
+ * 외부 디버그 모드 (스펙 §6.1). DB에 닿는지는 api의 /api/health가 보여준다 —
  * desktop에 pg 클라이언트를 넣지 않는다.
  */
 export function externalPostgresSpec(): ServiceSpec {

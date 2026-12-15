@@ -11,11 +11,11 @@ import { manualUnlessTagged } from "./failure";
 import type { LaunchContext, LaunchResult, ReadinessResult, ServiceHandle, ServiceSpec } from "./types";
 
 /**
- * be/src/database/database.service.ts:44-53이 찍는 줄. 앱이 pg 클라이언트를 갖지 않고
+ * be/src/database/database.service.ts의 `onModuleInit`이 찍는 줄. 앱이 pg 클라이언트를 갖지 않고
  * 미적용 마이그레이션을 아는 유일한 길이다 — 의존을 더하면 desktop의 dependencies가 비지 않아
  * 번들 위생 기준이 깨진다 (스펙 §6.7).
  *
- * 인자 이름을 stdout으로 둔다: NestJS 기본 ConsoleLogger는 `.error()`만 stderr로
+ * NestJS 기본 ConsoleLogger는 `.error()`만 stderr로
  * 보내고 `.warn()`(이 줄이 쓰는 레벨)은 stdout에 쓴다(2026-09-12 실측,
  * @nestjs/common의 console-logger.service.js — printMessages가 writeStreamType을
  * 안 받으면 process.stdout으로 떨어진다). 처음 구현은 이걸 handle.stderrTail()에
@@ -36,28 +36,26 @@ export function migrationCheckSkipped(stdout: string): boolean {
 }
 
 export interface ApiDeps {
-  /** Phase 1의 소유 증명. main.ts가 그대로 넘긴다. */
   verifyOwnListener(port: number, pid: number | undefined): Promise<boolean>;
   isPortOccupied(port: number): Promise<boolean>;
   onPendingMigrations(info: { count: number; names: string }): void;
   /**
    * API가 미적용 마이그레이션 검사를 **돌리지 못했다**. 게이트는 통과시키되 그 사실을 남긴다
-   * (스펙 §6.7). 어느 API 인스턴스의 일인지 핸들을 넘긴다 — 받는 쪽(createMigrationCheckWatch)이
-   * 그것으로 한 기동에 한 번만 적고, 새 기동이면 새로 판단한다.
+   * (스펙 §6.7). 어느 API 인스턴스의 일인지 핸들을 넘긴다(받는 쪽은 createMigrationCheckWatch).
    */
   onMigrationCheckSkipped(handle: ServiceHandle): void;
   /**
-   * 내장 모드의 마이그레이션 실행 게이트 (Phase 3 스펙 §6.5). 있으면 스폰 **전에** 부르고, 거부하면 launch()가 그 실패를
-   * 그대로 던진다(부류 manual). 외부 디버그 모드에서는 없다 — 그때는 Phase 2의 감지 게이트만 남는다.
+   * 내장 모드의 마이그레이션 실행 게이트 (Phase 3 스펙 §6.5). 외부 디버그 모드에서는 없다 — 그때는 Phase 2의
+   * 감지 게이트만 남는다.
    */
   migrationGate?: (signal: AbortSignal) => Promise<unknown>;
   /** packaged API의 fork — main.ts가 electron utilityProcess.fork를 넘긴다(services/는 electron을 값으로 갖지 않는다). */
   forkFn: ForkFn;
-  /** 번들된 `damwha` 런처의 절대 경로. 없으면 null — API는 연동 화면을 닫는다. 없는 deps는 null로 읽는다. */
+  /** 번들된 `damwha` 런처의 절대 경로. 없으면 null — API는 연동 화면을 닫는다. */
   cliLauncher?: () => string | null;
 }
 
-/** supervisor.log에 남기는 줄. 한 API 기동에 한 번이다. */
+/** supervisor.log에 남기는 줄. */
 export const MIGRATION_CHECK_SKIPPED_LOG = "마이그레이션 검사가 건너뛰어졌어요 — 통과한 것이 아닙니다.";
 
 /**
@@ -76,13 +74,12 @@ export const MIGRATION_CHECK_SKIPPED_LOG = "마이그레이션 검사가 건너�
 export function createMigrationCheckWatch(log: (line: string) => void) {
   const skipped = new WeakSet<ServiceHandle>();
   return {
-    /** ApiDeps.onMigrationCheckSkipped에 꽂는다. 같은 핸들에는 한 번만 적는다. */
+    /** ApiDeps.onMigrationCheckSkipped에 꽂는다. */
     skipped(handle: ServiceHandle): void {
       if (skipped.has(handle)) return;
       skipped.add(handle);
       log(MIGRATION_CHECK_SKIPPED_LOG);
     },
-    /** 지금 API 핸들이 검사를 건너뛴 기동인가. 핸들이 없으면(안 떴다·죽었다) 아니다. */
     skippedFor(handle: ServiceHandle | null | undefined): boolean {
       return handle !== null && handle !== undefined && skipped.has(handle);
     },
@@ -96,8 +93,7 @@ export function createMigrationCheckWatch(log: (line: string) => void) {
  * 순수하게 부를 수 있게 갈라낸 것이 이 함수다. 바로 이 분리가 없어서 스트림이
  * 틀렸다는 것을 브리프 단계에서 못 잡았다 (위 PENDING 주석 참고).
  *
- * stderr 꼬리는 매개변수로 받지 않고 handle에서 직접 읽는다. handle이 이미
- * stderrTail()을 갖고 있는데 따로 받으면, 호출자가 다른 handle의 꼬리를 잘못
+ * handle이 이미 stderrTail()을 갖고 있는데 stderr 꼬리를 따로 받으면, 호출자가 다른 handle의 꼬리를 잘못
  * 넘길 길이 열린다 — 실제로 이전 테스트 한 곳이 그 형태였다(값은 우연히 같았지만
  * 타입은 그 불일치를 막지 못했다).
  */
@@ -109,7 +105,6 @@ export async function judgeAfterProbe(
 ): Promise<ReadinessResult> {
   const stderrTail = handle.stderrTail();
   if (probe === "ready") {
-    // 메커니즘 (b): 200을 받아도 그 리스너가 우리 자식인지 증명한다 (Phase 1 §6.4).
     if (!(await deps.verifyOwnListener(port, handle.pid))) return { kind: "not-ready" };
 
     // 게이트는 health 200 뒤에만 본다. 이보다 이르면 경고가 아직 로그에 없어
@@ -130,8 +125,7 @@ export async function judgeAfterProbe(
     return { kind: "ready" };
   }
   if (probe === "db-unreachable") {
-    // 부팅 뒤 DB가 끊긴 경우다. 프로세스는 살아 있으므로 degraded이지 failed가 아니다 —
-    // failed면 재시작 정책이 발화해 백오프만 태운다 (스펙 §6.6).
+    // 부팅 뒤 DB가 끊긴 경우다. 프로세스는 살아 있다 — failed면 재시작 정책이 발화해 백오프만 태운다 (스펙 §6.6).
     return { kind: "degraded", detail: CAUSES.apiDbUnreachable.text };
   }
   // 살아 있어도 `startup failed:`면 부팅은 끝났다. dev의 자식은 `nest start --watch`라, 안의
@@ -163,13 +157,12 @@ export function apiSpec(deps: ApiDeps): ServiceSpec {
     },
     async launch(ctx): Promise<LaunchResult> {
       // dev는 저장소를, packaged는 번들 API(Resources/api)를 띄운다 — packaged의 repoRoot는 항상 null이다.
-      // dev인데 저장소가 없으면 **path.join에 닿기 전에** 원인을 낸다. 마이그레이션 게이트보다도 먼저다
-      // (dev 러너도 저장소에서 pnpm을 부른다).
+      // 저장소 확인이 마이그레이션 게이트보다 먼저인 이유: dev 러너도 저장소에서 pnpm을 부른다.
       const devRoot = ctx.packaged ? null : ctx.repoRoot;
       if (!ctx.packaged && devRoot === null) throw new Error(CAUSES.repoRootMissing.text);
-      // 스키마를 먼저 맞춘다. API가 뜬 뒤에 적용하면 부팅 중인 API가 빈 스키마를 본다.
-      // 게이트 자신이 manualUnlessTagged로 감싸여 있지만, 이 호출 자리에서 다시 감싼다 — 배선이
-      // 바뀌어 감싸지 않은 게이트가 들어와도 여기서 자동 재시도로 새지 않는다.
+      // API가 뜬 뒤에 적용하면 부팅 중인 API가 빈 스키마를 본다.
+      // 게이트 자신도 manualUnlessTagged로 감싸여 있지만 여기서 다시 감싼다 — 배선이 바뀌어 감싸지 않은
+      // 게이트가 들어와도 자동 재시도로 새지 않는다.
       if (deps.migrationGate !== undefined) await manualUnlessTagged(() => deps.migrationGate!(ctx.signal));
       const requested = Number(ctx.env.PORT ?? "3000");
       const base =
@@ -177,10 +170,9 @@ export function apiSpec(deps: ApiDeps): ServiceSpec {
 
       for (let i = 0; i < MAX_PORT_ATTEMPTS; i += 1) {
         const candidate = await choosePort(base, i);
-        // 메커니즘 (a): 스폰 전 사전 점검 (Phase 1 §6.4).
         if (await deps.isPortOccupied(candidate)) continue;
 
-        // 기동마다 새 nonce — 재시작 뒤에도 옛 api.json이 새 API를 가리키는 일이 없다.
+        // 재시작 뒤에도 옛 api.json이 새 API를 가리키는 일이 없다.
         const instance = randomUUID();
         const root = devRoot ?? path.join(process.resourcesPath, "api");
         const options = {
