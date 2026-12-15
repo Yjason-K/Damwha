@@ -148,7 +148,7 @@ export function createSystemAudioProtocol(deps: SystemAudioProtocolDeps): System
 
   return {
     async handle(request) {
-      // 담화 화면의 origin만 받는다. 이 스킴은 이 맥의 소리를 통째로 내주므로, 탐색 경계를 뚫고 들어온
+      // 이 스킴은 이 맥의 소리를 통째로 내주므로, 탐색 경계를 뚫고 들어온
       // 낯선 페이지가 fetch 한 줄로 녹음을 시작하면 안 된다.
       // 실측(2026-10-26, Electron 44.3): 렌더러의 fetch는 이 스킴에 Origin 헤더를 싣지 않고 referrer만 준다
       // (`http://localhost:5173/`). 페이지는 fetch의 referrer를 자기 origin 밖으로 바꿀 수 없으므로 그 origin을 쓴다.
@@ -174,8 +174,8 @@ export interface RendererEvents {
 }
 
 /**
- * 렌더러 문서가 바뀌거나 죽으면 시스템 오디오를 끈다 — 그 문서의 녹음기는 이제 없다. 같은 문서 안의 라우팅
- * (`isSameDocument`)과 서브프레임은 녹음을 끝내지 않는다. 창이 하나라 "모두 끄기"로 충분하다.
+ * 렌더러 문서가 바뀌거나 죽으면 시스템 오디오를 끈다 — 그 문서의 녹음기는 이제 없다. 창이 하나라 "모두 끄기"로
+ * 충분하다.
  */
 export function stopOnRendererReset(contents: RendererEvents, stop: () => void): void {
   contents.on("did-start-navigation", (details: { isMainFrame: boolean; isSameDocument: boolean }) => {

@@ -507,7 +507,6 @@ const lifecycle = createServiceLifecycle<BrowserWindow, Supervisor, LaunchPrep, 
       signal,
     );
   },
-  // 서비스를 내리기 전에 지운다 — 내려가는 동안 CLI가 죽어 가는 API에 붙지 않게.
   removeApiFile: (): Promise<void> | undefined => statusFeed.removeApiFile(),
   takeVite: () => rendererTarget.takeVite(),
   askGraceExpired: () => askGraceExpired(),
@@ -539,7 +538,6 @@ function restoreAllowedNow(): boolean {
   });
 }
 
-/** 앱 메뉴 — 핸들러는 whenReady 안에서 넣는다(windows/menu-wiring). 그 전의 refresh()는 무동작이다. */
 const appMenu = createMenuWiring({
   install: installMenu,
   state: () => ({
@@ -561,7 +559,6 @@ function currentApiTarget(): ApiTarget | null {
   return { base: `${result.origin}/api`, instance: result.instance };
 }
 
-/** 옛 origin의 화면 설정을 옮기는 이전 — 실행당 한 번이고, 도는 동안만 `__migrate`를 연다 (app/ui-origin-migration). */
 const uiOriginMigration = createUiMigrationOnce((setMigrating) =>
   runUiOriginMigration({
     ...migrationWindowDeps({ userData: app.getPath("userData"), setMigrating }),
@@ -684,18 +681,14 @@ function openWindow(): BrowserWindow {
   // close()는 파괴된 BrowserWindow 호출이라 TypeError를 던지고, 그 예외는 아래 catch를
   // 타는데 catch가 **다시** 닫으므로 catch 자체가 던져 main 프로세스의 unhandled
   // rejection이 된다.
-  //
-  // "우리가 부른 close()"(closed)는 이 창의 사실이라 창마다 한 벌이고, "도는 흐름"(running)은
-  // 종료 흐름과 공유한다 — 둘 다 flows.forWindow()가 든다. 판정은 decideCloseEvent에 있다.
   const latch = flows.forWindow();
   created.on("close", (event) => {
     const gate = latch.press();
-    // 종료 경로가 닫는 창과 우리가 방금 닫기로 한 창은 건드리지 않는다. quitFlow가 이미
-    // 확인도 핸드셰이크도 했고, 여기서 또 물으면 사용자가 같은 질문을 두 번 받는다.
+    // quitFlow가 이미 확인도 핸드셰이크도 했고, 여기서 또 물으면 사용자가 같은 질문을 두 번 받는다.
     if (gate === "let-it-close") return;
     event.preventDefault();
     if (gate === "ignore") {
-      // 흐름이 도는 중의 ⌘W. 막고 무시한다 — 통과시키면 창이 파괴돼 녹음의 꼬리를 잃고,
+      // 흐름이 도는 중의 ⌘W. 통과시키면 창이 파괴돼 녹음의 꼬리를 잃고,
       // 새 흐름을 시작하면 같은 질문을 두 번 받는다. 그 흐름이 종료여도 같다(재리뷰 4의 N3).
       appendSupervisorLog(
         flows.running() === "quit"

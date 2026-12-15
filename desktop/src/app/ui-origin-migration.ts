@@ -1,6 +1,6 @@
 /**
  * 옛 화면 origin(`http://127.0.0.1:3000`)의 localStorage 설정을 `damwha://app`으로 한 번 옮긴다 (이슈 122, 스펙 2026-11-30 §7).
- * 판단은 여기, 숨은 창을 여는 일은 deps(main.ts)가 한다. 표시가 없으면 다음 기동에 다시 시도한다.
+ * 판단은 여기, 숨은 창을 여는 일은 deps(main.ts)가 한다.
  */
 export const OLD_ORIGIN = "http://127.0.0.1:3000";
 

@@ -39,7 +39,7 @@ export interface PillWindow {
   show(view: PillView): void;
   hide(): void;
   dispose(): void;
-  /** 화면 구성이 바뀐 뒤 알약이 화면 밖이면 기본 위치로 옮긴다. 저장값은 건드리지 않는다. */
+  /** 화면 구성이 바뀐 뒤 알약이 화면 밖이면 기본 위치로 옮긴다. */
   refit(): void;
   anchor(): PillPoint | null;
   forget(): void;

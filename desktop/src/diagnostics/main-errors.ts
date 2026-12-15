@@ -1,7 +1,7 @@
 /**
  * main 프로세스의 오류를 supervisor.log 한 줄로 (이슈 107 DCS-7). 배선은 main.ts다.
  *
- * 이 파일의 함수는 던지지 않는다. 오류 처리기가 던지면 그것이 새 uncaught exception이 된다.
+ * 오류 처리기가 던지면 그것이 새 uncaught exception이 된다.
  */
 
 const MAX_CHARS = 4_000;
@@ -50,7 +50,7 @@ export function installMainErrorLogging(proc: ProcessEvents, log: (line: string)
   proc.on("unhandledRejection", (reason) => safe(() => `main 프로세스의 처리 안 된 거부 — ${describeError(reason)}`));
 }
 
-/** `app`의 `child-process-gone`. 정상 종료는 null — 아무것도 죽지 않았다. */
+/** `app`의 `child-process-gone`. */
 export function describeChildGone(details: {
   type: string;
   reason: string;

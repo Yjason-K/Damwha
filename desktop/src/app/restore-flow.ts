@@ -4,7 +4,7 @@ import type { SnapshotInfo, SnapshotManifest } from "../services/postgres/snapsh
 
 /**
  * 되돌리기의 정책과 문구 (Phase 6b-2 스펙 §7). 대화상자를 띄우는 것은 main.ts다.
- * `cancelId`를 반드시 준다 — 한국어 라벨은 취소로 인식되지 않아 Escape가 파괴적 선택을 고를 수 있다(6b-1 스펙 §3-11).
+ * 한국어 라벨은 취소로 인식되지 않아 `cancelId`가 없으면 Escape가 파괴적 선택을 고를 수 있다(6b-1 스펙 §3-11).
  */
 
 export const RELEASES_PAGE_URL = "https://github.com/Yjason-K/Damwha/releases";
@@ -77,7 +77,7 @@ export function holdDialog(
 
 const STEPS: readonly JournalStep[] = ["requested", "staged", "moved-aside", "hold"];
 
-/** 실측용 `DAMWHA_RESTORE_PAUSE_AFTER_STEP` (스펙 §12.2-6). 모르는 값은 무시한다. */
+/** 실측용 `DAMWHA_RESTORE_PAUSE_AFTER_STEP` (스펙 §12.2-6). */
 export function parsePauseStep(v: string | undefined): JournalStep | null {
   return v !== undefined && (STEPS as readonly string[]).includes(v) ? (v as JournalStep) : null;
 }

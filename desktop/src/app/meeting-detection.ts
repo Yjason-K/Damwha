@@ -55,7 +55,7 @@ export interface RecordingSnapshot {
 export interface DetectionDeps {
   targets: DetectionTarget[];
   now(): number;
-  /** 시간은 이것 하나로만 간다. 돌려주는 함수가 취소다. */
+  /** 돌려주는 함수가 취소다. */
   setTimer(fn: () => void, ms: number): () => void;
   /** 담화 화면이 붙어 있고 창이 있다. */
   ready(): boolean;
@@ -203,7 +203,7 @@ export function createMeetingDetection(deps: DetectionDeps) {
     if (g !== gen) return;
     settleCancel = null;
     if (!deps.ready()) {
-      // 준비 안 된 동안 지난 2초는 센 것으로 치지 않는다. reevaluate가 다시 잰다.
+      // reevaluate가 다시 잰다.
       phase = "idle";
       return;
     }
@@ -275,7 +275,7 @@ export function createMeetingDetection(deps: DetectionDeps) {
         (e): Awaited<ReturnType<DetectionDeps["start"]>> => ({ started: false, reason: String(e) }),
       )
       .then((r) => {
-        if (g !== gen) return; // 초과·suspend·꺼짐으로 이미 정리됐다. 낡은 응답은 상태를 바꾸지 않는다.
+        if (g !== gen) return; // 초과·suspend·꺼짐으로 이미 정리됐다.
         startCancel = clear(startCancel);
         if (r.started) {
           phase = "recording";

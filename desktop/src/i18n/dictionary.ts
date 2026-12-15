@@ -2,9 +2,7 @@ import type { UiLanguage } from "./locale";
 
 /**
  * desktop main의 사람용 문구 (다국어 스펙 §4.4). 복수형이 거의 없어 i18next를 들이지 않는다.
- * `ko`가 기준이고 `en`은 같은 키를 **모두** 가져야 한다(Record<DesktopKey, string>).
  * 로그(appendSupervisorLog)로 가는 문구는 여기 두지 않는다 — 번역하지 않는다.
- * 보간은 i18next와 같은 `{{이름}}`.
  */
 const ko = {
   "test.echo": "{{value}}",

@@ -104,7 +104,6 @@ export function createServiceLifecycle<W, S extends LifecycleSupervisor, P, A>(
    */
   let generation = 0;
   let starting: Promise<void> | null = null;
-  /** 넷을 쥔 감독자. 실행당 하나다 — 아래 startServices의 주석에 이유가 있다. */
   let supervisor: S | null = null;
   /**
    * 감독자가 쥔 LaunchContext와, 그 env를 만든 config.json의 값(baseline). 재시도가 파일을 다시
@@ -189,7 +188,7 @@ export function createServiceLifecycle<W, S extends LifecycleSupervisor, P, A>(
     return Math.round(delay / 1000);
   }
 
-  /** 동시 호출을 직렬화한다. 메뉴 재시도와 자동 재시도가 겹칠 수 있다. */
+  /** 메뉴 재시도와 자동 재시도가 겹칠 수 있다. */
   function start(): Promise<void> {
     const run = (starting ?? Promise.resolve()).then(() => startOnce());
     starting = run.catch(() => undefined);
@@ -260,8 +259,8 @@ export function createServiceLifecycle<W, S extends LifecycleSupervisor, P, A>(
       // 있지 않을 수 있다.
       host.refreshStatusWindow();
       if (reloaded.isNew && reloaded.notice !== null) announce = reloaded.notice;
-      // 이미 감독자가 있으면 **다시 만들지 않는다.** 두 번째 감독자를 세우면 첫 감독자가 쥔
-      // 자식들의 유일한 참조가 사라져 아무도 그들을 내리지 못하고, 넷이 두 벌 뜬다 (P2-C4).
+      // 두 번째 감독자를 세우면 첫 감독자가 쥔 자식들의 유일한 참조가 사라져 아무도 그들을
+      // 내리지 못하고, 넷이 두 벌 뜬다 (P2-C4).
       // 재시도는 감독자 자신의 입구를 쓴다 — prepare()를 건너뛰고 아직 못 뜬 것부터 잇는다
       // (supervisor.ts의 retry 주석).
       await existing.retry();
@@ -476,7 +475,7 @@ export function createServiceLifecycle<W, S extends LifecycleSupervisor, P, A>(
     repoRoot: () => repoRoot,
     knownDescendants: () => knownWorkerDescendants,
     captureDescendants,
-    /** 데이터 가드 한 번 (스펙 §5.2). 파일 I/O 전체를 guardIo에 등록한다 — 보류 대화상자는 밖에서 띄운다. */
+    /** 데이터 가드 한 번 (스펙 §5.2). 보류 대화상자는 밖에서 띄운다. */
     guard: (external, journal, signal) => guardIo.track(host.runDataGuard(external, journal, signal)),
     /** 감독자가 없어도 가드의 /bin/cp가 돌고 있을 수 있다 — 끝나기 전에 앱이 나가면 .partial·staging에 계속 쓴다 (스펙 §5.2). */
     stopServices: () => afterIo(guardIo, stopServicesNow),

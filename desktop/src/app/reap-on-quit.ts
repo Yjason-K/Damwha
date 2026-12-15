@@ -50,13 +50,13 @@ const QUIT_PLAN: ReapPlan = {
   words: {
     prefix: PREFIX,
     subject: "이번 실행의 프로세스",
-    // 한 줄로 모은다. 신호는 하나도 가지 않는다 — 읽을 수 없는 줄이 우리 것이 아니라고 증명할 수 없다.
+    // 읽을 수 없는 줄이 우리 것이 아니라고 증명할 수 없다.
     unreadable: (rows) => [
       `이번 실행의 프로세스인지 읽을 수 없는 줄이 있어 아무것도 내리지 않았어요 — ${rows
         .map((row) => `pid ${row.pid}: ${clipArgs(row.args)}`)
         .join(" / ")}`,
     ],
-    // 다른 run-id·external은 조용히 둔다. 기동 정리처럼 "이미 있다"고 적을 대상이 없다.
+    // 기동 정리처럼 "이미 있다"고 적을 대상이 없다.
     bystander: () => null,
     sent: (entry, how) =>
       entry.root === null
@@ -65,7 +65,6 @@ const QUIT_PLAN: ReapPlan = {
   },
 };
 
-/** 로그를 못 써도 종료를 막지 않는다. */
 function say(d: ReapDeps, line: string): void {
   try {
     d.log(`${PREFIX}${line}`);
@@ -76,7 +75,7 @@ function say(d: ReapDeps, line: string): void {
 
 /**
  * B층 한 판의 전체 결과 — 신호를 보낸 칸 전부(표식 없는 자손 포함)와 스캔을 끝냈는가. 종료 화면의 판정은
- * 이것으로 내린다(`stopThenReap`). 도중에 의존이 던지면 한 줄을 남기고 **실패**로 돌려준다 — 끝까지 보지 못했다.
+ * 이것으로 내린다(`stopThenReap`).
  */
 async function reapOwned(d: ReapDeps): Promise<ReapRun> {
   const signalled: ReapEntry[] = [];
@@ -103,11 +102,8 @@ async function reapOwned(d: ReapDeps): Promise<ReapRun> {
  * - 돌려주는 `reaped`는 신호가 실제로 한 번이라도 닿은 담화 프로세스다(신호 순서 — 자손이 먼저). 표식 없는
  *   자손(탈출구 LLM 서버 등)도 함께 내리지만 `DamwhaProcess`가 아니라 여기 담지 않는다 — 로그에는 남고, 종료
  *   화면의 판정(`stopThenReap`)은 그것까지 센다.
- * - **던지지 않는다.** 종료를 막지 않는 것이 먼저다. `ps` 실패·빈 출력·읽을 수 없는 줄·자손 조회 실패는
- *   한 줄을 남기고 신호 없이 끝난다. 도중에 의존이 던지면 한 줄을 남기고 그때까지 보낸 것을 돌려준다.
- *   스캔 실패는 이 반환값에 없다 — 화면에 싣는 쪽은 `stopThenReap`이다.
- * - 아무것도 찾지 못했으면 아무것도 적지 않는다. 무엇이든 내렸으면 프로세스마다 줄(pid·모듈·`--once`·run-id)과
- *   "A층이 놓쳤다"는 요약 한 줄을 남긴다 — 조용히 덮으면 A층의 결함이 영영 안 보인다.
+ * - **던지지 않는다.** 종료를 막지 않는 것이 먼저다. 스캔 실패는 이 반환값에 없다 — 화면에 싣는 쪽은 `stopThenReap`이다.
+ * - 내린 것을 로그에 남기는 이유: 조용히 덮으면 A층의 결함이 영영 안 보인다.
  */
 export async function reapOwnedOnQuit(d: ReapDeps): Promise<{ reaped: DamwhaProcess[] }> {
   const { signalled } = await reapOwned(d);
@@ -130,7 +126,7 @@ export function quitReapDeps(target: QuitReapTarget | null, log: (line: string) 
   return systemReapDeps({ runId: target.runId, trees: target.trees, log });
 }
 
-/** 화면에 싣는 B층의 사유. 표식 없는 자손도 센다. */
+/** 화면에 싣는 B층의 사유. */
 function reapedDetail(signalled: readonly ReapEntry[]): string {
   return `서비스를 하나씩 멈추는 단계가 놓친 프로세스 ${signalled.length}개를 종료 마지막 단계에서 찾아 내렸어요 (pid ${signalled
     .map((e) => e.pid)
@@ -170,8 +166,7 @@ function freshReasons(out: StopOutcome, gone: readonly number[], allGone: boolea
  *    없음'으로 처리하지 않는다". 사유는 `STOP_DETAIL.unverifiable`.
  * 4. B층이 내렸고, 스캔을 끝냈고, A층이 (1) 뒤에 깨끗하고, 남은 pid가 하나도 없으면 `cleanedUp` — 화면은
  *    "정리했다"고 적는다.
- * B층이 아무것도 보내지 않고 스캔을 끝냈으면 A층의 판정(1을 거친 것)이 그대로 결과다. 바뀐 것이 없으면 같은
- * 객체를 돌려준다.
+ * B층이 아무것도 보내지 않고 스캔을 끝냈으면 A층의 판정(1을 거친 것)이 그대로 결과다.
  */
 export function withReaped(out: StopOutcome, run: ReapRun, exists: (pid: number) => boolean): StopOutcome {
   const aLeft = out.leaked.filter((pid) => exists(pid));
@@ -204,8 +199,6 @@ export function withReaped(out: StopOutcome, run: ReapRun, exists: (pid: number)
  *   SIGTERM → 3초 → SIGKILL이 끼면 그 정지가 깨진다.
  * - **A층이 던져도 B층은 돈다.** 그 뒤 A층의 예외를 그대로 다시 던진다 — main.ts의 `.catch`가 그것을 받아
  *   `quitNow()`로 간다. B층의 존재 이유가 "A층이 놓친 경로"인데 그중 하나를 놓치면 안 된다.
- * - `deps`가 null이면(이번 실행이 트리를 계산하기 전) B층을 건너뛰고 A층의 값을 그대로 돌려준다.
- * - A층이 값을 돌려줬으면 B층의 전체 결과(스캔 실패 포함)를 합친다(`withReaped`).
  */
 export async function stopThenReap(stop: () => Promise<StopOutcome>, deps: ReapDeps | null): Promise<StopOutcome> {
   let out: StopOutcome;

@@ -49,7 +49,6 @@ export function createStatusActions(deps: StatusActionsDeps) {
     actionNotice = `다시 시작 · ${SERVICE_LABELS[id]} — 끝났어요. 위 상태 줄을 확인해 주세요.`;
   }
 
-  /** 진행 표시를 켜고 끄며 재시작 하나를 돌린다. 실패해도 표시는 반드시 꺼진다. */
   async function trackRestart(id: ServiceId, run: () => Promise<void>): Promise<void> {
     restartingServices.add(id);
     actionNotice = `다시 시작 · ${SERVICE_LABELS[id]} — 진행 중이에요.`;

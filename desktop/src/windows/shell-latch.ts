@@ -16,15 +16,13 @@
 /**
  * showStatus는 loadFile이라, 사용자가 앱을 쓰는 중에 부르면 보던 것이 준비 화면으로 갈아
  * 끼워진다. ready 이후의 사망은 감독자가 백오프로 되살리는 중이므로(스펙 §6.8) 그 복구를
- * 화면 전환으로 덮지 않는다 — 그것이 false를 돌려주는 유일한 경우다.
+ * 화면 전환으로 덮지 않는다.
  *
  * 파괴 여부는 보지 않는다. 부르는 쪽(main.ts의 activeWindow)이 파괴된 창을 이미 걸러 내므로
  * 여기서 한 번 더 보면 어느 쪽도 혼자서는 하중을 받지 않는 두 줄이 되고, 그러면 둘 중 무엇을
  * 지워도 테스트가 초록으로 남는다 — 이 프로젝트가 반복해 온 모양이 정확히 그것이다.
  */
 export function mayRenderShell<T extends object>(attached: T | null, current: T): boolean {
-  // 아무 창에도 붙이지 않았다 = 지금 떠 있는 것이 셸 화면이다. 갱신해서 잃을 것이 없다.
   if (attached === null) return true;
-  // 붙여 둔 창이 지금 창이 아니다 — 닫고 다시 열었거나 다른 창이다. 저 래치는 낡았다.
   return attached !== current;
 }

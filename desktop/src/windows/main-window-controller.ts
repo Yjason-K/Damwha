@@ -9,13 +9,13 @@ import type { ShellStatus } from "./shell-window";
  * 셸 화면을 거는 잎은 main.ts가 주입한다.
  *
  * 세 상태의 뜻:
- * - current: 지금의 메인 창. 'closed'가 와야 내려간다. 파괴 판정(isDestroyed)은 부르는 쪽이 한다.
+ * - current: 지금의 메인 창. 파괴 판정(isDestroyed)은 부르는 쪽이 한다.
  * - attached: 담화 화면을 붙여 둔 창. boolean이 아니라 **창 자체**를 드는 이유는 shell-latch.ts에 있다 —
  *   창이 닫히거나 갈리면 이 값은 자동으로 낡고, mayRenderShell이 그것을 본다. boolean 래치는
  *   자기가 기술하는 창보다 오래 살아서, 창을 한 번 닫으면 그 뒤 어떤 상태도 화면에 닿지
  *   못했다 (Task 12 리뷰 Critical-1).
  * - updateTarget: 담화 화면이 **실제로** 붙은 창 (Phase 6b-1 스펙 §4.4). attached는 loadURL 전에 서므로
- *   그 증거가 못 된다(스펙 §3-6) — loadURL이 성공한 뒤에만 여기 둔다. showShell이 둘을 함께 지운다.
+ *   그 증거가 못 된다(스펙 §3-6).
  */
 export interface MainWindowHost<W> {
   create(): W;
@@ -29,7 +29,7 @@ export interface MainWindowController<W> {
   current(): W | null;
   attached(): W | null;
   updateTarget(): W | null;
-  /** 셸 화면을 건다. 두 래치를 먼저 내린다 — 그래야 그 뒤의 상태 변화가 이 화면에 닿는다. */
+  /** 셸 화면을 건다. 래치를 내려야 그 뒤의 상태 변화가 이 화면에 닿는다. */
   showShell(target: W, status: ShellStatus): Promise<void>;
   /**
    * 담화 화면을 붙이기 **직전에** 부른다 — attached를 올린다. loadURL이 끝난 뒤에 올리면 그 사이에
@@ -53,7 +53,6 @@ export function createMainWindowController<W>(host: MainWindowHost<W>): MainWind
       const created = host.create();
       current = created;
       host.onClosed(created, () => {
-        // 더 새 창이 이미 차지했으면 그것을 지우지 않는다.
         if (current === created) current = null;
       });
       return created;

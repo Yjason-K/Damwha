@@ -19,7 +19,6 @@ export interface WindowFlowDeps {
   showShell(): Promise<void>;
   /**
    * 붙일 것이 있는가 — 게이트를 다 넘어 API가 떠 있는가 (main.ts: `gateUp(supervisor?.statuses())`).
-   * 아니면 붙이지 않고 기동(=재시도)으로 간다.
    */
   readyToAttach(): boolean;
   /** 서비스를 (다시) 띄운다. 준비 화면은 그 경로가 스스로 건다 (main.ts의 start). */
@@ -29,7 +28,7 @@ export interface WindowFlowDeps {
    * (main.ts: `mayAutoRetry(supervisor?.statuses() ?? null)`). 감독자가 아직 없으면(상태가
    * 없으면) 항상 true다 — retry-policy.ts의 `mayAutoRetry(null)` 규약과 같다.
    *
-   * false면 창을 다시 열었다고 `start()`를 부르지 않는다 — manual 실패는 마이그레이션 게이트
+   * manual 실패는 마이그레이션 게이트
    * 같은 사람 손이 필요한 실패라, 창을 여닫을 때마다 다시 걸면 20초 백오프가 아니라 창을 여는
    * 그 자리에서 게이트를 또 돌려 백업을 하나씩 쌓는다(스펙 §6.7). 셸은 이미 위에서 걸었으므로
    * 화면이 비지는 않는다 — 탈출구는 메뉴/화면의 "다시 시도" 버튼뿐이다.
@@ -41,15 +40,14 @@ export interface WindowFlowDeps {
 }
 
 /**
- * 계약: **onFailure의 거부는 삼키지 않고 그대로 올린다.** 여기서 삼키면 main.ts의
+ * 여기서 onFailure의 거부를 삼키면 main.ts의
  * `.catch(…)` 한 줄이 죽고, 그 줄은 "붙이기도 실패했고 실패 처리도 실패했다"는 이중 실패의
- * 유일한 기록이다 — 하필 화면이 이미 잘못된 순간이라 로그가 가장 필요한 때다. start()의
- * 거부도 같은 이유로 그대로 올린다. 부르는 쪽이 void 프라미스로 띄우므로 거부를 잡지 않으면
+ * 유일한 기록이다 — 하필 화면이 이미 잘못된 순간이라 로그가 가장 필요한 때다. 부르는 쪽이 void 프라미스로 띄우므로 거부를 잡지 않으면
  * Electron main의 uncaught exception이 되고, 그래서 main.ts가 반드시 .catch를 단다.
  */
 export async function openWindowFlow(deps: WindowFlowDeps): Promise<void> {
   try {
-    // **먼저** 셸을 건다. 이 한 줄이 "빈 흰 창 최대 30초"와 "지금 서비스가 어떤 상태인지"를
+    // 이 한 줄이 "빈 흰 창 최대 30초"와 "지금 서비스가 어떤 상태인지"를
     // 가른다.
     await deps.showShell();
   } catch {

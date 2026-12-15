@@ -13,8 +13,7 @@ export interface QuitDecision {
 }
 
 /**
- * 녹음·분석 둘 다 확인을 받는다. 한 번만 묻는다 — 둘이 동시에 진행 중이라고 대화상자를
- * 두 번 띄우면 사용자는 두 번째가 무엇에 대한 질문인지 모른다.
+ * 둘이 동시에 진행 중이라고 대화상자를 두 번 띄우면 사용자는 두 번째가 무엇에 대한 질문인지 모른다.
  */
 export async function decideQuit(
   state: InFlight,
@@ -22,9 +21,8 @@ export async function decideQuit(
 ): Promise<QuitDecision> {
   if (!state.recording && !state.analysing) return { quit: true, stopRecording: false };
 
-  // 무엇이 진행 중인지와, 각각에 무엇을 약속하는지를 따로 모은다. 약속을 삼항으로 고르면
-  // 둘 다 진행 중일 때 한쪽이 통째로 사라진다 — 녹음이 있으면 분석 문장이 밀려나, 정작
-  // "분석은 다시 큐에 넣는다"는 보장이 가장 필요한 상황에서 그 말을 하지 않게 된다.
+  // 약속을 삼항으로 고르면 둘 다 진행 중일 때 한쪽이 통째로 사라진다 — 녹음이 있으면 분석
+  // 문장이 밀려나, 정작 "분석은 다시 큐에 넣는다"는 보장이 가장 필요한 상황에서 그 말을 하지 않게 된다.
   // 낱말 조사는 "녹음"·"분석" 둘 다 받침이 있어 "과"/"이"로 고정이다.
   const nouns: string[] = [];
   const promises: string[] = [];
@@ -63,15 +61,15 @@ export interface QuitFlowDeps {
   inFlight(): Promise<InFlight>;
   confirm(message: string): Promise<boolean>;
   /**
-   * worker 자손을 지금 찍어 둔다. 흐름이 **두 번** 부르고, 구현은 마지막으로 성공한 것을
-   * 유지한다 (worker-shutdown.ts의 captureDescendants).
+   * worker 자손을 지금 찍어 둔다. 구현은 마지막으로 성공한 것을 유지한다
+   * (worker-shutdown.ts의 captureDescendants).
    */
   captureDescendants(): Promise<void>;
   /** 되돌릴 수 없는 지점 — quitting 래치를 올리고 재시도 타이머를 끈다. */
   beginQuit(): void;
   /**
    * 종료를 되돌릴 수 없게 만들기 **전에** 끝나야 하는 기록 (Phase 6b-2 스펙 §6.2 — 되돌리기 저널). beginQuit은 동기이고
-   * 정리용 try/finally 밖이라 거기서 던지면 서비스 정지를 건너뛴다. 던지면 이번 종료를 시작하지 않는다.
+   * 정리용 try/finally 밖이라 거기서 던지면 서비스 정지를 건너뛴다.
    */
   commit?(): Promise<void>;
   /**
@@ -82,10 +80,9 @@ export interface QuitFlowDeps {
    * 정중한 경로가 존재하는 이유가 그것을 피하는 것인데 침묵이 그 사람을 거기로 민다.
    * P2-C5는 바로 그 순간에 깨진다.
    *
-   * 그런데 이 잎은 창 하나짜리 앱에서 **내비게이션**이라 렌더러를 파괴한다. 그래서
-   * 핸드셰이크보다 앞에 둘 수 없다 — runQuitFlow의 주석이 그 순서를 적어 뒀다.
+   * 그런데 이 잎은 창 하나짜리 앱에서 **내비게이션**이라 렌더러를 파괴한다.
    *
-   * 그리고 이 프라미스는 **렌더러가 커밋해야 끝난다.** 상한은 아래 screenTimeoutMs가 건다.
+   * 그리고 이 프라미스는 **렌더러가 커밋해야 끝난다.**
    */
   showQuitting(): Promise<void>;
   /**
@@ -94,7 +91,7 @@ export interface QuitFlowDeps {
    * beginQuit()과 finally의 quit() 사이에서 **렌더러에 매달리는 대기는 전부 상한이 있어야
    * 한다.** 하나라도 없으면 봉쇄된 렌더러가 ⌘Q를 영영 끝나지 않게 만든다 — before-quit이
    * 이미 preventDefault를 불렀으므로 앱을 끌 길이 사라진다. 화면은 침묵을 줄이려고 거는
-   * 것이지 종료의 전제가 아니므로, 안 뜨면 로그만 남기고 지나간다.
+   * 것이지 종료의 전제가 아니다.
    */
   screenTimeoutMs: number;
   /** 훅이 없거나 창이 죽었으면 stopped:false로 답한다. */
@@ -136,8 +133,7 @@ export const HANDSHAKE_TIMEOUT_MS = 90_000;
 export const NOTE_FLUSH_TIMEOUT_MS = 5_000;
 
 /**
- * 메모 flush를 상한 안에서 끝낸다. 실패도 시간 초과도 닫기·종료를 멈추지 않고 로그만 남긴다 —
- * 막으면 사용자가 앱을 끌 수 없다(핸드셰이크와 같은 규칙).
+ * 메모 flush의 실패나 시간 초과가 닫기·종료를 막으면 사용자가 앱을 끌 수 없다(핸드셰이크와 같은 규칙).
  */
 async function flushNotesWithin(deps: {
   flushNotes(): Promise<void>;
@@ -225,11 +221,11 @@ export async function runQuitFlow(deps: QuitFlowDeps): Promise<void> {
 
   deps.beginQuit();
   try {
-    // **메모가 맨 앞이다** (#133). 아래의 화면은 렌더러를 파괴하고 stopServices는 API를
-    // 내린다 — 둘 중 하나라도 먼저면 debounce 창 안의 메모가 갈 곳이 없다. 녹음 중지보다도
-    // 앞에 둔다: 루프백 PUT 한 번이라 짧고, 핸드셰이크가 상한을 다 쓰는 뒤로 미룰 이유가 없다.
+    // (#133) 아래의 화면은 렌더러를 파괴하고 stopServices는 API를 내린다 — 둘 중 하나라도
+    // 먼저면 debounce 창 안의 메모가 갈 곳이 없다. 녹음 중지보다도 앞에 둔다: 루프백 PUT 한
+    // 번이라 짧고, 핸드셰이크가 상한을 다 쓰는 뒤로 미룰 이유가 없다.
     await flushNotesWithin(deps);
-    // **핸드셰이크가 화면보다 먼저다.** "종료 중" 화면의 잎은 창이 하나뿐인 이 앱에서
+    // "종료 중" 화면의 잎은 창이 하나뿐인 이 앱에서
     // `win.loadFile(shell/status.html)` — 즉 그 창의 **내비게이션**이고, 그것이 렌더러의
     // `window.__damwha_desktop`을 문서째 파괴한다. 화면을 먼저 걸면 뒤이은 핸드셰이크는
     // 언제나 `{stopped:false, reason:'no-bridge'}`를 받아, 마지막 tail 청크를 잃은 채
@@ -247,7 +243,7 @@ export async function runQuitFlow(deps: QuitFlowDeps): Promise<void> {
         timeoutMs: deps.handshakeTimeoutMs,
       });
       if (result.kind !== "stopped") {
-        // 종료 자체는 막지 않는다. 막으면 사용자가 앱을 끌 수 없다. 다음 실행 때 API가
+        // 막으면 사용자가 앱을 끌 수 없다. 다음 실행 때 API가
         // 뜨면 sweeper가 봉인·마감한다 (스펙 §6.9).
         deps.log(
           `녹음을 정상 중지하지 못했어요 (${result.kind}). 다음 실행 때 서버가 마무리합니다.`,
@@ -255,7 +251,7 @@ export async function runQuitFlow(deps: QuitFlowDeps): Promise<void> {
       }
     }
     try {
-      // 상한을 건다. 이 잎(win.loadFile)은 **렌더러가 커밋해야** 끝나는 프라미스라, 봉쇄된
+      // 이 잎(win.loadFile)은 **렌더러가 커밋해야** 끝나는 프라미스라, 봉쇄된
       // 렌더러 하나가 아래 finally의 quit()에 영영 닿지 못하게 만든다 — before-quit이 이미
       // preventDefault를 불렀으므로 앱을 끌 길이 없어진다. isRecordingIn을 3초에 묶은 것과
       // 같은 규칙이고, 이 자리가 beginQuit과 quit 사이에 남아 있던 마지막 무상한 대기였다.
@@ -267,7 +263,7 @@ export async function runQuitFlow(deps: QuitFlowDeps): Promise<void> {
           ),
       });
     } catch (e) {
-      // 화면을 못 걸었다고 종료를 멈추지 않는다. 창이 이미 파괴되는 중이면 여기가 거부한다.
+      // 창이 이미 파괴되는 중이면 여기가 거부한다.
       deps.log(`종료 화면을 걸지 못했어요 — ${e instanceof Error ? e.message : String(e)}`);
     }
     // 두 번째 스냅샷. supervisor가 아직 살아 있는 마지막 지점이라 가장 새것이고, pid
@@ -276,7 +272,7 @@ export async function runQuitFlow(deps: QuitFlowDeps): Promise<void> {
 
     const out = await deps.stopServices();
     if (!out.stopped) {
-      // 정리 실패를 조용히 넘기지 않는다 (스펙 §6.9 5단계). leaked가 비어 있어도 적는다 —
+      // 정리 실패를 조용히 넘기지 않는다 (스펙 §6.9 5단계).
       // `{stopped:false, leaked:[]}`는 "깨끗한데 보고를 안 한 것"이 아니라 "깨끗한지
       // 증명하지 못한 것"이고, 스펙은 그 둘을 구별해 보이라고 못 박는다.
       const notice = leftoverNotice(out);
@@ -289,7 +285,7 @@ export async function runQuitFlow(deps: QuitFlowDeps): Promise<void> {
 }
 
 /**
- * 유예가 지났을 때 묻는 말. 두 경우를 **가르는 것**이 이 함수의 전부다.
+ * 유예가 지났을 때 묻는 말.
  *
  * 하나로 합쳐 두면 31분짜리 오디오의 STT 한가운데에서 정상적으로 진행 중인 사용자에게
  * "응답하지 않습니다"라고 말하게 된다 — 그 사람의 올바른 선택은 기다리는 것인데 문구가
@@ -354,12 +350,11 @@ export function leftoverNotice(out: StopOutcome): QuitNotice {
  * 봉인한다. 즉 조용한 데이터 유실이고, 그래서 §6.10이 여기에도 같은 확인과 같은 핸드셰이크를
  * 요구한다.
  *
- * **분석 중에는 아무것도 하지 않는다** — 대화상자도 띄우지 않는다. 창을 닫아도 분석은
- * 계속되고 그것이 이 변경의 목적이며, P2-C12가 판정하는 것이 정확히 그 경우다.
+ * 분석 중이어도 묻지 않는다: 창을 닫아도 분석은 계속되고 그것이 이 변경의 목적이며, P2-C12가
+ * 판정하는 것이 정확히 그 경우다.
  *
- * 이 흐름에는 **앱을 끄거나 서비스를 내릴 방법이 아예 없다** — CloseFlowDeps에 그런 구멍을
- * 두지 않았고, 앞으로도 넓히지 않는다. 창 닫기가 종료로 번지는 것이 Phase 1의 동작이었고,
- * 그 회귀는 이 인터페이스를 넓히지 않는 한 **쓸 수조차 없다.** 호출부는 main.ts에 있어
+ * 이 흐름에는 **앱을 끄거나 서비스를 내릴 방법이 아예 없다**. 창 닫기가 종료로 번지는 것이
+ * Phase 1의 동작이었고, 그 회귀는 이 인터페이스를 넓히지 않는 한 **쓸 수조차 없다.** 호출부는 main.ts에 있어
  * vitest가 영영 못 부르므로, 표현할 수 없게 만드는 타입이 그 자리에서 얻을 수 있는 가장
  * 강한 보증이다 — 부를 수 없는 호출부를 겨냥한 어떤 테스트보다 낫다.
  */
@@ -379,20 +374,19 @@ export const CLOSE_WHILE_RECORDING =
   "녹음이 진행 중이에요. 창을 닫으면 녹음을 먼저 안전하게 마무리합니다. 앱과 서비스는 계속 실행되니 분석은 그대로 이어져요. 창을 닫을까요?";
 
 export async function runCloseFlow(deps: CloseFlowDeps): Promise<void> {
-  // 녹음 중이 아니면 **묻지 않는다.** 분석 중이어도 마찬가지다 (스펙 §6.10, P2-C12).
-  // 창을 닫으면 렌더러가 cleanup 없이 죽는다. 닫기로 정해진 뒤 가장 먼저 메모를 보낸다 (#133).
+  // 창을 닫으면 렌더러가 cleanup 없이 죽는다 (#133).
   if (!(await deps.isRecording())) {
     await flushNotesWithin(deps);
     deps.close();
     return;
   }
-  // 취소하면 창을 그대로 둔다. 종료 경로와 달리 여기서 멈추는 것은 사용자를 가두지 않는다 —
+  // 종료 경로와 달리 여기서 멈추는 것은 사용자를 가두지 않는다 —
   // 앱도 창도 그대로이고, 다시 닫으면 다시 묻는다.
   if (!(await deps.confirm(CLOSE_WHILE_RECORDING))) return;
   await flushNotesWithin(deps);
   const result = await runHandshake(deps.stopRecording, { timeoutMs: deps.handshakeTimeoutMs });
   if (result.kind !== "stopped") {
-    // 창 닫기 자체는 막지 않는다. 여기서는 API가 살아 있으므로 sweeper가 90초 뒤 봉인한다 —
+    // 여기서는 API가 살아 있으므로 sweeper가 90초 뒤 봉인한다 —
     // 봉인은 되고 tail 청크만 잃는다. 그 사실을 조용히 넘기지 않고 적는다.
     deps.log(
       `창을 닫는 중 녹음을 정상 중지하지 못했어요 (${result.kind}). 서버가 곧 마무리합니다.`,
@@ -507,13 +501,12 @@ export function decideQuitEvent(state: { quitAllowed: boolean; running: RunningF
  * 사고가 나는데, 이 작업이 그 사고를 다섯 번 냈다.
  */
 export interface QuitLatch {
-  /** `before-quit` 한 번. `"run-flow"`를 돌려줄 때 진입 래치를 올린다. */
   press(): QuitGate;
-  /** 우리 자신의 `app.quit()` **직전**. 이 뒤의 `before-quit`만 통과한다. */
+  /** 우리 자신의 `app.quit()` **직전**에 부른다. */
   allow(): void;
   /**
    * 흐름이 끝났다. 진입 래치를 내려 다음 ⌘Q가 다시 묻게 한다 — "취소"를 고른 뒤에도 래치가
-   * 올라가 있으면 사용자가 앱을 영영 끌 수 없다. 창 닫기 흐름도 다시 시작할 수 있어야 한다.
+   * 올라가 있으면 사용자가 앱을 영영 끌 수 없다.
    *
    * 조건 없이 내린다. `allow()`가 한 번 불린 뒤에는 `running` 값이 판정에 닿지 못하므로
    * (`quitAllowed`가 먼저 통과시킨다) 가드를 두면 어떤 테스트로도 죽일 수 없는 줄이 하나
@@ -528,12 +521,11 @@ export interface QuitLatch {
  * 한 번 닫은 뒤 다시 연 창의 첫 ⌘W가 확인도 핸드셰이크도 없이 통과한다.
  */
 export interface CloseLatch {
-  /** `close` 한 번. `"run-flow"`를 돌려줄 때 이 창의 흐름을 공유 상태에 등록한다. */
   press(): CloseGate;
-  /** 우리 자신의 `close()` **직전**. 이 뒤의 이 창의 `close`만 통과한다. */
+  /** 우리 자신의 `close()` **직전**에 부른다. */
   allow(): void;
   /**
-   * 흐름이 끝났다("취소" 포함). 다음 ⌘W도, ⌘Q도 다시 시작할 수 있다.
+   * 흐름이 끝났다("취소" 포함).
    *
    * **창을 실제로 닫은 뒤에도** 부른다. `running`은 창 밖의 공유 값이라, 닫힌 창이 그것을 쥔 채
    * 사라지면 그 뒤의 ⌘Q가 전부 `"ignore"`로 삼켜져 앱을 영영 끌 수 없다. 창마다 따로 `closing`을

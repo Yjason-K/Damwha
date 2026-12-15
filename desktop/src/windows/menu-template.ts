@@ -7,9 +7,8 @@ import { t } from "../i18n/dictionary";
  * "화면 origin"). 메뉴는 main 프로세스 소유라 IPC가 필요 없다. 담화 화면이 붙은 뒤에는 준비 화면이 더
  * 이상 그려지지 않으므로, 서비스 상태를 볼 채널도 여기뿐이다.
  *
- * 앱 메뉴는 `{ role: "appMenu" }` 대신 명시 템플릿이다 — "업데이트 확인…"을 넣을 자리가 필요해서다.
- * Electron 44.3.0의 appMenu가 내던 항목(about·services·hide·hideOthers·unhide·quit과 구분선)을
- * 그대로 재현한다 (Phase 6b-1 스펙 §4.4). `quit` role은 app.quit()을 거쳐 before-quit 흐름에 닿는다.
+ * 앱 메뉴를 `{ role: "appMenu" }` 대신 명시 템플릿으로 두는 것은 "업데이트 확인…"을 넣을 자리가 필요해서다
+ * (Phase 6b-1 스펙 §4.4). `quit` role은 app.quit()을 거쳐 before-quit 흐름에 닿는다.
  *
  * role 항목(about·hide·quit·editMenu…)의 이름은 macOS가 시스템 언어로 붙인다 — 화면 언어를 따르지 않는다.
  */

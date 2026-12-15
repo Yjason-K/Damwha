@@ -2,9 +2,7 @@
  * 원인 문구를 한 자리에 모으는 이유는 "원인의 종류"를 **셀 수 있게** 하기 위해서다. 전에는 문구가 다섯
  * 파일에 흩어진 문자열 리터럴이라 안내 매핑이 어느 원인을 빠뜨렸는지 아무도 알 수 없었고, 실제로
  * 브리프의 정규식 목록은 `/Docker Desktop/`이 "docker를 찾지 못했어요. Docker Desktop을
- * 설치했는지…"까지 먼저 삼켜 그 원인에 틀린 안내("실행하세요")를 붙였다. 키가 여기 하나로
- * 정해지면 HINTS가 `Record<CauseId, …>`라 안내를 정하지 않은 원인은 타입 검사에서 걸리고,
- * 테스트는 손으로 적은 표가 아니라 이 객체를 돌며 매핑을 확인한다(tests/recovery-hint.test.ts).
+ * 설치했는지…"까지 먼저 삼켜 그 원인에 틀린 안내("실행하세요")를 붙였다.
  *
  * 문구에는 **원인만** 적는다. 고치는 방법은 HINTS에 있다 — 둘을 한 문장에 넣으면 상태 창과
  * 실패 화면이 같은 안내를 두 번 말한다.
@@ -18,7 +16,6 @@
  */
 
 export interface Cause {
-  /** detail 안에서 이 원인을 알아보는 모양. 다른 원인의 문구와 겹치면 안 된다(테스트가 본다). */
   match: RegExp;
   text: string | ((...args: never[]) => string);
   /**
@@ -32,8 +29,7 @@ export interface Cause {
    * 전에는 degraded면 원인을 보지 않고 "자동으로 복구됩니다"를 붙여 바로 그 판단을 지웠다
    * (Task 14 리뷰 I-1).
    *
-   * 필수 필드라 원인을 더하면서 정하지 않으면 lint(tsc)가 걸린다. 모르면 false다 — 거짓 안심이
-   * 침묵보다 나쁘다.
+   * 모르면 false다 — 거짓 안심이 침묵보다 나쁘다.
    */
   selfRecovers: boolean;
 }
@@ -290,9 +286,8 @@ export const CAUSES = {
    * `spawn <경로> ENOENT`이고, launchPython이 싱크에 적는 `spawn failed: <e.message>`를 감독자가
    * 죽은 자식의 블록으로 올린다.
    *
-   * 위 Phase 3 원인들(pgInitdbFailed·pgControldataFailed·pgCreatedbFailed·pgQueryFailed·
-   * migrationStatusFailed·backupFailed·migrationFailed) **뒤**에 둔다. 그 원인들은 도구 실행
-   * 자체가 spawn ENOENT로 실패한 경우를 describeToolFailure의 "실행하지 못했어요 (spawn … ENOENT)"로
+   * Phase 3 원인들(pgInitdbFailed·pgControldataFailed·pgCreatedbFailed·pgQueryFailed·
+   * migrationStatusFailed·backupFailed·migrationFailed)은 도구 실행 자체가 spawn ENOENT로 실패한 경우를 describeToolFailure의 "실행하지 못했어요 (spawn … ENOENT)"로
    * 자기 block 안에 그대로 옮겨 담는데, 이 원인이 그 앞에 있으면 CAUSE_IDS.find가 여기서 먼저
    * 걸려 "마이그레이션 러너를 실행하지 못했어요" 같은 Phase 3 실패가 엉뚱하게 worker·embed의 안내를 받는다
    * (한 자리 리뷰). Phase 3 원인의 정규식은 모두 자기 문구의 맨 앞 한국어로 시작해 매칭되므로,

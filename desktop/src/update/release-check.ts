@@ -5,7 +5,6 @@
  * 시간 상한은 fetch의 협조에 기대지 않는다: 신호로 요청을 끊고 경주로 결과를 닫는다
  * (본문 읽기와 모든 페이지 포함).
  *
- * **불완전한 조회로 "최신"이라 말하지 않는다.** 후보가 하나도 없거나 목록을 끝까지 못 읽으면 failed다.
  * **다운로드 URL은 응답에서 받지 않는다** — 정규식을 통과한 태그로 만든다. openExternal에 외부 응답의
  * 문자열이 닿지 않는다.
  */
@@ -75,7 +74,6 @@ export interface Candidate {
   tag: string;
 }
 
-/** 후보 중 최대. draft·prerelease는 **엄격한 불리언 false**여야 한다 — 누락·문자열이면 후보가 아니다. */
 export function pickLatest(items: readonly unknown[]): Candidate | null {
   let best: Candidate | null = null;
   for (const item of items) {
@@ -91,7 +89,6 @@ export function pickLatest(items: readonly unknown[]): Candidate | null {
       continue;
     }
     const cmp = compareVersions(version, best.version);
-    // 같은 버전이 두 형식으로 있으면 새 형식(v*)의 페이지를 연다.
     if (cmp > 0 || (cmp === 0 && c.tag.startsWith("v") && !best.tag.startsWith("v"))) best = c;
   }
   return best;
@@ -108,7 +105,6 @@ function nextPage(link: string | null): NextPage {
   return { kind: "none" };
 }
 
-/** 대기 시간이 말이 되는가 — 양의 안전 정수이고 24시간 이하. 아니면 기본 60분 (스펙 §4.1 "없거나 이상하면"). */
 const MAX_RATE_LIMIT_WAIT_MS = 24 * 60 * 60_000;
 function saneWait(ms: number): number {
   return Number.isSafeInteger(ms) && ms > 0 && ms <= MAX_RATE_LIMIT_WAIT_MS ? ms : DEFAULT_RATE_LIMIT_WAIT_MS;
@@ -210,10 +206,7 @@ export async function checkForUpdate(current: string, deps: CheckDeps): Promise<
   }
 }
 
-/**
- * 원본 예외 메시지를 옮기지 않는다 — 모양이 맞는 오류 코드만 싣는다. 네트워크 스택이 요청 정보를 메시지에
- * 담는 경우가 있고, 그 문자열이 화면과 로그에 그대로 샌다.
- */
+/** 네트워크 스택이 요청 정보를 예외 메시지에 담는 경우가 있어, 원문을 옮기면 화면과 로그에 그대로 샌다. */
 function networkDetail(e: unknown): string {
   const code = errorCode(e);
   return code === null ? "GitHub에 연결하지 못했어요" : `GitHub에 연결하지 못했어요 (${code})`;

@@ -15,7 +15,7 @@ export interface AskedWindowHost<W, V, A> {
   run(win: W, script: string): Promise<unknown>;
   render(view: V): string;
   askScript: string;
-  /** 페이지가 보낸 값은 렌더러 데이터다. 모양이 맞지 않으면 null. */
+  /** 페이지가 보낸 값은 렌더러 데이터다. */
   parse(raw: unknown): A | null;
   /** 로그에 쓰는 창 이름. 받침 없는 말이어야 조사가 맞는다. */
   what: string;
@@ -37,7 +37,7 @@ export { ASK_RETRY_LIMIT };
 export function createAskedWindow<W, V, A>(host: AskedWindowHost<W, V, A>): AskedWindow<W, V> {
   let current: W | null = null;
   let currentView: V | null = null;
-  /** 페이지 세대. 로드·닫힘마다 오른다 — 낡은 세대의 묻기는 답을 받지 않는다. */
+  /** 페이지 세대. 로드·닫힘마다 오른다. */
   let page = 0;
 
   const push = (win: W) => {
@@ -109,7 +109,7 @@ export function createAskedWindow<W, V, A>(host: AskedWindowHost<W, V, A>): Aske
         return;
       }
       current = created;
-      // ⌘R로 다시 로드된 페이지는 빈 채다 — 지금 view를 다시 그리고 새 세대로 묻는다.
+      // ⌘R로 다시 로드된 페이지는 빈 채다.
       host.onLoad(created, () => {
         push(created);
         page += 1;

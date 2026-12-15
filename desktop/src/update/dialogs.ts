@@ -4,7 +4,7 @@ import { CHECK_TIMEOUT_MS, DEFAULT_RATE_LIMIT_WAIT_MS, type CheckResult } from "
 /**
  * 새 버전 알림의 대화상자 옵션과 문구 (Phase 6b-1 스펙 §5). 띄우는 것은 main.ts다.
  *
- * `cancelId`를 **반드시** 준다 — 없으면 Electron이 라벨로 취소 버튼을 추정하는데 한국어 라벨은 인식되지
+ * `cancelId`가 없으면 Electron이 라벨로 취소 버튼을 추정하는데 한국어 라벨은 인식되지
  * 않아 Escape가 0번(다운로드 페이지 열기)을 고를 수 있다 (스펙 §3-11).
  */
 export type NewerChoice = "open" | "later" | "skip";

@@ -53,7 +53,6 @@ export async function askSnapshot(
 export interface WatchLoop {
   start(): void;
   stop(): void;
-  /** 돌고 있으면 헬퍼를 새로 띄워 전체 스냅숏을 받는다. 꺼져 있으면 아무것도 하지 않는다. */
   restart(): void;
 }
 

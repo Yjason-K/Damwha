@@ -153,7 +153,6 @@ export function createStatusWindow<W>(host: StatusWindowHost<W>): StatusWindow {
   /**
    * 사람이 누를 때까지 끝나지 않는 호출을 걸고, 답이 오면 처리하고, 다시 건다.
    *
-   * - 창이 죽었거나 새 페이지가 로드됐으면(세대가 오르면) 조용히 물러난다.
    * - 다리가 없으면(스크립트가 안 돌았다) **멈춘다.** 여기서 계속 물으면 몇 밀리초마다
    *   executeJavaScript를 거는 바쁜 고리가 된다. 그 사실은 화면에도 올린다.
    * - 호출 자체가 거부되면 **ASK_RETRY_LIMIT번까지 다시 건다.** 살아 있는 창에서의 한 번의

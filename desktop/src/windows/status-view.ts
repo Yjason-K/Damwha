@@ -107,7 +107,6 @@ export interface ShellInput {
   packaged?: boolean;
 }
 
-/** 업데이트와 관계된 실패에서, 되돌리기가 실제로 가능할 때만 덧붙인다 (Phase 6b-2 스펙 §7.1). */
 export const RESTORE_MENU_NOTE = "앱 메뉴 → 업데이트 전으로 되돌리기…로 업데이트 전 데이터로 돌아갈 수 있어요.";
 const RESTORE_RELEVANT = new Set(["migrationFailed", "migrationsStillPending"]);
 
@@ -127,7 +126,6 @@ export function shellStatusFrom(input: ShellInput): ShellStatus {
     return shown.length === 0 ? { state: "starting" } : { state: "starting", detail: shown.join("\n") };
   }
   // Phase 2의 db-unreachable 화면("Docker Desktop이 실행 중인지 확인해 주세요")은 없다 — 앱이 Docker를 부르지 않는다.
-  // 어떤 실패든 일반 실패 화면이 원인과 해결 줄을 그대로 보인다.
   const failedCause = failed.detail === undefined ? undefined : causeIn(failed.detail);
   const note =
     input.restoreAvailable === true && failedCause !== undefined && RESTORE_RELEVANT.has(failedCause)
@@ -183,12 +181,7 @@ export interface RestartButton {
   note?: string;
 }
 
-/**
- * 모델 준비 한 줄 (스펙 §6.9). `app_setting.model_readiness`의 항목 하나가 여기로 온다.
- *
- * **층을 가르는 값은 `errorKind`다** — `TRANSIENT`면 1층(기다린다, 버튼 없음), 그 밖이면 2층이다.
- * `error` 문자열만 보고 문구를 고르지 않는다(판정 R-11a).
- */
+/** 모델 준비 한 줄 (스펙 §6.9). `app_setting.model_readiness`의 항목 하나가 여기로 온다. */
 export interface ModelRow {
   /** HF repo id. */
   key: string;
@@ -270,7 +263,7 @@ export function restartButton(
 function toneOf(s: ServiceStatus, cause: string | undefined): Tone {
   if (s.process === "failed") return "fail";
   if (s.process !== "running") return "idle";
-  // 정리 중은 초록이 아니다. 프로세스는 아직 답하지만 앱은 그것이 끝나기를 기다리는 중이고,
+  // 프로세스는 아직 답하지만 앱은 그것이 끝나기를 기다리는 중이고,
   // 그동안 "서비스 다시 시작"은 거부된다 — 평범한 "실행 중"으로 보이면 안 된다 (판정 R-10c).
   if (s.cleaningUp === true) return "warn";
   if (s.health === "degraded") return "warn";
@@ -438,7 +431,7 @@ export function servicesView(input: ServicesInput): ServicesView {
     const hint = recoveryHint(s);
     if (cause !== undefined) row.cause = cause;
     if (hint !== undefined) row.hint = hint;
-    // 떠 있는 API에만 붙인다. 죽었거나 다시 뜨는 중이면 그 기동의 판정은 아직 없다.
+    // 죽었거나 다시 뜨는 중이면 그 기동의 판정은 아직 없다.
     if (s.id === "api" && s.process === "running" && input.migrationCheckSkipped === true) {
       row.warning = MIGRATION_CHECK_SKIPPED_WARNING;
       if (row.tone === "ok") row.tone = "warn";

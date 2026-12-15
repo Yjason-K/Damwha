@@ -10,7 +10,7 @@
  * `webContents.executeJavaScript`는 렌더러의 JS 스레드가 막혀 있으면 거부하지도 해결하지도
  * 않는다. 상한이 없으면 ⌘Q는 before-quit이 이미 preventDefault를 부른 뒤 이 물음에서 멎어
  * `app.quit()`이 영영 안 불리고, ⌘W도 같은 이유로 창을 영영 못 닫는다 — 어떤 키를 눌러도
- * 나갈 길이 없어진다. 봉쇄된 렌더러가 앱의 종료나 창의 닫힘을 막는 일은 없어야 한다.
+ * 나갈 길이 없어진다.
  *
  * 세 갈래의 답이 각각 다르다.
  * - 답했다 → 그 답 그대로.
@@ -31,7 +31,7 @@ export async function askIsRecording(
   // 상한에 진 뒤 늦게 오는 거부를 unhandled로부터 막는 장치로 읽지 말 것: `Promise.race`는
   // 진 프라미스에도 언제나 반응을 등록하므로 그것은 이 핸들러가 없어도 성립한다.
   //
-  // `call()`을 직접 부르지 않고 `then` 안에서 부른다. `webContents.executeJavaScript`는 파괴된
+  // `webContents.executeJavaScript`는 파괴된
   // webContents에서 프라미스를 돌려주는 대신 **동기로 던지고**, `call().then(…)`은 그 예외를
   // 잡지 못해 이 함수 전체가 거부했다 — "거부했다 → 아니오"라는 약속이 가장 흔한 거부 모양에서
   // 깨졌고, 그 거부가 종료 흐름을 확인 전에 끝냈다 (최종 리뷰 I-2).
@@ -95,7 +95,6 @@ export type HandshakeResult =
 /**
  * 렌더러의 라이브 중지를 부르고 서버 ACK까지 기다린다. 실패하거나 시간을 넘기면 그 사실을
  * 돌려준다 — 그때는 sweeper 경로로 떨어지고, 다음 앱 실행 때 API가 뜨면 봉인·마감된다.
- * 종료 자체를 막지는 않는다 (스펙 §6.9).
  */
 export async function runHandshake(
   call: () => Promise<{ stopped: boolean; reason?: string }>,
@@ -108,7 +107,7 @@ export async function runHandshake(
   const work = (async (): Promise<HandshakeResult> => {
     try {
       const r = await call();
-      // 창이 이미 파괴됐거나 훅이 없으면 여기로 온다. 성공으로 읽으면 안 된다.
+      // 창이 이미 파괴됐거나 훅이 없으면 여기로 온다.
       if (!r.stopped) return { kind: "failed", detail: r.reason ?? "이유를 알 수 없어요." };
       return { kind: "stopped" };
     } catch (e) {
@@ -145,7 +144,7 @@ export function isRecordingIn(
   return askIsRecording(() => target.run("Boolean(window.__damwha_desktop?.isRecording?.())"), opts);
 }
 
-/** 렌더러의 라이브 중지. 훅이 없거나 창이 죽었으면 성공으로 읽지 않는다. */
+/** 렌더러의 라이브 중지. */
 export function stopRecordingIn(target: RendererTarget): Promise<{ stopped: boolean; reason?: string }> {
   if (target.isDestroyed()) return Promise.resolve({ stopped: false, reason: "창이 이미 없어요." });
   if (target.isGone()) return Promise.resolve({ stopped: false, reason: "렌더러가 이미 종료됐어요." });

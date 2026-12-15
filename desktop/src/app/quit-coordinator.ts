@@ -6,8 +6,6 @@ import { runQuitFlow, type FlowLatch, type QuitFlowDeps } from "./quit-flow";
  *
  * 순서·확인·핸드셰이크는 quit-flow.ts의 runQuitFlow가 정한다. 여기는 그 흐름을 **언제 시작하고, 끝난 뒤 무엇을 되돌리는가**를
  * 맡는다 — 진입 래치 판정, preventDefault, 감지 일시 중단, 되돌리기 저널, 그리고 예외·취소 뒤의 복구.
- *
- * `app.quit()`·`app.relaunch()`·대화상자·저널 쓰기는 deps다.
  */
 
 export type QuitLeaves = Omit<QuitFlowDeps, "beginQuit" | "commit" | "quit">;
@@ -15,13 +13,10 @@ export type QuitLeaves = Omit<QuitFlowDeps, "beginQuit" | "commit" | "quit">;
 export interface QuitCoordinatorDeps extends QuitLeaves {
   /** main.ts가 하나 만들어 창 닫기와 같이 쓰는 래치 (스펙 §5 "공유 객체"). */
   flows: Pick<FlowLatch, "quit" | "running">;
-  /** before-quit 진입 때 동기로 (detectionControl.suspend("quit")). */
   suspendDetection(): void;
-  /** 흐름이 종료 없이 끝났을 때 (detectionControl.resume("quit")). */
   resumeDetection(): void;
-  /** 되돌릴 수 없는 지점의 정리 목록. isQuitting()이 이미 참인 뒤 불린다. */
+  /** 되돌릴 수 없는 지점의 정리 목록. */
   cleanup(): void;
-  /** 되돌리기 저널을 쓴다. 던지면 예약 실패. */
   writeRestoreJournal(snapshot: string): void;
   showRestoreError(e: unknown): void;
   relaunch(): void;
@@ -29,7 +24,6 @@ export interface QuitCoordinatorDeps extends QuitLeaves {
 }
 
 export interface QuitCoordinator {
-  /** before-quit 한 번. preventDefault는 막아야 할 때만 동기로 부른다. */
   onBeforeQuit(preventDefault: () => void): void;
   isQuitting(): boolean;
   /** 메뉴의 되돌리기. 부른 쪽이 이어서 app.quit()을 부른다. */
@@ -94,7 +88,7 @@ export function createQuitCoordinator(deps: QuitCoordinatorDeps): QuitCoordinato
         stopServices: deps.stopServices,
         log: deps.log,
         warn: deps.warn,
-        // 메뉴의 되돌리기 (스펙 §6.2). 종료가 확정된 뒤·beginQuit 전에 저널을 쓴다 — 쓰지 못하면 사람에게 알리고 종료하지 않는다.
+        // 메뉴의 되돌리기 (스펙 §6.2).
         commit:
           pendingRestore === null
             ? undefined
@@ -131,7 +125,6 @@ export function createQuitCoordinator(deps: QuitCoordinatorDeps): QuitCoordinato
           // 올려 둔 채로 두면 사용자가 앱을 영영 끌 수 없다. 흐름이 실제로 종료로 끝났으면
           // quitAllowed가 이미 올라가 있어 이 하강은 판정에 닿지 못한다.
           flows.quit.settle();
-          // 녹음 확인에서 "취소"하면 다음 ⌘Q가 되돌리기로 이어지지 않게 한다.
           if (!quitting) {
             pendingRestore = null;
             deps.resumeDetection();

@@ -11,7 +11,7 @@ import { isUiLanguage, type UiLanguage } from "../i18n/locale";
 export const UI_LANGUAGE_ASK_SCRIPT =
   "window.__damwha_desktop?.uiLanguage ? window.__damwha_desktop.uiLanguage.next() : null";
 
-/** 값은 JSON으로만 싣는다 — 문자열을 스크립트에 이어 붙이면 따옴표 하나로 주입이 된다(status-view.ts의 renderCall과 같은 규칙). */
+/** 문자열을 스크립트에 이어 붙이면 따옴표 하나로 주입이 된다(status-view.ts의 renderCall과 같은 이유). */
 export function uiLanguageShowCall(lang: UiLanguage): string {
   return `void window.__damwha_desktop?.uiLanguage?.show(${JSON.stringify(lang)});`;
 }
@@ -21,14 +21,14 @@ export interface LanguageBridgeDeps<W> {
   alive(win: W): boolean;
   /** 기동 시 값 — 저장값 ?? 기기 언어. 처음 쓸 때 한 번 부른다(app ready 전에 부르지 않게). */
   initial(): UiLanguage;
-  /** 파일에 쓴다. 던지면 화면을 이전 값으로 되돌린다. */
+  /** 파일에 쓴다. */
   save(lang: UiLanguage): void;
   onChange(lang: UiLanguage): void;
   log(line: string): void;
 }
 
 export interface LanguageBridge<W> {
-  /** 담화 화면이 붙었다 — 첫 로드와 ⌘R 모두. 현재 값을 밀어 넣고 새 고리를 연다. 옛 고리는 낡는다. */
+  /** 담화 화면이 붙었다 — 첫 로드와 ⌘R 모두. */
   attach(win: W): void;
   current(): UiLanguage;
 }
@@ -59,15 +59,13 @@ export function createLanguageBridge<W>(d: LanguageBridgeDeps<W>): LanguageBridg
         if (d.alive(win)) d.log(`화면 언어 요청을 기다리지 못했어요 (${nameOf(e)}).`);
         return;
       }
-      if (gen !== page) return; // ⌘R 전 문서의 답 — 버린다
-      if (raw === null) return; // 다리가 없는 페이지
+      if (gen !== page) return;
+      if (raw === null) return;
       if (!isUiLanguage(raw)) {
         d.log(`알 수 없는 화면 언어 요청을 버렸어요 (${JSON.stringify(raw)}).`);
         continue;
       }
       if (raw !== current()) {
-        // save 실패는 값 자체가 안 바뀐 것 — 이전 값으로 되돌렸다고 말해도 맞다.
-        // onChange 실패는 값은 이미 바뀌었고 메뉴 재구성만 못한 것 — 다른 원인, 다른 문구.
         try {
           d.save(raw);
           value = raw;

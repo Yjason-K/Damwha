@@ -11,7 +11,6 @@ export interface StatusFeedDeps<W> {
   toStatusWindow(statuses: ServiceStatus[]): void;
   /** 감독자 런타임의 api origin·instance. 둘 중 하나라도 없으면 null. */
   apiLaunch(): ApiLaunchInfo | null;
-  /** 첫 render 때 한 번 부른다 — app이 준비된 뒤라 userData가 정해져 있다. */
   makeApiFile(): ApiFileSyncLike;
   shellTarget(): W | null;
   mayRender(target: W): boolean;
@@ -61,7 +60,7 @@ export function createStatusFeed<W>(deps: StatusFeedDeps<W>) {
 
   return {
     render,
-    /** 서비스를 내리기 전에 지운다 — 내려가는 동안 CLI가 죽어 가는 API에 붙지 않게. 아직 안 만들었으면 undefined. */
+    /** 서비스를 내리기 전에 지운다 — 내려가는 동안 CLI가 죽어 가는 API에 붙지 않게. */
     removeApiFile: (): Promise<void> | undefined => apiFileSync?.removeNow().catch(() => undefined),
   };
 }
