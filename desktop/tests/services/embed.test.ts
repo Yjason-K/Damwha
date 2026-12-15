@@ -169,6 +169,18 @@ describe("embedSpec — 채택 규칙 (Phase 4 스펙 §6.5)", () => {
     expect(r.logs.join("\n")).toMatch(/lsof/);
   });
 
+  // ps에 그 리스너의 줄이 없으면(빈 출력·머리만·그 사이 사라짐) 고아가 아니라는 증명이 없다.
+  it.each([
+    ["prints nothing", ""],
+    ["prints only the header", "  PID ARGS\n"],
+    ["has no row for that pid", "  PID ARGS\n    1 /sbin/launchd\n"],
+  ])("does not adopt when ps %s for the listener", async (_name, text) => {
+    const r = await adoptedWith({ listenerPids: async () => [4328], psArgs: async () => text });
+    expect(r.ext.kind).toBe("absent");
+    expect(r.env.EMBED_SERVICE_PORT).toBe("51234");
+    expect(r.logs.join("\n")).toMatch(/4328/);
+  });
+
   it("does not adopt a listener whose line under a known tree cannot be read (a cut run-id)", async () => {
     const r = await adoptedWith({
       listenerPids: async () => [4327],

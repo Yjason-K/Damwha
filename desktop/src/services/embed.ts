@@ -1,5 +1,5 @@
 import { exitCauseBlock } from "../diagnostics/stderr";
-import { knownTrees, parseDamwhaScan } from "../process/orphans";
+import { knownTrees, parseDamwhaScan, psRows } from "../process/orphans";
 import { launchPython } from "../process/python-launcher";
 import type { SpawnFn } from "../process/tool-runner";
 import type { EmbedProbe } from "./embed-probe";
@@ -67,6 +67,10 @@ async function refusal(deps: EmbedDeps, ctx: LaunchContext, port: string): Promi
   } catch (e) {
     return `${port} 포트의 embed가 누구인지 확인하지 못했어요 — ${e instanceof Error ? e.message : String(e)}`;
   }
+  // 리스너의 줄이 ps에 없으면 그것이 누구인지 모른다 — 빈 출력·머리만·그 사이 사라짐 모두 증명 실패다.
+  const listed = new Set(psRows(text).map((row) => row.pid));
+  const missing = [...pids].find((pid) => !listed.has(pid));
+  if (missing !== undefined) return `${port} 포트의 embed(pid ${missing})를 ps에서 찾지 못했어요`;
   const scan = parseDamwhaScan(text, knownTrees(ctx));
   const cut = scan.unreadable.find((row) => pids.has(row.pid));
   if (cut !== undefined) return `${port} 포트의 embed(pid ${cut.pid})의 명령줄을 읽을 수 없어요`;
