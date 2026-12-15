@@ -76,9 +76,12 @@ describe("runUntilGone", () => {
   // #192: 멈춘(죽지 않은) 렌더러에는 거부도 gone도 오지 않는다. 호출자가 포기하는 그 자리에서 리스너를 뗀다 —
   // 늦게 떼면 2초 폴링마다 리스너가 쌓인다(Codex 리뷰 P2).
   it("detaches its listener and rejects the moment the caller aborts", async () => {
-    const { target, listeners } = fakeRenderer();
+    const run = vi.fn(() => new Promise<unknown>(() => undefined));
+    const { target, listeners } = fakeRenderer({ run });
     const ac = new AbortController();
     const call = runUntilGone(target, "hang()", { signal: ac.signal });
+    await Promise.resolve();
+    expect(run).toHaveBeenCalledTimes(1); // 이미 나가서 멈춘 호출이다
     expect(listeners.size).toBe(1);
     ac.abort();
     await expect(call).rejects.toThrow();
