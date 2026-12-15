@@ -168,4 +168,18 @@ describe("listing, reuse and retention", () => {
     expect(parseManifest('{"complete":false}')).toBeNull();
     expect(parseManifest("nope")).toBeNull();
   });
+  it("is not a snapshot unless complete, even when every other field is valid", () => {
+    const valid = {
+      id: "20260920T000000Z", createdAt: "2026-09-24T00:00:00.000Z", fromBuild: null, toBuild: "0.4.0+0123456789ab",
+      fromRecord: null, pgVersion: "16", clusterId: "7687238228739395787", databaseOid: 16384, clusterState: "shut down",
+    };
+    expect(parseManifest(JSON.stringify({ ...valid, complete: true }))).not.toBeNull();
+    expect(parseManifest(JSON.stringify({ ...valid, complete: false }))).toBeNull();
+    fakeSnapshot("20260920T000000Z", { complete: false as unknown as true });
+    expect(listCompleteSnapshots(layout.snapshots)).toEqual([]);
+  });
+  it("never lists a .partial directory, even one holding a complete manifest", () => {
+    fakeSnapshot("20260923T000000Z.partial");
+    expect(listCompleteSnapshots(layout.snapshots)).toEqual([]);
+  });
 });

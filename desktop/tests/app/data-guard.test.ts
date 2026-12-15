@@ -237,6 +237,18 @@ describe("runDataGuard — journal", () => {
     await runDataGuard(deps(), signal);
     expect(listCompleteSnapshots(layout.snapshots).map((s) => s.id)).toContain(sid);
   });
+  it("still prunes past the limit while holding — sparing only the journal's snapshot", async () => {
+    const sid = await snapshotThenRequest();
+    const take = (day: string, toBuild: string) =>
+      takeSnapshot({ layout, clone: makeClone(runTool), readControldata: async () => CONTROL, now: () => new Date(`2026-09-${day}T00:00:00.000Z`), log: () => undefined }, { fromBuild: null, toBuild, fromRecord: toBuild }, signal);
+    await take("26", "b2");
+    await take("27", "b3");
+    await take("28", "b4");
+    const out = await runDataGuard(deps(), signal);
+    expect(out.kind).toBe("hold");
+    // 최신 KEEP_SNAPSHOTS(2)개 + 저널이 가리키는 것. 26일 것은 상한 밖이고 보호받지 않는다.
+    expect(listCompleteSnapshots(layout.snapshots).map((s) => s.id)).toEqual(["20260928T000000Z", "20260927T000000Z", sid]);
+  });
 });
 
 describe("runDataGuard — journal: \"refuse\" (preLaunch hook)", () => {

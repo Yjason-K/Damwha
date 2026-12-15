@@ -131,6 +131,22 @@ describe("recoveryHint — 원인 목록 전체 (causes.ts에서 끌어온다)",
     expect(misread).toEqual([]);
   });
 
+  it("a specific cause carried in the tail of a supervisor's generic message is recognised as the specific one", () => {
+    const GENERIC = ["readinessThrew", "healthProbeThrew"] as const;
+    // 꼬리에 실려 오지 않는 것: 줄 머리에만 맞는 블록 제목(migrationFailed)과, 프로브가 던지는 예외가 아니라
+    // 감독자 자신이 내는 판정(notAnswering·externalCheckFailed·restartStopFailed).
+    const NOT_A_TAIL: readonly CauseId[] = ["migrationFailed", "notAnswering", "externalCheckFailed", "restartStopFailed"];
+    const misread: string[] = [];
+    for (const g of GENERIC) {
+      const wrap = CAUSES[g].text as (reason: string) => string;
+      for (const id of CAUSE_IDS.filter((c) => !(GENERIC as readonly string[]).includes(c) && !NOT_A_TAIL.includes(c))) {
+        const got = causeIn(wrap(sampleOf(id)));
+        if (got !== id) misread.push(`${g}(${id}) → ${got ?? "undefined"}`);
+      }
+    }
+    expect(misread).toEqual([]);
+  });
+
   it("HINTS decides every cause the catalog defines, and nothing else", () => {
     // 타입(Record<CauseId, …>)이 이미 강제하지만 캐스트 하나로 뚫린다. 런타임에서도 본다.
     expect(Object.keys(HINTS).sort()).toEqual([...CAUSE_IDS].sort());
