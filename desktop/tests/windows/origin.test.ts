@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { isAllowedOrigin, isPermissionGranted, originOf } from "../../src/windows/origin";
+import {
+  isAllowedOrigin,
+  isPermissionGranted,
+  originOf,
+  permissionCheckGranted,
+  permissionRequestGranted,
+} from "../../src/windows/origin";
 
 describe("originOf", () => {
   it("keeps the port because the app's port can change between runs", () => {
@@ -68,6 +74,39 @@ describe("isPermissionGranted", () => {
   it("denies a granted permission to another origin", () => {
     expect(isPermissionGranted("clipboard-sanitized-write", "https://example.com/", allowed)).toBe(false);
     expect(isPermissionGranted("media", "https://example.com/", allowed)).toBe(false);
+  });
+});
+
+// #189-21: 창의 URL만 보면 허용 origin 창 안의 외부 iframe이 마이크를 받는다. 요청한 프레임을 본다.
+describe("permissionRequestGranted / permissionCheckGranted — 요청한 프레임 (#189-21)", () => {
+  const allowed = ["damwha://app"];
+  const page = "damwha://app/meetings/mtg_5";
+
+  it("grants the main frame of an allowed page", () => {
+    expect(permissionRequestGranted("media", page, { isMainFrame: true, requestingUrl: page }, allowed)).toBe(true);
+  });
+
+  it("denies a foreign iframe inside an allowed page", () => {
+    expect(permissionRequestGranted("media", page, { isMainFrame: false, requestingUrl: "https://evil.example/x" }, allowed)).toBe(false);
+  });
+
+  it("denies when the requesting URL disagrees with the page even if it claims the main frame", () => {
+    expect(permissionRequestGranted("media", page, { isMainFrame: true, requestingUrl: "https://evil.example/" }, allowed)).toBe(false);
+  });
+
+  it("still denies a page that is not allowed, whatever the frame says", () => {
+    expect(permissionRequestGranted("media", "https://evil.example/", { isMainFrame: true, requestingUrl: page }, allowed)).toBe(false);
+  });
+
+  it("check: falls back to the page URL for an empty origin only on the main frame", () => {
+    expect(permissionCheckGranted("media", "", page, { isMainFrame: true }, allowed)).toBe(true);
+    expect(permissionCheckGranted("media", "", page, { isMainFrame: false }, allowed)).toBe(false);
+  });
+
+  it("check: denies a foreign requesting origin or URL", () => {
+    expect(permissionCheckGranted("media", "https://evil.example/", page, { isMainFrame: false }, allowed)).toBe(false);
+    expect(permissionCheckGranted("media", "damwha://app/", page, { isMainFrame: false, requestingUrl: "https://evil.example/" }, allowed)).toBe(false);
+    expect(permissionCheckGranted("media", "damwha://app/", page, { isMainFrame: true, requestingUrl: page }, allowed)).toBe(true);
   });
 });
 

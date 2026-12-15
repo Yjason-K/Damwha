@@ -1,12 +1,13 @@
 import { describe, expect, it, vi } from "vitest";
 
 type Contents = { getURL: () => string };
-type CheckHandler = (contents: Contents | null, permission: string, requestingOrigin: string) => boolean;
+type Frame = { isMainFrame: boolean; requestingUrl?: string };
+type CheckHandler = (contents: Contents | null, permission: string, requestingOrigin: string, details: Frame) => boolean;
 type RequestHandler = (
   contents: Contents,
   permission: string,
   callback: (granted: boolean) => void,
-  details: { requestingUrl: string },
+  details: Frame,
 ) => void;
 
 /** applyPermissionBoundary가 기본 세션에 거는 요청·조회 핸들러를 잡는다. */
@@ -31,18 +32,20 @@ const ALLOWED = "http://localhost:5173/x";
 const FOREIGN = "https://evil.example/x";
 const at = (url: string): Contents => ({ getURL: () => url });
 
-function check(): CheckHandler {
+/** 조회 핸들러. 프레임을 주지 않으면 메인 프레임의 조회다. */
+function check(): (contents: Contents | null, permission: string, requestingOrigin: string, frame?: Frame) => boolean {
   applyPermissionBoundary(() => ["http://localhost:5173"]);
-  if (handlers.check === null) throw new Error("조회 핸들러가 걸리지 않았다");
-  return handlers.check;
+  const h = handlers.check;
+  if (h === null) throw new Error("조회 핸들러가 걸리지 않았다");
+  return (contents, permission, origin, frame = { isMainFrame: true }) => h(contents, permission, origin, frame);
 }
 
 /** 요청 핸들러를 부르고 callback이 받은 값을 돌려준다 — callback을 안 부르면 undefined. */
-function request(contents: Contents, permission: string, requestingUrl: string): boolean | undefined {
+function request(contents: Contents, permission: string, requestingUrl: string, isMainFrame = true): boolean | undefined {
   applyPermissionBoundary(() => ["http://localhost:5173"]);
   if (handlers.request === null) throw new Error("요청 핸들러가 걸리지 않았다");
   let granted: boolean | undefined;
-  handlers.request(contents, permission, (g) => (granted = g), { requestingUrl });
+  handlers.request(contents, permission, (g) => (granted = g), { requestingUrl, isMainFrame });
   return granted;
 }
 
@@ -62,6 +65,8 @@ describe("applyPermissionBoundary — permission check handler", () => {
     expect(check()(at(ALLOWED), "media", "")).toBe(true);
     expect(check()(at(FOREIGN), "media", "")).toBe(false);
     expect(check()(null, "media", "")).toBe(false);
+    // 하위 프레임의 빈 origin은 창으로 갈음하지 않는다 (#189-21).
+    expect(check()(at(ALLOWED), "media", "", { isMainFrame: false })).toBe(false);
   });
 });
 
@@ -74,10 +79,12 @@ describe("applyPermissionBoundary — permission request handler", () => {
     expect(request(at(FOREIGN), "media", FOREIGN)).toBe(false);
   });
 
-  // 요청 핸들러는 details가 아니라 contents의 URL로 판정한다 — details가 비었거나 허용 origin을 대도 contents가 기준이다.
-  it("judges by the contents URL even when details carry no or another URL", () => {
+  // 창과 요청한 프레임이 둘 다 허용 origin이어야 한다 — 허용 창 안의 외부 iframe은 마이크를 받지 못한다 (#189-21).
+  it("judges by both the contents URL and the requesting frame", () => {
     expect(request(at(ALLOWED), "media", "")).toBe(true);
     expect(request(at(FOREIGN), "media", "")).toBe(false);
     expect(request(at(FOREIGN), "media", ALLOWED)).toBe(false);
+    expect(request(at(ALLOWED), "media", FOREIGN, false)).toBe(false);
+    expect(request(at(ALLOWED), "media", "", false)).toBe(false);
   });
 });
