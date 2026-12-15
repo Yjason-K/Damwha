@@ -61,6 +61,20 @@ describe("reapBeforeStart — 스캔이 실패하면 기동하지 않는다", ()
     expect(HINTS.orphanScanFailed).toMatch(/다시 시도/);
   });
 
+  // #189-7: 회수 뒤 재스캔도 첫 스캔과 같은 기준으로 읽는다. 빈 출력·읽을 수 없는 우리 줄을 "생존자 없음"으로
+  // 받으면 생존자가 없다는 증명 없이 데이터 가드(스냅샷·교체)로 넘어간다.
+  it.each([
+    ["prints nothing", ""],
+    ["prints only the header", "  PID ARGS\n"],
+    ["shows a line under a known tree whose run-id is cut", `  PID ARGS\n    1 /sbin/launchd\n 4002 ${ROOT}/bin/python3.12 -m damwha_worker --run-id=desktop-2222`],
+  ])("a rescan that %s → manual orphanScanFailed, not success", async (_name, second) => {
+    const first = "  PID ARGS\n    1 /sbin/launchd\n";
+    let calls = 0;
+    const { d } = deps(async () => (calls++ === 0 ? first : second));
+    await expect(reapBeforeStart(d)).rejects.toMatchObject({ recovery: "manual", message: CAUSES.orphanScanFailed.text });
+    expect(calls).toBe(2);
+  });
+
   it("resolves with what it reaped when the scan works", async () => {
     const { d, killed } = deps(async () => `  PID ARGS\n    1 /sbin/launchd\n 4001 ${ROOT}/bin/python3.12 -m damwha_worker --run-id=${OLD}`);
     await expect(reapBeforeStart(d)).resolves.toEqual([4001]);

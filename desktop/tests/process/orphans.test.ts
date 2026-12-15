@@ -5,7 +5,6 @@ import {
   newRunId,
   ORPHAN_POLL_MS,
   ORPHAN_TERM_GRACE_MS,
-  parseDamwhaProcesses,
   parseDamwhaScan,
   reapOrphans,
   reapOwnOnceChildren,
@@ -14,6 +13,9 @@ import {
   type KnownTree,
   type ReapDeps,
 } from "../../src/process/orphans";
+
+/** 읽을 수 있는 줄만 — 판독(조건 1·2)을 보는 테스트들의 편의. */
+const parseDamwhaProcesses = (ps: string, trees: readonly KnownTree[]): DamwhaProcess[] => parseDamwhaScan(ps, trees).processes;
 import type { LaunchContext } from "../../src/services/types";
 
 // 앱이 아는 두 트리 (runtime-paths.ts의 knownBundleDirs — dev 실행이면 [packaged, dev]).
