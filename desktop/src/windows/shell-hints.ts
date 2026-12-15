@@ -135,10 +135,12 @@ export const HINTS: Record<CauseId, Hint> = {
    *
    * 서비스마다 기다리는 까닭이 달라 id별로 적는다. worker에는 시간을 약속하지 않는다 — 이 안내가 뜨는 것은 종료 유예
    * (main.ts의 WORKER_GRACE_MS, 90초)를 이미 넘긴 뒤이고, 그 유예는 job을 마치는 시간의 상한이 아니다(#189-14).
-   * 자식이 끝나면 감독자가 다시 띄운다(supervisor.ts의 holdUnstoppedChild). embed는 받던 모델을 마무리한다.
+   * 자식이 끝나면 감독자가 다시 띄우려 하지만 재시도 한도를 넘겼으면 띄우지 않으므로(holdUnstoppedChild → scheduleRestart)
+   * 그것도 약속하지 않는다. 다시 누르라고도 하지 않는다 — 정리 중에 한 번 더 보내는 신호는 worker에게 강제 종료다.
+   * embed는 받던 모델을 마무리한다.
    */
   restartStopFailed: {
-    worker: "처리 중인 작업을 안전한 지점까지 마치고 내려갑니다. 작업에 따라 시간이 더 걸릴 수 있어요. 끝나면 앱이 다시 띄웁니다.",
+    worker: "처리 중인 작업을 안전한 지점까지 마치고 내려갑니다. 작업에 따라 시간이 더 걸릴 수 있어요.",
     embed: "받던 모델을 마무리하고 내려갑니다. 끝나면 앱이 다시 띄웁니다.",
   },
 };

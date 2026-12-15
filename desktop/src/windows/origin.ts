@@ -55,7 +55,8 @@ export function permissionRequestGranted(
 
 /**
  * 권한 **조회**(`setPermissionCheckHandler`). 페이지가 커밋되기 전의 내부 호출은 origin이 빈 문자열로 온다(실측,
- * permissions.ts) — 그때만, 그리고 메인 프레임일 때만 창의 URL로 갈음한다. 그 밖에는 조회한 origin과 프레임 URL을 본다.
+ * permissions.ts) — 그때만, 그리고 메인 프레임일 때만 창의 URL로 갈음한다. 그 밖에는 창·조회한 origin·프레임 URL을 다 본다 —
+ * 요청 규칙과 어긋나면 조회는 "허용"인데 실제 요청은 거부된다.
  */
 export function permissionCheckGranted(
   permission: string,
@@ -65,7 +66,7 @@ export function permissionCheckGranted(
   allowed: readonly string[],
 ): boolean {
   if (requestingOrigin === "") return frame.isMainFrame && isPermissionGranted(permission, pageUrl, allowed);
-  if (!isPermissionGranted(permission, requestingOrigin, allowed)) return false;
+  if (!isPermissionGranted(permission, requestingOrigin, allowed) || !isAllowedOrigin(pageUrl, allowed)) return false;
   const url = frame.requestingUrl ?? "";
   return url === "" || isAllowedOrigin(url, allowed);
 }

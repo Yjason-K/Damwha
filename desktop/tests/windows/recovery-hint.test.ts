@@ -580,11 +580,11 @@ describe("causeOf·recoveryHint — 정리 중 (R-10c)", () => {
     detail,
   });
 
-  // #189-14: 이 안내가 뜨는 것은 종료 유예(90초)를 이미 넘긴 뒤다 — 마칠 시간을 약속하지 않는다. 끝나면 감독자가 다시
-  // 띄운다(holdUnstoppedChild → scheduleRestart).
-  it("does not promise the worker a completion deadline, and says the app brings it back", () => {
+  // #189-14: 이 안내가 뜨는 것은 종료 유예(90초)를 이미 넘긴 뒤다 — 마칠 시간을 약속하지 않는다. 끝난 뒤의 재기동도
+  // 약속하지 않는다 — 재시도 한도를 넘기면 scheduleRestart가 띄우지 않는다.
+  it("promises the worker neither a completion deadline nor a restart", () => {
     expect(wait("worker")).not.toMatch(/\d|초|분/);
-    expect(wait("worker")).toMatch(/끝나면 앱이 다시 띄웁니다/);
+    expect(wait("worker")).not.toMatch(/앱이 다시 띄웁니다/);
   });
 
   it("shows the cause even though the service is running, ok and owned", () => {

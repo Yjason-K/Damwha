@@ -108,6 +108,12 @@ describe("permissionRequestGranted / permissionCheckGranted — 요청한 프레
     expect(permissionCheckGranted("media", "damwha://app/", page, { isMainFrame: false, requestingUrl: "https://evil.example/" }, allowed)).toBe(false);
     expect(permissionCheckGranted("media", "damwha://app/", page, { isMainFrame: true, requestingUrl: page }, allowed)).toBe(true);
   });
+
+  it("check: agrees with the request rule — an allowed frame inside a foreign page is denied", () => {
+    const frame = { isMainFrame: false, requestingUrl: page };
+    expect(permissionCheckGranted("media", "damwha://app/", "https://evil.example/", frame, allowed)).toBe(false);
+    expect(permissionRequestGranted("media", "https://evil.example/", frame, allowed)).toBe(false);
+  });
 });
 
 describe("화면 origin damwha://app (이슈 122)", () => {
