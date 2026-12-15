@@ -7,6 +7,7 @@ import { runHandshake, runWithin } from "../windows/recording-bridge";
  * 렌더러 호출의 상한은 여기서 정한다.
  */
 
+/** 재기동 백오프의 처음과 끝. */
 const BACKOFF_BASE_MS = 1_000;
 const BACKOFF_MAX_MS = 60_000;
 

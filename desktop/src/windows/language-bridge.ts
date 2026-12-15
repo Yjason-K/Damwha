@@ -66,6 +66,8 @@ export function createLanguageBridge<W>(d: LanguageBridgeDeps<W>): LanguageBridg
         continue;
       }
       if (raw !== current()) {
+        // save 실패는 값 자체가 안 바뀐 것 — 이전 값으로 되돌렸다고 말해도 맞다.
+        // onChange 실패는 값은 이미 바뀌었고 메뉴 재구성만 못한 것 — 다른 원인, 다른 문구.
         try {
           d.save(raw);
           value = raw;

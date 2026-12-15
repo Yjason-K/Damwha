@@ -1201,8 +1201,9 @@ function currentDatabaseMode(): DatabaseMode | null {
  *   무캐시로 강등된다**(실측) — 조용히 느려지므로 만들지 못했거나 이미 있는데 쓸 수 없다는 사실을 남긴다.
  *   mkdirSync(recursive)는 이미 있는 디렉터리에 성공하므로 쓰기·탐색 권한을 따로 본다.
  * - `<userData>/.env`: worker의 Settings가 cwd의 .env를 읽는다(be/worker/damwha_worker/config.py).
- *   같은 키는 앱이 넣는 env가 이기지만, 앱이 넣지 않는 키는 이 파일의 값이 그대로 worker 설정이 된다(값이
- *   잘못되면 설정 파싱이 실패한다). 그래서 있으면 알린다 (스펙 §6.2). 앱은 그 파일을 만들지 않는다.
+ *   pydantic-settings는 환경변수를 먼저 보므로 자식 env(앱이 넣는 값과 물려받은 env)에 있는 키는 env가 이긴다.
+ *   worker가 아는 설정 중 자식 env에 없는 키만 이 파일의 값이 그대로 설정이 된다(값이 잘못되면 설정 파싱이
+ *   실패한다. 모르는 키는 무시된다). 그래서 있으면 알린다 (스펙 §6.2). 앱은 그 파일을 만들지 않는다.
  */
 function prepareUserDataForPython(userData: string): void {
   const pycache = pycachePrefix(userData);

@@ -157,8 +157,8 @@ export interface ServiceRow {
   warning?: string;
   /**
    * 이 줄의 "서비스 다시 시작"이 **안 되는가** (스펙 §6.10 2층). 감독자의 `restartRefused`가
-   * 그대로 실린다 — 채택한 외부 인스턴스·stand-down·정리 중 셋이 여기 걸린다. 이 필드를 읽는 곳은
-   * 없다 — 렌더러(services.html)는 버튼의 비활성을 `restart.disabled`로 정한다.
+   * 그대로 실린다 — 채택한 외부 인스턴스·stand-down·정리 중 셋이 여기 걸린다. 프로덕션에서 이 필드를
+   * 읽는 곳은 없다(테스트만 본다) — 렌더러(services.html)는 버튼의 비활성을 `restart.disabled`로 정한다.
    */
   restartRefused?: true;
   restart: RestartButton;

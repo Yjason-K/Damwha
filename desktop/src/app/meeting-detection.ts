@@ -110,6 +110,7 @@ export function createMeetingDetection(deps: DetectionDeps) {
   const suppressed = new Map<string, (() => void) | null>();
 
   let current: DetectionTarget | null = null;
+  /** 비동기 응답이 낡았는지 보는 세대. 상태가 바뀌어 응답을 버려야 할 때마다 올린다(카드의 token과 별개). */
   let gen = 0;
   let token = 0;
   let view: CardView | null = null;

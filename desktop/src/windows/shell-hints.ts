@@ -50,6 +50,10 @@ export const RETRY_LAYERS = {
   job: "담화 화면에서 그 회의를 열어 “이 회의를 다시 처리하기”를 눌러 주세요.",
 } as const;
 
+/**
+ * `Record<CauseId, …>`라서 causes.ts에 원인을 더하고 여기서 안내를 정하지 않으면 lint(tsc)가 걸린다 —
+ * 손으로 적은 목록이 원인 하나를 조용히 빠뜨려 복구 안내 없이 뜨는 일을 막는다.
+ */
 export const HINTS: Record<CauseId, Hint> = {
   // 번들 python을 부르는 것은 worker·embed다. dev의 API 런처는 pnpm을 부른다.
   spawnNotFound: { worker: PYTHON_BUNDLE_MISSING, embed: PYTHON_BUNDLE_MISSING },
