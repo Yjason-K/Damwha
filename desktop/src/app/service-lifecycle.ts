@@ -53,7 +53,7 @@ export interface LifecycleHost<W, S extends LifecycleSupervisor, P, A> {
   resolveRepo(cfg: LoadedConfig): string | null;
   prepareLaunch(cfg: LoadedConfig): P;
   freePort(): Promise<number>;
-  launchContext(cfg: LoadedConfig, repoRoot: string | null, port: number, prep: P): { ctx: LaunchCtx; baseline: ApiEnv };
+  launchContext(cfg: LoadedConfig, repoRoot: string | null, port: number, prep: P): { ctx: LaunchCtx; baseline: ApiEnv; defaults: ApiEnv };
   rotateLogs(): void;
   knownTrees(ctx: LaunchCtx): KnownTree[];
   reapBeforeStart(runId: string, trees: KnownTree[]): Promise<unknown>;
@@ -78,7 +78,7 @@ export interface ServiceLifecycle<W, S> {
   generation(): number;
   supervisor(): S | null;
   lastStartFailure(): unknown;
-  launchContext(): { ctx: LaunchCtx; baseline: ApiEnv; mode: DatabaseMode } | null;
+  launchContext(): { ctx: LaunchCtx; baseline: ApiEnv; defaults: ApiEnv; mode: DatabaseMode } | null;
   knownDbMode(): "embedded" | "external" | null;
   configWarning(): string | null;
   restartNotice(): string | null;
@@ -110,7 +110,7 @@ export function createServiceLifecycle<W, S extends LifecycleSupervisor, P, A>(
    * 읽어 ctx.env에 얹을 때 "파일에서 온 값"과 "prepare()가 옮긴 값"을 가르는 기준이 baseline이다
    * (config.ts의 refreshEnv).
    */
-  let launchCtx: { ctx: LaunchCtx; baseline: ApiEnv; mode: DatabaseMode } | null = null;
+  let launchCtx: { ctx: LaunchCtx; baseline: ApiEnv; defaults: ApiEnv; mode: DatabaseMode } | null = null;
   /**
    * 종료 회수(B층, app/reap-on-quit.ts)가 볼 이번 실행의 run-id와 트리. createSupervisorFor가 트리를 계산하는 자리 —
    * 어떤 자식보다 먼저 — 에서 채운다. launchCtx·supervisor와 수명을 같이하지 않는 것이 요점이다:
@@ -335,7 +335,7 @@ export function createServiceLifecycle<W, S extends LifecycleSupervisor, P, A>(
     // 소유하지 않는다(llm_server.py) — 고정 포트(개발 .env의 8000)를 쓰면 사람이 손으로 띄운 서버를 앱의
     // worker가 그대로 쓰게 되고, 그 서버의 모델도 수명도 앱이 모른다. 실제 bind는 job 직전이라 그 사이 다른
     // 프로세스가 포트를 가져갈 수 있고, 그때는 LLM 서버 기동 실패로 드러난다.
-    const { ctx, baseline } = host.launchContext(cfg, resolved, await host.freePort(), prep);
+    const { ctx, baseline, defaults } = host.launchContext(cfg, resolved, await host.freePort(), prep);
     // 스트림이 열린 뒤 옮기면 열린 핸들이 옮겨진 파일을 계속 가리킨다 — 띄우기 전에 돌린다.
     host.rotateLogs();
 
@@ -371,7 +371,7 @@ export function createServiceLifecycle<W, S extends LifecycleSupervisor, P, A>(
     // start()가 끝나기 전에 대입해야 한다 — onStatus가 그 사이에 여러 번 발화하고, shellStatusOf()는
     // supervisor에서 상태를 읽는다. 대입이 뒤면 기동 화면에 서비스 줄이 한 줄도 안 뜬다.
     supervisor = created;
-    launchCtx = { ctx, baseline, mode: cfg.databaseMode };
+    launchCtx = { ctx, baseline, defaults, mode: cfg.databaseMode };
 
     try {
       await created.start();

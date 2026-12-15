@@ -354,7 +354,7 @@ const lifecycle = createServiceLifecycle<BrowserWindow, Supervisor, LaunchPrep, 
   },
   freePort: () => freePort(),
   launchContext: (cfg, resolved, port, { userData, dirs, python, ffmpeg }) => {
-    const { env, baseline } = launchEnv(cfg, port, pickUiLanguage(app.getPreferredSystemLanguages()));
+    const { env, baseline, defaults } = launchEnv(cfg, port, pickUiLanguage(app.getPreferredSystemLanguages()));
 
     const ctx: Omit<LaunchContext, "signal"> = {
       repoRoot: resolved,
@@ -368,7 +368,7 @@ const lifecycle = createServiceLifecycle<BrowserWindow, Supervisor, LaunchPrep, 
       searchDirs: dirs,
       logFile: logPathOf,
     };
-    return { ctx, baseline };
+    return { ctx, baseline, defaults };
   },
   rotateLogs: () => {
     for (const id of ["supervisor", "api", "worker", "embed", "postgres"] as const) {
@@ -1369,7 +1369,9 @@ const reloadConfig = createConfigReloader({
   load: () => loadConfig(app.getPath("userData")),
   live: () => {
     const launchCtx = lifecycle.launchContext();
-    return launchCtx === null ? null : { env: launchCtx.ctx.env, baseline: launchCtx.baseline, mode: launchCtx.mode };
+    return launchCtx === null
+      ? null
+      : { env: launchCtx.ctx.env, baseline: launchCtx.baseline, defaults: launchCtx.defaults, mode: launchCtx.mode };
   },
   log: appendSupervisorLog,
 });

@@ -102,7 +102,7 @@ function setup(over: Partial<LifecycleHost<Win, LifecycleSupervisor, string, str
     }),
     launchContext: vi.fn(() => {
       calls.push("launchContext");
-      return { ctx, baseline: {} };
+      return { ctx, baseline: {}, defaults: {} };
     }),
     rotateLogs: vi.fn(() => void calls.push("rotateLogs")),
     knownTrees: vi.fn(() => {

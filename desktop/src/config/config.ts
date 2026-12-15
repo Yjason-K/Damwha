@@ -319,27 +319,23 @@ function withAppOwned(env: ApiEnv): ApiEnv {
  * 없으므로, 기준선에 넣는 순간 첫 재시도가 그것을 지운다 — LLM 주소가 없으면 다음 worker가
  * ValidationError로 죽는다.
  *
- * 요약 언어 기본값은 다르다 — SUMMARY_LANGUAGE는 APP_OWNED_KEYS가 아니라 config.json이 실제로 정할 수
- * 있는 키다(바로 아래 "사람이 적은 값이 이긴다"). 여기서 기준선에 넣지 않는 것은 그 값을 지키기 위해서가
- * 아니라, 파일에 없던 키를 기준선에 몰래 추가하지 않기 위해서다(파일 내용의 정직한 사본이어야 한다).
- * 그 대가는 디버깅 한정이다: 파일에 SUMMARY_LANGUAGE가 없어 이 기본값이 얹힌 채로 뜬 뒤, 사람이
- * config.json에 그 키를 새로 적어도 재시도(refreshEnv)는 얹지 못한다(prepare()가 옮긴 값과 같은 자리 —
- * 기준선과 실행 값이 이미 달라서다) — 앱을 다시 켜야 반영된다. 반대로 **이미 파일에 적어 뒀던** 값을
- * 사람이 지우면, 재시도가 그 키를 기준선과 함께 살아 있는 env에서 지운다 — 다음 worker는 재시작 전까지
- * SUMMARY_LANGUAGE 없이 뜬다(#192). 기준선에도 파일에도 없는 키는 refreshEnv가 건드리지 않는다 — prepare()의
- * EMBED_SERVICE_URL과 같은 자리다.
+ * 요약 언어 기본값은 다르다 — SUMMARY_LANGUAGE는 config.json이 실제로 정할 수 있는 키다(바로 아래 "사람이
+ * 적은 값이 이긴다"). 기준선은 파일의 정직한 사본이어야 하므로 거기 넣지 않고 `defaults`로 따로 돌려준다 —
+ * 재적용(refreshEnv)은 파일에 없는 키의 기준을 `defaults`로 보고, 파일에서 사라진 키를 `defaults`로 되돌린다.
+ * 그래서 기본값으로 뜬 뒤 새로 적은 값도, 적어 둔 값을 지운 것도 재시도에 반영된다(#192).
  */
 export function launchEnv(
   cfg: LoadedConfig,
   llmPort: number,
   deviceLanguage: UiLanguage,
-): { env: ApiEnv; baseline: ApiEnv } {
+): { env: ApiEnv; baseline: ApiEnv; defaults: ApiEnv } {
   const env: ApiEnv = { ...cfg.env, LENS_LLM_BASE_URL: llmBaseUrl(llmPort) };
   // 요약 언어의 기기 기본값 (다국어 스펙 §5.4). 저장된 처리 설정에 요약 언어가 없을 때만 API가 쓴다 — 그래서
   // 사람이 고르기 전에는 기기 언어를 따른다. 화면 언어의 저장값이 아니라 **OS 언어**다: 두 설정은 독립이다.
   // config.json에 사람이 적은 값이 있으면 그것이 이긴다(디버깅). 기준선에는 넣지 않는다 — LLM 주소와 같은 자리.
-  if (env.SUMMARY_LANGUAGE === undefined) env.SUMMARY_LANGUAGE = deviceLanguage;
-  return { env, baseline: withoutDbKeys(cfg.env) };
+  const defaults: ApiEnv = { SUMMARY_LANGUAGE: deviceLanguage };
+  if (env.SUMMARY_LANGUAGE === undefined) env.SUMMARY_LANGUAGE = defaults.SUMMARY_LANGUAGE;
+  return { env, baseline: withoutDbKeys(cfg.env), defaults };
 }
 
 export interface RestartOnlyKey {
@@ -380,13 +376,15 @@ export interface EnvRefresh {
  *
  * 파일에서 **사라진** 키는 살아 있는 env에서도 지운다. "파일을 다시 읽는다"가 파일과
  * 옛 값의 합집합을 뜻하면, 키를 지운 사용자에게는 화면의 그 문장이 여전히 거짓이다
- * (재리뷰 §4-8).
+ * (재리뷰 §4-8). 단 `defaults`에 있는 키(launchEnv의 기기 기본값)는 지우지 않고 기본값으로 되돌리고,
+ * 파일에 없을 때의 기준도 기본값이다(#192).
  */
 export function refreshEnv(
   current: ApiEnv,
   baseline: ApiEnv,
   fresh: ApiEnv,
   restartOnly: readonly string[],
+  defaults: ApiEnv = {},
 ): EnvRefresh {
   const changed: string[] = [];
   const removed: string[] = [];
@@ -414,8 +412,8 @@ export function refreshEnv(
       }
       continue;
     }
-    // prepare()가 옮긴 값은 파일이 이긴다고 볼 수 없다.
-    if (current[key] !== baseline[key]) continue;
+    // prepare()가 옮긴 값은 파일이 이긴다고 볼 수 없다. 파일에 없던 키의 기준은 기본값이다.
+    if (current[key] !== (baseline[key] ?? defaults[key])) continue;
     if (current[key] === value) continue;
     current[key] = value;
     baseline[key] = value;
@@ -428,8 +426,14 @@ export function refreshEnv(
     if (restartOnly.includes(key)) continue;
     // 파일의 침묵이 prepare()가 옮긴 값을 지우지는 못한다. 위 갱신 규칙과 같은 기준이다.
     if (current[key] !== baseline[key]) continue;
-    delete current[key];
     delete baseline[key];
+    const fallback = defaults[key];
+    if (fallback !== undefined) {
+      current[key] = fallback;
+      changed.push(key);
+      continue;
+    }
+    delete current[key];
     removed.push(key);
   }
 
