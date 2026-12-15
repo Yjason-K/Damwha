@@ -17,31 +17,37 @@ export function isRendererAlive(target: LiveRenderer | null): target is LiveRend
   return target !== null && !target.isDestroyed() && !target.isCrashed();
 }
 
-/**
- * 멈춘(죽지 않은) 렌더러에는 거부도 gone도 오지 않는다. 호출자의 상한들(묻기 3초, finish, 상태 기계의 start)보다
- * 긴 이 시간에 포기하고 리스너를 뗀다(#192).
- */
-export const RENDERER_CALL_CAP_MS = 120_000;
+export interface RunOptions {
+  /**
+   * 호출자가 포기하는 순간(#192). 멈춘(죽지 않은) 렌더러에는 거부도 gone도 오지 않으므로, 호출자의 상한이 이것을
+   * 끊어야 리스너가 그 자리에서 떨어진다. 필수다 — 상한 없는 호출을 타입이 막는다.
+   */
+  signal: AbortSignal;
+  userGesture?: boolean;
+}
 
-export function runUntilGone(target: LiveRenderer | null, script: string, userGesture = false): Promise<unknown> {
+export function runUntilGone(target: LiveRenderer | null, script: string, opts: RunOptions): Promise<unknown> {
   if (target === null || target.isDestroyed()) return Promise.reject(new Error("담화 화면이 붙어 있지 않아요."));
   if (target.isCrashed()) return Promise.reject(new Error("담화 화면의 렌더러가 죽었어요."));
+  const { signal } = opts;
+  if (signal.aborted) return Promise.reject(new Error("담화 화면 호출을 포기했어요."));
   return new Promise((resolve, reject) => {
     const off = target.onGone(() => {
       done();
       reject(new Error("담화 화면의 렌더러가 죽었어요."));
     });
-    const timer = setTimeout(() => {
+    const onAbort = () => {
       done();
-      reject(new Error(`담화 화면이 ${RENDERER_CALL_CAP_MS}ms 동안 응답하지 않아요.`));
-    }, RENDERER_CALL_CAP_MS);
+      reject(new Error("담화 화면 호출을 포기했어요."));
+    };
+    signal.addEventListener("abort", onAbort, { once: true });
     function done(): void {
-      clearTimeout(timer);
+      signal.removeEventListener("abort", onAbort);
       off();
     }
     // 파괴된 webContents의 executeJavaScript는 동기로 던진다.
     Promise.resolve()
-      .then(() => target.run(script, userGesture))
+      .then(() => target.run(script, opts.userGesture ?? false))
       .then(resolve, reject)
       .finally(done);
   });

@@ -1,7 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { RENDERER_CALL_CAP_MS, isRendererAlive, runUntilGone, type LiveRenderer } from "../../src/windows/renderer-call";
-import { FINISH_TIMEOUT_MS } from "../../src/app/detection-host";
-import { START_LIMIT_MS } from "../../src/app/meeting-detection";
+import { isRendererAlive, runUntilGone, type LiveRenderer } from "../../src/windows/renderer-call";
 
 /**
  * 붙은 창의 렌더러 호출 (이슈 107 DCS-7). 죽은 렌더러의 executeJavaScript는 거부도 해결도 하지 않는다(#145) —
@@ -21,6 +19,9 @@ function fakeRenderer(over: Partial<LiveRenderer> = {}) {
   };
   return { target, listeners, die: () => [...listeners].forEach((l) => l()) };
 }
+
+/** 포기하지 않는 호출자. */
+const live = () => ({ signal: new AbortController().signal });
 
 describe("isRendererAlive", () => {
   it("is false without a window, for a destroyed window and for a crashed renderer", () => {
@@ -42,8 +43,8 @@ describe("isRendererAlive", () => {
 describe("runUntilGone", () => {
   it("rejects up front when the renderer is already dead, without running the script", async () => {
     const run = vi.fn(() => Promise.resolve(1));
-    await expect(runUntilGone(null, "x")).rejects.toThrow("담화 화면이 붙어 있지 않아요.");
-    await expect(runUntilGone(fakeRenderer({ isCrashed: () => true, run }).target, "x")).rejects.toThrow(
+    await expect(runUntilGone(null, "x", live())).rejects.toThrow("담화 화면이 붙어 있지 않아요.");
+    await expect(runUntilGone(fakeRenderer({ isCrashed: () => true, run }).target, "x", live())).rejects.toThrow(
       "담화 화면의 렌더러가 죽었어요.",
     );
     expect(run).not.toHaveBeenCalled();
@@ -52,14 +53,14 @@ describe("runUntilGone", () => {
   it("passes the script, the gesture flag and the result through", async () => {
     const run = vi.fn((_s: string, _g?: boolean) => Promise.resolve({ ok: true }));
     const { target, listeners } = fakeRenderer({ run });
-    await expect(runUntilGone(target, "go()", true)).resolves.toEqual({ ok: true });
+    await expect(runUntilGone(target, "go()", { ...live(), userGesture: true })).resolves.toEqual({ ok: true });
     expect(run).toHaveBeenCalledWith("go()", true);
     expect(listeners.size).toBe(0);
   });
 
   it("rejects an in-flight call the moment the renderer dies", async () => {
     const { target, listeners, die } = fakeRenderer();
-    const call = runUntilGone(target, "never()");
+    const call = runUntilGone(target, "never()", live());
     expect(listeners.size).toBe(1);
     die();
     await expect(call).rejects.toThrow("담화 화면의 렌더러가 죽었어요.");
@@ -68,26 +69,30 @@ describe("runUntilGone", () => {
 
   it("removes its listener when the call fails, too", async () => {
     const { target, listeners } = fakeRenderer({ run: () => Promise.reject(new Error("bridge")) });
-    await expect(runUntilGone(target, "x")).rejects.toThrow("bridge");
+    await expect(runUntilGone(target, "x", live())).rejects.toThrow("bridge");
     expect(listeners.size).toBe(0);
   });
 
-  it("gives up after the cap on a renderer that hangs without dying, and detaches its listener", async () => {
-    // 멈춘(죽지 않은) 렌더러에는 거부도 gone도 오지 않는다. 호출자의 상한(최대 90초)이 지난 뒤에도 리스너가 남으면
-    // 2초 폴링마다 둘씩 쌓인다(Codex 리뷰 P2).
-    vi.useFakeTimers();
-    try {
-      const { target, listeners } = fakeRenderer();
-      const call = runUntilGone(target, "hang()");
-      const settled = expect(call).rejects.toThrow("응답하지 않아요");
-      await vi.advanceTimersByTimeAsync(RENDERER_CALL_CAP_MS - 1);
-      expect(listeners.size).toBe(1);
-      await vi.advanceTimersByTimeAsync(1);
-      await settled;
-      expect(listeners.size).toBe(0);
-    } finally {
-      vi.useRealTimers();
-    }
+  // #192: 멈춘(죽지 않은) 렌더러에는 거부도 gone도 오지 않는다. 호출자가 포기하는 그 자리에서 리스너를 뗀다 —
+  // 늦게 떼면 2초 폴링마다 리스너가 쌓인다(Codex 리뷰 P2).
+  it("detaches its listener and rejects the moment the caller aborts", async () => {
+    const { target, listeners } = fakeRenderer();
+    const ac = new AbortController();
+    const call = runUntilGone(target, "hang()", { signal: ac.signal });
+    expect(listeners.size).toBe(1);
+    ac.abort();
+    await expect(call).rejects.toThrow();
+    expect(listeners.size).toBe(0);
+  });
+
+  it("does not run the script when the caller has already given up", async () => {
+    const run = vi.fn(() => Promise.resolve(1));
+    const { target, listeners } = fakeRenderer({ run });
+    const ac = new AbortController();
+    ac.abort();
+    await expect(runUntilGone(target, "x", { signal: ac.signal })).rejects.toThrow();
+    expect(run).not.toHaveBeenCalled();
+    expect(listeners.size).toBe(0);
   });
 
   it("turns a synchronous throw from run into a rejection", async () => {
@@ -96,15 +101,7 @@ describe("runUntilGone", () => {
         throw new Error("Object has been destroyed");
       },
     });
-    await expect(runUntilGone(target, "x")).rejects.toThrow("Object has been destroyed");
+    await expect(runUntilGone(target, "x", live())).rejects.toThrow("Object has been destroyed");
     expect(listeners.size).toBe(0);
-  });
-});
-
-describe("RENDERER_CALL_CAP_MS", () => {
-  // 호출자의 상한이 먼저 끝나야 한다 — 그 뒤에 남은 리스너만 이 상한이 거둔다.
-  it("렌더러 호출자들의 상한(finish·감지 녹음 시작)보다 길다", () => {
-    expect(RENDERER_CALL_CAP_MS).toBeGreaterThan(FINISH_TIMEOUT_MS);
-    expect(RENDERER_CALL_CAP_MS).toBeGreaterThan(START_LIMIT_MS);
   });
 });
