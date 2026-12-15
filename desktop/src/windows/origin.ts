@@ -36,6 +36,19 @@ export interface RequestingFrame {
   isMainFrame: boolean;
   /** 그 프레임이 마지막으로 연 URL. 문서가 아닌 호출(서비스 워커 등)에는 없다. */
   requestingUrl?: string;
+  /** `media` 요청이 원하는 장치들 (요청 핸들러). */
+  mediaTypes?: readonly ("video" | "audio")[];
+  /** `media` 조회가 묻는 장치 (조회 핸들러). */
+  mediaType?: "video" | "audio" | "unknown";
+}
+
+/**
+ * 담화는 마이크만 쓴다(fe는 `getUserMedia({ audio })`뿐) — `media`를 영상(카메라)까지 주지 않는다(#192). 장치 정보가
+ * 없으면 막지 않는다 — 지금 동작하는 마이크 경로가 그 정보를 늘 싣는다고 실측한 적이 없다.
+ */
+function mediaAllowed(permission: string, frame: RequestingFrame): boolean {
+  if (permission !== "media") return true;
+  return !(frame.mediaTypes ?? []).includes("video") && frame.mediaType !== "video";
 }
 
 /** 요청·조회한 프레임이 허용 origin인가. 프레임 URL이 없으면 메인 프레임일 때만 창으로 갈음한다. */
@@ -54,7 +67,7 @@ export function permissionRequestGranted(
   frame: RequestingFrame,
   allowed: readonly string[],
 ): boolean {
-  return isPermissionGranted(permission, pageUrl, allowed) && frameAllowed(frame, allowed);
+  return isPermissionGranted(permission, pageUrl, allowed) && frameAllowed(frame, allowed) && mediaAllowed(permission, frame);
 }
 
 /**

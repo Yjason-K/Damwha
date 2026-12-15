@@ -124,6 +124,28 @@ describe("permissionRequestGranted / permissionCheckGranted — 요청한 프레
   });
 });
 
+// #192: 담화는 마이크만 쓴다(fe는 getUserMedia({ audio })뿐). media 권한을 영상(카메라)까지 주지 않는다.
+describe("media는 오디오만 (#192)", () => {
+  const allowed = ["damwha://app"];
+  const page = "damwha://app/meetings/mtg_5";
+  const main = { isMainFrame: true, requestingUrl: page };
+
+  it("request: 마이크는 허용하고 카메라가 섞이면 거부한다", () => {
+    expect(permissionRequestGranted("media", page, { ...main, mediaTypes: ["audio"] }, allowed)).toBe(true);
+    expect(permissionRequestGranted("media", page, { ...main, mediaTypes: ["video"] }, allowed)).toBe(false);
+    expect(permissionRequestGranted("media", page, { ...main, mediaTypes: ["audio", "video"] }, allowed)).toBe(false);
+  });
+
+  it("check: 카메라 조회는 거부하고 마이크 조회는 허용한다", () => {
+    expect(permissionCheckGranted("media", "damwha://app/", page, { ...main, mediaType: "audio" }, allowed)).toBe(true);
+    expect(permissionCheckGranted("media", "damwha://app/", page, { ...main, mediaType: "video" }, allowed)).toBe(false);
+  });
+
+  it("media가 아닌 권한에는 상관이 없다", () => {
+    expect(permissionRequestGranted("clipboard-sanitized-write", page, main, allowed)).toBe(true);
+  });
+});
+
 describe("화면 origin damwha://app (이슈 122)", () => {
   // Node URL은 비특수 스킴의 .origin을 "null"로 준다 — 스킴과 호스트로 직접 만든다.
   it("originOf가 damwha://app을 돌려준다", () => {
