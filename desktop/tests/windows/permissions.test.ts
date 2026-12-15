@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
 type Contents = { getURL: () => string };
-type Frame = { isMainFrame: boolean; requestingUrl?: string };
+type Frame = { isMainFrame: boolean; requestingUrl?: string; mediaTypes?: ("audio" | "video")[] };
 type CheckHandler = (contents: Contents | null, permission: string, requestingOrigin: string, details: Frame) => boolean;
 type RequestHandler = (
   contents: Contents,
@@ -45,7 +45,8 @@ function request(contents: Contents, permission: string, requestingUrl: string, 
   applyPermissionBoundary(() => ["http://localhost:5173"]);
   if (handlers.request === null) throw new Error("요청 핸들러가 걸리지 않았다");
   let granted: boolean | undefined;
-  handlers.request(contents, permission, (g) => (granted = g), { requestingUrl, isMainFrame });
+  // 마이크 요청 — 장치 정보 없는 media 요청은 거부된다(origin.test.ts).
+  handlers.request(contents, permission, (g) => (granted = g), { requestingUrl, isMainFrame, mediaTypes: ["audio"] });
   return granted;
 }
 

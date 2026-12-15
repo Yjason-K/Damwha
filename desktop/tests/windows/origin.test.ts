@@ -83,7 +83,7 @@ describe("permissionRequestGranted / permissionCheckGranted — 요청한 프레
   const page = "damwha://app/meetings/mtg_5";
 
   it("grants the main frame of an allowed page", () => {
-    expect(permissionRequestGranted("media", page, { isMainFrame: true, requestingUrl: page }, allowed)).toBe(true);
+    expect(permissionRequestGranted("media", page, { isMainFrame: true, requestingUrl: page, mediaTypes: ["audio"] }, allowed)).toBe(true);
   });
 
   it("denies a foreign iframe inside an allowed page", () => {
@@ -134,6 +134,17 @@ describe("media는 오디오만 (#192)", () => {
     expect(permissionRequestGranted("media", page, { ...main, mediaTypes: ["audio"] }, allowed)).toBe(true);
     expect(permissionRequestGranted("media", page, { ...main, mediaTypes: ["video"] }, allowed)).toBe(false);
     expect(permissionRequestGranted("media", page, { ...main, mediaTypes: ["audio", "video"] }, allowed)).toBe(false);
+  });
+
+  // codex 리뷰: 실제 장치를 여는 것은 요청뿐이다 — 무엇을 여는지 모르면 열지 않는다.
+  it("request: 장치 정보가 없거나 비었으면 거부한다", () => {
+    expect(permissionRequestGranted("media", page, main, allowed)).toBe(false);
+    expect(permissionRequestGranted("media", page, { ...main, mediaTypes: [] }, allowed)).toBe(false);
+  });
+
+  it("check: 장치를 모르는 조회는 막지 않는다 — 조회는 장치를 열지 못하고, 장치 목록 조회가 unknown으로 올 수 있다", () => {
+    expect(permissionCheckGranted("media", "damwha://app/", page, { ...main, mediaType: "unknown" }, allowed)).toBe(true);
+    expect(permissionCheckGranted("media", "damwha://app/", page, main, allowed)).toBe(true);
   });
 
   it("check: 카메라 조회는 거부하고 마이크 조회는 허용한다", () => {
