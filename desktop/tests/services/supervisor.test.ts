@@ -815,6 +815,35 @@ describe("supervisor health monitoring (C2)", () => {
     expect(probes.length).toBe(after);
   });
 
+  // #192: 10초마다 도는 재프로브가 같은 상태를 다시 set하면 매번 emit해 상태 창·api.json·로그가 헛돈다.
+  it("does not emit when a re-probe leaves the status unchanged", async () => {
+    let probes = 0;
+    const emitted: string[] = [];
+    const s = createSupervisor(
+      [
+        spec("api", {
+          healthIntervalMs: 5,
+          readiness: async () => {
+            probes += 1;
+            return { kind: "ready" };
+          },
+        }),
+      ],
+      ctx(),
+      {
+        readyTimeoutMs: 100,
+        readyIntervalMs: 5,
+        onStatus: (st) => void emitted.push(`${st[0].process}/${st[0].health}`),
+      },
+    );
+    await s.start();
+    const afterStart = emitted.length;
+    const probesAtStart = probes;
+    await vi.waitFor(() => expect(probes).toBeGreaterThan(probesAtStart + 3));
+    expect(emitted.length).toBe(afterStart);
+    await s.stopAll({ graceMs: 5 });
+  });
+
   it("does not revive a service that stopAll took down while a re-probe was in flight", async () => {
     let probes = 0;
     const held: { release?: (r: ReadinessResult) => void } = {};
