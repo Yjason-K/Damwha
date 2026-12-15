@@ -133,7 +133,8 @@ interface Runtime {
   everReady: boolean;
   /**
    * ready 뒤 주기 재프로브. 서비스마다 하나만 돈다 — 두 갈래로 돌면 겹친 프로브가 순서 없이 끝나, 늦게 끝난
-   * 옛 degraded 판정이 그 뒤의 ok 판정을 덮어쓸 수 있다. 이 규칙을 지키는 검사는 아직 없다.
+   * 옛 degraded 판정이 그 뒤의 ok 판정을 덮어쓸 수 있다. 지금은 restartService를 사이에 둔
+   * 프로브가 이 규칙을 깬다(#189-20, supervisor.test.ts의 it.fails).
    */
   healthTimer: NodeJS.Timeout | null;
   budgetTimer: NodeJS.Timeout | null;

@@ -845,6 +845,39 @@ describe("supervisor health monitoring (C2)", () => {
     expect(s.statuses()[0]).toMatchObject({ process: "stopped", health: "unknown" });
   });
 
+  // #189-20: restartService는 재프로브 타이머만 끄고 await 중인 프로브는 못 멈춘다. 그 프로브가 끝나면
+  // rt.result가 새 결과라 가드(`=== null`)를 통과해, 옛 판정을 새 기동에 적고 루프를 하나 더 건다.
+  // 고치면(가드를 `rt.result !== result`로) 이 테스트가 통과로 바뀐다 — 그때 `it.fails`를 `it`으로 바꾼다.
+  it.fails("does not let a re-probe that straddled a restart write onto the new launch (#189-20)", async () => {
+    let probes = 0;
+    const held: { release?: (r: ReadinessResult) => void } = {};
+    const s = createSupervisor(
+      [
+        spec("api", {
+          healthIntervalMs: 5,
+          readiness: () => {
+            probes += 1;
+            if (probes !== 2) return Promise.resolve({ kind: "ready" } as const);
+            return new Promise<ReadinessResult>((r) => {
+              held.release = r;
+            });
+          },
+        }),
+      ],
+      ctx(),
+      { readyTimeoutMs: 100, readyIntervalMs: 5 },
+    );
+    await s.start();
+    await vi.waitFor(() => expect(held.release).toBeDefined());
+    await s.restartService("api");
+    expect(s.statuses()[0]).toMatchObject({ process: "running", health: "ok" });
+
+    held.release!({ kind: "degraded", detail: "옛 기동의 판정" });
+    for (let i = 0; i < 5; i += 1) await Promise.resolve();
+    expect(s.statuses()[0]).toMatchObject({ process: "running", health: "ok" });
+    await s.stopAll({ graceMs: 5 });
+  });
+
   it("records a failing health probe without restarting the service", async () => {
     // 재프로브는 상태만 바꾼다. 여기서 재시작을 걸면 의존이 돌아오지 않는 한 같은 실패를
     // 반복하며 백오프만 태운다 (스펙 §6.8).
