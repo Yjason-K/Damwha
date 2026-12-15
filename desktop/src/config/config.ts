@@ -414,9 +414,10 @@ export function refreshEnv(
     }
     // prepare()가 옮긴 값은 파일이 이긴다고 볼 수 없다. 파일에 없던 키의 기준은 기본값이다.
     if (current[key] !== (baseline[key] ?? defaults[key])) continue;
+    // 기준선은 실제 값이 그대로여도 파일을 따른다 — 기본값과 같은 값을 적은 경우다.
+    baseline[key] = value;
     if (current[key] === value) continue;
     current[key] = value;
-    baseline[key] = value;
     changed.push(key);
   }
 
@@ -429,8 +430,10 @@ export function refreshEnv(
     delete baseline[key];
     const fallback = defaults[key];
     if (fallback !== undefined) {
-      current[key] = fallback;
-      changed.push(key);
+      if (current[key] !== fallback) {
+        current[key] = fallback;
+        changed.push(key);
+      }
       continue;
     }
     delete current[key];

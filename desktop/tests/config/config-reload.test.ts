@@ -490,6 +490,30 @@ describe("createConfigReloader — the device summary language (다국어 스펙
     }
   });
 
+  it("기본값과 같은 값을 적고 지워도 기준선은 파일을 따르고, 실제 값이 안 바뀌면 바뀌었다고 하지 않는다", () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "damwha-reload-"));
+    try {
+      const cfg = loadConfig(dir);
+      const live = launchEnv(cfg, 51234, "ko");
+      const log: string[] = [];
+      const reload = createConfigReloader({
+        load: () => loadConfig(dir),
+        live: () => ({ env: live.env, baseline: live.baseline, defaults: live.defaults, mode: cfg.databaseMode }),
+        log: (l) => void log.push(l),
+      });
+      fs.writeFileSync(path.join(dir, "config.json"), JSON.stringify({ SUMMARY_LANGUAGE: "ko" }));
+      reload();
+      expect(live.baseline.SUMMARY_LANGUAGE).toBe("ko");
+      fs.writeFileSync(path.join(dir, "config.json"), JSON.stringify({}));
+      reload();
+      expect("SUMMARY_LANGUAGE" in live.baseline).toBe(false);
+      expect(live.env.SUMMARY_LANGUAGE).toBe("ko");
+      expect(log.join("\n")).not.toContain("SUMMARY_LANGUAGE");
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
   it("config.json에 사람이 적은 SUMMARY_LANGUAGE가 있으면 그 값이 이긴다", () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "damwha-reload-"));
     try {

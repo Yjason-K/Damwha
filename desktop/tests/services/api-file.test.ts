@@ -229,6 +229,15 @@ describe("createApiFileSync", () => {
       expect(writes).toBe(1);
     });
 
+    it("a stop-time running/ok update does not publish an instance whose write had failed", async () => {
+      // 정지 중간 상태(아직 running/ok)가 removeNow 뒤에 온다 — 게시에 실패해 published가 비어 있어도 그 instance는 퇴역이다.
+      const s = createApiFileSync({ dir, pid: 4242, version: "1.2.3", fs: flakyFs({ n: 1 }), retryMs: 10_000 });
+      await s.update(up, launch);
+      await s.removeNow();
+      await s.update(up, launch);
+      expect(await exists()).toBe(false);
+    });
+
     it("removeNow cancels a pending retry", async () => {
       const s = createApiFileSync({ dir, pid: 4242, version: "1.2.3", fs: flakyFs({ n: 1 }), retryMs: 20 });
       await s.update(up, launch);
