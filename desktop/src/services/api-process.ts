@@ -33,7 +33,7 @@ export type ApiLaunchMode = "dev" | "packaged";
  * - HOST: config.json 한 줄로 LAN에 열리지 않는다.
  * - ALLOWED_ORIGINS·ALLOWED_HOSTS도 여기서 **최종값**을 정한다(spec 2026-10-08 §3.6). 상속 env나 config.json에서 온
  *   값은 남기지 않는다: packaged는 화면 origin `damwha://app` 하나(이슈 122 — 화면이 API를 http로 직접 부른다),
- *   dev는 Vite origin 하나다. ALLOWED_HOSTS는 둘 다 없다.
+ *   dev는 Vite origin 하나다. ALLOWED_HOSTS는 둘 다 빈 값이다.
  *   (dev의 be는 be/.env를 dotenv로 읽지만 dotenv는 이미 있는 env를 덮지 않으므로 ALLOWED_ORIGINS는 이 값이 이긴다.)
  */
 export function apiChildEnv(
@@ -44,12 +44,13 @@ export function apiChildEnv(
 ): Record<string, string> {
   const out: Record<string, string> = { ...nodeChildEnv(env, inherited), HOST: "127.0.0.1" };
   // CLI 연결(spec 2026-10-20 §2.5). 런처가 없으면 be가 연동 API를 404로 닫는다.
-  delete out.DAMWHA_INSTANCE;
-  delete out.DAMWHA_CLI_LAUNCHER;
+  // 지우지 않고 빈 값으로 둔다 — dev의 be는 be/.env를 dotenv로 읽고, dotenv는 env에 **없는** 키만 채우므로 지운 키는
+  // 그 파일 값으로 되살아난다(#189-5). be는 두 키의 빈 값을 "없음"으로 읽는다(ALLOWED_HOSTS 기본값 '', 런처는 truthy 검사).
   out.DAMWHA_INSTANCE = extra.instance;
-  if (extra.cliLauncher !== null) out.DAMWHA_CLI_LAUNCHER = extra.cliLauncher;
-  delete out.ALLOWED_ORIGINS;
-  delete out.ALLOWED_HOSTS;
+  out.DAMWHA_CLI_LAUNCHER = extra.cliLauncher ?? "";
+  out.ALLOWED_HOSTS = "";
+  // 위 보장은 dotenv가 덮어쓰지 않을 때만 선다 — dotenv/config는 이 키가 비어 있지 않으면 ("false"도) be/.env로 덮는다.
+  delete out.DOTENV_CONFIG_OVERRIDE;
   // 공유 서비스 주소(spec 2026-10-09 §2.7). packaged는 be의 기본값(운영 주소)을 쓴다 — 개발자 셸에서
   // 상속된 http://localhost:8787 같은 값이 서명된 앱으로 새지 않게 한다. dev는 be/.env·셸 값을 그대로 둔다.
   if (mode === "packaged") delete out.SHARE_API_URL;

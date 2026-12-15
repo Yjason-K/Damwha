@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   parsePillAnswer,
   pillBounds,
+  PILL_COMPACT,
   pillClamp,
   pillDefaultPosition,
   pillFits,
@@ -43,5 +44,7 @@ describe("pill-view", () => {
     const call = pillRenderCall({ kind: "pill", token: 1, startedAt: 5, stopRetry: 0 }, { stop: '"); x(', open: "o" });
     expect(call).toContain(JSON.stringify('"); x('));
     expect(call).toContain("__damwha_pill_render");
+    // 페이지가 다시 로드돼도 줄어든 폭을 창에서 다시 배우지 않는다 (#189-16).
+    expect(call).toContain(`"compactWidth":${PILL_COMPACT.width}`);
   });
 });

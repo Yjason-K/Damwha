@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { childEnv, llmBaseUrl } from "../../src/config/config";
 import { CAUSES } from "../../src/diagnostics/causes";
 import { exitedDetail } from "../../src/services/supervisor";
-import { launchPython } from "../../src/process/python-launcher";
+import { launchPython, strayDotenvWarning } from "../../src/process/python-launcher";
 import type { LaunchContext } from "../../src/services/types";
 import { fakeChild } from "../fake-child";
 
@@ -306,5 +306,17 @@ describe("launchPython — 프로세스 배선", () => {
       spy.mockRestore();
     }
     expect(kills).toEqual([[4242, "SIGTERM"]]);
+  });
+});
+
+// #189-17: 같은 키는 앱 값이 이기지만, 앱이 넣지 않는 키는 그 파일 값이 그대로 worker 설정이 된다 — 잘못된 값이면
+// worker가 뜨지 못한다. "앱 값이 이깁니다"만 말하면 로그를 읽은 사람이 그 파일을 무해하다고 본다.
+describe("strayDotenvWarning (#189-17)", () => {
+  it("says the file still configures the worker and can stop it from starting", () => {
+    const text = strayDotenvWarning("/U/Damwha/.env");
+    expect(text).toContain("/U/Damwha/.env");
+    expect(text).toMatch(/나머지 worker 설정은 이 파일에서 읽/);
+    expect(text).toMatch(/worker가 시작되지 않을 수 있어요/);
+    expect(text).not.toMatch(/앱이 넣는 값이 이깁니다/);
   });
 });

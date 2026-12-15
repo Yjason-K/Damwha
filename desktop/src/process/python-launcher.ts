@@ -176,3 +176,11 @@ export function launchPython(options: PythonLaunchOptions): LaunchResult {
     },
   };
 }
+
+/**
+ * `<userData>/.env`가 있을 때 남기는 줄 (#189-17). worker의 Settings는 cwd(userData)의 `.env`를 읽는다 — 같은 키는 앱이
+ * 넣는 값이 이기지만, 앱이 넣지 않는 키는 그 파일 값이 그대로 설정이 되고 잘못된 값이면 설정 파싱이 실패한다.
+ */
+export function strayDotenvWarning(file: string): string {
+  return `${file}가 있어요 — 앱이 지정한 설정이 우선하지만, 나머지 worker 설정은 이 파일에서 읽습니다. 잘못된 값이 있으면 worker가 시작되지 않을 수 있어요. 앱은 이 파일을 만들지 않으니 직접 둔 것이 아니라면 지워도 됩니다.`;
+}
