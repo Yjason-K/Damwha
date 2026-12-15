@@ -42,6 +42,7 @@ import {
   NOTE_FLUSH_TIMEOUT_MS,
   runCloseFlow,
   runEach,
+  type Analysing,
   type QuitNotice,
 } from "./app/quit-flow";
 import { stopWorkerProcess } from "./services/worker-shutdown";
@@ -353,7 +354,7 @@ const lifecycle = createServiceLifecycle<BrowserWindow, Supervisor, LaunchPrep, 
   },
   freePort: () => freePort(),
   launchContext: (cfg, resolved, port, { userData, dirs, python, ffmpeg }) => {
-    const { env, baseline } = launchEnv(cfg, port, pickUiLanguage(app.getPreferredSystemLanguages()));
+    const { env, baseline, defaults } = launchEnv(cfg, port, pickUiLanguage(app.getPreferredSystemLanguages()));
 
     const ctx: Omit<LaunchContext, "signal"> = {
       repoRoot: resolved,
@@ -367,7 +368,7 @@ const lifecycle = createServiceLifecycle<BrowserWindow, Supervisor, LaunchPrep, 
       searchDirs: dirs,
       logFile: logPathOf,
     };
-    return { ctx, baseline };
+    return { ctx, baseline, defaults };
   },
   rotateLogs: () => {
     for (const id of ["supervisor", "api", "worker", "embed", "postgres"] as const) {
@@ -772,7 +773,7 @@ function ownWorkerHandle() {
  *
  * 판정 자체는 services/worker-discovery.ts의 hasOnceChild에 있다. 여기 남는 것은 ps 왕복뿐이다.
  */
-async function isAnalysing(): Promise<boolean> {
+async function isAnalysing(): Promise<Analysing> {
   const pid = ownWorkerHandle()?.pid;
   if (pid === undefined) return false;
   try {
@@ -781,8 +782,8 @@ async function isAnalysing(): Promise<boolean> {
     const { stdout } = await execFileAsync("/bin/ps", ["-axo", "pid,command"], { timeout: 2_000 });
     return hasOnceChild(stdout, tree);
   } catch {
-    // 판정 도구가 실패하면 "아니오"로 본다 — 확인을 못 띄우는 것이 종료를 막는 것보다 낫다(#192).
-    return false;
+    // 모른다 — "아니오"로 보면 분석 중에 확인 없이 끈다(#192). 묻는 쪽(quit-flow)이 모름을 따로 말한다.
+    return "unknown";
   }
 }
 
@@ -1367,7 +1368,9 @@ const reloadConfig = createConfigReloader({
   load: () => loadConfig(app.getPath("userData")),
   live: () => {
     const launchCtx = lifecycle.launchContext();
-    return launchCtx === null ? null : { env: launchCtx.ctx.env, baseline: launchCtx.baseline, mode: launchCtx.mode };
+    return launchCtx === null
+      ? null
+      : { env: launchCtx.ctx.env, baseline: launchCtx.baseline, defaults: launchCtx.defaults, mode: launchCtx.mode };
   },
   log: appendSupervisorLog,
 });

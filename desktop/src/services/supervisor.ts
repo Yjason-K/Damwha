@@ -206,6 +206,9 @@ export function createSupervisor(
 
   const set = (id: ServiceId, patch: Partial<ServiceStatus>) => {
     const rt = runtimes.get(id)!;
+    // 바뀐 것이 없으면 알리지 않는다(#192) — 건강 재프로브가 같은 상태를 주기마다 다시 set한다.
+    // 값은 전부 원시값이라 키별 ===로 충분하다. `detail: undefined`처럼 지우는 패치도 같은 비교로 걸러진다.
+    if ((Object.keys(patch) as (keyof ServiceStatus)[]).every((k) => rt.status[k] === patch[k])) return;
     rt.status = { ...rt.status, ...patch };
     emit();
   };

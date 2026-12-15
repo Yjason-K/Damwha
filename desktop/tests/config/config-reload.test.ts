@@ -26,7 +26,7 @@ function harness(live: { env: ApiEnv; baseline: ApiEnv } | null, liveMode: Datab
       loads += 1;
       return next;
     },
-    live: () => (live === null ? null : { env: live.env, baseline: live.baseline, mode: liveMode }),
+    live: () => (live === null ? null : { env: live.env, baseline: live.baseline, defaults: {}, mode: liveMode }),
     log: (line) => void log.push(line),
   });
   return {
@@ -358,7 +358,7 @@ describe("createConfigReloader — the LLM address this run chose (Phase 4 스�
       const log: string[] = [];
       const reload = createConfigReloader({
         load: () => loadConfig(dir),
-        live: () => ({ env: live.env, baseline: live.baseline, mode: cfg.databaseMode }),
+        live: () => ({ env: live.env, baseline: live.baseline, defaults: live.defaults, mode: cfg.databaseMode }),
         log: (line) => void log.push(line),
       });
       reload();
@@ -401,7 +401,7 @@ describe("createConfigReloader — HF_TOKEN never enters the run env (스펙 202
       const log: string[] = [];
       const reload = createConfigReloader({
         load: () => loadConfig(dir),
-        live: () => ({ env: live.env, baseline: live.baseline, mode: cfg.databaseMode }),
+        live: () => ({ env: live.env, baseline: live.baseline, defaults: live.defaults, mode: cfg.databaseMode }),
         log: (line) => void log.push(line),
       });
 
@@ -433,11 +433,82 @@ describe("createConfigReloader — the device summary language (다국어 스펙
 
       const reload = createConfigReloader({
         load: () => loadConfig(dir),
-        live: () => ({ env: live.env, baseline: live.baseline, mode: cfg.databaseMode }),
+        live: () => ({ env: live.env, baseline: live.baseline, defaults: live.defaults, mode: cfg.databaseMode }),
         log: () => {},
       });
       reload();
       expect(live.env.SUMMARY_LANGUAGE).toBe("en");
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  // #192: 기본값을 env에만 얹으면 재적용이 "파일 값"과 "기본값"을 가르지 못한다 — 새로 적은 값은 얹지 못하고,
+  // 지운 값은 기본값으로 돌아가지 않고 키째 사라졌다. 둘 다 앱을 다시 켜야 풀렸다.
+  const reloaderFor = (dir: string, device: "ko" | "en") => {
+    const cfg = loadConfig(dir);
+    const live = launchEnv(cfg, 51234, device);
+    const reload = createConfigReloader({
+      load: () => loadConfig(dir),
+      live: () => ({ env: live.env, baseline: live.baseline, defaults: live.defaults, mode: cfg.databaseMode }),
+      log: () => {},
+    });
+    return { live, reload };
+  };
+
+  it("기본값으로 뜬 뒤 config.json에 새로 적은 SUMMARY_LANGUAGE를 재시도가 얹는다", () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "damwha-reload-"));
+    try {
+      const { live, reload } = reloaderFor(dir, "en");
+      expect(live.env.SUMMARY_LANGUAGE).toBe("en");
+      fs.writeFileSync(path.join(dir, "config.json"), JSON.stringify({ SUMMARY_LANGUAGE: "transcript" }));
+      reload();
+      expect(live.env.SUMMARY_LANGUAGE).toBe("transcript");
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("config.json에서 SUMMARY_LANGUAGE를 지우면 재시도가 키를 지우지 않고 기기 기본값으로 돌린다", () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "damwha-reload-"));
+    try {
+      fs.writeFileSync(path.join(dir, "config.json"), JSON.stringify({ SUMMARY_LANGUAGE: "transcript" }));
+      const { live, reload } = reloaderFor(dir, "ko");
+      expect(live.env.SUMMARY_LANGUAGE).toBe("transcript");
+      fs.writeFileSync(path.join(dir, "config.json"), JSON.stringify({}));
+      reload();
+      expect(live.env.SUMMARY_LANGUAGE).toBe("ko");
+      // 한 번 더 적고 지워도 같은 규칙이다 — 기준선이 같이 움직인다.
+      fs.writeFileSync(path.join(dir, "config.json"), JSON.stringify({ SUMMARY_LANGUAGE: "en" }));
+      reload();
+      expect(live.env.SUMMARY_LANGUAGE).toBe("en");
+      fs.writeFileSync(path.join(dir, "config.json"), JSON.stringify({}));
+      reload();
+      expect(live.env.SUMMARY_LANGUAGE).toBe("ko");
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("기본값과 같은 값을 적고 지워도 기준선은 파일을 따르고, 실제 값이 안 바뀌면 바뀌었다고 하지 않는다", () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "damwha-reload-"));
+    try {
+      const cfg = loadConfig(dir);
+      const live = launchEnv(cfg, 51234, "ko");
+      const log: string[] = [];
+      const reload = createConfigReloader({
+        load: () => loadConfig(dir),
+        live: () => ({ env: live.env, baseline: live.baseline, defaults: live.defaults, mode: cfg.databaseMode }),
+        log: (l) => void log.push(l),
+      });
+      fs.writeFileSync(path.join(dir, "config.json"), JSON.stringify({ SUMMARY_LANGUAGE: "ko" }));
+      reload();
+      expect(live.baseline.SUMMARY_LANGUAGE).toBe("ko");
+      fs.writeFileSync(path.join(dir, "config.json"), JSON.stringify({}));
+      reload();
+      expect("SUMMARY_LANGUAGE" in live.baseline).toBe(false);
+      expect(live.env.SUMMARY_LANGUAGE).toBe("ko");
+      expect(log.join("\n")).not.toContain("SUMMARY_LANGUAGE");
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
     }

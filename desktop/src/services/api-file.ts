@@ -69,6 +69,9 @@ export interface ApiLaunchInfo {
  *
  * - degraded(DB 끊김)는 프로세스가 살아 있으므로 파일을 둔다. 처음부터 degraded인 서버는 CLI가 받을 수 없다.
  * - status-feed.ts의 feedApiFile은 await하지 않아 호출이 겹친다 — 아래 chain이 그 때문에 있다.
+ * - 쓰기에 실패하면 `retryMs` 뒤 **스스로** 다시 판정한다(#192). 감독자는 바뀐 것이 없으면 상태를 다시 내보내지
+ *   않으므로 다음 갱신을 기다리면 건강한 API가 영영 파일 없이 남는다. 다시 판정할 때는 그사이 받은 마지막 상태를
+ *   쓴다 — 실패 때의 상태를 그대로 쓰면 그사이 내려간 API의 파일을 쓴다.
  */
 export function createApiFileSync(opts: {
   dir: string;
@@ -76,8 +79,16 @@ export function createApiFileSync(opts: {
   version: string;
   fs?: ApiFileFs;
   log?: (line: string) => void;
+  retryMs?: number;
 }) {
+  const retryMs = opts.retryMs ?? 5_000;
   let published: string | null = null;
+  let latest: { api: { process: ProcessState; health: HealthState }; launch: ApiLaunchInfo | null } | null = null;
+  let retryTimer: NodeJS.Timeout | null = null;
+  const cancelRetry = () => {
+    if (retryTimer !== null) clearTimeout(retryTimer);
+    retryTimer = null;
+  };
   // removeNow가 내린 instance. 정지 중간 상태(아직 running/ok)가 같은 instance를 다시 쓰지 못하게 한다.
   let retired: string | null = null;
   let chain: Promise<void> = Promise.resolve();
@@ -92,12 +103,13 @@ export function createApiFileSync(opts: {
     await removeApiFileIfOwned(opts.dir, instance, opts.fs).catch((err) => fail("삭제", err));
   };
 
-  return {
+  const sync = {
     update(
       api: { process: ProcessState; health: HealthState } | undefined,
       launch: ApiLaunchInfo | null,
     ): Promise<void> {
       if (api === undefined) return Promise.resolve();
+      latest = { api, launch };
       return enqueue(async () => {
         if (api.process === "running" && api.health === "ok") {
           // 감독자는 정지 때 result를 먼저 비우므로 launch 없는 갱신이 정상으로 온다.
@@ -113,6 +125,12 @@ export function createApiFileSync(opts: {
             // instance를 가져올 때까지 CLI가 이 API를 못 찾는다.
             published = null;
             fail("쓰기", err);
+            if (retryTimer !== null) return;
+            retryTimer = setTimeout(() => {
+              retryTimer = null;
+              if (latest !== null) void sync.update(latest.api, latest.launch);
+            }, retryMs);
+            retryTimer.unref?.();
           });
         } else if ((api.process === "stopped" || api.process === "failed") && published !== null) {
           const mine = published;
@@ -123,13 +141,19 @@ export function createApiFileSync(opts: {
     },
     /** 종료 경로용. */
     removeNow(): Promise<void> {
+      // 부른 순간 본 instance다 — 큐에서 기다리는 동안 뒤에 들어온 새 기동의 instance로 바뀌면 그것을 퇴역시킨다.
+      const seen = latest?.launch?.instance ?? null;
       return enqueue(async () => {
+        // 큐 안에서 끈다 — 앞서 들어간 쓰기가 이 호출 뒤에 실패하며 재시도를 예약할 수 있다. 그 쓰기는 published를
+        // 비웠으므로, 퇴역은 부른 순간 본 instance에도 건다. 안 그러면 정지 중 갱신이 파일을 되살린다.
+        cancelRetry();
+        retired = published ?? seen;
         if (published === null) return;
         const mine = published;
         published = null;
-        retired = mine;
         await takeDown(mine);
       });
     },
   };
+  return sync;
 }

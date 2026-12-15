@@ -45,10 +45,10 @@ export interface ConfigReloadDeps {
   /** config.json을 다시 읽는다 (main.ts: loadConfig(app.getPath("userData"))). */
   load(): LoadedConfig;
   /**
-   * 살아 있는 감독자의 env와, 그것을 만든 파일 값(baseline — DB 키를 뺀 것), 그리고 감독자를 만들 때 정한 DB 모드.
-   * 감독자가 아직 없으면 null.
+   * 살아 있는 감독자의 env와, 그것을 만든 파일 값(baseline — DB 키를 뺀 것), 파일에 없을 때의 기본값(defaults,
+   * launchEnv), 그리고 감독자를 만들 때 정한 DB 모드. 감독자가 아직 없으면 null.
    */
-  live(): { env: ApiEnv; baseline: ApiEnv; mode: DatabaseMode } | null;
+  live(): { env: ApiEnv; baseline: ApiEnv; defaults: ApiEnv; mode: DatabaseMode } | null;
   log(line: string): void;
 }
 
@@ -95,6 +95,7 @@ export function createConfigReloader(deps: ConfigReloadDeps): () => ConfigReload
       live.baseline,
       withoutDbKeys(cfg.env),
       RESTART_ONLY_KEYS,
+      live.defaults,
     );
     // 갱신·삭제는 되풀이될 수 없다(baseline이 같이 움직인다). 그래서 여기는 디듀프하지 않는다 —
     // 이 줄이 한 번 더 보인다면 파일이 실제로 또 바뀐 것이다.
