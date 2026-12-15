@@ -211,8 +211,9 @@ export function createMeetingDetection(deps: DetectionDeps) {
     if (g !== gen) return;
     settleCancel = null;
     if (!deps.ready()) {
-      // reevaluate가 다시 잰다.
+      // reevaluate가 다시 잰다. 늘어난 간격은 내려간 렌더러의 것이라 물려주지 않는다.
       phase = "idle";
+      snapshotMisses = 0;
       return;
     }
     let snap: RecordingSnapshot | "timeout" | "gone";

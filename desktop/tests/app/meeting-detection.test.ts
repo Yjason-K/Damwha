@@ -138,6 +138,21 @@ describe("카드 띄우기", () => {
     expect(s.last()?.kind).toBe("prompt");
   });
 
+  // 늘어난 간격은 그 렌더러의 것이다 — 렌더러가 내려갔다 다시 붙으면 처음처럼 2초 뒤 묻는다.
+  it("렌더러가 내려갔다 다시 붙으면 늘어난 간격을 물려받지 않는다", async () => {
+    const s = setup();
+    s.h.snap = async () => "timeout";
+    s.input(ZOOM);
+    await s.advance(5 * 60_000);
+    s.h.ready = false;
+    await s.advance(60_000);
+    s.h.ready = true;
+    s.h.snap = async () => idleSnap;
+    s.md.reevaluate();
+    await s.advance(2000);
+    expect(s.last()?.kind).toBe("prompt");
+  });
+
   it("늦은 스냅숏 사이에 마이크가 내려가면 다시 묻지 않는다", async () => {
     const s = setup();
     s.h.snap = async () => "timeout";
