@@ -11,8 +11,35 @@ import { EMBED_WRITER, MODEL_READINESS_KEY, STALL_MS } from "../../src/services/
 import { APP_ORIGIN } from "../../src/windows/origin";
 import { parseReleaseTag } from "../../src/update/release-check";
 import { releaseTagFor } from "../../scripts/lib/release-tag.mjs";
-import { readSrc, stripComments } from "../structure/source";
+import ts from "typescript";
+import { readSrc } from "../structure/source";
 import { extractOne, readPeer } from "./peer";
+
+/**
+ * main.ts createWindow의 `new BrowserWindow({…})`에 적힌 minWidth. 숫자 리터럴만 받는다 — 상수·식이면 소스로는
+ * 값을 모르므로 던진다.
+ */
+function mainWindowMinWidth(): number {
+  const sf = ts.createSourceFile("main.ts", readSrc("main.ts"), ts.ScriptTarget.Latest, true);
+  const fn = sf.statements.find((s): s is ts.FunctionDeclaration => ts.isFunctionDeclaration(s) && s.name?.text === "createWindow");
+  if (fn?.body === undefined) throw new Error("main.ts에 createWindow가 없다");
+  const news: ts.NewExpression[] = [];
+  const visit = (n: ts.Node) => {
+    if (ts.isNewExpression(n) && ts.isIdentifier(n.expression) && n.expression.text === "BrowserWindow") news.push(n);
+    ts.forEachChild(n, visit);
+  };
+  visit(fn.body);
+  if (news.length !== 1) throw new Error(`createWindow의 new BrowserWindow가 ${news.length}개다`);
+  const opts = news[0].arguments?.[0];
+  if (opts === undefined || !ts.isObjectLiteralExpression(opts)) throw new Error("메인 창 옵션이 객체 리터럴이 아니다");
+  // 펼친 객체가 뒤에서 minWidth를 덮을 수 있다 — 소스로 값을 읽으려면 옵션이 펼침 없이 적혀 있어야 한다.
+  if (opts.properties.some(ts.isSpreadAssignment)) throw new Error("메인 창 옵션에 펼침(...)이 있다");
+  const props = opts.properties.filter((p) => p.name !== undefined && ts.isIdentifier(p.name) && p.name.text === "minWidth");
+  if (props.length !== 1) throw new Error(`메인 창 옵션의 minWidth가 ${props.length}개다`);
+  const p = props[0];
+  if (!ts.isPropertyAssignment(p) || !ts.isNumericLiteral(p.initializer)) throw new Error("메인 창 minWidth가 숫자 리터럴이 아니다");
+  return Number(p.initializer.text);
+}
 
 const num = (s: string) => Number(s.replace(/_/g, ""));
 /** TS `export const NAME[: T] = "값";`(따옴표 종류 무관, 뒤에 연산이 붙으면 매치하지 않는다)의 문자열 값. */
@@ -117,7 +144,6 @@ describe("be·fe·cli·빌드 설정과 맞춰야 하는 값", () => {
   // 창이 AppShell보다 좁아지면 창 안에 가로 스크롤이 생긴다. main.ts는 electron을 값으로 import해 소스 글자로 읽는다.
   it("main window minWidth equals the fe AppShell min-w", () => {
     const fe = extractOne(readPeer("fe/src/app/app-shell.tsx"), /\bmin-w-\[(\d+)px\]/, "AppShell min-w");
-    const desktop = extractOne(stripComments(readSrc("main.ts")), /\bminWidth:\s*(\d+)/, "main.ts minWidth");
-    expect(Number(desktop)).toBe(Number(fe));
+    expect(mainWindowMinWidth()).toBe(Number(fe));
   });
 });

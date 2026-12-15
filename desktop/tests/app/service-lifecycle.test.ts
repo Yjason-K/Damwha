@@ -345,14 +345,18 @@ describe("createServiceLifecycle", () => {
 
   // 종료 회수 B층은 핸들도 감독자 상태도 보지 않아야 A층이 놓친 것을 찾는다 — 롤백이 대상까지 지우면 B층이 건너뛰어져 자식이 샌다.
   it("a rolled-back supervisor start still leaves the quit reap target", async () => {
-    const t = setup();
+    const trees = [
+      { root: "/repo", python: "/repo/be/worker/.venv/bin/python" },
+      { root: "/bundle", python: "/bundle/python/bin/python3.12" },
+    ];
+    const t = setup({ knownTrees: vi.fn(() => trees.map((tree) => ({ ...tree }))) });
     t.sup.sup.start.mockImplementationOnce(async () => {
       throw new Error("prepare failed");
     });
     await t.life.start();
     expect(t.life.supervisor()).toBeNull();
     await t.life.stopServices();
-    expect((t.host.stopAndReap as ReturnType<typeof vi.fn>).mock.calls[0][1]).toEqual({ runId: "run-1", trees: [] });
+    expect((t.host.stopAndReap as ReturnType<typeof vi.fn>).mock.calls[0][1]).toEqual({ runId: "run-1", trees });
   });
 
   it("resetRetries clears a pending retry", async () => {

@@ -56,7 +56,7 @@ describe("restartStopFailed", () => {
       ...Object.values(hints),
     ];
     expect(texts.length).toBeGreaterThanOrEqual(4);
-    for (const t of texts) expect(t).not.toMatch(/다시 (시도|시작|눌러)/);
+    for (const t of texts) expect(t).not.toMatch(/다시 ?(시도|시작|눌러)|재시도|재시작/);
   });
 });
 

@@ -124,10 +124,40 @@ describe("main.ts wiring", () => {
     const setName = callsOf("app", "setName");
     expect(setName).toHaveLength(1);
     expect(setName[0].arguments.map((a) => a.getText(mainSf))).toEqual(['"Damwha"']);
-    expect(ts.isExpressionStatement(setName[0].parent) && setName[0].parent.parent === mainSf).toBe(true);
-    const readers = [...callsOf("app", "getPath"), ...callsOf("app", "requestSingleInstanceLock")];
-    expect(readers.length).toBeGreaterThan(0);
-    for (const r of readers) expect(r.getStart(mainSf)).toBeGreaterThan(setName[0].getStart(mainSf));
+    const setNameStmt = setName[0].parent;
+    expect(ts.isExpressionStatement(setNameStmt) && setNameStmt.parent === mainSf).toBe(true);
+    const at = setName[0].getStart(mainSf);
+
+    const lock = callsOf("app", "requestSingleInstanceLock");
+    expect(lock).toHaveLength(1);
+    expect(lock[0].getStart(mainSf)).toBeGreaterThan(at);
+    for (const r of callsOf("app", "getPath")) expect(r.getStart(mainSf)).toBeGreaterThan(at);
+
+    // logPathOf처럼 app.getPath를 부르는 함수도 userData를 읽는다 — 그런 함수 이름을 끝까지 모은다.
+    const readers = new Set<string>();
+    const decls = mainSf.statements.filter((st): st is ts.FunctionDeclaration => ts.isFunctionDeclaration(st) && st.name !== undefined);
+    const readsUserData = (n: ts.Node) =>
+      findAll(n, (c) =>
+        isCallOf("app", "getPath")(c) ||
+        isCallOf("app", "requestSingleInstanceLock")(c) ||
+        (ts.isCallExpression(c) && ts.isIdentifier(c.expression) && readers.has(c.expression.text)) ||
+        (ts.isIdentifier(c) && readers.has(c.text)),
+      ).length > 0;
+    for (let grew = true; grew; ) {
+      grew = false;
+      for (const d of decls) {
+        if (!readers.has(d.name!.text) && d.body !== undefined && readsUserData(d.body)) {
+          readers.add(d.name!.text);
+          grew = true;
+        }
+      }
+    }
+    expect(readers.has("logPathOf")).toBe(true);
+    // setName 앞의 최상위 문(import와, 끌어올려지기만 하고 돌지 않는 함수 선언은 뺀다)은 그 무엇도 부르거나 넘기지 않는다.
+    const before = mainSf.statements.slice(0, mainSf.statements.indexOf(setNameStmt as ts.Statement));
+    const offenders = before
+      .filter((st) => !ts.isImportDeclaration(st) && !ts.isFunctionDeclaration(st) && readsUserData(st)).map((st) => st.getText(mainSf));
+    expect(offenders).toEqual([]);
   });
 
   // 종료·창 닫기의 catch 경로에서도 불린다 — 디스크가 차거나 권한이 없을 때 던지면 그 경로가 끊긴다.
@@ -139,16 +169,33 @@ describe("main.ts wiring", () => {
     if (!ts.isTryStatement(t)) return;
     expect(t.catchClause).toBeDefined();
     expect(t.finallyBlock).toBeUndefined();
-    expect(findAll(t.catchClause!.block, ts.isThrowStatement)).toEqual([]);
+    // 비어 있어야 한다(주석은 된다) — 무엇이든 두면 그것이 다시 던질 수 있다.
+    expect(t.catchClause!.block.statements).toHaveLength(0);
   });
 
   // before-quit이 아니다 — 종료 확인에서 "취소"하면 앱은 계속 사는데, 타이머가 죽어 있으면 자동 확인이 영영 돌지 않는다.
   it("the update timer is disposed only in the quit coordinator's cleanup", () => {
     const calls = callsOf("updates", "dispose");
     expect(calls).toHaveLength(1);
-    let fn: ts.Node = calls[0];
-    while (!ts.isArrowFunction(fn) && !ts.isFunctionExpression(fn)) fn = fn.parent;
-    expect(ts.isPropertyAssignment(fn.parent) && fn.parent.name.getText(mainSf)).toBe("cleanup");
+    // 조건 없이 도는 문이어야 한다 — cleanup 본문 블록의 직속 문.
+    const stmt = calls[0].parent;
+    expect(ts.isExpressionStatement(stmt)).toBe(true);
+    const block = stmt.parent;
+    expect(ts.isBlock(block)).toBe(true);
+    const fn = block.parent;
+    expect(ts.isArrowFunction(fn) || ts.isFunctionExpression(fn)).toBe(true);
+    const prop = fn.parent;
+    expect(ts.isPropertyAssignment(prop) && prop.name.getText(mainSf)).toBe("cleanup");
+    // 그 cleanup은 createQuitCoordinator에 넘기는 deps 객체의 것이다.
+    const deps = prop.parent;
+    const call = deps.parent;
+    expect(
+      ts.isObjectLiteralExpression(deps) &&
+        ts.isCallExpression(call) &&
+        ts.isIdentifier(call.expression) &&
+        call.expression.text === "createQuitCoordinator" &&
+        call.arguments[0] === deps,
+    ).toBe(true);
   });
 
   // "취소"면 다음 ⌘W가 다시 물어야 하고, 창을 실제로 닫았으면 ⌘Q가 먹어야 한다 — 래치는 종료 흐름과 공유라
@@ -160,6 +207,8 @@ describe("main.ts wiring", () => {
     expect(ts.isExpressionStatement(stmt)).toBe(true);
     const block = stmt.parent;
     expect(ts.isBlock(block)).toBe(true);
+    // 첫 문이어야 한다 — 앞에 return·if가 오면 그 경로에서 래치가 풀리지 않는다.
+    expect(ts.isBlock(block) && block.statements[0]).toBe(stmt);
     const fn = block.parent;
     expect(ts.isArrowFunction(fn)).toBe(true);
     const call = fn.parent;
@@ -171,14 +220,17 @@ describe("main.ts wiring", () => {
   // 로드 중에 들어온 상태 갱신이 방금 붙인 앱 화면을 준비 화면으로 되돌리지 않게 — 래치를 loadURL 바로 앞에 건다.
   it("reattachWindow calls beginAttach right before loadURL and finishAttach right after", () => {
     const stmts = functionDecl("reattachWindow").body!.statements;
-    const has = (s: ts.Statement | undefined, obj: string, method: string) =>
-      s !== undefined && findAll(s, isCallOf(obj, method)).length > 0;
+    const argsOf = (c: ts.CallExpression) => c.arguments.map((a) => a.getText(mainSf));
     const i = stmts.findIndex((s) => ts.isExpressionStatement(s) && isCallOf("mainWindow", "beginAttach")(s.expression));
     expect(i).toBeGreaterThanOrEqual(0);
+    expect(argsOf((stmts[i] as ts.ExpressionStatement).expression as ts.CallExpression)).toEqual(["target"]);
     const load = stmts[i + 1];
     expect(ts.isExpressionStatement(load) && ts.isAwaitExpression(load.expression) && isCallOf("target", "loadURL")(load.expression.expression)).toBe(true);
-    expect(has(stmts[i + 2], "mainWindow", "finishAttach")).toBe(true);
+    // 바로 다음 문이 `if (mainWindow.finishAttach(target))` 그대로다 — 앞에 다른 조건을 &&로 붙이면 그 경로에서 래치가 안 풀린다.
+    const done = stmts[i + 2];
+    expect(ts.isIfStatement(done) && isCallOf("mainWindow", "finishAttach")(done.expression) && argsOf(done.expression)).toEqual(["target"]);
     expect(callsOf("mainWindow", "beginAttach")).toHaveLength(1);
+    expect(callsOf("mainWindow", "finishAttach")).toHaveLength(1);
   });
 
   // window-flow는 onFailure의 거부를 삼키지 않는다 — .catch가 없으면 이중 실패가 main의 unhandled rejection이 되고 로그도 사라진다.
@@ -188,6 +240,13 @@ describe("main.ts wiring", () => {
     for (const c of calls) {
       const access = c.parent;
       expect(ts.isPropertyAccessExpression(access) && access.name.text === "catch" && ts.isCallExpression(access.parent)).toBe(true);
+      // 거부 처리기는 사유를 supervisor.log에 남긴다 — 빈 .catch()·`() => {}`는 거부를 조용히 버린다.
+      const handler = (access.parent as ts.CallExpression).arguments[0];
+      expect(handler !== undefined && (ts.isArrowFunction(handler) || ts.isFunctionExpression(handler))).toBe(true);
+      if (handler === undefined || !(ts.isArrowFunction(handler) || ts.isFunctionExpression(handler))) continue;
+      expect(handler.parameters.length).toBeGreaterThan(0);
+      const logs = findAll(handler.body, (n) => ts.isCallExpression(n) && ts.isIdentifier(n.expression) && n.expression.text === "appendSupervisorLog");
+      expect(logs.length).toBeGreaterThan(0);
     }
   });
 

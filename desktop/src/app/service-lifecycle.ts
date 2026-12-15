@@ -113,7 +113,7 @@ export function createServiceLifecycle<W, S extends LifecycleSupervisor, P, A>(
   let launchCtx: { ctx: LaunchCtx; baseline: ApiEnv; mode: DatabaseMode } | null = null;
   /**
    * 종료 회수(B층, app/reap-on-quit.ts)가 볼 이번 실행의 run-id와 트리. createSupervisorFor가 트리를 계산하는 자리 —
-   * 어떤 자식보다 먼저 — 에서 채운다.
+   * 어떤 자식보다 먼저 — 에서 채운다. launchCtx·supervisor와 수명을 같이하지 않는 것이 요점이다:
    * B층은 핸들도 감독자 상태도 보지 않아야 A층이 놓친 것을 찾는다. 재시도가 다시 채우면 최신 것이 이긴다(run-id는
    * 실행 내내 같고, 자식을 띄우는 자기 트리도 같다). null이면 — 감독자를 세우기 전에 종료했으면 —
    * 이번 실행의 자식이 있을 수 없어 B층을 건너뛴다.
