@@ -87,15 +87,15 @@ describe("permissionRequestGranted / permissionCheckGranted — 요청한 프레
   });
 
   it("denies a foreign iframe inside an allowed page", () => {
-    expect(permissionRequestGranted("media", page, { isMainFrame: false, requestingUrl: "https://evil.example/x" }, allowed)).toBe(false);
+    expect(permissionRequestGranted("media", page, { isMainFrame: false, requestingUrl: "https://evil.example/x", mediaTypes: ["audio"] }, allowed)).toBe(false);
   });
 
   it("denies when the requesting URL disagrees with the page even if it claims the main frame", () => {
-    expect(permissionRequestGranted("media", page, { isMainFrame: true, requestingUrl: "https://evil.example/" }, allowed)).toBe(false);
+    expect(permissionRequestGranted("media", page, { isMainFrame: true, requestingUrl: "https://evil.example/", mediaTypes: ["audio"] }, allowed)).toBe(false);
   });
 
   it("still denies a page that is not allowed, whatever the frame says", () => {
-    expect(permissionRequestGranted("media", "https://evil.example/", { isMainFrame: true, requestingUrl: page }, allowed)).toBe(false);
+    expect(permissionRequestGranted("media", "https://evil.example/", { isMainFrame: true, requestingUrl: page, mediaTypes: ["audio"] }, allowed)).toBe(false);
   });
 
   it("check: falls back to the page URL for an empty origin only on the main frame", () => {
@@ -118,7 +118,7 @@ describe("permissionRequestGranted / permissionCheckGranted — 요청한 프레
   });
 
   it("check: agrees with the request rule — an allowed frame inside a foreign page is denied", () => {
-    const frame = { isMainFrame: false, requestingUrl: page };
+    const frame = { isMainFrame: false, requestingUrl: page, mediaTypes: ["audio" as const] };
     expect(permissionCheckGranted("media", "damwha://app/", "https://evil.example/", frame, allowed)).toBe(false);
     expect(permissionRequestGranted("media", "https://evil.example/", frame, allowed)).toBe(false);
   });
