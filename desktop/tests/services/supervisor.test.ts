@@ -845,10 +845,9 @@ describe("supervisor health monitoring (C2)", () => {
     expect(s.statuses()[0]).toMatchObject({ process: "stopped", health: "unknown" });
   });
 
-  // #189-20: restartService는 재프로브 타이머만 끄고 await 중인 프로브는 못 멈춘다. 그 프로브가 끝나면
-  // rt.result가 새 결과라 가드(`=== null`)를 통과해, 옛 판정을 새 기동에 적고 루프를 하나 더 건다.
-  // 고치면(가드를 `rt.result !== result`로) 이 테스트가 통과로 바뀐다 — 그때 `it.fails`를 `it`으로 바꾼다.
-  it.fails("does not let a re-probe that straddled a restart write onto the new launch (#189-20)", async () => {
+  // #189-4: restartService는 재프로브 타이머를 끄지만 await 중인 프로브는 못 멈춘다. 그 프로브가 끝나 옛 판정을
+  // 새 기동에 적고 루프를 하나 더 걸면 안 된다.
+  it("does not let a re-probe that straddled a restart write onto the new launch", async () => {
     let probes = 0;
     const held: { release?: (r: ReadinessResult) => void } = {};
     const s = createSupervisor(
@@ -875,6 +874,40 @@ describe("supervisor health monitoring (C2)", () => {
     held.release!({ kind: "degraded", detail: "옛 기동의 판정" });
     for (let i = 0; i < 5; i += 1) await Promise.resolve();
     expect(s.statuses()[0]).toMatchObject({ process: "running", health: "ok" });
+    await s.stopAll({ graceMs: 5 });
+  });
+
+  // #189-4: 정지 실패 분기는 **같은** result를 되돌려 놓는다 — 인스턴스 대조로는 옛 프로브를 못 거른다.
+  // 그 프로브의 ready가 restartStopFailed 안내를 지우면 사람은 왜 재시작이 안 됐는지 모른다.
+  it("does not let a re-probe that straddled a refused restart erase the stop-failure notice", async () => {
+    let probes = 0;
+    const held: { release?: (r: ReadinessResult) => void } = {};
+    const s = createSupervisor(
+      [
+        spec("api", {
+          healthIntervalMs: 5,
+          stop: async () => ({ stopped: false, leaked: [] }),
+          readiness: () => {
+            probes += 1;
+            if (probes !== 2) return Promise.resolve({ kind: "ready" } as const);
+            return new Promise<ReadinessResult>((r) => {
+              held.release = r;
+            });
+          },
+        }),
+      ],
+      ctx(),
+      { readyTimeoutMs: 100, readyIntervalMs: 5 },
+    );
+    await s.start();
+    await vi.waitFor(() => expect(held.release).toBeDefined());
+    await s.restartService("api");
+    const notice = s.statuses()[0].detail;
+    expect(notice).toContain(CAUSES.restartStopFailed.text("api"));
+
+    held.release!({ kind: "ready" });
+    for (let i = 0; i < 5; i += 1) await Promise.resolve();
+    expect(s.statuses()[0].detail).toBe(notice);
     await s.stopAll({ graceMs: 5 });
   });
 
