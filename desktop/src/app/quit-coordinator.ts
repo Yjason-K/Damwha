@@ -128,6 +128,7 @@ export function createQuitCoordinator(deps: QuitCoordinatorDeps): QuitCoordinato
           // 올려 둔 채로 두면 사용자가 앱을 영영 끌 수 없다. 흐름이 실제로 종료로 끝났으면
           // quitAllowed가 이미 올라가 있어 이 하강은 판정에 닿지 못한다.
           flows.quit.settle();
+          // 녹음 확인에서 "취소"하면 다음 ⌘Q가 앞서 요청한 되돌리기로 이어지지 않게 한다.
           if (!quitting) {
             pendingRestore = null;
             deps.resumeDetection();

@@ -125,9 +125,9 @@ export const HANDSHAKE_TIMEOUT_MS = 90_000;
 /**
  * 렌더러가 대기 중인 메모를 보내고 저장을 마치기를 기다리는 상한 (#133).
  *
- * 메모 자동저장은 800ms debounce이고, 그 창을 비우는 것은 React cleanup과 데스크톱 브리지의
- * `flushNotes`(fe `flushPendingNotes`)뿐이다. 창 닫기·종료는 렌더러를 cleanup 없이 파괴하므로
- * ("종료 중" 화면도 내비게이션이다) 그 전에 브리지 쪽을 불러야 한다.
+ * 메모 자동저장은 800ms debounce이다. 그 창은 React cleanup이나 편집기의 명시적 flush(완료·회의 전환),
+ * 데스크톱 브리지의 `flushNotes`(fe `flushPendingNotes`)가 비운다. 창 닫기·종료는 렌더러를 cleanup 없이
+ * 파괴하므로("종료 중" 화면도 내비게이션이다) 그 전에 브리지 쪽을 불러야 한다.
  * 루프백 API 한 번의 PUT이라 정상 비용은 수십 ms다. fe의 apiClient에는 timeout이 없어 이 상한이
  * 유일한 바운드다 — 봉쇄된 렌더러나 응답 없는 API가 종료를 막지 않게 짧게 둔다.
  */

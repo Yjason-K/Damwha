@@ -128,8 +128,8 @@ export const HINTS: Record<CauseId, Hint> = {
    * 버튼을 잠근다(`ServiceStatus.cleaningUp`). 사람이 할 일은 기다리는 것뿐이다.
    *
    * 서비스마다 기다리는 시간의 근거가 달라 id별로 적는다 — worker 문구의 "최대 90초"는 main.ts의
-   * WORKER_GRACE_MS(종료 유예)이고 job을 마치는 시간의 상한이 아니다. 유예를 넘기면 "계속 기다리기"로 유예가
-   * 반복될 수 있다(문구는 #189). embed는 받던 모델을 마무리한다.
+   * WORKER_GRACE_MS(종료 유예)이고 job을 마치는 시간의 상한이 아니다. 종료 중에 유예를 넘기면 "계속 기다리기"로
+   * 유예가 반복될 수 있다(기동 정리·재시작의 정지는 묻지 않는다). 문구는 #189. embed는 받던 모델을 마무리한다.
    */
   restartStopFailed: {
     worker: "처리 중인 작업을 안전한 지점까지 마치고 내려갑니다. 최대 90초가 걸릴 수 있어요.",

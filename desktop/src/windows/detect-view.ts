@@ -11,6 +11,7 @@ export type CardOnlyView = Exclude<CardView, { kind: "pill" }>;
 
 const TOP_MARGIN = 12;
 
+/** 보조 모니터는 표시 영역의 원점(x, y)을 더해야 맞는다. */
 export function detectCardBounds(
   display: { x: number; y: number; width: number },
   size: { width: number; height: number },

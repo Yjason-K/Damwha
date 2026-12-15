@@ -246,8 +246,8 @@ const quitCoordinator = createQuitCoordinator({
   captureDescendants: () => lifecycle.captureDescendants(),
   cleanup: () => {
     lifecycle.cancelRetry();
-    // 모델 준비 리더도 여기서 끈다 — 이 타이머는 번들 psql을 주기마다 새로 띄운다(감독자의 준비 유예 폴링도
-    // 같은 리더를 부르지만 stopping 뒤에는 읽지 않는다). 끄지 않으면 stopAll의 fast-shutdown과 겹친 psql이
+    // 모델 준비 리더도 여기서 끈다 — 이 타이머는 리더가 있고 상태 창이 열려 있는 동안 번들 psql을 주기마다
+    // 새로 띄운다(감독자의 준비 유예 폴링도 같은 리더를 부르지만 stopping 뒤에는 읽지 않는다). 끄지 않으면 stopAll의 fast-shutdown과 겹친 psql이
     // 종료 뒤까지 남는다 (P4-C17·C19).
     readiness.dispose();
     // 업데이트 확인 타이머도 여기서 끈다. before-quit이 아니다 — 종료 확인에서 "취소"하면 앱은
@@ -687,7 +687,8 @@ function openWindow(): BrowserWindow {
   const latch = flows.forWindow();
   created.on("close", (event) => {
     const gate = latch.press();
-    // quitFlow가 이미 확인도 핸드셰이크도 했고, 여기서 또 물으면 사용자가 같은 질문을 두 번 받는다.
+    // 종료 경로가 닫는 창(quitFlow가 이미 확인도 핸드셰이크도 했다)과 창 닫기 흐름이 방금 닫기로 한 창은
+    // 건드리지 않는다 — 여기서 또 물으면 사용자가 같은 질문을 두 번 받는다.
     if (gate === "let-it-close") return;
     event.preventDefault();
     if (gate === "ignore") {

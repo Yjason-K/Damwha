@@ -27,6 +27,7 @@ export const realIo: RotateIo = {
 /** 로그를 못 돌리는 것은 앱이 죽을 이유가 아니다 — 실패는 false다. */
 export function rotate(file: string, generations: number = LOG_GENERATIONS, io: RotateIo = realIo): boolean {
   try {
+    // 가장 오래된 것부터 지우고 뒤에서 앞으로 밀어야 덮어쓰지 않는다.
     io.remove(`${file}.${generations}`);
     for (let i = generations - 1; i >= 1; i -= 1) {
       if (io.size(`${file}.${i}`) >= 0) io.rename(`${file}.${i}`, `${file}.${i + 1}`);

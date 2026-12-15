@@ -8,7 +8,8 @@ import { t } from "../i18n/dictionary";
  * 이상 그려지지 않으므로, 서비스 상태를 볼 채널도 여기뿐이다.
  *
  * 앱 메뉴를 `{ role: "appMenu" }` 대신 명시 템플릿으로 두는 것은 "업데이트 확인…"을 넣을 자리가 필요해서다
- * (Phase 6b-1 스펙 §4.4). `quit` role은 app.quit()을 거쳐 before-quit 흐름에 닿는다.
+ * (Phase 6b-1 스펙 §4.4). 항목은 Electron 44.3.0의 appMenu가 내던 것(about·services·hide·hideOthers·unhide·quit과
+ * 구분선)을 그대로 재현한다. `quit` role은 app.quit()을 거쳐 before-quit 흐름에 닿는다.
  *
  * role 항목(about·hide·quit·editMenu…)의 이름은 macOS가 시스템 언어로 붙인다 — 화면 언어를 따르지 않는다.
  */

@@ -21,11 +21,11 @@ import { systemReapDeps } from "./reap-on-start";
  * 종료는 두 층이다. A층은 감독자가 핸들을 쥔 서비스마다 `stop()`(SIGTERM → 유예 → 자손 SIGKILL)이고, B층은
  * `ps`의 argv 표식만 보고 **이번 실행의 run-id를 단 모든 프로세스**를 내린다. B층이 따로 있는 이유가 둘 겹친다:
  *
- *  1. Python supervisor는 두 번째 신호에서 `--once` 자식의 **프로세스 그룹**을 SIGKILL하고(`_kill_child_group`,
- *     그룹 신호가 실패하면 `proc.kill()`) `os._exit(1)`한다(be/worker/damwha_worker/__main__.py의 `_on_signal`).
- *     자식은 `start_new_session=True`라 별도 세션이어서 그 세션 안의 것은 함께 내려가지만, 세션 밖으로 나간
- *     자손(스스로 `setsid`하는 탈출구 바이너리, 그룹 킬이 없던 옛 worker가 남긴 것)은 부모가 먼저 사라지면
- *     자손 SIGKILL이 훑을 트리가 없다.
+ *  1. Python supervisor는 두 번째 신호에서, `--once` 자식이 있으면 그 자식의 **프로세스 그룹**을 SIGKILL하고
+ *     (`_kill_child_group`, 그룹 신호가 실패하면 `proc.kill()`) `os._exit(1)`한다(be/worker/damwha_worker/__main__.py의
+ *     `_on_signal`). 자식은 `start_new_session=True`라 새 그룹의 리더여서 그 그룹에 남은 자손은 함께 내려가지만,
+ *     그룹을 바꾼 자손(스스로 `setsid`·`setpgid`하는 바이너리, 그룹 킬이 없던 옛 worker가 남긴 것)은 부모가 먼저
+ *     사라지면 자손 SIGKILL이 훑을 트리가 없다.
  *  2. **감독자는 죽은 서비스의 `stop()`을 아예 부르지 않는다.** `watchForDeath`가 `rt.result = null`로 만들고
  *     `stopAll`이 `rt.result === null`인 서비스를 건너뛴다(services/supervisor.ts). `stop()` 안에 무엇을 넣어도
  *     그 경로에서는 돌지 않는다.
