@@ -161,6 +161,8 @@ export function apiSpec(deps: ApiDeps): ServiceSpec {
       const devRoot = ctx.packaged ? null : ctx.repoRoot;
       if (!ctx.packaged && devRoot === null) throw new Error(CAUSES.repoRootMissing.text);
       // API가 뜬 뒤에 적용하면 부팅 중인 API가 빈 스키마를 본다.
+      // 게이트 자신도 manualUnlessTagged로 감싸여 있지만 여기서 다시 감싼다 — 배선이 바뀌어 감싸지 않은
+      // 게이트가 들어와도 자동 재시도로 새지 않는다.
       if (deps.migrationGate !== undefined) await manualUnlessTagged(() => deps.migrationGate!(ctx.signal));
       const requested = Number(ctx.env.PORT ?? "3000");
       const base =

@@ -43,6 +43,7 @@ export async function waitForReady(options: WaitOptions): Promise<ReadyOutcome> 
   for (;;) {
     if (!options.isAlive()) return { kind: "child-exited" };
     if (remaining() <= 0) return { kind: "timeout" };
+    // probe에 자체 상한이 있어도 이중으로 막는다 — 루프가 멈추는 것이 probe 구현에 의존하면 안 된다.
     const noResponse = timer(probeTimeoutMs).then((): ProbeResult => "no-response");
     const result = await Promise.race([options.probe(), noResponse]);
     if (result === "ready") return { kind: "ready" };
@@ -71,7 +72,8 @@ export async function probeHealth(
   fetchImpl: FetchLike = (url, init) => fetch(url, init),
   timeoutMs: number = PROBE_TIMEOUT_MS,
 ): Promise<ProbeResult> {
-  // 소켓은 붙었는데 응답이 없으면 fetch는 스스로 끝나지 않는다.
+  // 소켓은 붙었는데 응답이 없으면 fetch는 스스로 끝나지 않는다. abort로 실제 요청을 끊고, race로 호출자에게는
+  // 시간 안에 돌려준다 — signal을 무시하는 구현도 막힌다.
   const controller = new AbortController();
   let timer: ReturnType<typeof setTimeout> | undefined;
   const expired = new Promise<null>((resolve) => {

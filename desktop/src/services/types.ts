@@ -30,8 +30,9 @@ export interface ServiceStatus {
    *
    * 두 번째 신호는 파괴적이다. worker의 supervisor는 **자기 수명 전체에 걸쳐** 신호를 누적해 센다
    * (`be/worker/damwha_worker/__main__.py`의 `child_holder["count"]`): 첫 신호는 `proc.terminate()`로
-   * `--once` 자식이 안전한 지점에서 job을 큐로 돌려놓게 하지만, **두 번째부터는** `_kill_child_group`(자식의
-   * 프로세스 그룹 전체에 SIGKILL) + `os._exit(1)`이라 처리 중이던 job이 graceful requeue 없이 버려진다 (P2-C5).
+   * `--once` 자식이 안전한 지점에서 job을 큐로 돌려놓게 하지만, **두 번째부터는** 그 자식이 있으면
+   * `_kill_child_group`(자식의 프로세스 그룹 전체에 SIGKILL) + `os._exit(1)`이라 처리 중이던 job이 graceful
+   * requeue 없이 버려진다 (P2-C5).
    */
   cleaningUp?: true;
 }

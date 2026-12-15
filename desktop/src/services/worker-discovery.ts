@@ -114,7 +114,7 @@ function isWorkerSupervisor(tokens: readonly string[]): boolean {
  *
  * 3번은 토큰화에 늘 성공하지만(첫 토큰이 곧 argv[0]) 공백 든 경로를 `/Users/me/My`에서 잘라
  * supervisor 판정에 실패할 뿐이고, 그러면 루프가 다음 판독으로 넘어간다 — 판독은 "하나라도"로 묶이므로
- * 순서가 판정을 바꾸지는 않는다. 공백 든 경로를 실제로 읽는 것은 2번이다. 그런 경로를
+ * 순서가 판정을 바꾸지는 않는다. 이름이 python*이 아닌 공백 든 경로를 읽는 것은 2번이다. 그런 경로를
  * `split(/\s+/)` 하나로만 읽어 영영 판정하지 못한 것이 이 판독 규칙이 애초에 생긴 결함이다.
  */
 const READINGS: readonly ((argv0: string) => boolean)[] = [
