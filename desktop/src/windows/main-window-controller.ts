@@ -77,3 +77,40 @@ export function createMainWindowController<W>(host: MainWindowHost<W>): MainWind
     },
   };
 }
+
+/**
+ * 창을 다시 연 뒤 담화 화면을 붙이는 순서 (#189-11). 잎은 main.ts가 준다.
+ *
+ * 화면 주소를 기다리는 동안(dev는 Vite 준비를 최대 30초) 창이 닫히거나 새 창으로 갈리거나 종료가 시작될 수 있다.
+ * 그래서 기다린 뒤에, 그리고 load가 끝난 뒤에 다시 `stillCurrent`를 본다 — 앞을 빼면 닫힌 창에 loadURL을 부르거나
+ * 종료 화면을 앱 화면으로 덮고, 뒤를 빼면 이미 떠난 창을 "붙었다"고 알린다.
+ *
+ * begin → `await load` → finish의 await 경계는 하나다(#192). `load`는 loadURL의 프라미스를 그대로 돌려줘야 한다.
+ * 반환값은 load를 불렀는가.
+ */
+export interface ReattachSteps {
+  /** 이 창이 아직 이 세대의 메인 창이고 종료 중이 아닌가. */
+  stillCurrent(): boolean;
+  target(): Promise<{ url: string } | { error: string }>;
+  showError(error: string): Promise<void>;
+  load(url: string): Promise<void>;
+  /** 붙은 뒤에만 — 새 버전 알림·언어 브리지·감지 재평가. */
+  attached(): void;
+}
+
+export async function attachRenderer<W>(
+  ctrl: MainWindowController<W>,
+  win: W,
+  steps: ReattachSteps,
+): Promise<boolean> {
+  const renderer = await steps.target();
+  if (!steps.stillCurrent()) return false;
+  if ("error" in renderer) {
+    await steps.showError(renderer.error);
+    return false;
+  }
+  ctrl.beginAttach(win);
+  await steps.load(renderer.url);
+  if (steps.stillCurrent() && ctrl.finishAttach(win)) steps.attached();
+  return true;
+}

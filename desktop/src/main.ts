@@ -16,7 +16,7 @@ import {
   type ShellStatus,
 } from "./windows/shell-window";
 import { windowBackground } from "./windows/window-background";
-import { createMainWindowController } from "./windows/main-window-controller";
+import { attachRenderer, createMainWindowController } from "./windows/main-window-controller";
 import { ServiceFailure } from "./services/failure";
 import { CAUSES } from "./diagnostics/causes";
 import {
@@ -1290,22 +1290,18 @@ async function reattachWindow(mine: number): Promise<void> {
     await showShell(target, shellStatusOf());
     return;
   }
-  const renderer = await rendererTarget.target(origin);
-  if ("error" in renderer) {
-    await showShell(target, {
-      state: "failed",
-      detail: renderer.error,
-      logPath: logPathOf("api"),
-    });
-    return;
-  }
-  mainWindow.beginAttach(target);
-  await target.loadURL(withUiLanguage(renderer.url, languageBridge.current()));
-  if (mainWindow.finishAttach(target)) {
-    updates.onAttached();
-    languageBridge.attach(target);
-    detection.reevaluate();
-  }
+  const loaded = await attachRenderer(mainWindow, target, {
+    stillCurrent: () => lifecycle.activeWindow(mine) === target,
+    target: () => rendererTarget.target(origin),
+    showError: (error) => showShell(target, { state: "failed", detail: error, logPath: logPathOf("api") }),
+    load: (url) => target.loadURL(withUiLanguage(url, languageBridge.current())),
+    attached: () => {
+      updates.onAttached();
+      languageBridge.attach(target);
+      detection.reevaluate();
+    },
+  });
+  if (!loaded) return;
   // 붙기 전에 넘어진 서비스(번들 python이 없으면 worker는 몇 밀리초 만에 넘어진다)는 그때 실패 화면에
   // 잠깐 보였을 뿐, 이제 어떤 화면에도 없다. 감독자는 더 낼 상태가 없어 onStatus도 다시 돌지
   // 않으므로, 붙인 직후 여기서 한 번 더 묻는다.
