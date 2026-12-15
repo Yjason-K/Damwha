@@ -39,6 +39,11 @@ export function withoutDbKeys(env: ApiEnv): ApiEnv {
 }
 
 /**
+ * 앱이 띄운 worker의 신분 접두사. BE가 같은 문자열로 기동 회수의 경계를 긋는다.
+ */
+export const APP_WORKER_PREFIX = "desktop-";
+
+/**
  * 이 **실행**의 worker 식별자. 모듈 로드 시 한 번만 민다. **실행마다 새 값, 실행 안에서는
  * 고정** — 두 성질 다 config.json과 무관해야 한다 (스펙 §6.5).
  *
@@ -51,21 +56,17 @@ export function withoutDbKeys(env: ApiEnv): ApiEnv {
  * 실행의 supervisor와 같은 id를 쥐면 같은 구멍이 실행 사이로 넓어진다(R2-6). 그래서 이 값은
  * **config.json에 적지도, 거기서 읽지도 않는다.** 한때 첫 실행이 이것을 파일에 적어 두 번째
  * 실행부터 같은 id를 다시 썼다 — "크래시 뒤 잠긴 job을 되찾으려면 id가 안정적이어야 한다"는
- * 근거였는데, 그런 경로는 없다: claim은 queued만 집고 reaper는 locked_at의 나이만 본다
- * (be/worker/damwha_worker/db/queue.py). 그 빌드가 남긴 파일의 WORKER_ID 키는 아래
+ * 근거였는데, 실행 사이에 같은 id가 필요한 경로는 없다: claim은 queued만 집고, 앞 실행이 잠근
+ * 행은 API의 기동 회수가 `desktop-` 접두사로 거두며(be/src/jobs/reaper.service.ts), id가 같은
+ * 행을 시간 조건 없이 거두는 worker의 자기 고아 회수(be/worker/damwha_worker/db/queue.py의
+ * `reap_own_orphans`)는 이번 실행의 신분만 본다. 그 빌드가 남긴 파일의 WORKER_ID 키는 아래
  * withAppOwned가 덮어 무효로 만든다 — 앱이 적었던 값이라 경고하지 않는다.
  */
-
-/**
- * 앱이 띄운 worker의 신분 접두사. BE가 같은 문자열로 기동 회수의 경계를 긋는다.
- */
-export const APP_WORKER_PREFIX = "desktop-";
-
 const RUN_WORKER_ID = `${APP_WORKER_PREFIX}${randomUUID()}`;
 
 /**
  * 앱이 기본값을 갖는 키. 첫 실행의 config.json이 **그대로 이것**이다. DATABASE_URL·STORAGE_ROOT는 여기 없다 —
- * Phase 3부터 모드가 정하는 앱 소유 값이고(withDatabase), 파일에 적으면 사람에게 "고쳐도 되는 값"으로 광고된다.
+ * Phase 3부터 모드가 정하는 앱 소유 값이고(withEmbeddedDatabase), 파일에 적으면 사람에게 "고쳐도 되는 값"으로 광고된다.
  * WORKER_ID도 없다 — 위 RUN_WORKER_ID.
  */
 export function defaultConfig(_userDataDir: string): ApiEnv {
@@ -193,7 +194,8 @@ export function llmBaseUrl(port: number): string {
  *   앱은 pyannote 사용 통계 전송을 항상 끈다.
  * - PYTHONPATH=<repo>/be/worker — **dev만** (§6.7). dev인데 저장소가 없으면 던진다: PYTHONPATH 없는 dev
  *   자식은 번들에 박힌 옛 damwha_worker를 오류 없이 돌린다.
- * - DAMWHA_SHARED_STATE — 외부 DB 모드면 `off`(공유 행 두 writer를 끈다, §6.9), 아니면 `on`. 기본값도
+ * - DAMWHA_SHARED_STATE — 외부 DB 모드면 `off`(공유 행 writer — worker_capabilities·model_readiness·
+ *   model_inventory — 를 끈다, §6.9), 아니면 `on`. 기본값도
  *   on이지만 명시한다 — 개발자 셸에서 상속된 off가 내장 모드의 준비 상태 보고를 끄지 못하게.
  * - LENS_LLM_MANAGED=true — 앱이 고른 빈 포트에는 앱의 worker가 띄운 서버만 있다. false가 상속되거나
  *   ctx.env로 들어오면 worker가 서버를 띄우지 않아 모든 렌즈·요약 job이 죽은 포트를 친다.
@@ -228,6 +230,12 @@ export function appOwnedChildEnv(ctx: LaunchContext): Record<string, string> {
 }
 
 /**
+ * huggingface_hub가 토큰을 찾는 env 키 셋 — 값 자체(HF_TOKEN), 옛 이름(HUGGING_FACE_HUB_TOKEN),
+ * 토큰 파일 위치(HF_TOKEN_PATH). 하나만 빼면 나머지로 셸 토큰이 그대로 새어 든다.
+ */
+export const HF_TOKEN_ENV_KEYS = ["HF_TOKEN", "HUGGING_FACE_HUB_TOKEN", "HF_TOKEN_PATH"] as const;
+
+/**
  * 번들 python 자식(worker·embed)에게 주는 env **전체**. 합성을 호출하는 쪽에서 다시 짜면 순서가 갈리고,
  * 갈린 순서는 테스트가 초록인 채 dev 앱을 옛 번들 worker로 돌린다.
  *
@@ -247,12 +255,6 @@ export function appOwnedChildEnv(ctx: LaunchContext): Record<string, string> {
  *
  * PATH는 여기서 정하지 않는다 — 런처가 번들 bin만으로 따로 준다 (스펙 §6.2).
  */
-/**
- * huggingface_hub가 토큰을 찾는 env 키 셋 — 값 자체(HF_TOKEN), 옛 이름(HUGGING_FACE_HUB_TOKEN),
- * 토큰 파일 위치(HF_TOKEN_PATH). 하나만 빼면 나머지로 셸 토큰이 그대로 새어 든다.
- */
-export const HF_TOKEN_ENV_KEYS = ["HF_TOKEN", "HUGGING_FACE_HUB_TOKEN", "HF_TOKEN_PATH"] as const;
-
 export function childEnv(
   ctx: LaunchContext,
   inherited: Record<string, string | undefined> = process.env,
@@ -291,9 +293,9 @@ export function nodeChildEnv(
 
 /**
  * 앱이 **자기 손으로** 얹는 값. 파일에서 오는 값을 걸러 내는 것만으로는 부족하다 —
- * be/worker/.env는 우리가 소유하지 않는 파일이고 pydantic-settings는 환경변수를 .env보다
- * 먼저 본다(스펙 §6.4 실측). 아무것도 주입하지 않으면 그쪽의 낡은 EMBED_SERVICE_HOST가
- * 이긴다. 루프백 바인딩은 앱이 **주장하는** 성질이어야 하고, 물려받는 성질이면 안 된다.
+ * python 자식의 Settings는 cwd(userData, python-launcher.ts의 launchPython)의 `.env`를 읽는데 그
+ * 파일은 앱이 만들지 않는 사람의 파일이고, pydantic-settings는 환경변수를 .env보다 먼저 본다(스펙
+ * §6.4 실측). 아무것도 주입하지 않으면 그 파일의 EMBED_SERVICE_HOST가 이긴다. 루프백 바인딩은 앱이 **주장하는** 성질이어야 하고, 물려받는 성질이면 안 된다.
  *
  * defaultConfig에는 두지 않는다. 거기 두면 첫 실행의 config.json에 적혀 사용자에게 "고쳐도
  * 되는 값"으로 광고되고, 그것이 정확히 이 결함의 절반이었다 (Task 12 리뷰 Important-1).
@@ -468,8 +470,8 @@ export function loadConfig(userDataDir: string): LoadedConfig {
 
   if (!fs.existsSync(file)) {
     // 이 두 줄은 원래 try 밖이라 userData가 읽기 전용이거나 디스크가 찼을 때 그대로
-    // 던졌다. 호출부인 startOnce()는 showStatus({state:"starting"}) 직후라 그 예외가
-    // 실패 화면에 닿지 못하고 앱이 "준비 중"에 영원히 머문다. 파일을 남기지 못하는 것은
+    // 던졌고, 그때는 그 예외가 실패 화면에 닿지 못해 앱이 "준비 중"에 영원히 머물렀다(지금은
+    // app/service-lifecycle.ts의 startOnce가 실패 화면으로 보낸다). 파일을 남기지 못하는 것은
     // 기본값으로 계속 갈 수 없는 이유가 아니다 — 경고로 바꾼다.
     try {
       fs.mkdirSync(userDataDir, { recursive: true });
@@ -505,7 +507,7 @@ export function loadConfig(userDataDir: string): LoadedConfig {
       continue;
     }
     if (STRIPPED_CHILD_ENV_KEYS.includes(key)) {
-      // P4-C30. 여기서 버리지 않으면 pass-through가 그대로 ctx.env에 싣는다. 합성 규칙(appOwnedChildEnv)이
+      // P4-C30. 여기서 버리지 않으면 pass-through가 그대로 ctx.env에 싣는다. 합성 규칙(childEnv)이
       // 어차피 씻지만, 조용히 씻으면 사람은 자기가 적은 값이 왜 안 먹는지 모른다.
       warnings.push(
         `config.json의 ${key} 값은 쓰지 않아요 — 번들 Python의 실행 환경을 바꾸는 키라 앱이 넘기지 않습니다. 파일 값은 무시했습니다: ${JSON.stringify(value)}`,
@@ -526,7 +528,7 @@ export function loadConfig(userDataDir: string): LoadedConfig {
         // 문자열 **목록만** 받는다. 반쯤 맞는 목록을 탐색 목록 앞에 붙이면 앱의 도구 탐색이 조용히
         // 엉뚱한 곳을 본다. 원소 타입까지 보는 이유는 섞인 배열이 Array.isArray를 통과한다는
         // 것이다 — ["/opt/x", 3]은 searchDirs를 지나 findExecutable의 path.join(3, …)에서
-        // 던지고(그 try는 isExecutable 호출만 감싼다, process/executables.ts:44-50), 사용자는
+        // 던지고(그 try는 isExecutable 호출만 감싼다, process/executables.ts의 findExecutable), 사용자는
         // 원인이 적히지 않은 `앱을 시작하지 못했어요: The "path" argument must be of type
         // string`을 본다.
         if (Array.isArray(value) && value.every((v) => typeof v === "string")) {
@@ -546,7 +548,7 @@ export function loadConfig(userDataDir: string): LoadedConfig {
     }
     if (typeof value === "string") env[key] = value;
     else if (typeof value === "number" || typeof value === "boolean") env[key] = String(value);
-    // 그 밖의 타입은 무시한다. 값의 유효성은 API의 zod가 판정한다.
+    // 그 밖의 타입은 무시한다. 값의 유효성은 받는 쪽(API의 zod, worker의 pydantic)이 판정한다.
   }
 
   let databaseMode: DatabaseMode;

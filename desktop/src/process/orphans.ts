@@ -13,8 +13,9 @@ import { bundleTreeOfInterpreter, knownBundleDirs, pythonBinaries, PY_MINOR } fr
  *  - `classify`가 **조건 3·4**로 딱지를 붙인다 — argv[0]이 담화 번들 트리(아는 트리, 또는 그 모양)인가, run-id가 있는가.
  *    그래서 저장소 `.venv`의 worker는 목록에 들어온 뒤 조건 3에서 `external`로 갈린다 (P4-C21).
  *
- * 회수 절차는 한 벌(`reapByKind`)이고, 두 단계가 대상 딱지만 달리해 쓴다 — 기동 전 정리(`reapOrphans`,
- * `orphan`)와 앱 종료 회수(app/reap-on-quit.ts, `mine`).
+ * 회수 절차는 한 벌(`reapByKind`)이고, 세 곳이 대상 딱지·술어만 달리해 쓴다 — 기동 전 정리(`reapOrphans`,
+ * `orphan`), 앱 종료 회수(app/reap-on-quit.ts, `mine`), worker 재시작 전 `--once` 회수(`reapOwnOnceChildren`,
+ * `mine` 중 `--once`).
  *
  * `ps` 왕복 같은 실제 의존은 부르는 쪽이 넣는다(app/reap-on-start.ts).
  */
@@ -367,8 +368,8 @@ export interface ReapEntry {
 
 /**
  * 고아 하나하나의 자손을 **신호 전에** 모두 찍고, 자손이 부모보다 앞서는 한 줄로 편다. 다른 고아의 자손인
- * 고아(`--once` 아래의 `llm_entry`)는 그 위 고아의 목록에서 한 번만 나온다 — 한 스냅샷 안의 BFS 순서라
- * 서로 다른 ps 호출의 순서가 섞이지 않는다.
+ * 고아(`--once` 아래의 `llm_entry`)는 그 위 고아의 목록에서 한 번만 나온다. 목록 하나는 `descendantsOf` 한 번의
+ * BFS 순서다 — 대상마다 따로 부르므로 목록끼리는 다른 `ps` 스냅샷일 수 있고, 그 어긋남은 아래 마지막 줄이 덮는다.
  *
  * 자손은 표식이 없어도 함께 내린다 — 증명된 고아의 자손이라는 계보가 곧 소유의 증거다(A층의
  * stopWorkerProcess도 자손을 SIGKILL한다). 스펙 §6.5 처분표의 "`LENS_LLM_SERVER_BIN` 서버는 손대지 않는다"는
@@ -403,8 +404,8 @@ async function signalOrder(
 }
 
 /**
- * 회수 한 판을 로그에 **어떤 말로** 적는가. 절차는 기동 정리와 종료 회수가 같고(스펙 §6.5 "같은 코드를 쓰되
- * 대상이 '내 run-id'인 점만 다르다"), 말만 다르다 — 종료 회수의 줄을 "이전 실행이 남긴"으로 적으면 거짓이다.
+ * 회수 한 판을 로그에 **어떤 말로** 적는가. 절차는 기동 정리·종료 회수·worker 재시작 회수가 같고(스펙 §6.5 "같은
+ * 코드를 쓰되 대상이 '내 run-id'인 점만 다르다"), 말만 다르다 — 종료 회수의 줄을 "이전 실행이 남긴"으로 적으면 거짓이다.
  */
 export interface ReapWords {
   /** 모든 줄의 머리. 같은 supervisor.log에 두 단계의 줄이 섞이므로 종료 회수는 자기 이름을 붙인다. */
@@ -439,7 +440,8 @@ export interface ReapRun {
 }
 
 /**
- * 기동 정리(`reapOrphans`, 대상 `orphan`)와 종료 회수(`reapOwnedOnQuit`, 대상 `mine`)가 함께 쓰는 한 판.
+ * 기동 정리(`reapOrphans`, 대상 `orphan`)·종료 회수(`reapOwnedOnQuit`, 대상 `mine`)·worker 재시작 회수
+ * (`reapOwnOnceChildren`, 대상 `mine` 중 `--once`)가 함께 쓰는 한 판.
  *
  * 1. `ps`가 거부됐거나 프로세스 줄이 하나도 없으면 실패 — 신호는 하나도 보내지 않는다. 실제 `ps`는 적어도
  *    launchd와 자기 자신을 내므로 빈 목록은 "대상 없음"이 아니라 스캔 실패다.
@@ -460,7 +462,8 @@ export interface ReapRun {
  * 종료 회수가 "보낸 것"을 잃지 않게 한다.
  *
  * `exists`·args 대조로도 막지 못하는 창: 두 번째 `ps`와 SIGKILL 사이(밀리초), 그리고 같은 args로 다시 뜬
- * 프로세스(우리 argv에는 run-id가 있어 같은 줄은 그 프로세스 자신뿐이다).
+ * 프로세스. run-id가 실행마다 달라 다른 실행의 줄과는 갈리지만, 한 실행의 `--once` 자식들은 argv가 글자 그대로
+ * 같다(be/worker/damwha_worker/__main__.py의 `--once` spawn argv) — 유예 중 번호를 물려받은 다음 `--once`는 가려내지 못한다.
  */
 export async function reapByKind(d: ReapDeps, plan: ReapPlan, signalled: ReapEntry[] = []): Promise<ReapRun> {
   const { words } = plan;

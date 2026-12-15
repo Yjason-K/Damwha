@@ -70,11 +70,11 @@ export function makeReadinessWatch(): ReadinessWatch {
 }
 
 export interface WorkerDeps {
-  /** 외부 supervisor의 pid들. Task 4의 parseWorkerProcesses가 채운다. */
+  /** 외부 supervisor의 pid들. main.ts가 worker-discovery.ts의 listExternalWorkers로 채운다. */
   listExternal(): Promise<number[]>;
   spawnFn?: SpawnFn;
   /**
-   * 종료 절차. Task 11의 stopWorkerProcess를 main.ts가 넘긴다.
+   * 종료 절차. main.ts가 stopOwnWorker(→ worker-shutdown.ts의 stopWorkerProcess)를 넘긴다.
    *
    * `graceMs`가 아니라 **StopPlan 전체**를 받는다. 유예 초과 대화상자를 띄우는 것은
    * `plan.onGraceExpired`이고, 그것을 여기서 넘겨주지 않으면 어댑터가 그 콜백에 닿을 길이

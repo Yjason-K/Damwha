@@ -79,8 +79,9 @@ function splitLines(text: string): string[] {
 }
 
 /**
- * 러너의 stdout·stderr 전체를 supervisor.log에 남긴다 (스펙 §6.5-4). 화면에는 원인 줄 하나만 보이므로,
- * 그 줄을 못 찾을 때도 전체 진단이 로그에는 남아 있어야 한다.
+ * 러너의 stdout·stderr를 스트림마다 앞 MAX_LOGGED_LINES줄까지 supervisor.log에 남긴다 (스펙 §6.5-4). 화면에는
+ * 원인 줄 하나만 보이므로, 그 줄을 못 찾을 때도 진단이 로그에는 남아 있어야 한다. packaged 러너는 이 함수에
+ * 넘기기 전에 이미 스트림마다 끝 256,000자만 쥔다(migration-runner.ts의 OUTPUT_LIMIT).
  */
 function logRunnerOutput(deps: MigrationGateDeps, r: ToolResult): void {
   for (const [stream, text] of [["stdout", r.stdout], ["stderr", r.stderr]] as const) {

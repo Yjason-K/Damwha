@@ -30,8 +30,10 @@ export interface SupervisorHooks {
   readModelReadiness?(): Promise<unknown>;
   /**
    * 그 행을 다시 읽는 최소 간격. 기본 2초다 — 리더가 `psql` 프로세스 하나라 준비 폴링 주기
-   * (기본 400ms)마다 부르면 180초 동안 450번 띄운다. writer는 진행을 **초당 1회 이하**로
-   * 누르므로(스펙 §6.9) 2초 간격이 놓치는 상태 변화는 없다. 테스트가 0으로 줄이려고 열어 둔다.
+   * (기본 400ms)마다 부르면 180초 동안 450번 띄운다. writer는 진행을 초당 1회 이하로 누르지만
+   * 첫 바이트와 완료(`ready`)는 바로 쓴다(be/worker의 `models/downloads.py`) — 그래서 2초 안에
+   * 시작하고 끝나는 짧은 다운로드는 `downloading`을 한 번도 못 볼 수 있다. 그만큼 짧은 다운로드는
+   * 유예를 멈출 까닭도 없다. 테스트가 0으로 줄이려고 열어 둔다.
    */
   readinessPollMs?: number;
   /**
@@ -158,8 +160,8 @@ export function createSupervisor(
   hooks: SupervisorHooks,
 ) {
   /**
-   * 기동 중단 신호 (Phase 3 스펙 §6.4). 호출자의 ctx 객체에 **제자리로** 붙인다 — main.ts는 그 객체의 env를 재시도마다
-   * 다시 채우므로(refreshEnv) 새 객체를 만들면 둘이 갈라진다.
+   * 기동 중단 신호 (Phase 3 스펙 §6.4). 호출자의 ctx 객체에 **제자리로** 붙인다 — 재시도는 그 객체의 env를 다시
+   * 채우므로(config/config-reload.ts → config.ts의 refreshEnv) 새 객체를 만들면 둘이 갈라진다.
    */
   const aborter = new AbortController();
   const ctx: LaunchContext = Object.assign(baseCtx, { signal: aborter.signal });
@@ -263,10 +265,10 @@ export function createSupervisor(
    * Phase 1의 waitForReady를 쓰지 않는다. 그 함수의 결과 어휘는 API 하나를 위한 것
    * ("ready" / "db-unreachable" / "child-exited" / "timeout")이라 ReadinessResult 넷을
    * 그대로 실어 나를 수 없고, `failed`를 "db-unreachable"에 태워 조기 탈출시키는 식으로
-   * 우회하면 다음 사람이 그 값을 DB 이야기로 읽는다. 폴링은 여기 여덟 줄이면 된다.
+   * 우회하면 다음 사람이 그 값을 DB 이야기로 읽는다. 그래서 폴링을 여기서 직접 한다.
    *
    * **유예는 고정 deadline이 아니라 누적이다** (스펙 §6.9). 이 서비스의 모델이 받아지는 동안에는
-   * 시계를 멈춘다 — embed의 180초(`embed.ts:89`)는 bge-m3 첫 다운로드보다 짧고, 그 제한에 걸려
+   * 시계를 멈춘다 — embed의 180초(`embed.ts`의 readyTimeoutMs)는 bge-m3 첫 다운로드보다 짧고, 그 제한에 걸려
    * 재시작하면 받다 만 것을 버리고 처음부터 다시 받는 고리가 된다. 남은 시간을 빼는 방식(고정
    * deadline + 연장)이 아니라 **소모한 시간을 더하는** 방식인 이유: 다운로드가 끝난 순간 남은
    * 유예가 0이면 곧바로 실패하고, 그러면 "다운로드 중에는 죽이지 않는다"가 "다운로드 직후에
@@ -430,8 +432,8 @@ export function createSupervisor(
 
   /**
    * 한 서비스를 띄우고 준비까지 본다. 게이트면 호출자가 await하고, 아니면 배경으로 돈다 —
-   * embed는 bge-m3를 import 시점에 올려 30초 이상 걸리는데 그것을 직렬로 기다리면 창이 그만큼
-   * 늦게 뜬다. 스펙 §6.7의 "게이트는 셋뿐"은 이 비대칭을 뜻한다.
+   * embed는 기동하며(`embed_service.py`의 main()) bge-m3를 올려 30초 이상 걸리는데 그것을 직렬로
+   * 기다리면 창이 그만큼 늦게 뜬다. 게이트는 postgres·api 둘뿐이다(specs.ts) — 이 비대칭이 그것이다.
    *
    * 직접 부르지 않는다. 겹침과 종료 가시성을 함께 다루는 bring()이 유일한 입구다.
    */
@@ -634,9 +636,9 @@ export function createSupervisor(
 
   /**
    * 메뉴의 "다시 시도" (스펙 §6.8). start()를 다시 부르는 것으로 때울 수 없다 — 그러면
-   * prepare()가 전부 다시 돌아 embed의 포트가 **살아 있는 embed 밑에서** 바뀌고(Object.assign이
-   * 호출자의 ctx.env를 제자리에서 고친다), 이미 running인 서비스 위에 두 번째 인스턴스가 떠서
-   * 첫 핸들의 유일한 참조가 사라진다. 여기서는 prepare를 건너뛰고 아직 안 뜬 것부터 잇는다.
+   * prepare()가 전부 다시 돌아 embed의 포트가 **살아 있는 embed 밑에서** 바뀐다(Object.assign이
+   * 호출자의 ctx.env를 제자리에서 고친다). 두 번째 인스턴스는 bring의 단일 비행과 bringOnce의
+   * 재진입 가드가 막지만 env는 막지 못한다. 여기서는 prepare를 건너뛰고 아직 안 뜬 것부터 잇는다.
    */
   async function retry(): Promise<void> {
     if (stopping) return;
@@ -774,7 +776,7 @@ export function createSupervisor(
         // **정리 중 표시.** 신호는 이미 갔다. 여기서 다시 누르게 두면 두 번째 신호가 가고,
         // worker는 그것을 강제 종료로 해석해 처리 중인 job을 requeue 없이 버린다
         // (ServiceStatus.cleaningUp의 주석, P2-C5). 프로세스가 실제로 끝나면 watchForDeath가 지운다.
-        // 끝을 볼 핸들이 없으면(컨테이너처럼 프로세스가 아닌 것) 표시하지 않는다 — 지워 줄 사건이
+        // 끝을 볼 핸들이 없으면(핸들 없는 결과) 표시하지 않는다 — 지워 줄 사건이
         // 없어 영영 잠기고, 신호를 누적해 세는 것은 우리가 쥔 자식의 이야기다.
         const watchable = result.handle !== null;
         set(id, { detail: lines.join("\n"), ...(watchable ? { cleaningUp: true as const } : {}) });

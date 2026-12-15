@@ -132,7 +132,7 @@ export function launchPython(options: PythonLaunchOptions): LaunchResult {
    * supervisor가 세션 분리 없이 띄운 capabilities 프로브가 함께 있고, 그것을 거두는 자리는 supervisor가 끝난
    * 뒤의 worker-shutdown.ts 한 곳이다. embed의 그룹에는 uvicorn python 말고도 그 프로세스가 띄운
    * `multiprocessing.resource_tracker`(`-c …main(fd)`, run-id 없음)가 함께 있다(2026-09-17 dev 실측). 그것은
-   * SIGTERM을 무시하고(번들 `lib/python3.12/multiprocessing/resource_tracker.py:237-238`의 `main`이
+   * SIGTERM을 무시하고(번들 `lib/python3.12/multiprocessing/resource_tracker.py`의 `main`이
    * SIG_IGN을 건다) 부모가 끝나 파이프가 닫히면 스스로 끝나므로, 그룹에 보내도 더 거둘 것이 없다 — 한
    * 런처가 두 서비스에 같은 규칙을 쓴다. 프로덕션 worker는 이 경로가 아니라 main.ts의 stopOwnWorker →
    * worker-shutdown.ts로 내린다.

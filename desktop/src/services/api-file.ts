@@ -64,10 +64,11 @@ export interface ApiLaunchInfo {
 }
 
 /**
- * 감독자 상태 → 파일의 쓰기·지우기 결정. main.ts는 renderStatus와 종료 경로에서 이것만 부른다.
+ * 감독자 상태 → 파일의 쓰기·지우기 결정. app/status-feed.ts가 상태 변화(render)와 종료 경로(removeApiFile)에서
+ * 이것만 부른다.
  *
  * - degraded(DB 끊김)는 프로세스가 살아 있으므로 파일을 둔다. 처음부터 degraded인 서버는 CLI가 받을 수 없다.
- * - 호출이 겹쳐도 한 줄로 이어 처리한다(renderStatus는 await하지 않는다).
+ * - 호출이 겹쳐도 한 줄로 이어 처리한다(status-feed.ts의 feedApiFile은 await하지 않는다).
  */
 export function createApiFileSync(opts: {
   dir: string;

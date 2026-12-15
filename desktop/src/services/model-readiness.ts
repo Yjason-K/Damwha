@@ -3,8 +3,9 @@
  *
  * 그 행을 쓰는 것은 worker·embed·`llm_entry` 셋이고(`be/worker/damwha_worker/db/core.py`의
  * `merge_model_readiness`), 앱은 읽기만 한다. 읽는 경로가 둘이라 이 모듈이 따로 있다: 감독자의
- * 준비 유예(아래 `downloadInProgress`)와 상태 창·FE의 진행 표시. 둘이 같은 해석을 써야
- * "화면에는 받는 중인데 감독자는 실패로 적었다"가 생기지 않는다.
+ * 준비 유예(아래 `downloadInProgress`)와 상태 창의 진행 표시. 둘이 같은 해석을 써야
+ * "화면에는 받는 중인데 감독자는 실패로 적었다"가 생기지 않는다. FE 설정 화면은 이 모듈을 쓰지 않고
+ * 따로 구현한다(`fe/src/features/settings/lib/model-readiness.ts`) — 무진행 기준만 계약 테스트로 맞춘다.
  *
  * 들어오는 값은 **남이 쓴 jsonb**다 — 손으로 넣은 스칼라, 옛 스키마, 읽다 만 문자열이 올 수
  * 있다.

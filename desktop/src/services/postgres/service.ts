@@ -21,7 +21,7 @@ import { parsePostmasterPid, type ProcessInfo } from "./pidfile";
 import { describeToolFailure, toolOk, type ToolOptions, type ToolResult } from "../../process/tool-runner";
 import type { LaunchContext, LaunchResult, ReadinessResult, ServiceHandle, ServiceSpec } from "../types";
 
-/** crash recovery를 포함한 상한. Task 13이 실측과 대조한다. */
+/** crash recovery를 포함한 상한. Phase 3 실측: 기동 약 0.5초, crash recovery(redo) 0.08초. */
 export const PG_READY_TIMEOUT_MS = 180_000;
 /** 재확인은 파일 읽기라 값싸다. */
 export const PG_HEALTH_INTERVAL_MS = 10_000;
@@ -165,8 +165,8 @@ export function embeddedPostgresSpec(deps: EmbeddedPostgresDeps): ServiceSpec {
 
   /** 판정표 2 (§6.2). */
   async function verifyDatabase(signal: AbortSignal): Promise<"ok" | "retry"> {
-    // 파일이 아예 없는 것과 있는데 못 읽는 것은 다른 이유다 — decideCluster(판정표 1)가 자신이 읽는 마커에 이미
-    // 같은 구분을 두므로(pairing.ts), 판정표 2도 같은 어휘를 쓴다.
+    // 마커를 읽지 못한 것(없거나 읽기 실패)과 읽었는데 해석할 수 없는 것은 다른 이유다 — decideCluster(판정표 1)가
+    // 자신이 읽는 마커에 이미 같은 구분을 두므로(pairing.ts), 판정표 2도 같은 어휘를 쓴다.
     const markerText = readIfExists(layout.marker);
     if (markerText === null) refuse(pairing("cluster-without-marker"));
     const marker = parseMarker(markerText);

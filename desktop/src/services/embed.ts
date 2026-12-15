@@ -77,11 +77,12 @@ export function embedSpec(deps: EmbedDeps): ServiceSpec {
 
   return {
     id: "embed",
-    // DB를 쓰지 않으므로 postgres와 나란히 뜬다. 게이트도 아니다 — bge-m3 로딩 때문에
+    // postgres에 기대지 않으므로 나란히 뜬다 — 모델 준비도를 DB에 쓰지만 DB 오류가 다운로드·적재를 깨지 않는다.
+    // 게이트도 아니다 — bge-m3 로딩 때문에
     // 앱 전체를 세우는 것은 손해이고, 그동안에도 회의 목록과 업로드는 동작한다 (스펙 §6.7).
     dependsOn: [],
     gate: false,
-    // 2026-09-12 실측: 최소 PATH + 절대 경로 uv로 /health 200까지 31초(따뜻한 모델 캐시).
+    // 2026-09-12 실측(번들 python 이전, 최소 PATH + 절대 경로 uv로 띄우던 때): /health 200까지 31초(따뜻한 모델 캐시).
     // 기본 60초로는 캐시가 식은 첫 실행을 못 덮는다.
     readyTimeoutMs: 180_000,
     // 짧은 문자열 임베딩 1회라 30초 주기면 무시할 만하다. 채택한 외부 embed가 내려가는
@@ -105,7 +106,7 @@ export function embedSpec(deps: EmbedDeps): ServiceSpec {
       const port = probe.kind === "absent" ? wanted : String(await deps.freePort());
       adopted = false;
       url = baseUrl(host, port);
-      // API는 EMBED_SERVICE_URL을, worker/embed는 HOST/PORT를 읽는다. 한 값에서 둘을
+      // API는 EMBED_SERVICE_URL을, embed는 HOST/PORT를 읽는다. 한 값에서 둘을
       // 파생하지 않으면 어긋나고, 어긋난 결과는 오류가 아니라 조용한 degrade다.
       return { EMBED_SERVICE_PORT: port, EMBED_SERVICE_URL: url };
     },

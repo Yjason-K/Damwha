@@ -11,7 +11,7 @@ import { manualUnlessTagged } from "./failure";
 import type { LaunchContext, LaunchResult, ReadinessResult, ServiceHandle, ServiceSpec } from "./types";
 
 /**
- * be/src/database/database.service.ts:44-53이 찍는 줄. 앱이 pg 클라이언트를 갖지 않고
+ * be/src/database/database.service.ts의 `onModuleInit`이 찍는 줄. 앱이 pg 클라이언트를 갖지 않고
  * 미적용 마이그레이션을 아는 유일한 길이다 — 의존을 더하면 desktop의 dependencies가 비지 않아
  * 번들 위생 기준이 깨진다 (스펙 §6.7).
  *

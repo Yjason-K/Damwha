@@ -2,10 +2,10 @@ import * as fs from "fs";
 import * as path from "path";
 
 /**
- * Finder로 띄운 앱의 PATH는 /usr/bin:/bin:/usr/sbin:/sbin뿐이다(2026-09-12 실측). uv도
- * 거기 없다. 이 목록이 두 가지를 한다 — uv의 절대 경로를 찾고, 같은 목록을 자식 PATH에 붙인다.
- * 두 번째가 없으면 worker 안의 shutil.which("mlx_lm.server")와 pipeline/ffmpeg.py의 리터럴
- * 호출이 실패한다 (스펙 §6.3).
+ * Finder로 띄운 앱의 PATH는 /usr/bin:/bin:/usr/sbin:/sbin뿐이다(2026-09-12 실측). 이 목록은 그 밖의 도구 자리다.
+ * 앱은 uv를 부르지 않고, 번들 Python 자식의 PATH는 python-launcher.ts가 `<python>/bin:<ffmpeg>/bin`으로 따로
+ * 만든다. 지금 부르는 것은 main.ts의 `searchDirs` 하나이고 그 값은 `ctx.searchDirs`에 실리지만 읽는 코드가 없다.
+ * `findExecutable`·`buildChildPath`는 테스트 말고 부르는 곳이 없다.
  */
 const BASE_DIRS = [
   "/opt/homebrew/bin",

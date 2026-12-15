@@ -54,7 +54,10 @@ export interface StopWorkerOptions {
 export const STOP_DETAIL = {
   orphans: "종료 신호를 보냈지만 아직 살아 있는 프로세스가 있어요.",
   unverifiable: "프로세스 목록을 읽지 못해서, 남은 것이 있는지 확인하지 못했어요.",
-  /** 물어볼 사람이 없어 강제로 올리지 않았다 (기동 실패 정리 경로). 화면에는 닿지 않는다. */
+  /**
+   * 물어볼 사람이 없어 강제로 올리지 않았다 (기동 실패 정리 경로). 그 경로에서 supervisor.ts의
+   * holdUnstoppedChild가 이 문장을 서비스 상태의 detail에 실어 상태 창에 보인다.
+   */
   unattended:
     "강제 종료 여부를 물을 수 있는 사람이 없어서 그대로 두었어요. 작업 처리기는 종료 신호를 받았으니 안전한 지점에 닿으면 스스로 끝납니다.",
   diedFirst: "작업 처리기가 먼저 종료돼서, 그 아래에 있던 프로세스가 남았어요.",
@@ -78,6 +81,14 @@ function processExists(pid: number): boolean {
 }
 
 /**
+ * 신호 뒤 "정말 없어졌나"를 몇 번까지 다시 볼 것인가 — 4단계 SIGKILL 뒤, 그리고 supervisor가
+ * 끝난 뒤의 그룹 SIGTERM 뒤. 폴 간격(`pollMs`)마다 한 번씩 보므로 기다림의 합은
+ * `REAP_CHECKS * pollMs`다(프로덕션의 200ms로 1초 — 생존 조회 자체에 드는 시간은 따로다). 상한이
+ * 있다는 사실이 요구사항이다 — 이 루프가 무한이면 종료가 거둬지지 않는 좀비 하나에 영영 매달린다.
+ */
+const REAP_CHECKS = 5;
+
+/**
  * worker를 SIGKILL로 먼저 죽이면 안 된다. __main__.py의 `_spawn`이 --once 자식을
  * start_new_session=True로 띄우므로 프로세스 그룹 kill이 그 자식에 닿지 않고, supervisor를
  * 죽이면 자식과 그것이 띄운 LLM 서버(llm_entry)가 고아로 남는다 (스펙 §6.9).
@@ -95,9 +106,11 @@ function processExists(pid: number): boolean {
  *    보낸다, 그룹이 아니라.** 이유는 본문의 1단계 주석에 있다.
  * 2. 유예 초과 → 사람에게 묻는다. "계속 기다리기"면 유예를 한 번 더 주고 **다시 묻는다** —
  *    끝나는 길은 프로세스가 스스로 끝나거나 사람이 강제를 고르는 것뿐이다.
- * 3. 강제 → **트리를 한 번 더 걷고** SIGTERM 2회차(역시 supervisor의 pid). supervisor가 자식의
- *    프로세스 그룹을 kill하고 os._exit한다. 걷기가 신호보다 앞인 이유: 그 신호를 받은
- *    supervisor는 os._exit로 **반드시** 즉시 죽고, 그 뒤의 BFS는 재부모화된 자손을 못 본다.
+ * 3. 강제 → **트리를 한 번 더 걷고** SIGTERM 2회차(역시 supervisor의 pid). `--once` 자식이 있으면
+ *    supervisor가 그 자식의 프로세스 그룹을 SIGKILL하고 os._exit(1)한다(`_on_signal` →
+ *    `_kill_child_group`). 걷기가 신호보다 앞인 이유: 그 경우 supervisor는 즉시 죽고, 그 뒤의 BFS는
+ *    재부모화된 자손을 못 본다. 자식이 없으면 2회차도 종료 플래그만 세우므로 supervisor가 남을 수
+ *    있다 — 그때는 4단계가 루트까지 때린다.
  * 4. 방금 걸은 트리에서 살아 있는 것에 SIGKILL. start_new_session은 세션만 바꾸고 부모-자식
  *    관계는 그대로라 ps의 ppid BFS가 여전히 찾아낸다. **supervisor가 2회차에 죽었어도 돈다** —
  *    예전에는 죽으면 여기 오기 전에 반환했고, 2차 핸들러가 os._exit라 그 분기가 항상 참이라
@@ -108,14 +121,6 @@ function processExists(pid: number): boolean {
  * 한 번 보내 같은 그룹에 남은 짧은 자식(capabilities 프로브)을 거둔 뒤 판정한다 (cleanUnlessOrphans).
  * 살아 있는 동안에는 절대 그룹에 보내지 않는다.
  */
-/**
- * 신호 뒤 "정말 없어졌나"를 몇 번까지 다시 볼 것인가 — 4단계 SIGKILL 뒤, 그리고 supervisor가
- * 끝난 뒤의 그룹 SIGTERM 뒤. 폴 간격(`pollMs`)마다 한 번씩 보므로 실제 상한은
- * `REAP_CHECKS * pollMs`다(프로덕션의 200ms로 1초). 상한이 있다는 사실이 요구사항이다 — 이
- * 루프가 무한이면 종료가 거둬지지 않는 좀비 하나에 영영 매달린다.
- */
-const REAP_CHECKS = 5;
-
 export async function stopWorkerProcess(
   handle: ServiceHandle,
   opts: StopWorkerOptions,
@@ -158,7 +163,7 @@ export async function stopWorkerProcess(
   }
 
   // 자손 스냅샷을 한 곳으로 모은다. 실패(ps가 죽거나 타임아웃)를 "자손 없음"으로 뭉개면
-  // 반대 방향의 실수가 된다 — main.ts의 verifyOwnListener가 소유를 증명 못 할 때 "아니오"로
+  // 반대 방향의 실수가 된다 — process/own-listener.ts의 verifyOwnListener가 소유를 증명 못 할 때 "아니오"로
   // 닫는 것과 같은 이유로, 여기서도 "확인 못 함"을 "깨끗함"으로 보고하지 않는다. 실패는
   // 그 자리에서 log()로 남기고, snapshotFailed로 기억해 뒀다가 이 함수가 반환하는 모든
   // "clean" 판정을 무효로 만든다. 사람에게는 STOP_DETAIL.unverifiable이 그 사실을 말한다.
@@ -265,10 +270,11 @@ export async function stopWorkerProcess(
   };
 
   // 1단계. **양수 pid — supervisor에 직접 보낸다.** 중간 전달자가 없으므로 보낸 수가 곧 받는 수다.
-  // 그 수가 뜻을 갖는다: supervisor의 핸들러(__main__.py:_on_signal)는 받은 SIGTERM을 세어 첫 번째는
-  // --once 자식에 terminate를 전달하고(→ stage boundary에서 requeue_for_shutdown), 두 번째는 "강제"로
-  // 읽어 자식을 proc.kill()하고 os._exit(1)한다 — 이 한 번이 두 번이 되면 job이 돌고 있을 때 requeue가
-  // 영영 안 돌아 P2-C5가 결정적으로 깨진다.
+  // 그 수가 뜻을 갖는다: supervisor의 핸들러(__main__.py의 _on_signal)는 받은 SIGTERM을 세어, --once
+  // 자식이 있으면 첫 번째는 자식에 terminate를 전달하고(→ stage boundary에서 requeue_for_shutdown), 두
+  // 번째는 "강제"로 읽어 자식의 프로세스 그룹을 SIGKILL하고(_kill_child_group, 실패하면 proc.kill())
+  // os._exit(1)한다 — 이 한 번이 두 번이 되면 job이 돌고 있을 때 requeue가 영영 안 돌아 P2-C5가
+  // 결정적으로 깨진다.
   //
   // 그룹(-pid)으로 보내지 않는다. supervisor가 살아 있는 동안 그 그룹에는 supervisor가 세션 분리 없이
   // 띄운 짧은 자식(capabilities 프로브)이 함께 있고, 그것을 거두는 자리는 supervisor가 **끝난 뒤**의
@@ -293,7 +299,9 @@ export async function stopWorkerProcess(
     // **남의 프로세스**를 capturedDescendants에 합쳐 5단계가 그것을 "우리가 남긴 pid"라며
     // 사람에게 보여 준다. 매 바퀴 찍는 것도 같은 이유다 — 기다리는 동안에도 시간은 간다.
     // 대화상자 동안 새로 뜨는 --once 자식을 놓치는 것은 감수한다: 그 시점의 supervisor는
-    // 이미 SIGTERM을 받아 새 job을 집지 않고 requeue 중이다. 신호를 보내는 게 아니라 뒤의
+    // 이미 SIGTERM을 받아 루프 머리의 shutdown 검사에서 새 job을 집지 않는다. 다만 peek 뒤 spawn
+    // 직전에 신호가 닿으면 자식 하나가 더 뜰 수 있는 좁은 창은 남는다(__main__.py의 run_supervisor
+    // 루프 — 그쪽 주석도 spawn과 holder 할당 사이의 창을 수용한다). 신호를 보내는 게 아니라 뒤의
     // "깨끗함" 판정이 참고할 후보 집합에 합칠 뿐이다 — 실제로 죽일 대상(4단계)은 그 자리에서
     // 다시 걷는 트리를 쓴다.
     capturedDescendants = new Set([...capturedDescendants, ...(await snapshotDescendants())]);
@@ -325,8 +333,9 @@ export async function stopWorkerProcess(
   // 없으므로 보낸 수가 곧 받는 수이고, supervisor가 받는 것이 정확히 "두 번째"다.
   //
   // 그 신호를 보내기 **직전**에 트리를 한 번 더 걷는다. 지금이 supervisor가 살아 있는 마지막
-  // 순간이기 때문이다 — 2차 SIGTERM을 받은 supervisor는 자식을 죽이고 `os._exit(1)`하므로
-  // **반드시** 즉시 끝나고, 그 뒤의 ppid BFS는 pid 1로 재부모화된 자손을 영영 못 본다.
+  // 순간일 수 있기 때문이다 — `--once` 자식이 있으면 2차 SIGTERM을 받은 supervisor는 자식의 그룹을
+  // 죽이고 `os._exit(1)`하므로 즉시 끝나고, 그 뒤의 ppid BFS는 pid 1로 재부모화된 자손을 영영 못
+  // 본다(자식이 없으면 supervisor가 남을 수 있고, 그 경우는 아래 4단계가 다룬다).
   // 이 자리가 4단계가 죽일 수 있는 가장 신선한 집합이고, 낡기는 유예(graceMs) 한 번만큼이다.
   const tree = await snapshotDescendants();
   // 판정에도 쓰인다 — cleanUnlessOrphans는 capturedDescendants만 되보므로, 합치지 않으면

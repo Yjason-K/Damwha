@@ -3,12 +3,12 @@
  *
  * 판정이 main.ts에 있는 동안 이 한 줄을 `true`로 바꾸는 변이가 259개 초록불 아래 살아남았다
  * (재리뷰 N4). 그 변이가 배포되면 남의 API가 3000을 쥐고 있어도 앱이 그것을 자기 자식으로
- * 보고 준비됐다고 판정한다 — 스펙이 정확히 금지하는 상태다. lsof/ps 왕복은 main.ts에 남기고
- * 판정만 여기로 옮긴다. services/worker-discovery.ts의 listExternalWorkers와 같은 분리다.
+ * 보고 준비됐다고 판정한다 — 스펙이 정확히 금지하는 상태다. lsof/ps 왕복(process-tree.ts)과 배선(main.ts)은
+ * 밖에 두고 판정만 여기로 옮긴다. services/worker-discovery.ts의 listExternalWorkers와 같은 분리다.
  */
 
 export interface OwnListenerDeps {
-  /** 그 포트에서 실제로 LISTEN 중인 pid들 (main.ts의 lsof -sTCP:LISTEN). */
+  /** 그 포트에서 실제로 LISTEN 중인 pid들 (process-tree.ts의 listenerPids — lsof -sTCP:LISTEN). */
   listeners(port: number): Promise<number[]>;
   /** rootPid의 자손, root는 빼고 (process-tree.ts의 descendantPids). */
   descendants(rootPid: number): Promise<Set<number>>;

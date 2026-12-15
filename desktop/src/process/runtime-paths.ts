@@ -84,8 +84,7 @@ export function bundleTreeOfInterpreter(python: string): string | null {
 /**
  * 이 앱이 **자기 것으로 알아볼 수 있는** 번들 python 트리들. 두 벌인 이유: 하나의 userData를 dev와 packaged
  * 빌드가 함께 쓰므로, dev로 띄운 고아를 packaged가, 또 그 반대도 만난다 — `ctx.bins`는 이번 실행의 한 벌뿐이라
- * 거기서 둘을 만들 수 없다
- * (Task 7이 각각에 `pythonBinaries()`를 적용한다).
+ * 거기서 둘을 만들 수 없다 (process/orphans.ts의 `knownTrees`가 각각에 `pythonBinaries()`를 적용한다).
  *
  * **한계:** `out/` 밖으로 옮겨 설치한 packaged 사본(예: `/Applications/Damwha.app`)은 저장소가
  * 어디인지 알 길이 없어 dev 트리도, `out/`의 packaged 트리도 모른다. 그 사본이 고아를 알아보는 길은

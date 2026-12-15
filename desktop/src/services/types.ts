@@ -30,8 +30,8 @@ export interface ServiceStatus {
    *
    * 두 번째 신호는 파괴적이다. worker의 supervisor는 **자기 수명 전체에 걸쳐** 신호를 누적해 센다
    * (`be/worker/damwha_worker/__main__.py`의 `child_holder["count"]`): 첫 신호는 `proc.terminate()`로
-   * `--once` 자식이 안전한 지점에서 job을 큐로 돌려놓게 하지만, **두 번째부터는** `proc.kill()` +
-   * `os._exit(1)`이라 처리 중이던 job이 graceful requeue 없이 버려진다 (P2-C5).
+   * `--once` 자식이 안전한 지점에서 job을 큐로 돌려놓게 하지만, **두 번째부터는** `_kill_child_group`(자식의
+   * 프로세스 그룹 전체에 SIGKILL) + `os._exit(1)`이라 처리 중이던 job이 graceful requeue 없이 버려진다 (P2-C5).
    */
   cleaningUp?: true;
 }
@@ -50,7 +50,7 @@ export interface LaunchContext {
    */
   databaseMode: DatabaseMode["kind"];
   /**
-   * config.json에서 온 값 + 앱이 이 실행에 정한 값(main.ts의 launchEnv — LENS_LLM_BASE_URL, SUMMARY_LANGUAGE)
+   * config.json에서 온 값 + 앱이 이 실행에 정한 값(config/config.ts의 launchEnv — LENS_LLM_BASE_URL, SUMMARY_LANGUAGE)
    * + 어댑터들의 prepare()가 기여한 값. **통째로 로그·화면에 싣지 않는다** — DB 비밀번호 같은 값이 들어 있을
    * 수 있다.
    */
@@ -131,12 +131,11 @@ export interface ServiceSpec {
   gate: boolean;
   prepare?(ctx: LaunchContext): Promise<Partial<ApiEnv>>;
   detectExternal(ctx: LaunchContext): Promise<ExternalState>;
-  /** ← Phase 3·4가 갈아끼우는 유일한 지점. */
   launch(ctx: LaunchContext): Promise<LaunchResult>;
   readiness(result: LaunchResult, ctx: LaunchContext): Promise<ReadinessResult>;
   /**
-   * 이 서비스만의 준비 유예. 없으면 감독자 기본값. embed는 bge-m3를 import 시점에 올려
-   * 2026-09-12 실측으로 31초가 걸렸고(따뜻한 캐시), 모델 캐시가 비면 훨씬 길다.
+   * 이 서비스만의 준비 유예. 없으면 감독자 기본값. embed는 bge-m3를 기동 시점(`main()`이 uvicorn을 띄우기 전)에
+   * 올려 2026-09-12 실측으로 31초가 걸렸고(따뜻한 캐시), 모델 캐시가 비면 훨씬 길다.
    */
   readyTimeoutMs?: number;
   /**
