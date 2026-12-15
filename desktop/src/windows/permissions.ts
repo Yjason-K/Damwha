@@ -18,9 +18,8 @@ export function applyPermissionBoundary(allowedOrigins: () => string[]): void {
   // permissions.query가 항상 "denied"를 돌려줬다 — getUserMedia는 위 요청 핸들러(origin을
   // isAllowedOrigin으로 정규화해서 비교)를 타서 성공하는데 조회만 거부되는 불일치가
   // 여기서 생겼다. 또한 페이지가 아직 커밋되기 전의 내부 호출에서는 requestingOrigin이
-  // 빈 문자열로 오는 것도 실측했으므로, 그때는 contents.getURL()로 대체한다.
-  // 요청 핸들러와 같은 isAllowedOrigin을 타게 해서 두 핸들러가 우연이 아니라 구조로
-  // 일치하게 만든다.
+  // 빈 문자열로 오는 것도 실측했다. 조회도 요청 핸들러와 같은 정규화(isPermissionGranted)를 타게 해서
+  // 두 핸들러가 우연이 아니라 구조로 일치하게 만든다.
   s.setPermissionCheckHandler((contents, permission, requestingOrigin) => {
     const origin = requestingOrigin !== "" ? requestingOrigin : (contents?.getURL() ?? "");
     return isPermissionGranted(permission, origin, allowedOrigins());

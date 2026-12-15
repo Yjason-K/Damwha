@@ -113,7 +113,7 @@ export function createServiceLifecycle<W, S extends LifecycleSupervisor, P, A>(
   let launchCtx: { ctx: LaunchCtx; baseline: ApiEnv; mode: DatabaseMode } | null = null;
   /**
    * 종료 회수(B층, app/reap-on-quit.ts)가 볼 이번 실행의 run-id와 트리. createSupervisorFor가 트리를 계산하는 자리 —
-   * 어떤 자식보다 먼저 — 에서 채우고 **지우지 않는다.** launchCtx·supervisor와 수명을 같이하지 않는 것이 요점이다:
+   * 어떤 자식보다 먼저 — 에서 채운다. launchCtx·supervisor와 수명을 같이하지 않는 것이 요점이다:
    * B층은 핸들도 감독자 상태도 보지 않아야 A층이 놓친 것을 찾는다. 재시도가 다시 채우면 최신 것이 이긴다(run-id는
    * 실행 내내 같고, 자식을 띄우는 자기 트리도 같다). null이면 — 감독자를 세우기 전에 종료했으면 —
    * 이번 실행의 자식이 있을 수 없어 B층을 건너뛴다.
@@ -176,7 +176,8 @@ export function createServiceLifecycle<W, S extends LifecycleSupervisor, P, A>(
   function scheduleRetry(): number | undefined {
     // 종료 중에는 걸지 않는다. before-quit이 cancelRetry()를 돌린 **뒤에** 기동 중이던
     // startOnce가 깨어나 여기 닿을 수 있고, 그러면 종료가 방금 치운 타이머가 되살아나
-    // 아무도 치우지 않는다. 화면 문구의 "N초 뒤 재시도"도 거짓말이 된다.
+    // 아무도 치우지 않는다. 화면 문구의 "N초 뒤 재시도"도 거짓말이 된다. 검사는 두지 않는다: 모든 호출 경로가
+    // 동기로 activeWindow(종료 중이면 null)를 먼저 지나 지금은 닿지 않는다.
     if (host.isQuitting()) return undefined;
     const delay = RETRY_DELAYS_MS[Math.min(retryCount, RETRY_DELAYS_MS.length - 1)];
     retryCount += 1;
@@ -324,7 +325,7 @@ export function createServiceLifecycle<W, S extends LifecycleSupervisor, P, A>(
       return false;
     }
 
-    // packaged는 항상 null이다 — 저장소를 묻지도 읽지도 않는다. dev만 못 찾으면 여기서 멈춘다 (스펙 §6.3).
+    // dev만 못 찾으면 여기서 멈춘다 (스펙 §6.3).
     const resolved = host.resolveRepo(cfg);
     if (!host.packaged && resolved === null) throw new Error(CAUSES.repoRootMissing.text);
     repoRoot = resolved;

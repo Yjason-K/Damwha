@@ -5,7 +5,7 @@
  * 설치했는지…"까지 먼저 삼켜 그 원인에 틀린 안내("실행하세요")를 붙였다.
  *
  * 문구에는 **원인만** 적는다. 고치는 방법은 HINTS에 있다 — 둘을 한 문장에 넣으면 상태 창과
- * 실패 화면이 같은 안내를 두 번 말한다.
+ * 실패 화면이 같은 안내를 두 번 말한다. 검사는 두지 않는다: "고치는 법"인지를 기계적으로 판정할 수 없다.
  *
  * 키 순서가 곧 매칭 우선순위다. 구체적인 원인을 먼저, 감독자의 일반 문구를 나중에 둔다 —
  * 일반 문구("준비 확인이 실패했어요 — <예외>")의 꼬리에 구체적인 원인이 실려 올 수 있고,
@@ -103,7 +103,8 @@ export const CAUSES = {
    * `downloading`을 "중단됨"으로 보인다, §8 — "진행이 멈췄어요" + 서비스 다시 시작).
    *
    * writer가 정리해 주기를 기대하지 않는다: 프로세스가 크래시하면 그 `downloading`은 영원히 남는다.
-   * 판정은 `services/model-readiness.ts`의 `STALL_MS` 하나를 쓴다 — 규칙의 사본을 두지 않는다.
+   * 판정은 `services/model-readiness.ts`의 `STALL_MS` 하나를 쓴다 — 규칙의 사본을 두지 않는다. 검사는 두지 않는다:
+   * 새 사본은 모양이 정해지지 않아 잡을 수 없다(fe 사본은 tests/contracts/peers.test.ts가 맞춘다).
    */
   modelDownloadStalled: {
     match: /진행이 멈췄어요/,
@@ -193,7 +194,7 @@ export const CAUSES = {
     text: (block: string) => `데이터베이스 상태를 확인하지 못했어요.\n${block}`,
     selfRecovers: false,
   },
-  /** postgres 종료 — fast·immediate 유예 뒤에도 postmaster가 남았다. 앱은 SIGKILL하지 않는다. */
+  /** postgres 종료 — fast·immediate 유예 뒤에도 postmaster가 남았다. */
   pgStopLeaked: {
     match: /데이터베이스\(pid [^)]*\)가 종료되지 않았어요/,
     text: (pid: number | string) => `데이터베이스(pid ${pid})가 종료되지 않았어요.`,
@@ -205,7 +206,7 @@ export const CAUSES = {
     text: "데이터베이스가 종료되는 중이에요.",
     selfRecovers: false,
   },
-  /** api 게이트 — 러너가 실패했거나 상태 줄을 내지 않았다. 무출력 exit 0도 여기다 (스펙 §10). */
+  /** api 게이트 — 러너가 실패했거나 상태 줄을 내지 않았다 (스펙 §10). */
   migrationStatusFailed: {
     match: /마이그레이션 상태를 확인하지 못했어요/,
     text: (block: string) => `마이그레이션 상태를 확인하지 못했어요.\n${block}`,
@@ -384,7 +385,7 @@ export const CAUSES = {
    * 감독자 — "서비스 다시 시작"이 유예 안에 그 서비스를 내리지 못했다 (스펙 §6.10 2층).
    * 어댑터의 까닭이 있으면 이 문구 **뒤에** 함께 실린다.
    *
-   * **"다시 시도해 주세요"라고 말하지 않는다.** 그 서비스에는 이미 종료 신호가 갔고, 두 번째
+   * 그 서비스에는 이미 종료 신호가 갔고, 두 번째
    * 신호는 worker에게 강제 종료다 — 처리 중이던 job이 requeue 없이 버려진다
    * (`be/worker/damwha_worker/__main__.py`의 누적 카운트, P2-C5). 그래서 감독자가 그 프로세스가
    * 끝날 때까지 재시작을 막고(`ServiceStatus.cleaningUp`), 화면도 기다리라고만 말한다.

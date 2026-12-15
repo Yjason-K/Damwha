@@ -32,7 +32,7 @@ export interface MainWindowController<W> {
   /** 셸 화면을 건다. 래치를 내려야 그 뒤의 상태 변화가 이 화면에 닿는다. */
   showShell(target: W, status: ShellStatus): Promise<void>;
   /**
-   * 담화 화면을 붙이기 **직전에** 부른다 — attached를 올린다. loadURL이 끝난 뒤에 올리면 그 사이에
+   * attached를 올린다. loadURL이 끝난 뒤에 올리면 그 사이에
    * 들어온 상태 갱신이 방금 붙인 앱 화면을 준비 화면으로 되돌린다.
    */
   beginAttach(target: W): void;

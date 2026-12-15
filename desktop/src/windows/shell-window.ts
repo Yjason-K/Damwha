@@ -84,7 +84,6 @@ const DETECT_CARD_SIZE = { width: 360, height: 84 };
 /**
  * 회의 감지 카드와 알약이 함께 쓰는 패널의 뒷단. `type: "panel"` + `showInactive()`는 Electron 44.3에서
  * 포커스를 훔치지 않고 클릭을 받는다(실측). 화면 공유·캡처에는 찍히지 않게 콘텐츠 보호를 건다.
- * 창을 앞으로 가져오는 경로(`show()`)는 두지 않는다.
  */
 function floatPanel(win: BrowserWindow, file: "detect.html" | "pill.html", onLoadError: (e: unknown) => void): void {
   win.setAlwaysOnTop(true, "floating");
@@ -119,8 +118,7 @@ export function createDetectBrowserWindow(onLoadError: (e: unknown) => void, anc
 }
 
 /**
- * 녹음 중 알약 창 (잎 — 수명은 pill-window.ts). `focusable: false`라 눌러도 회의 앱의 포커스가 빠지지
- * 않는다(스펙 §3 실측). 둥근 모양은 투명 창에 페이지의 1px 테두리로 그린다.
+ * 녹음 중 알약 창 (잎 — 수명은 pill-window.ts). 눌러도 회의 앱의 포커스가 빠지면 안 된다(스펙 §3 실측). 둥근 모양은 투명 창에 페이지의 1px 테두리로 그린다.
  */
 export function createPillBrowserWindow(bounds: Rect, onLoadError: (e: unknown) => void): BrowserWindow {
   const win = new BrowserWindow({

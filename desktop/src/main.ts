@@ -147,8 +147,7 @@ const RUN_ID = newRunId();
  * userData는 productName이 아니라 package.json의 name에서 나오므로, dev와 packaged가
  * 같은 경로를 쓰게 이름을 고정한다 (스펙 §6.3). 고정하지 않으면 dev는
  * ~/Library/Application Support/damwha-desktop/를, packaged는 .../Damwha/를 써서
- * config.json·storage/·logs/가 갈라진다. getPath('userData')를 처음 읽기 전에 불러야
- * 하므로 모듈 최상단에 둔다 — requestSingleInstanceLock의 잠금도 이 경로를 쓴다.
+ * config.json·storage/·logs/가 갈라진다. requestSingleInstanceLock의 잠금도 이 경로를 쓴다.
  */
 app.setName("Damwha");
 
@@ -250,7 +249,7 @@ const quitCoordinator = createQuitCoordinator({
     // 새로 띄운다(감독자의 준비 유예 폴링도 같은 리더를 부르지만 stopping 뒤에는 읽지 않는다). 끄지 않으면 stopAll의 fast-shutdown과 겹친 psql이
     // 종료 뒤까지 남는다 (P4-C17·C19).
     readiness.dispose();
-    // 업데이트 확인 타이머도 여기서 끈다. before-quit이 아니다 — 종료 확인에서 "취소"하면 앱은
+    // 업데이트 확인 타이머를 before-quit에서 끄지 않는 까닭 — 종료 확인에서 "취소"하면 앱은
     // 계속 살고, 그때 타이머가 죽어 있으면 자동 확인이 영영 돌지 않는다 (Phase 6b-1 스펙 §3-7).
     updates.dispose();
     systemAudio.stopAll();
@@ -399,7 +398,7 @@ const lifecycle = createServiceLifecycle<BrowserWindow, Supervisor, LaunchPrep, 
             preLaunch: async (signal) => {
               try {
                 const out = await lifecycle.guard(false, "refuse", signal);
-                // "refuse"에서는 보류가 나올 수 없다 — 타입을 좁히는 가드다.
+                // "refuse"에서는 보류가 나올 수 없다 — 타입을 좁히는 가드다. 검사는 두지 않는다: 이 분기에 닿는 호출 경로가 없다.
                 if (out.kind === "hold") throw new ServiceFailure(CAUSES.restorePending.text(), "manual");
               } finally {
                 appMenu.refresh();
@@ -607,7 +606,7 @@ function createWindow(): BrowserWindow {
   const created = new BrowserWindow({
     width: 1280,
     height: 860,
-    // fe AppShell의 min-w-[1260px]와 맞춘다 — 더 줄이면 창 안에 가로 스크롤이 생긴다.
+    // fe AppShell의 min-w보다 좁으면 창 안에 가로 스크롤이 생긴다.
     minWidth: 1260,
     title: "담화",
     backgroundColor: windowBackground(nativeTheme.shouldUseDarkColors),
@@ -739,7 +738,7 @@ function openWindow(): BrowserWindow {
       appendSupervisorLog(`창을 닫는 중 예외 — ${reasonOf(e)}`);
       closeNow();
     }).finally(() => {
-      // **조건 없이** 내린다. "취소"면 다음 ⌘W가 다시 물어야 하고, 창을 실제로 닫았으면 이제
+      // "취소"면 다음 ⌘W가 다시 물어야 하고, 창을 실제로 닫았으면 이제
       // ⌘Q가 먹어야 한다 — running은 종료 흐름과 공유라, 닫힌 창이 그것을 쥔 채 사라지면
       // 앱을 영영 끌 수 없다. (예전의 `if (!closed) closing = false`를 옮기면 그 결함이다.)
       latch.settle();
@@ -1163,7 +1162,7 @@ const MODEL_READINESS_QUERY_MS = 5_000;
  * 감독자의 준비 유예가 읽는 `app_setting.model_readiness` (스펙 §6.9, 판정 R-P8).
  *
  * 번들 `psql`로 **읽기만** 한다 — Phase 3의 클러스터 판정과 같은 도구·같은 env이고, 앱에는 pg
- * 클라이언트 의존이 없다(desktop/package.json의 dependencies는 비어 있다). 감독자에 Task 11의
+ * 클라이언트 의존이 없다. 감독자에 Task 11의
  * API를 물리지 않는 것이 이 배선의 요점이다.
  *
  * 돌려주는 것은 **psql이 찍은 텍스트 그대로**다. 해석은 services/model-readiness.ts가 한다 —

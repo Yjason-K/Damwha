@@ -2,7 +2,8 @@ import type { UiLanguage } from "./locale";
 
 /**
  * desktop main의 사람용 문구 (다국어 스펙 §4.4). 복수형이 거의 없어 i18next를 들이지 않는다.
- * 로그(appendSupervisorLog)로 가는 문구는 여기 두지 않는다 — 번역하지 않는다.
+ * 로그(appendSupervisorLog)로 가는 문구는 여기 두지 않는다 — 번역하지 않는다. 검사는 두지 않는다: 어겨도 로그가
+ * 번역될 뿐 사용자에게 보이는 실패가 없다.
  */
 const ko = {
   "test.echo": "{{value}}",

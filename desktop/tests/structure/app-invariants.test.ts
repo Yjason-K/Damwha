@@ -1,3 +1,5 @@
+import * as fs from "fs";
+import * as path from "path";
 import ts from "typescript";
 import { describe, expect, it } from "vitest";
 import { readSrc, srcFiles, stripComments } from "./source";
@@ -81,5 +83,176 @@ describe("앱 구조 불변식", () => {
     // 각자 창을 만들던 때 한쪽만 고치는 사고가 났다(리뷰 Important-3).
     expect(occurrences(/\bnew\s+BrowserWindow\s*\(/)["main.ts"]).toBe(1);
     expect(occurrences(/\bmainWindow\s*\.\s*open\b/)).toEqual({ "main.ts": 1 });
+  });
+});
+
+// main.ts는 electron을 값으로 import해 vitest가 불러오지 못한다 — 구문 트리로 읽어 지킨다.
+const mainSf = ts.createSourceFile("main.ts", readSrc("main.ts"), ts.ScriptTarget.Latest, true);
+
+function findAll(root: ts.Node, pred: (n: ts.Node) => boolean): ts.Node[] {
+  const out: ts.Node[] = [];
+  const visit = (n: ts.Node) => {
+    if (pred(n)) out.push(n);
+    ts.forEachChild(n, visit);
+  };
+  visit(root);
+  return out;
+}
+
+/** `obj.method(…)` 호출. */
+const isCallOf = (obj: string, method: string) => (n: ts.Node): n is ts.CallExpression =>
+  ts.isCallExpression(n) &&
+  ts.isPropertyAccessExpression(n.expression) &&
+  ts.isIdentifier(n.expression.expression) &&
+  n.expression.expression.text === obj &&
+  n.expression.name.text === method;
+
+function callsOf(obj: string, method: string): ts.CallExpression[] {
+  return findAll(mainSf, isCallOf(obj, method)) as ts.CallExpression[];
+}
+
+function functionDecl(name: string): ts.FunctionDeclaration {
+  const found = mainSf.statements.filter((s): s is ts.FunctionDeclaration => ts.isFunctionDeclaration(s) && s.name?.text === name);
+  expect(found).toHaveLength(1);
+  return found[0];
+}
+
+describe("main.ts wiring", () => {
+  // userData는 package.json의 name에서 나온다(productName이 없다) — 이름을 늦게 고정하면 dev와 packaged가
+  // damwha-desktop/을 써서 기존 config.json·storage/·logs/가 사라진 것처럼 보인다.
+  it("app.setName runs at module top level before anything reads userData or takes the single-instance lock", () => {
+    const setName = callsOf("app", "setName");
+    expect(setName).toHaveLength(1);
+    expect(setName[0].arguments.map((a) => a.getText(mainSf))).toEqual(['"Damwha"']);
+    const setNameStmt = setName[0].parent;
+    expect(ts.isExpressionStatement(setNameStmt) && setNameStmt.parent === mainSf).toBe(true);
+    const at = setName[0].getStart(mainSf);
+
+    const lock = callsOf("app", "requestSingleInstanceLock");
+    expect(lock).toHaveLength(1);
+    expect(lock[0].getStart(mainSf)).toBeGreaterThan(at);
+    for (const r of callsOf("app", "getPath")) expect(r.getStart(mainSf)).toBeGreaterThan(at);
+
+    // logPathOf처럼 app.getPath를 부르는 함수도 userData를 읽는다 — 그런 함수 이름을 끝까지 모은다.
+    const readers = new Set<string>();
+    const decls = mainSf.statements.filter((st): st is ts.FunctionDeclaration => ts.isFunctionDeclaration(st) && st.name !== undefined);
+    const readsUserData = (n: ts.Node) =>
+      findAll(n, (c) =>
+        isCallOf("app", "getPath")(c) ||
+        isCallOf("app", "requestSingleInstanceLock")(c) ||
+        (ts.isCallExpression(c) && ts.isIdentifier(c.expression) && readers.has(c.expression.text)) ||
+        (ts.isIdentifier(c) && readers.has(c.text)),
+      ).length > 0;
+    for (let grew = true; grew; ) {
+      grew = false;
+      for (const d of decls) {
+        if (!readers.has(d.name!.text) && d.body !== undefined && readsUserData(d.body)) {
+          readers.add(d.name!.text);
+          grew = true;
+        }
+      }
+    }
+    expect(readers.has("logPathOf")).toBe(true);
+    // setName 앞의 최상위 문(import와, 끌어올려지기만 하고 돌지 않는 함수 선언은 뺀다)은 그 무엇도 부르거나 넘기지 않는다.
+    const before = mainSf.statements.slice(0, mainSf.statements.indexOf(setNameStmt as ts.Statement));
+    const offenders = before
+      .filter((st) => !ts.isImportDeclaration(st) && !ts.isFunctionDeclaration(st) && readsUserData(st)).map((st) => st.getText(mainSf));
+    expect(offenders).toEqual([]);
+  });
+
+  // 종료·창 닫기의 catch 경로에서도 불린다 — 디스크가 차거나 권한이 없을 때 던지면 그 경로가 끊긴다.
+  it("appendSupervisorLog is a single try whose catch swallows", () => {
+    const body = functionDecl("appendSupervisorLog").body!.statements;
+    expect(body).toHaveLength(1);
+    const t = body[0];
+    expect(ts.isTryStatement(t)).toBe(true);
+    if (!ts.isTryStatement(t)) return;
+    expect(t.catchClause).toBeDefined();
+    expect(t.finallyBlock).toBeUndefined();
+    // 비어 있어야 한다(주석은 된다) — 무엇이든 두면 그것이 다시 던질 수 있다.
+    expect(t.catchClause!.block.statements).toHaveLength(0);
+  });
+
+  // before-quit이 아니다 — 종료 확인에서 "취소"하면 앱은 계속 사는데, 타이머가 죽어 있으면 자동 확인이 영영 돌지 않는다.
+  it("the update timer is disposed only in the quit coordinator's cleanup", () => {
+    const calls = callsOf("updates", "dispose");
+    expect(calls).toHaveLength(1);
+    // 조건 없이 도는 문이어야 한다 — cleanup 본문 블록의 직속 문.
+    const stmt = calls[0].parent;
+    expect(ts.isExpressionStatement(stmt)).toBe(true);
+    const block = stmt.parent;
+    expect(ts.isBlock(block)).toBe(true);
+    const fn = block.parent;
+    expect(ts.isArrowFunction(fn) || ts.isFunctionExpression(fn)).toBe(true);
+    const prop = fn.parent;
+    expect(ts.isPropertyAssignment(prop) && prop.name.getText(mainSf)).toBe("cleanup");
+    // 그 cleanup은 createQuitCoordinator에 넘기는 deps 객체의 것이다.
+    const deps = prop.parent;
+    const call = deps.parent;
+    expect(
+      ts.isObjectLiteralExpression(deps) &&
+        ts.isCallExpression(call) &&
+        ts.isIdentifier(call.expression) &&
+        call.expression.text === "createQuitCoordinator" &&
+        call.arguments[0] === deps,
+    ).toBe(true);
+  });
+
+  // "취소"면 다음 ⌘W가 다시 물어야 하고, 창을 실제로 닫았으면 ⌘Q가 먹어야 한다 — 래치는 종료 흐름과 공유라
+  // 닫힌 창이 그것을 쥔 채 사라지면 앱을 영영 끌 수 없다.
+  it("the ⌘W flow settles its latch unconditionally in finally", () => {
+    const calls = callsOf("latch", "settle");
+    expect(calls).toHaveLength(1);
+    const stmt = calls[0].parent;
+    expect(ts.isExpressionStatement(stmt)).toBe(true);
+    const block = stmt.parent;
+    expect(ts.isBlock(block)).toBe(true);
+    // 첫 문이어야 한다 — 앞에 return·if가 오면 그 경로에서 래치가 풀리지 않는다.
+    expect(ts.isBlock(block) && block.statements[0]).toBe(stmt);
+    const fn = block.parent;
+    expect(ts.isArrowFunction(fn)).toBe(true);
+    const call = fn.parent;
+    expect(
+      ts.isCallExpression(call) && ts.isPropertyAccessExpression(call.expression) && call.expression.name.text,
+    ).toBe("finally");
+  });
+
+  // 로드 중에 들어온 상태 갱신이 방금 붙인 앱 화면을 준비 화면으로 되돌리지 않게 — 래치를 loadURL 바로 앞에 건다.
+  it("reattachWindow calls beginAttach right before loadURL and finishAttach right after", () => {
+    const stmts = functionDecl("reattachWindow").body!.statements;
+    const argsOf = (c: ts.CallExpression) => c.arguments.map((a) => a.getText(mainSf));
+    const i = stmts.findIndex((s) => ts.isExpressionStatement(s) && isCallOf("mainWindow", "beginAttach")(s.expression));
+    expect(i).toBeGreaterThanOrEqual(0);
+    expect(argsOf((stmts[i] as ts.ExpressionStatement).expression as ts.CallExpression)).toEqual(["target"]);
+    const load = stmts[i + 1];
+    expect(ts.isExpressionStatement(load) && ts.isAwaitExpression(load.expression) && isCallOf("target", "loadURL")(load.expression.expression)).toBe(true);
+    // 바로 다음 문이 `if (mainWindow.finishAttach(target))` 그대로다 — 앞에 다른 조건을 &&로 붙이면 그 경로에서 래치가 안 풀린다.
+    const done = stmts[i + 2];
+    expect(ts.isIfStatement(done) && isCallOf("mainWindow", "finishAttach")(done.expression) && argsOf(done.expression)).toEqual(["target"]);
+    expect(callsOf("mainWindow", "beginAttach")).toHaveLength(1);
+    expect(callsOf("mainWindow", "finishAttach")).toHaveLength(1);
+  });
+
+  // window-flow는 onFailure의 거부를 삼키지 않는다 — .catch가 없으면 이중 실패가 main의 unhandled rejection이 되고 로그도 사라진다.
+  it("every openWindowFlow call is the receiver of .catch", () => {
+    const calls = findAll(mainSf, (n) => ts.isCallExpression(n) && ts.isIdentifier(n.expression) && n.expression.text === "openWindowFlow");
+    expect(calls.length).toBeGreaterThan(0);
+    for (const c of calls) {
+      const access = c.parent;
+      expect(ts.isPropertyAccessExpression(access) && access.name.text === "catch" && ts.isCallExpression(access.parent)).toBe(true);
+      // 거부 처리기는 사유를 supervisor.log에 남긴다 — 빈 .catch()·`() => {}`는 거부를 조용히 버린다.
+      const handler = (access.parent as ts.CallExpression).arguments[0];
+      expect(handler !== undefined && (ts.isArrowFunction(handler) || ts.isFunctionExpression(handler))).toBe(true);
+      if (handler === undefined || !(ts.isArrowFunction(handler) || ts.isFunctionExpression(handler))) continue;
+      expect(handler.parameters.length).toBeGreaterThan(0);
+      const logs = findAll(handler.body, (n) => ts.isCallExpression(n) && ts.isIdentifier(n.expression) && n.expression.text === "appendSupervisorLog");
+      expect(logs.length).toBeGreaterThan(0);
+    }
+  });
+
+  // pg 클라이언트 같은 런타임 의존이 생기면 app.asar에 node_modules가 실린다. 패키징 단계의 check-bundle.mjs도 같은 것을 본다.
+  it("desktop/package.json has no runtime dependencies", () => {
+    const pkg = JSON.parse(fs.readFileSync(path.join(__dirname, "..", "..", "package.json"), "utf8")) as { dependencies?: object };
+    expect(Object.keys(pkg.dependencies ?? {})).toEqual([]);
   });
 });
