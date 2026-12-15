@@ -109,6 +109,14 @@ describe("permissionRequestGranted / permissionCheckGranted — 요청한 프레
     expect(permissionCheckGranted("media", "damwha://app/", page, { isMainFrame: true, requestingUrl: page }, allowed)).toBe(true);
   });
 
+  it("check: judges the frame the same way as a request", () => {
+    // 빈 origin이어도 프레임 URL이 외부면 거부한다.
+    expect(permissionCheckGranted("media", "", page, { isMainFrame: true, requestingUrl: "https://evil.example/" }, allowed)).toBe(false);
+    // 프레임 URL이 없으면 메인 프레임만.
+    expect(permissionCheckGranted("media", "damwha://app/", page, { isMainFrame: false }, allowed)).toBe(false);
+    expect(permissionCheckGranted("media", "damwha://app/", page, { isMainFrame: true }, allowed)).toBe(true);
+  });
+
   it("check: agrees with the request rule — an allowed frame inside a foreign page is denied", () => {
     const frame = { isMainFrame: false, requestingUrl: page };
     expect(permissionCheckGranted("media", "damwha://app/", "https://evil.example/", frame, allowed)).toBe(false);

@@ -38,9 +38,15 @@ export interface RequestingFrame {
   requestingUrl?: string;
 }
 
+/** 요청·조회한 프레임이 허용 origin인가. 프레임 URL이 없으면 메인 프레임일 때만 창으로 갈음한다. */
+function frameAllowed(frame: RequestingFrame, allowed: readonly string[]): boolean {
+  const url = frame.requestingUrl ?? "";
+  return url !== "" ? isAllowedOrigin(url, allowed) : frame.isMainFrame;
+}
+
 /**
  * 권한 **요청**(`setPermissionRequestHandler`). 창의 URL만 보면 허용 origin 창 안의 외부 iframe이 마이크를 받는다(#189-21) —
- * 창과 요청한 프레임이 둘 다 허용 origin이어야 한다. 프레임 URL이 없으면 메인 프레임일 때만 창으로 갈음한다.
+ * 창과 요청한 프레임이 둘 다 허용 origin이어야 한다.
  */
 export function permissionRequestGranted(
   permission: string,
@@ -48,15 +54,13 @@ export function permissionRequestGranted(
   frame: RequestingFrame,
   allowed: readonly string[],
 ): boolean {
-  if (!isPermissionGranted(permission, pageUrl, allowed)) return false;
-  const url = frame.requestingUrl ?? "";
-  return url !== "" ? isAllowedOrigin(url, allowed) : frame.isMainFrame;
+  return isPermissionGranted(permission, pageUrl, allowed) && frameAllowed(frame, allowed);
 }
 
 /**
- * 권한 **조회**(`setPermissionCheckHandler`). 페이지가 커밋되기 전의 내부 호출은 origin이 빈 문자열로 온다(실측,
- * permissions.ts) — 그때만, 그리고 메인 프레임일 때만 창의 URL로 갈음한다. 그 밖에는 창·조회한 origin·프레임 URL을 다 본다 —
- * 요청 규칙과 어긋나면 조회는 "허용"인데 실제 요청은 거부된다.
+ * 권한 **조회**(`setPermissionCheckHandler`). 요청과 같은 규칙에 조회한 origin을 더 본다 — 어긋나면 조회는 "허용"인데 실제
+ * 요청은 거부된다. 페이지가 커밋되기 전의 내부 호출은 origin이 빈 문자열로 온다(실측, permissions.ts) — 메인 프레임일
+ * 때만 창의 URL로 갈음한다.
  */
 export function permissionCheckGranted(
   permission: string,
@@ -65,8 +69,6 @@ export function permissionCheckGranted(
   frame: RequestingFrame,
   allowed: readonly string[],
 ): boolean {
-  if (requestingOrigin === "") return frame.isMainFrame && isPermissionGranted(permission, pageUrl, allowed);
-  if (!isPermissionGranted(permission, requestingOrigin, allowed) || !isAllowedOrigin(pageUrl, allowed)) return false;
-  const url = frame.requestingUrl ?? "";
-  return url === "" || isAllowedOrigin(url, allowed);
+  const origin = requestingOrigin !== "" ? requestingOrigin : frame.isMainFrame ? pageUrl : "";
+  return isPermissionGranted(permission, origin, allowed) && permissionRequestGranted(permission, pageUrl, frame, allowed);
 }
