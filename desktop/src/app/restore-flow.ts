@@ -4,7 +4,7 @@ import type { SnapshotInfo, SnapshotManifest } from "../services/postgres/snapsh
 
 /**
  * 되돌리기의 정책과 문구 (Phase 6b-2 스펙 §7). 대화상자를 띄우는 것은 main.ts다.
- * `cancelId`를 반드시 준다 — 한국어 라벨은 취소로 인식되지 않아 Escape가 파괴적 선택을 고를 수 있다(6b-1 스펙 §3-11).
+ * 한국어 라벨은 취소로 인식되지 않아 `cancelId`가 없으면 Escape가 파괴적 선택을 고를 수 있다(6b-1 스펙 §3-11).
  */
 
 export const RELEASES_PAGE_URL = "https://github.com/Yjason-K/Damwha/releases";
@@ -77,7 +77,7 @@ export function holdDialog(
 
 const STEPS: readonly JournalStep[] = ["requested", "staged", "moved-aside", "hold"];
 
-/** 실측용 `DAMWHA_RESTORE_PAUSE_AFTER_STEP` (스펙 §12.2-6). 모르는 값은 무시한다. */
+/** 실측용 `DAMWHA_RESTORE_PAUSE_AFTER_STEP` (스펙 §12.2-6). */
 export function parsePauseStep(v: string | undefined): JournalStep | null {
   return v !== undefined && (STEPS as readonly string[]).includes(v) ? (v as JournalStep) : null;
 }
@@ -85,8 +85,10 @@ export function parsePauseStep(v: string | undefined): JournalStep | null {
 /**
  * 데이터 가드의 파일 I/O를 종료 흐름이 기다리게 한다 (스펙 §5.2 "종료와의 관계"). 감독자가 없으면 stopServices가 곧바로
  * 끝나 `/bin/cp`가 Electron 뒤에 남는다. 대화상자(보류)는 넣지 않는다 — 종료가 사람의 선택을 기다리면 순환이다.
+ *
+ * 종료의 서비스 정지를 가드 I/O가 끝난 **뒤에** 부른다. app/service-lifecycle.ts의 stopServices가 이것으로 감싼다 —
+ * 배선을 테스트하려고 뺐다.
  */
-/** 종료의 서비스 정지를 가드 I/O가 끝난 **뒤에** 부른다. main의 stopServices가 이것으로 감싼다 — 배선을 테스트하려고 뺐다. */
 export async function afterIo<T>(io: { settled(): Promise<void> }, stop: () => Promise<T>): Promise<T> {
   await io.settled();
   return stop();

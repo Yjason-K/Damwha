@@ -7,13 +7,11 @@ import type { UiLanguage } from "../i18n/locale";
  * (shell/detect.html)는 여기서 나온 값만 다룬다.
  */
 
-/** 카드 창에 그리는 뷰. 알약은 따로 그린다. */
 export type CardOnlyView = Exclude<CardView, { kind: "pill" }>;
 
-/** 위쪽 여백(px). */
 const TOP_MARGIN = 12;
 
-/** 표시 영역의 위쪽 가운데. 보조 모니터는 원점(x, y)을 더해야 맞는다. */
+/** 보조 모니터는 표시 영역의 원점(x, y)을 더해야 맞는다. */
 export function detectCardBounds(
   display: { x: number; y: number; width: number },
   size: { width: number; height: number },
@@ -84,7 +82,7 @@ export function cardViewModel(view: CardOnlyView, lang: UiLanguage): CardViewMod
   }
 }
 
-/** 카드가 main에게 보내는 것 — 이것 하나뿐이다 (parseDetectAnswer가 강제한다). */
+/** 카드가 main에게 보내는 것. */
 export interface DetectAnswer {
   token: number;
   action: CardAction;
@@ -92,7 +90,7 @@ export interface DetectAnswer {
 
 const ACTIONS: readonly CardAction[] = ["start", "dismiss", "stop", "open"];
 
-/** 페이지가 보낸 값은 렌더러 데이터다. 모양이 맞지 않으면 null. */
+/** 페이지가 보낸 값은 렌더러 데이터다. */
 export function parseDetectAnswer(raw: unknown): DetectAnswer | null {
   if (raw === null || typeof raw !== "object" || Array.isArray(raw)) return null;
   const r = raw as { token?: unknown; action?: unknown };

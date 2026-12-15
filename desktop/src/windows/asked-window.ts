@@ -8,21 +8,18 @@ export interface AskedWindowHost<W, V, A> {
   /** 창을 만들고 페이지를 건다. 포커스를 뺏지 않고 띄워야 한다. */
   create(): W;
   alive(win: W): boolean;
-  /** 창을 닫는다. */
   close(win: W): void;
   /** 문서가 로드를 마칠 때마다 — 첫 로드와 ⌘R 모두. */
   onLoad(win: W, listener: () => void): void;
   onClosed(win: W, listener: () => void): void;
   run(win: W, script: string): Promise<unknown>;
-  /** view를 페이지에 그리는 호출문. */
   render(view: V): string;
-  /** 페이지에 다음 동작을 묻는 식. */
   askScript: string;
-  /** 페이지가 보낸 값은 렌더러 데이터다. 모양이 맞지 않으면 null. */
+  /** 페이지가 보낸 값은 렌더러 데이터다. */
   parse(raw: unknown): A | null;
   /** 로그에 쓰는 창 이름. 받침 없는 말이어야 조사가 맞는다. */
   what: string;
-  /** 던지지 않아야 한다 — 거부되면 묻는 고리가 끊긴다. */
+  /** 던지거나 거부해도 묻는 고리는 끊기지 않는다 — 로그만 남기고 다음 답을 묻는다. */
   onAction(answer: A): Promise<void> | void;
   log(line: string): void;
 }
@@ -31,9 +28,7 @@ export interface AskedWindow<W, V> {
   show(view: V): void;
   hide(): void;
   dispose(): void;
-  /** 지금 떠 있는 창. 없으면 null. */
   window(): W | null;
-  /** 지금 그리고 있는 view. 창이 닫혔으면 null. */
   view(): V | null;
 }
 
@@ -42,7 +37,7 @@ export { ASK_RETRY_LIMIT };
 export function createAskedWindow<W, V, A>(host: AskedWindowHost<W, V, A>): AskedWindow<W, V> {
   let current: W | null = null;
   let currentView: V | null = null;
-  /** 페이지 세대. 로드·닫힘마다 오른다 — 낡은 세대의 묻기는 답을 받지 않는다. */
+  /** 페이지 세대. 로드·닫힘마다 오른다. */
   let page = 0;
 
   const push = (win: W) => {
@@ -114,7 +109,7 @@ export function createAskedWindow<W, V, A>(host: AskedWindowHost<W, V, A>): Aske
         return;
       }
       current = created;
-      // ⌘R로 다시 로드된 페이지는 빈 채다 — 지금 view를 다시 그리고 새 세대로 묻는다.
+      // ⌘R로 다시 로드된 페이지는 빈 채다.
       host.onLoad(created, () => {
         push(created);
         page += 1;

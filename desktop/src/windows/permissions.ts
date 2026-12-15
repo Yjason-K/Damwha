@@ -2,7 +2,8 @@ import { session, shell, type BrowserWindow } from "electron";
 import { isAllowedOrigin, isPermissionGranted } from "./origin";
 
 /**
- * 마이크와 클립보드 쓰기만 허용하고(`isPermissionGranted`) 자기 origin에만 허용한다. 자동 부여라 포트가 바뀌어도 사용자가
+ * `media`와 클립보드 쓰기를 자기 origin에만 허용한다(`isPermissionGranted`). `media`는 마이크만이 아니라 영상(카메라)
+ * 요청도 함께 허용한다 — `mediaTypes`를 보지 않는다. 오디오로 좁히는 일은 #192. 자동 부여라 포트가 바뀌어도 사용자가
  * 권한을 다시 묻지 않는다 — macOS TCC 권한은 .app 단위라 그대로 유지된다 (스펙 §6.4).
  */
 export function applyPermissionBoundary(allowedOrigins: () => string[]): void {
@@ -31,7 +32,6 @@ export function applyNavigationBoundary(win: BrowserWindow, allowedOrigins: () =
     if (!isAllowedOrigin(url, allowedOrigins())) event.preventDefault();
   });
   win.webContents.setWindowOpenHandler(({ url }) => {
-    // 새 창을 만들지 않는다. 외부 링크는 기본 브라우저가 연다.
     if (/^https?:\/\//.test(url)) void shell.openExternal(url);
     return { action: "deny" };
   });

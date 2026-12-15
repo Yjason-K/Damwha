@@ -11,9 +11,6 @@ import type { UiLanguage } from "../i18n/locale";
 
 export { ASK_RETRY_LIMIT } from "./asked-window";
 
-/**
- * 회의 감지 카드 창. 수명과 묻기 고리는 asked-window.ts이고, 여기는 카드의 그리기와 답 판정만 잇는다.
- */
 export type DetectWindowHost<W> = Pick<
   AskedWindowHost<W, CardOnlyView, DetectAnswer>,
   "create" | "alive" | "close" | "onLoad" | "onClosed" | "run" | "onAction" | "log"

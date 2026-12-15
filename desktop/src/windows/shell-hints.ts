@@ -37,22 +37,25 @@ const PYTHON_BUNDLE_MISSING =
 export const RETRY_LAYERS = {
   /**
    * 1층. 버튼을 주지 않는 것이 요점이다: 서비스는 멀쩡히 돌고 있고 눌러 봐야 같은 자리로 돌아온다.
-   * TRANSIENT로 분류된 다운로드 실패는 job이 `queued`로 돌아가 다음 차례에 다시 받는다.
+   * TRANSIENT로 분류된 다운로드 실패는 시도 예산(`max_attempts`)이 남아 있는 동안에만 job이 `queued`로 돌아가
+   * 다음 차례에 다시 받는다(worker의 dispatch.py). 예산을 다 쓰면 job은 `failed`로 남아 3층이 된다.
    */
   download: "네트워크가 돌아오면 다음 처리에서 이어받아요. 지금 누를 것은 없어요.",
   /** 2층. 버튼은 그 서비스 줄에 있고, 앱이 소유하지 않은 서비스에서는 비활성이다(restartRefused). */
   service: "이 줄의 “서비스 다시 시작”을 눌러 주세요.",
-  /** 3층. `POST /meetings/:id/reprocess` — 담화 화면의 기존 재처리다. 상태 창은 길만 알려 준다. */
+  /**
+   * 3층. `POST /meetings/:id/reprocess` — 담화 화면의 기존 재처리다. 지금 이 문구를 쓰는 곳은 없다(화면에
+   * 나오지 않는다). 문구 속 버튼 이름도 fe의 실제 메뉴 이름("회의 재처리")과 다르다.
+   */
   job: "담화 화면에서 그 회의를 열어 “이 회의를 다시 처리하기”를 눌러 주세요.",
 } as const;
 
 /**
- * `Record<CauseId, …>`라서 causes.ts에 원인을 더하고 여기서 안내를 정하지 않으면 lint(tsc)가
- * 걸린다. 그 강제가 이 표가 "손으로 적은 목록이라 원인 하나를 조용히 빠뜨리는" 일을 막는다.
+ * `Record<CauseId, …>`라서 causes.ts에 원인을 더하고 여기서 안내를 정하지 않으면 lint(tsc)가 걸린다 —
+ * 손으로 적은 목록이 원인 하나를 조용히 빠뜨려 복구 안내 없이 뜨는 일을 막는다.
  */
 export const HINTS: Record<CauseId, Hint> = {
-  // 번들 python을 부르는 것은 worker·embed다. dev의 API 런처는 pnpm을 부르므로 거기에 번들 안내를 하면
-  // 틀린 안내다.
+  // 번들 python을 부르는 것은 worker·embed다. dev의 API 런처는 pnpm을 부른다.
   spawnNotFound: { worker: PYTHON_BUNDLE_MISSING, embed: PYTHON_BUNDLE_MISSING },
   pendingMigrations: "터미널에서 `pnpm be:migrate`를 실행한 뒤 다시 시도해 주세요.",
   externalWorker:
@@ -101,7 +104,7 @@ export const HINTS: Record<CauseId, Hint> = {
   restorePending: "앱을 종료한 뒤 다시 열어 주세요. 다시 열 때 되돌리기를 마저 해요.",
   externalDatabase: null,
   // 스스로 풀리는 원인이다(causes.ts의 selfRecovers). degraded면 recoveryHint가 DEGRADED_HINT를
-  // 붙이고, 사람이 할 일이 없으므로 여기는 null이어야 한다 — 테스트가 본다.
+  // 붙인다.
   apiDbUnreachable: null,
   workerDbUnreachable: null,
   // ready 뒤 재프로브가 던졌거나 답하지 않는다. 왜인지 모르므로 고칠 방법도, "자동으로 복구된다"도 말하지 않는다.
@@ -124,12 +127,13 @@ export const HINTS: Record<CauseId, Hint> = {
   readinessThrew: null,
   externalCheckFailed: null,
   /**
-   * **다시 누르라고 말하지 않는다.** 그 서비스에는 이미 종료 신호가 갔고, 두 번째 신호는
+   * 그 서비스에는 이미 종료 신호가 갔고, 두 번째 신호는
    * worker에게 강제 종료다(처리 중인 job이 requeue 없이 버려진다 — P2-C5). 감독자도 그동안
    * 버튼을 잠근다(`ServiceStatus.cleaningUp`). 사람이 할 일은 기다리는 것뿐이다.
    *
-   * 서비스마다 기다리는 시간의 근거가 달라 id별로 적는다 — worker는 job 하나를 마치는 데 최대
-   * 90초를 쓰고(main.ts의 WORKER_GRACE_MS), embed는 받던 모델을 마무리한다.
+   * 서비스마다 기다리는 시간의 근거가 달라 id별로 적는다 — worker 문구의 "최대 90초"는 main.ts의
+   * WORKER_GRACE_MS(종료 유예)이고 job을 마치는 시간의 상한이 아니다. 종료 중에 유예를 넘기면 "계속 기다리기"로
+   * 유예가 반복될 수 있다(기동 정리·재시작의 정지는 묻지 않는다). 문구는 #189. embed는 받던 모델을 마무리한다.
    */
   restartStopFailed: {
     worker: "처리 중인 작업을 안전한 지점까지 마치고 내려갑니다. 최대 90초가 걸릴 수 있어요.",
@@ -138,9 +142,7 @@ export const HINTS: Record<CauseId, Hint> = {
 };
 
 /**
- * **스스로 풀리는** 원인으로 degraded인 서비스의 안내. "다시 시작하세요"라고 말하지 않는다 — 재시작은
- * 이 경우 도움이 안 된다. degraded 전부의 안내가 아니다: 사람이 움직여야 풀리는 원인은 degraded여도
- * 자기 안내를 쓴다(recoveryHint).
+ * **스스로 풀리는** 원인으로 degraded인 서비스의 안내. 재시작은 이 경우 도움이 안 된다.
  */
 export const DEGRADED_HINT = "의존하는 서비스가 돌아오면 자동으로 복구됩니다. 앱을 다시 시작하지 않아도 됩니다.";
 
@@ -183,7 +185,6 @@ export function causeOf(status: ServiceStatus): string | undefined {
 }
 
 export function recoveryHint(status: ServiceStatus): string | undefined {
-  // 정리 중인 서비스는 running·ok인 채로 안내가 있어야 한다 — 이 줄이 그것을 먼저 빼 준다.
   if (status.cleaningUp !== true && status.process === "running" && status.health === "ok") {
     return undefined;
   }
@@ -192,8 +193,7 @@ export function recoveryHint(status: ServiceStatus): string | undefined {
   if (cause === undefined) return undefined;
   // 원인을 **먼저** 본다. degraded를 먼저 보면 원인 모를 not-ready로 degraded가 된 postgres
   // (notAnswering)에도 "자동으로 복구됩니다"가 붙어 그 원인 자신의 안내가 사라진다 — 왜
-  // 그런지 모르므로 스스로 풀린다고 약속할 근거가 없다 (Task 14 리뷰 I-1). 스스로 풀린다고
-  // 카탈로그가 선언한 원인만 그 안내를 받는다.
+  // 그런지 모르므로 스스로 풀린다고 약속할 근거가 없다 (Task 14 리뷰 I-1).
   if (status.health === "degraded" && CAUSES[cause].selfRecovers) return DEGRADED_HINT;
   return hintOf(cause, status.id);
 }

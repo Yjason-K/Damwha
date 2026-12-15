@@ -54,9 +54,8 @@ export interface RecordingSnapshot {
 
 export interface DetectionDeps {
   targets: DetectionTarget[];
-  /** 알약의 시작 시각(ms)을 재는 시계. */
   now(): number;
-  /** 시간은 이것 하나로만 간다. 돌려주는 함수가 취소다. */
+  /** 돌려주는 함수가 취소다. */
   setTimer(fn: () => void, ms: number): () => void;
   /** 담화 화면이 붙어 있고 창이 있다. */
   ready(): boolean;
@@ -85,11 +84,9 @@ export const START_LIMIT_MS = 60_000;
 const SUPPRESS_MS = 60_000;
 /** 모든 대상 입력이 이만큼 연속으로 꺼지면 자동으로 멈춘다. */
 const AUTO_STOP_MS = 10_000;
-/** 끝 카드를 보이는 시간. */
 const FINISHED_MS = 10_000;
 /** 경고 카드를 펼쳐 두는 시간. 지나면 알약으로 돌아온다. */
 const CARD_RETURN_MS = 10_000;
-/** 녹음 상태를 묻는 주기. */
 const POLL_MS = 2_000;
 /** 응답 없음이 이만큼 연속이면 끊긴 것으로 본다 (§4.7). */
 const TIMEOUT_LIMIT = 3;
@@ -106,7 +103,6 @@ export function createMeetingDetection(deps: DetectionDeps) {
   let disposed = false;
   const suspended = new Set<SuspendReason>();
 
-  /** 정상이면 true. 첫 스냅숏 전·오류·종료·꺼짐·잠자기는 false(불명). */
   let watchOk = false;
   let active = new Set<string>();
 
@@ -114,7 +110,7 @@ export function createMeetingDetection(deps: DetectionDeps) {
   const suppressed = new Map<string, (() => void) | null>();
 
   let current: DetectionTarget | null = null;
-  /** 비동기 응답이 낡았는지 보는 세대. 상태가 바뀌어 응답을 버려야 할 때마다 올린다. */
+  /** 비동기 응답이 낡았는지 보는 세대. 상태가 바뀌어 응답을 버려야 할 때마다 올린다(카드의 token과 별개). */
   let gen = 0;
   let token = 0;
   let view: CardView | null = null;
@@ -163,9 +159,6 @@ export function createMeetingDetection(deps: DetectionDeps) {
     return enabled && suspended.size === 0 && watchOk && !disposed;
   }
 
-  // ---- 억제 ---------------------------------------------------------------
-
-  /** 억제된 대상의 해제 타이머를 입력 상태에 맞춘다: 켜져 있으면 취소, 꺼져 있으면 60초를 처음부터 잰다. */
   function syncSuppression(): void {
     for (const [name, cancel] of suppressed) {
       if (!watchOk || active.has(name)) {
@@ -187,9 +180,6 @@ export function createMeetingDetection(deps: DetectionDeps) {
     syncSuppression();
   }
 
-  // ---- 감지 → 카드 --------------------------------------------------------
-
-  /** 대기 중에 입력이 이어지고 있는 대상이 있으면 2초를 잰다. */
   function consider(): void {
     if (phase !== "idle" || !canJudge()) return;
     const t = targets.find((x) => active.has(x.name) && !suppressed.has(x.name));
@@ -214,7 +204,7 @@ export function createMeetingDetection(deps: DetectionDeps) {
     if (g !== gen) return;
     settleCancel = null;
     if (!deps.ready()) {
-      // 준비 안 된 동안 지난 2초는 센 것으로 치지 않는다. reevaluate가 다시 잰다.
+      // reevaluate가 다시 잰다.
       phase = "idle";
       return;
     }
@@ -258,8 +248,6 @@ export function createMeetingDetection(deps: DetectionDeps) {
     schedulePoll();
   }
 
-  // ---- 시작 ---------------------------------------------------------------
-
   function beginStart(): void {
     if (!current) return;
     phase = "starting";
@@ -288,7 +276,7 @@ export function createMeetingDetection(deps: DetectionDeps) {
         (e): Awaited<ReturnType<DetectionDeps["start"]>> => ({ started: false, reason: String(e) }),
       )
       .then((r) => {
-        if (g !== gen) return; // 초과·suspend·꺼짐으로 이미 정리됐다. 낡은 응답은 상태를 바꾸지 않는다.
+        if (g !== gen) return; // 초과·suspend·꺼짐으로 이미 정리됐다.
         startCancel = clear(startCancel);
         if (r.started) {
           phase = "recording";
@@ -310,8 +298,6 @@ export function createMeetingDetection(deps: DetectionDeps) {
         }
       });
   }
-
-  // ---- 녹음 중 ------------------------------------------------------------
 
   function schedulePoll(): void {
     cancelPoll();
@@ -445,7 +431,6 @@ export function createMeetingDetection(deps: DetectionDeps) {
     }, FINISHED_MS);
   }
 
-  /** 카드로 시작한 녹음의 자동 종료 카운트다운을 입력 상태에 맞춘다. */
   function syncCountdown(): void {
     const armed =
       phase === "recording" &&
@@ -490,8 +475,6 @@ export function createMeetingDetection(deps: DetectionDeps) {
     });
     return stopInFlight;
   }
-
-  // ---- 바깥 입구 ----------------------------------------------------------
 
   function onWatch(e: MicWatchEvent): void {
     if (disposed || !enabled) return;
@@ -543,7 +526,6 @@ export function createMeetingDetection(deps: DetectionDeps) {
     }
   }
 
-  /** 담화 화면이 붙은 뒤 마지막 스냅숏으로 다시 판단한다. */
   function reevaluate(): void {
     consider();
   }

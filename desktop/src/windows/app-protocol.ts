@@ -7,7 +7,7 @@ import * as path from "path";
  * (프록시는 Electron 44.3에서 취소·호출자 판별·메모리가 성립하지 않았다, 스펙 §2).
  *
  * 경로 셋:
- * - 정적 서빙: be가 서빙하던 SPA 산출물(`Resources/api/dist/public`). 규칙은 be의 configure-http.ts:30-37을 따르되,
+ * - 정적 서빙: be가 서빙하던 SPA 산출물(`Resources/api/dist/public`). 규칙은 be의 `configureHttp`(be/src/http/configure-http.ts)를 따르되,
  *   없는 경로의 HEAD에도 답하고 캐시 헤더를 준다(의도적 차이 둘).
  * - `__api`: 지금 API의 base와 기동 nonce. 렌더러가 main을 읽는 두 번째 예외다(첫째는 시스템 오디오 스킴).
  *   같은 맥의 로컬 프로세스는 이미 `api.json`에서 같은 값을 읽는다.
@@ -19,11 +19,8 @@ export interface ApiTarget {
 }
 
 export interface AppProtocolDeps {
-  /** SPA 산출물 디렉터리(절대 경로). */
   root: string;
-  /** API가 running이고 origin·instance를 알 때만 값. */
   apiTarget(): ApiTarget | null;
-  /** 옛 origin 설정을 옮기는 중인가. */
   migrating(): boolean;
 }
 
@@ -46,7 +43,6 @@ const MIME: Record<string, string> = {
   ".wasm": "application/wasm",
 };
 
-/** be가 API·문서로 쓰는 경로. 이 스킴에서는 서빙하지 않는다. */
 const SERVER_ONLY = /^\/(api|docs)(\/|$)|^\/docs-json$/i;
 
 function plain(status: number, body: string): Response {
@@ -60,7 +56,6 @@ function json(status: number, body: unknown): Response {
   });
 }
 
-/** 디코드한 요청 경로. 루트 밖으로 나갈 수 있는 모양이면 null. */
 function safePath(pathname: string): string | null {
   let decoded: string;
   try {
@@ -122,7 +117,6 @@ export function createAppProtocol(deps: AppProtocolDeps): { handle(request: Requ
       const cache = rel.startsWith("/assets/") ? "public, max-age=31536000, immutable" : "no-cache";
       const hit = abs === root ? null : await file(abs, head, cache);
       if (hit !== null) return hit;
-      // be처럼 없는 경로는 전부 index.html — 클라이언트 라우터가 받는다.
       return (await file(path.join(root, "index.html"), head, "no-cache")) ?? plain(404, "not found");
     },
   };

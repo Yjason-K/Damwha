@@ -6,14 +6,13 @@
  */
 export interface LiveRenderer {
   isDestroyed(): boolean;
-  /** `webContents.isCrashed()`. 파괴된 창에서는 던지므로 `isDestroyed()` 뒤에만 부른다. */
+  /** `webContents.isCrashed()`. 파괴된 창에서는 던진다. */
   isCrashed(): boolean;
   run(script: string, userGesture?: boolean): Promise<unknown>;
-  /** 렌더러가 죽거나 webContents가 파괴되면 부른다. 돌려주는 함수가 해제다. */
   onGone(listener: () => void): () => void;
 }
 
-/** 창이 있고, 파괴되지 않았고, 렌더러가 살아 있다. 새로고침으로 렌더러가 다시 뜨면 다시 참이 된다. */
+/** 새로고침으로 렌더러가 다시 뜨면 다시 참이 된다. */
 export function isRendererAlive(target: LiveRenderer | null): target is LiveRenderer {
   return target !== null && !target.isDestroyed() && !target.isCrashed();
 }
@@ -40,7 +39,7 @@ export function runUntilGone(target: LiveRenderer | null, script: string, userGe
       clearTimeout(timer);
       off();
     }
-    // 파괴된 webContents의 executeJavaScript는 동기로 던진다 — then 안에서 불러 거부로 바꾼다.
+    // 파괴된 webContents의 executeJavaScript는 동기로 던진다.
     Promise.resolve()
       .then(() => target.run(script, userGesture))
       .then(resolve, reject)

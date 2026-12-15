@@ -1,6 +1,6 @@
 /**
  * 옛 화면 origin(`http://127.0.0.1:3000`)의 localStorage 설정을 `damwha://app`으로 한 번 옮긴다 (이슈 122, 스펙 2026-11-30 §7).
- * 판단은 여기, 숨은 창을 여는 일은 deps(main.ts)가 한다. 표시가 없으면 다음 기동에 다시 시도한다.
+ * 판단은 여기, 숨은 창을 여는 일은 deps(main.ts)가 한다.
  */
 export const OLD_ORIGIN = "http://127.0.0.1:3000";
 
@@ -26,9 +26,7 @@ export interface OldRead {
 export interface UiOriginMigrationDeps {
   readMarker(): Promise<boolean>;
   writeMarker(): Promise<void>;
-  /** 앱이 소유한 api가 running일 때 그 origin과 instance. */
   api(): { origin: string; instance: string } | null;
-  /** 옛 origin 숨은 창에서 키를 읽는다. */
   readOld(signal: AbortSignal): Promise<OldRead>;
   /** 새 origin 숨은 창에서 **없는 키만** 쓰고, 다섯 키를 다시 읽어 돌려준다. */
   writeNew(values: MigratedValues, signal: AbortSignal): Promise<MigratedValues>;
@@ -83,7 +81,6 @@ export async function runUiOriginMigration(d: UiOriginMigrationDeps): Promise<Mi
 export function createUiMigrationOnce(start: (setMigrating: (on: boolean) => void) => Promise<unknown>) {
   /** 옛 origin의 화면 설정을 옮기는 동안만 `__migrate`를 연다. */
   let uiMigrating = false;
-  /** 이번 실행에서 한 번만. */
   let uiMigration: Promise<unknown> | null = null;
   return {
     run(): Promise<unknown> {

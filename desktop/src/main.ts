@@ -171,25 +171,15 @@ const RENDERER_ASK_TIMEOUT_MS = 3_000;
  */
 const QUIT_SCREEN_TIMEOUT_MS = 5_000;
 
-/**
- * 메인 창과 담화 화면 부착 상태 — current·attached·updateTarget의 뜻과 규칙은
- * windows/main-window-controller.ts에 있다 (이슈 #177 1단계).
- */
 const mainWindow = createMainWindowController<BrowserWindow>({
   create: createWindow,
   onClosed: (w, cb) => w.on("closed", cb),
   showStatus,
 });
-/**
- * 새 버전 알림 (Phase 6b-1 스펙 §4.4). 플로우·스케줄러는 update/update-wiring이 소유하고, 단일 인스턴스 분기
- * 안(whenReady)의 `updates.init()`에서 한 번 만든다. 붙은 창(updateTarget)은 mainWindow가 든다.
- * - modals: 다른 앱 모달(ask·재시작 안내). 자동 알림이 그 위에 겹치지 않게 한다.
- */
 const modals = createModalTracker();
 const updates = createUpdateWiring({
   createFlow: () => {
     const updateState = makeUpdateStateStore(app.getPath("userData"), appendSupervisorLog);
-    /** 알림을 붙일 창 — 붙은 창, 없으면 전역 창, 없으면 부모 없이(ask()와 같다). */
     const updateParent = (): BrowserWindow | null => {
       for (const w of [mainWindow.updateTarget(), mainWindow.current()]) if (w !== null && !w.isDestroyed()) return w;
       return null;
@@ -239,7 +229,7 @@ const updates = createUpdateWiring({
 const flows = createFlowLatch();
 /**
  * 종료 진행·되돌리기 예약 상태와 before-quit 본문 (app/quit-coordinator, 이슈 #177 2단계). 순서는 runQuitFlow가 정한다.
- * 뒤에 정의되는 const(detectionControl·systemAudio·detectWindow·pillWindow·readinessTimer)는 화살표 안에서만 읽는다.
+ * 뒤에 정의되는 const(detectionControl·systemAudio·detectWindow·pillWindow·readiness)는 화살표 안에서만 읽는다.
  */
 const quitCoordinator = createQuitCoordinator({
   flows,
@@ -256,8 +246,9 @@ const quitCoordinator = createQuitCoordinator({
   captureDescendants: () => lifecycle.captureDescendants(),
   cleanup: () => {
     lifecycle.cancelRetry();
-    // 모델 준비 리더도 여기서 끈다 — 이 타이머가 번들 psql을 새로 띄우는 유일한 주기다.
-    // 끄지 않으면 stopAll의 fast-shutdown과 겹친 psql이 종료 뒤까지 남는다 (P4-C17·C19).
+    // 모델 준비 리더도 여기서 끈다 — 이 타이머는 리더가 있고 상태 창이 열려 있는 동안 번들 psql을 주기마다
+    // 새로 띄운다(감독자의 준비 유예 폴링도 같은 리더를 부르지만 stopping 뒤에는 읽지 않는다). 끄지 않으면 stopAll의 fast-shutdown과 겹친 psql이
+    // 종료 뒤까지 남는다 (P4-C17·C19).
     readiness.dispose();
     // 업데이트 확인 타이머도 여기서 끈다. before-quit이 아니다 — 종료 확인에서 "취소"하면 앱은
     // 계속 살고, 그때 타이머가 죽어 있으면 자동 확인이 영영 돌지 않는다 (Phase 6b-1 스펙 §3-7).
@@ -306,14 +297,12 @@ const quitCoordinator = createQuitCoordinator({
 });
 
 type Supervisor = ReturnType<typeof createSupervisor>;
-/** prepareLaunch가 freePort 앞에서 정한 것. */
 type LaunchPrep = {
   userData: string;
   dirs: string[];
   python: ReturnType<typeof pythonBinaries>;
   ffmpeg: ReturnType<typeof ffmpegBinaries>;
 };
-/** assembleParts가 데이터 가드 뒤·창 검사 앞에서 만든 것. */
 type LaunchParts = {
   postgres: ReturnType<typeof externalPostgresSpec> | ReturnType<typeof embeddedPostgresSpec>;
   migrationGate: ((signal: AbortSignal) => ReturnType<typeof runMigrationGate>) | undefined;
@@ -420,7 +409,8 @@ const lifecycle = createServiceLifecycle<BrowserWindow, Supervisor, LaunchPrep, 
     // 러너에는 감독자의 ctx.env를 그대로 넘긴다. 상속 env 위에 얹고 HF_TOKEN을 빼는 합성은 러너가 한다
     // (migration-runner.ts의 nodeChildEnv, R-6b) — API와 같은 규칙이고, 이 파일에 두면 테스트가 못 본다.
     // packaged는 번들 러너라 저장소가 필요 없다. dev 러너는 저장소에서 pnpm을 부르므로, 저장소가 없으면
-    // cwd에 닿기 전에 원인을 낸다 — 위에서 dev는 이미 멈췄으니 타입을 세우는 가드다.
+    // cwd에 닿기 전에 원인을 낸다 — dev에서 저장소가 없으면 app/service-lifecycle의 기동이 resolveRepo 직후
+    // 이미 멈췄으니 타입을 세우는 가드다.
     const migrationRunner = () => {
       if (app.isPackaged) return packagedMigrationRunner({ apiDir: path.join(process.resourcesPath, "api"), env: ctx.env, forkFn: forkUtility });
       if (resolved === null) throw new Error(CAUSES.repoRootMissing.text);
@@ -444,10 +434,7 @@ const lifecycle = createServiceLifecycle<BrowserWindow, Supervisor, LaunchPrep, 
     return { postgres, migrationGate, wantEmbed };
   },
   buildSupervisor: ({ postgres, migrationGate, wantEmbed }, ctx, trees) => {
-    // 감독자의 준비 유예와 상태 창이 같은 리더 함수를 쓴다 — 한 번 읽어 그대로 넘긴다.
     const readModelReadiness = readiness.reader();
-    // 선언 배열은 services/specs.ts에 있다. 종료 순서(§6.9)와 게이트 집합(§6.7)을 그 배열
-    // 하나가 정하는데, 여기 두면 어떤 테스트도 그것을 부를 수 없다 (specs.ts의 주석).
     return createSupervisor(
       buildSpecs({
         postgres,
@@ -522,7 +509,6 @@ const lifecycle = createServiceLifecycle<BrowserWindow, Supervisor, LaunchPrep, 
       signal,
     );
   },
-  // 서비스를 내리기 전에 지운다 — 내려가는 동안 CLI가 죽어 가는 API에 붙지 않게.
   removeApiFile: (): Promise<void> | undefined => statusFeed.removeApiFile(),
   takeVite: () => rendererTarget.takeVite(),
   askGraceExpired: () => askGraceExpired(),
@@ -554,7 +540,6 @@ function restoreAllowedNow(): boolean {
   });
 }
 
-/** 앱 메뉴 — 핸들러는 whenReady 안에서 넣는다(windows/menu-wiring). 그 전의 refresh()는 무동작이다. */
 const appMenu = createMenuWiring({
   install: installMenu,
   state: () => ({
@@ -569,9 +554,6 @@ function currentApiOrigin(): string | null {
   return lifecycle.supervisor()?.runtimeOf("api")?.result?.origin ?? null;
 }
 
-/**
- * 화면이 부를 API (이슈 122, `damwha://app/__api`). api가 running이고 런타임 결과에 origin·instance가 있을 때만.
- */
 function currentApiTarget(): ApiTarget | null {
   const status = lifecycle.supervisor()?.statuses().find((s) => s.id === "api");
   const result = lifecycle.supervisor()?.runtimeOf("api")?.result;
@@ -579,7 +561,6 @@ function currentApiTarget(): ApiTarget | null {
   return { base: `${result.origin}/api`, instance: result.instance };
 }
 
-/** 옛 origin의 화면 설정을 옮기는 이전 — 실행당 한 번이고, 도는 동안만 `__migrate`를 연다 (app/ui-origin-migration). */
 const uiOriginMigration = createUiMigrationOnce((setMigrating) =>
   runUiOriginMigration({
     ...migrationWindowDeps({ userData: app.getPath("userData"), setMigrating }),
@@ -600,6 +581,7 @@ function allowedOrigins(): string[] {
   const list: string[] = [];
   const origin = currentApiOrigin();
   if (origin !== null) list.push(origin);
+  // packaged는 위에서 이미 돌아갔으므로 이 조건은 늘 참이다 — 죽은 조건이다(#192).
   if (!app.isPackaged) list.push(VITE_ORIGIN);
   return list;
 }
@@ -654,7 +636,7 @@ function createWindow(): BrowserWindow {
   });
   created.on("unresponsive", () => appendSupervisorLog("창이 응답하지 않아요 (unresponsive)."));
   created.on("responsive", () => appendSupervisorLog("창이 다시 응답해요 (responsive)."));
-  // 렌더러가 죽으면 창이 검은 화면으로 남는다 (#145). 판단은 windows/renderer-recovery.ts에 있다.
+  // 렌더러가 죽으면 창이 검은 화면으로 남는다 (#145).
   let prompting = false;
   created.webContents.on("render-process-gone", (_event, details) => {
     const action = decideRendererGone({
@@ -702,18 +684,15 @@ function openWindow(): BrowserWindow {
   // close()는 파괴된 BrowserWindow 호출이라 TypeError를 던지고, 그 예외는 아래 catch를
   // 타는데 catch가 **다시** 닫으므로 catch 자체가 던져 main 프로세스의 unhandled
   // rejection이 된다.
-  //
-  // "우리가 부른 close()"(closed)는 이 창의 사실이라 창마다 한 벌이고, "도는 흐름"(running)은
-  // 종료 흐름과 공유한다 — 둘 다 flows.forWindow()가 든다. 판정은 decideCloseEvent에 있다.
   const latch = flows.forWindow();
   created.on("close", (event) => {
     const gate = latch.press();
-    // 종료 경로가 닫는 창과 우리가 방금 닫기로 한 창은 건드리지 않는다. quitFlow가 이미
-    // 확인도 핸드셰이크도 했고, 여기서 또 물으면 사용자가 같은 질문을 두 번 받는다.
+    // 종료 경로가 닫는 창(quitFlow가 이미 확인도 핸드셰이크도 했다)과 창 닫기 흐름이 방금 닫기로 한 창은
+    // 건드리지 않는다 — 여기서 또 물으면 사용자가 같은 질문을 두 번 받는다.
     if (gate === "let-it-close") return;
     event.preventDefault();
     if (gate === "ignore") {
-      // 흐름이 도는 중의 ⌘W. 막고 무시한다 — 통과시키면 창이 파괴돼 녹음의 꼬리를 잃고,
+      // 흐름이 도는 중의 ⌘W. 통과시키면 창이 파괴돼 녹음의 꼬리를 잃고,
       // 새 흐름을 시작하면 같은 질문을 두 번 받는다. 그 흐름이 종료여도 같다(재리뷰 4의 N3).
       appendSupervisorLog(
         flows.running() === "quit"
@@ -724,7 +703,6 @@ function openWindow(): BrowserWindow {
     }
     const closeNow = () => {
       latch.allow();
-      // 그 사이 창이 이미 파괴됐으면 여기서 멈춘다 (겹친 흐름, 앱 종료, 크래시).
       if (created.isDestroyed()) return;
       created.close();
     };
@@ -772,14 +750,13 @@ function openWindow(): BrowserWindow {
 }
 
 /**
- * 준비 화면을 띄운다. showStatus를 직접 부르지 않는 이유는 이 한 줄 때문이다 — 창이 다시
- * 셸 화면을 보고 있다는 사실을 renderStatus가 알아야, 그 뒤의 상태 변화가 화면에 닿는다.
+ * 준비 화면을 띄운다. showStatus를 직접 부르지 않는 이유: mainWindow.showShell이 부착 래치(attached·updateTarget)를
+ * 먼저 내려야, 창이 다시 셸 화면을 보고 있다는 사실을 app/status-feed의 mayRender가 알고 그 뒤의 상태 변화가 화면에 닿는다.
  */
 function showShell(target: BrowserWindow, status: ShellStatus): Promise<void> {
   return mainWindow.showShell(target, status);
 }
 
-/** 앱이 소유한 worker supervisor의 핸들. 없으면(외부 채택·미기동) undefined다. */
 function ownWorkerHandle() {
   return lifecycle.supervisor()?.runtimeOf("worker")?.result?.handle ?? undefined;
 }
@@ -843,7 +820,8 @@ function flushNotesIn(target: BrowserWindow): Promise<void> {
  *
  * 창이 없을 때 **띄우기는 한다** — announceRestartNotice가 같은 상황에서 띄우지 않는 것과
  * 반대인데, 둘의 성격이 다르기 때문이다(재리뷰 3 §5-2). 그쪽은 앱이 스스로 꺼내는 안내라
- * 방금 창을 닫은 사람 앞에 부모 없는 모달로 뜨면 안 되지만, 여기 셋은 **사용자가 방금 한
+ * 방금 창을 닫은 사람 앞에 부모 없는 모달로 뜨면 안 되지만, 부모를 넘기지 않는 셋(confirmQuit·askGraceExpired·
+ * showQuitNotice)은 **사용자가 방금 한
  * 행동(⌘Q·메뉴)에 대한 직접적인 응답**이다. 창을 닫고 Dock에서 ⌘Q를 누르는 것은 평범한
  * 경로이고, 그때 아무것도 묻지 않으면 녹음·분석 확인이 통째로 사라진다.
  */
@@ -855,7 +833,6 @@ function ask(
   return modals.track(target === null ? dialog.showMessageBox(options) : dialog.showMessageBox(target, options));
 }
 
-/** 종료 확인. 문구(무엇이 진행 중이고 무엇을 약속하는가)는 decideQuit이 만든다. */
 async function confirmQuit(message: string): Promise<boolean> {
   const { response } = await ask({
     type: "question",
@@ -886,7 +863,6 @@ async function askGraceExpired(): Promise<boolean> {
   return response === 1;
 }
 
-/** 정리하지 못한 것을 보인다. 문구는 quit-flow.ts의 leftoverNotice가 만든다. */
 async function showQuitNotice(notice: QuitNotice): Promise<void> {
   await ask({
     type: "warning",
@@ -896,9 +872,6 @@ async function showQuitNotice(notice: QuitNotice): Promise<void> {
   });
 }
 
-/**
- * 앱이 소유한 worker의 종료 절차 (스펙 §6.9). 판정은 전부 services/worker-shutdown.ts에 있다.
- */
 function stopOwnWorker(result: LaunchResult, plan: StopPlan): Promise<StopOutcome> {
   const handle = result.handle;
   if (handle === null) return Promise.resolve({ stopped: true, leaked: [] });
@@ -963,10 +936,6 @@ const statusWindow = createStatusWindow<BrowserWindow>({
   log: appendSupervisorLog,
 });
 
-/**
- * 담화 화면의 화면 언어 (다국어 스펙 §4.1). 흐름은 windows/language-bridge.ts — 여기는 잎이다.
- * 붙는 자리는 둘이다: 담화 화면이 처음 붙을 때(reattachWindow)와 ⌘R로 다시 로드될 때(createWindow의 did-finish-load).
- */
 const languageBridge = createLanguageBridge<BrowserWindow>({
   run: (w, script) => w.webContents.executeJavaScript(script),
   alive: (w) => !w.isDestroyed(),
@@ -1004,15 +973,10 @@ function attachedRenderer(): LiveRenderer | null {
   };
 }
 
-/** 감지 호출의 대상은 담화 화면이 실제로 붙은 창이다. 없거나 렌더러가 죽었으면, 또는 호출 도중 죽으면 거부. */
 function runInAttached(script: string, userGesture = false): Promise<unknown> {
   return runUntilGone(attachedRenderer(), script, userGesture);
 }
 
-/**
- * 회의 감지 (스펙 §3·§4). 판단은 app/meeting-detection.ts·app/detection-host.ts에 있고 여기는 잎이다.
- * `ready()`가 거짓이면 카드를 새로 띄우지 않는다. 녹음 중에는 카드 대신 알약(pillWindow)이 남고, 창이 사라져도 폴링이 gone을 볼 때까지 유지된다.
- */
 const detection = createMeetingDetection({
   targets: DETECTION_TARGETS,
   setTimer,
@@ -1115,7 +1079,6 @@ const readiness = createReadinessWatch({
   },
 });
 
-/** 렌더러가 볼 주소와 dev Vite 자식 (windows/renderer-target). 여기 남는 것은 잎이다. */
 const rendererTarget = createRendererTarget({
   packaged: app.isPackaged,
   appOrigin: APP_ORIGIN,
@@ -1211,7 +1174,6 @@ function modelReadinessReader(binaries: PgBinaries, layout: PgLayout): () => Pro
   return async () => {
     const r = await runTool(
       binaries.psql,
-      // prettier-ignore
       ["-X", "-A", "-t", "-h", layout.runDir, "-U", DB_SUPERUSER, "-d", DB_NAME,
        "-c", `SELECT value FROM app_setting WHERE key = '${MODEL_READINESS_KEY}'`],
       { env: pgToolEnv(), deadlineMs: MODEL_READINESS_QUERY_MS },
@@ -1239,7 +1201,9 @@ function currentDatabaseMode(): DatabaseMode | null {
  *   무캐시로 강등된다**(실측) — 조용히 느려지므로 만들지 못했거나 이미 있는데 쓸 수 없다는 사실을 남긴다.
  *   mkdirSync(recursive)는 이미 있는 디렉터리에 성공하므로 쓰기·탐색 권한을 따로 본다.
  * - `<userData>/.env`: worker의 Settings가 cwd의 .env를 읽는다(be/worker/damwha_worker/config.py).
- *   앱이 넣는 env가 이기므로 실해는 없지만 있으면 혼란의 원인이라 알린다 (스펙 §6.2). 앱은 그 파일을 만들지 않는다.
+ *   pydantic-settings는 환경변수를 먼저 보므로 자식 env(앱이 넣는 값과 물려받은 env)에 있는 키는 env가 이긴다.
+ *   worker가 아는 설정 중 자식 env에 없는 키만 이 파일의 값이 그대로 설정이 된다(값이 잘못되면 설정 파싱이
+ *   실패한다. 모르는 키는 무시된다). 그래서 있으면 알린다 (스펙 §6.2). 앱은 그 파일을 만들지 않는다.
  */
 function prepareUserDataForPython(userData: string): void {
   const pycache = pycachePrefix(userData);
@@ -1258,7 +1222,6 @@ function prepareUserDataForPython(userData: string): void {
   }
 }
 
-/** 감독자의 지금 상태를 셸 화면 한 장으로 접는다. 판정은 status-view.ts의 shellStatusFrom에 있다. */
 function shellStatusOf(): ShellStatus {
   return shellStatusFrom({
     statuses: lifecycle.supervisor()?.statuses() ?? [],
@@ -1271,7 +1234,6 @@ function shellStatusOf(): ShellStatus {
   });
 }
 
-/** 상태 창이 그릴 재료. 판정은 status-view.ts의 servicesView에 있다. */
 function servicesViewNow() {
   const mode = currentDatabaseMode();
   return servicesView({
@@ -1286,17 +1248,12 @@ function servicesViewNow() {
     postgresLogDir: mode?.kind === "embedded" ? pgLayout(app.getPath("userData")).logDir : null,
     logPathOf,
     migrationCheckSkipped: migrationWatch.skippedFor(lifecycle.supervisor()?.runtimeOf("api")?.result?.handle),
-    // 스펙 §6.9 — 모델 준비.
     modelReadiness: readiness.entries(),
     restarting: statusActions.restarting(),
     actionNotice: statusActions.notice(),
   });
 }
 
-/**
- * 감독자의 상태 변화를 supervisor.log·상태 창·api.json·준비 화면으로 보낸다 (app/status-feed). 순서와 판정은
- * 그 모듈에 있고, 여기는 잎이다.
- */
 const statusFeed = createStatusFeed<BrowserWindow>({
   log: appendSupervisorLog,
   toStatusWindow: (statuses) => statusWindow.onStatus(statuses),
@@ -1319,8 +1276,10 @@ const statusFeed = createStatusFeed<BrowserWindow>({
 });
 
 /**
- * 창을 다시 연 뒤 화면을 붙인다. 서비스는 이미 떠 있으므로 다시 띄우지 않는다 —
- * activate에서 startServices()를 부르면 넷을 또 띄운다.
+ * 창을 다시 연 뒤 화면을 붙인다. 서비스는 띄우지 않는다 — 창을 다시 열 때 start를 부를지(게이트가 내려가 있고 자동
+ * 재시도가 허용될 때)는
+ * app/window-flow.ts의 openWindowFlow가 정하고, 감독자가 이미 있으면 start도 새로 띄우지 않고 그 감독자의
+ * retry()로 간다(app/service-lifecycle).
  */
 async function reattachWindow(mine: number): Promise<void> {
   const origin = currentApiOrigin();
@@ -1341,12 +1300,8 @@ async function reattachWindow(mine: number): Promise<void> {
     });
     return;
   }
-  // loadURL이 끝난 뒤에 올리면 그 사이에 들어온 상태 갱신이 방금 붙인 앱 화면을 준비
-  // 화면으로 되돌린다. 붙이기 **전에** 올린다.
   mainWindow.beginAttach(target);
   await target.loadURL(withUiLanguage(renderer.url, languageBridge.current()));
-  // 새 버전 알림이 "붙었다"로 읽는 것은 여기서부터다 — loadURL이 성공했고, 그 사이 showShell이
-  // 이 창을 준비 화면으로 되돌리지 않았을 때만 (Phase 6b-1 스펙 §3-6).
   if (mainWindow.finishAttach(target)) {
     updates.onAttached();
     languageBridge.attach(target);
@@ -1363,9 +1318,10 @@ function reasonOf(e: unknown): string {
 }
 
 /**
- * "다시 켜야 바뀌어요"를 대화상자로 띄운다. 담화 화면이 붙은 뒤에는 이것이 유일한 경로다.
+ * "다시 켜야 바뀌어요"를 대화상자로 띄운다. 담화 화면이 붙은 뒤에는 준비 화면에 뜨지 않고, 상태 창은 열려 있을 때만
+ * 보이므로 바로 알리는 길은 이것이다.
  *
- * await하지 않는다. 기다리면 startServices가 사용자가 버튼을 누를 때까지 끝나지 않고,
+ * await하지 않는다. 기다리면 app/service-lifecycle의 startServices가 사용자가 버튼을 누를 때까지 끝나지 않고,
  * start()의 직렬화 체인(starting)이 그만큼 통째로 밀린다 — 자동 재시도와 메뉴의 재시도가
  * 사람 손을 기다리게 되는 것은 답이 아니다. 대신 거부를 삼키지 않고 적는다: void 프라미스의
  * 거부는 Electron main의 uncaught exception이 된다.
@@ -1378,10 +1334,10 @@ function announceRestartNotice(mine: number, notice: string): void {
     buttons: ["확인"],
   };
   const target = lifecycle.activeWindow(mine);
-  // 창이 없으면 띄우지 않는다. 여기까지 오는데 창이 없는 경우는 종료 중이거나 더 새로운
-  // start()가 세대를 가져간 경우뿐이고, 부모 없는 app-modal은 사용자가 방금 닫은 앱을 위해
-  // 화면 한가운데 떠 버린다. 여섯 개의 다른 소비자는 모두 null을 "하지 않는다"로 읽는다 —
-  // 이것만 예외였다 (재리뷰 3 §5-2). 안내는 로그에 남으므로 사라지지는 않는다.
+  // 창이 없으면 띄우지 않는다. activeWindow가 null인 것은 종료 중이거나, 더 새로운 start()가 세대를
+  // 가져갔거나, 메인 창이 닫혔거나 파괴된 경우이고, 그때 부모 없는 app-modal은 사용자가 방금 닫은 앱을 위해
+  // 화면 한가운데 떠 버린다 (재리뷰 3 §5-2). passDataGuard는 같은 null에서도 부모 없이 띄운다.
+  // 안내는 로그에 남으므로 사라지지는 않는다.
   if (target === null) {
     appendSupervisorLog(`재시작 안내를 띄울 창이 없어요 — ${notice}`);
     return;
@@ -1391,6 +1347,8 @@ function announceRestartNotice(mine: number, notice: string): void {
     appendSupervisorLog(`재시작 안내를 띄우지 못했어요 — ${reasonOf(e)}`);
   });
 }
+
+const migrationWatch = createMigrationCheckWatch(appendSupervisorLog);
 
 /**
  * 재시도가 읽는 config.json. Phase 1은 재시도마다 loadConfig를 다시 읽었고, 감독자를 실행당
@@ -1406,12 +1364,6 @@ function announceRestartNotice(mine: number, notice: string): void {
  * 않는다. 그 둘은 모드(cfg.databaseMode)가 정하는 값이라 baseline에서 애초에 빠져 있고
  * (withoutDbKeys), 재시도로 config.json을 다시 읽어도 바뀌지 않는다(스펙 §6.6).
  */
-/**
- * "이 API 기동은 마이그레이션 검사를 건너뛰었다". 판정(한 기동에 한 번 적기, 꼬리에서 줄이 밀려나도
- * 유지, 새 기동은 새로)은 services/api.ts의 createMigrationCheckWatch에 있다.
- */
-const migrationWatch = createMigrationCheckWatch(appendSupervisorLog);
-
 const reloadConfig = createConfigReloader({
   load: () => loadConfig(app.getPath("userData")),
   live: () => {
@@ -1421,7 +1373,6 @@ const reloadConfig = createConfigReloader({
   log: appendSupervisorLog,
 });
 
-/** 상태 창의 "서비스 다시 시작"과 그 결과 한 줄 (windows/status-actions). */
 const statusActions = createStatusActions({
   supervisor: () => lifecycle.supervisor(),
   refresh: () => statusWindow.refresh(),
@@ -1479,7 +1430,6 @@ const systemAudio = createSystemAudioProtocol({
   log: appendSupervisorLog,
 });
 
-// 중복 실행 방지 — 두 번째 인스턴스는 창을 만들지 않고 기존 창을 앞으로 보낸다 (스펙 P1-C6).
 if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
@@ -1517,7 +1467,6 @@ if (!app.requestSingleInstanceLock()) {
     }
     appMenu.setHandlers({
       onRetry: () => {
-        // 판정(종료 중이면 무시, 창이 없으면 창부터)은 window-flow.ts의 decideMenuRetry에 있다.
         const w = mainWindow.current();
         const plan = decideMenuRetry({ quitting: quitCoordinator.isQuitting(), hasWindow: w !== null && !w.isDestroyed() });
         if (plan === "ignore") return;
@@ -1594,10 +1543,11 @@ if (!app.requestSingleInstanceLock()) {
     if (quitCoordinator.isQuitting()) return;
     const opened = openWindow();
     const mine = lifecycle.generation();
-    // 서비스는 이미 떠 있다. 화면만 다시 붙인다 — 다만 **셸 화면을 먼저 건다.** 그러지 않으면
+    // 서비스가 이미 떠 있으면 화면만 다시 붙인다(게이트가 내려가 있으면 openWindowFlow가 start를 부를 수 있다)
+    // — 다만 **셸 화면을 먼저 건다.** 그러지 않으면
     // reattachWindow가 loadURL에 닿을 때까지 창이 빈 흰 화면이고(dev에서 Vite가 죽어 있으면
     // rendererTarget이 재기동 + waitForReady의 30초를 통째로 그렇게 돈다), 지금 서비스가 어떤
-    // 상태인지도 보이지 않는다. showShell이 래치도 같이 내려 renderStatus가 이 창을 다시
+    // 상태인지도 보이지 않는다. showShell이 래치도 같이 내려 app/status-feed의 render가 이 창을 다시
     // 그릴 수 있게 된다 (완료 기준 P2-C12, 리뷰 Important-3).
     // 순서와 실패 경로는 window-flow.ts가 정한다. 잎(loadFile·loadURL·대화상자)만 여기 있다.
     // 감독자가 없는 경우(기동이 감독자를 세우기 전에 접혔다)의 복구도 거기서 정한다.
@@ -1622,7 +1572,5 @@ if (!app.requestSingleInstanceLock()) {
     });
   });
 
-  // 앱이 만든 자식은 앱이 정리한다 (스펙 §6.2, P1-C5). 순서·확인·핸드셰이크는
-  // quit-flow.ts가 정한다 — 여기 남는 것은 잎과, preventDefault의 짝인 app.quit()뿐이다.
   app.on("before-quit", (event) => quitCoordinator.onBeforeQuit(() => event.preventDefault()));
 }

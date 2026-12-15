@@ -25,14 +25,6 @@ import {
   type SnapshotManifest,
 } from "../services/postgres/snapshot";
 
-/**
- * 데이터 가드 (Phase 6b-2 스펙 §5.2). postgres가 떠 있지 않을 때, 감독자가 postgres를 launch하기 **전에** 반드시 한 번
- * 통과한다 — 첫 기동과 "다시 시도" 둘 다. 순서: 외부 모드 → 저널(§6.3) → 판정표 1 → 락 → 스냅샷(§5.2-6~11).
- *
- * 대화상자는 여기 없다 — 보류는 결과로 돌려주고 main이 띄운다. 그래서 main은 이 함수 전체를 파일 I/O로 보고 종료
- * 흐름이 기다리게 등록할 수 있다(사람의 선택을 기다리는 순환이 없다).
- */
-
 export interface DataGuardDeps {
   packaged: boolean;
   external: boolean;
@@ -80,6 +72,13 @@ async function verifyIdentity(d: DataGuardDeps, dir: string, m: SnapshotManifest
   }
 }
 
+/**
+ * 데이터 가드 (Phase 6b-2 스펙 §5.2). postgres가 떠 있지 않을 때, 감독자가 postgres를 launch하기 **전에** 반드시 한 번
+ * 통과한다 — 첫 기동과 "다시 시도" 둘 다.
+ *
+ * 대화상자는 여기 없다 — 보류는 결과로 돌려주고 main.ts가 띄운다. 그래서 app/service-lifecycle.ts는 이 함수 전체를 파일
+ * I/O로 보고 종료 흐름이 기다리게 등록할 수 있다(사람의 선택을 기다리는 순환이 없다).
+ */
 export function runDataGuard(d: DataGuardDeps, signal: AbortSignal): Promise<GuardOutcome> {
   return manualUnlessTagged(async () => {
     const { layout } = d;
@@ -87,7 +86,6 @@ export function runDataGuard(d: DataGuardDeps, signal: AbortSignal): Promise<Gua
 
     let notice: string | null = null;
     const jr = readJournal(layout.restoreJournal);
-    // 락 정리·파일 조작보다 **먼저** — 거부 경로는 아무것도 만들거나 지우지 않는다.
     if (d.journal === "refuse" && jr.kind !== "none") throw new ServiceFailure(CAUSES.restorePending.text(), "manual");
     if (jr.kind === "unreadable") throw new ServiceFailure(CAUSES.restoreJournalUnreadable.text(layout.restoreJournal, jr.why), "manual");
     if (jr.kind === "ok") {
@@ -123,7 +121,7 @@ export function runDataGuard(d: DataGuardDeps, signal: AbortSignal): Promise<Gua
 
     if (d.packaged && d.currentBuild === null) throw new ServiceFailure(CAUSES.buildInfoMissing.text(d.buildInfoFile), "manual");
 
-    // 판정표 1 (§5.2-4). 거부로 끝날 클러스터에서는 아무것도 만들지 않고 락도 건드리지 않는다 — 거부는 postgres 어댑터가 낸다.
+    // 판정표 1 (§5.2-4). 거부는 postgres 어댑터가 낸다.
     if (!fs.existsSync(layout.pgdata)) return { kind: "proceed", snapshot: null, notice };
     let pgVersion: string | null = null;
     try {
@@ -163,13 +161,13 @@ export function runDataGuard(d: DataGuardDeps, signal: AbortSignal): Promise<Gua
     } catch (e) {
       throw new ServiceFailure(CAUSES.snapshotFailed.text(reasonOf(e), layout.snapshots), "manual");
     }
-    // 방금 뜬 스냅샷도 지킨다 — 시계가 뒤로 가 있으면 그 id가 가장 오래된 것으로 정렬돼 상한 밖으로 밀린다.
+    // 시계가 뒤로 가 있으면 방금 뜬 스냅샷의 id가 가장 오래된 것으로 정렬돼 상한 밖으로 밀린다.
     pruneSnapshots(layout.snapshots, new Set([...protectedIds(layout), snapshot.id]), d.log);
     return { kind: "proceed", snapshot, notice };
   });
 }
 
-/** 보류 해제 — [이 판으로 계속] (§7.3). 다음 가드가 새 스냅샷을 뜬다. */
+/** 보류 해제 — [이 판으로 계속] (§7.3). */
 export function releaseHold(layout: PgLayout): void {
   removeJournal(layout.restoreJournal);
 }

@@ -1,7 +1,8 @@
 /**
  * 렌더러와의 왕복 — "녹음 중인가" 묻기, 라이브 중지 핸드셰이크, 렌더러가 끝내 줘야 끝나는 대기. 셋 다 **상한**이 존재
  * 이유다: 봉쇄된 렌더러가 ⌘Q나 창 닫기를 영영 막으면 안 된다. 실제 호출(executeJavaScript·loadFile)은 main.ts가
- * 주입하고, 순서는 app/quit-flow.ts가 정한다. 통신 방식을 바꿀 때 바뀌는 자리가 여기다.
+ * 주입하고, 순서는 app/quit-flow.ts(종료·창 닫기)와 app/detection-host.ts(감지 카드의 중지·취소)가 정한다.
+ * 통신 방식을 바꿀 때 바뀌는 자리가 여기다.
  */
 
 /**
@@ -10,7 +11,7 @@
  * `webContents.executeJavaScript`는 렌더러의 JS 스레드가 막혀 있으면 거부하지도 해결하지도
  * 않는다. 상한이 없으면 ⌘Q는 before-quit이 이미 preventDefault를 부른 뒤 이 물음에서 멎어
  * `app.quit()`이 영영 안 불리고, ⌘W도 같은 이유로 창을 영영 못 닫는다 — 어떤 키를 눌러도
- * 나갈 길이 없어진다. 봉쇄된 렌더러가 앱의 종료나 창의 닫힘을 막는 일은 없어야 한다.
+ * 나갈 길이 없어진다.
  *
  * 세 갈래의 답이 각각 다르다.
  * - 답했다 → 그 답 그대로.
@@ -20,7 +21,7 @@
  *   상한(runHandshake)이 있어 그쪽에서 다시 막히지 않는다.
  *
  * main.ts에 두면 어떤 테스트도 이것을 부를 수 없다 — electron을 값으로 import하는 파일은
- * vitest가 못 불러온다(shell-window.ts:1). 저 자리에 있는 동안에는 상한을 통째로 지우는
+ * vitest가 못 불러온다(shell-window.ts처럼). 저 자리에 있는 동안에는 상한을 통째로 지우는
  * 변이도, 시간 초과의 답을 false로 뒤집는 변이도 초록불로 살아남는다.
  */
 export async function askIsRecording(
@@ -31,7 +32,7 @@ export async function askIsRecording(
   // 상한에 진 뒤 늦게 오는 거부를 unhandled로부터 막는 장치로 읽지 말 것: `Promise.race`는
   // 진 프라미스에도 언제나 반응을 등록하므로 그것은 이 핸들러가 없어도 성립한다.
   //
-  // `call()`을 직접 부르지 않고 `then` 안에서 부른다. `webContents.executeJavaScript`는 파괴된
+  // `webContents.executeJavaScript`는 파괴된
   // webContents에서 프라미스를 돌려주는 대신 **동기로 던지고**, `call().then(…)`은 그 예외를
   // 잡지 못해 이 함수 전체가 거부했다 — "거부했다 → 아니오"라는 약속이 가장 흔한 거부 모양에서
   // 깨졌고, 그 거부가 종료 흐름을 확인 전에 끝냈다 (최종 리뷰 I-2).
@@ -95,7 +96,6 @@ export type HandshakeResult =
 /**
  * 렌더러의 라이브 중지를 부르고 서버 ACK까지 기다린다. 실패하거나 시간을 넘기면 그 사실을
  * 돌려준다 — 그때는 sweeper 경로로 떨어지고, 다음 앱 실행 때 API가 뜨면 봉인·마감된다.
- * 종료 자체를 막지는 않는다 (스펙 §6.9).
  */
 export async function runHandshake(
   call: () => Promise<{ stopped: boolean; reason?: string }>,
@@ -108,7 +108,7 @@ export async function runHandshake(
   const work = (async (): Promise<HandshakeResult> => {
     try {
       const r = await call();
-      // 창이 이미 파괴됐거나 훅이 없으면 여기로 온다. 성공으로 읽으면 안 된다.
+      // 창이 이미 파괴됐거나 훅이 없으면 여기로 온다.
       if (!r.stopped) return { kind: "failed", detail: r.reason ?? "이유를 알 수 없어요." };
       return { kind: "stopped" };
     } catch (e) {
@@ -145,7 +145,7 @@ export function isRecordingIn(
   return askIsRecording(() => target.run("Boolean(window.__damwha_desktop?.isRecording?.())"), opts);
 }
 
-/** 렌더러의 라이브 중지. 훅이 없거나 창이 죽었으면 성공으로 읽지 않는다. */
+/** 렌더러의 라이브 중지. */
 export function stopRecordingIn(target: RendererTarget): Promise<{ stopped: boolean; reason?: string }> {
   if (target.isDestroyed()) return Promise.resolve({ stopped: false, reason: "창이 이미 없어요." });
   if (target.isGone()) return Promise.resolve({ stopped: false, reason: "렌더러가 이미 종료됐어요." });
@@ -155,7 +155,7 @@ export function stopRecordingIn(target: RendererTarget): Promise<{ stopped: bool
 }
 
 /**
- * 렌더러의 메모 flush (#133). 훅이 없으면(셀 화면·구버전 fe) 곧바로 끝난다. 파괴된 webContents의
+ * 렌더러의 메모 flush (#133). 훅이 없으면(셸 화면·구버전 fe) 곧바로 끝난다. 파괴된 webContents의
  * executeJavaScript는 동기로 던지므로 then 안에서 부른다(askIsRecording과 같은 이유). 상한은 quit-flow.ts가 건다.
  */
 export function flushNotesIn(target: RendererTarget): Promise<void> {

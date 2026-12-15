@@ -6,7 +6,7 @@ import { MIGRATED_KEYS, OLD_ORIGIN, type MigratedValues, type OldRead, type UiOr
 
 /**
  * 화면 설정 이전(이슈 122, 스펙 2026-11-30 §7)의 잎 — 숨은 창과 표시 파일. 판단은 `app/ui-origin-migration.ts`.
- * 창은 defaultSession(화면과 같은 저장소), 노드 없음, 이동·새 창 거부. abort되면 그 자리에서 파괴한다.
+ * 창은 defaultSession(화면과 같은 저장소)을 쓴다.
  */
 const MARKER = "ui-origin-migration.json";
 

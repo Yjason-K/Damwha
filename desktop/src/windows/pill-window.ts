@@ -16,8 +16,6 @@ import {
 } from "./pill-view";
 
 /**
- * 녹음 중 알약 창. 수명과 묻기 고리는 asked-window.ts이고, 여기는 자리와 크기를 맡는다.
- *
  * 자리(`position`)는 창보다 오래 산다. 경고 카드로 펼쳐 창이 닫혀도 남아 알약이 같은 곳으로 돌아오고,
  * 새 시작 제안의 `forget()`까지 유지된다. 호버·드래그·드롭·refit은 페이지를 다시 그리지 않는다 —
  * 다시 그리면 눌린 `중지`의 잠금이 풀린다.
@@ -30,7 +28,6 @@ export interface PillWindowHost<W>
   /** 즉시 바꾼다. 늘고 줄어드는 움직임은 창이 아니라 페이지의 CSS가 맡는다 — macOS 창 애니메이션은 투명 창의 내용이 프레임을 못 따라가 덜컹거렸다. */
   setBounds(win: W, bounds: Rect): void;
   workAreas(): Rect[];
-  /** 커서가 있는 화면의 표시 영역. */
   cursorArea(): Rect;
   saved(): PillPoint | null;
   save(p: PillPoint): void;
@@ -42,11 +39,9 @@ export interface PillWindow {
   show(view: PillView): void;
   hide(): void;
   dispose(): void;
-  /** 화면 구성이 바뀐 뒤 알약이 화면 밖이면 기본 위치로 옮긴다. 저장값은 건드리지 않는다. */
+  /** 화면 구성이 바뀐 뒤 알약이 화면 밖이면 기본 위치로 옮긴다. */
   refit(): void;
-  /** 이번 녹음에서 알약이 쓰는 자리. 없으면 null. */
   anchor(): PillPoint | null;
-  /** 자리를 잊는다. 다음 show가 저장값이나 기본 위치로 다시 정한다. */
   forget(): void;
 }
 

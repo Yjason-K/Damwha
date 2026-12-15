@@ -1,7 +1,7 @@
 import * as fs from "fs";
 import { ANSI_SGR } from "./stderr";
 
-/** 10 MB × 3세대. 근거는 결과 문서에 남긴다 — worker의 진행 바가 로그를 빠르게 불린다. */
+/** 근거는 결과 문서에 남긴다 — worker의 진행 바가 로그를 빠르게 불린다. */
 export const LOG_MAX_BYTES = 10 * 1024 * 1024;
 export const LOG_GENERATIONS = 3;
 
@@ -24,10 +24,7 @@ export const realIo: RotateIo = {
   remove: (p) => fs.rmSync(p, { force: true }),
 };
 
-/**
- * 크기와 무관하게 한 세대씩 민다 — `file` → `file.1` → … → `file.<generations>`(가장 오래된 것은 버린다).
- * 실패해도 던지지 않고 false — 로그를 못 돌리는 것은 앱이 죽을 이유가 아니다.
- */
+/** 로그를 못 돌리는 것은 앱이 죽을 이유가 아니다 — 실패는 false다. */
 export function rotate(file: string, generations: number = LOG_GENERATIONS, io: RotateIo = realIo): boolean {
   try {
     // 가장 오래된 것부터 지우고 뒤에서 앞으로 밀어야 덮어쓰지 않는다.

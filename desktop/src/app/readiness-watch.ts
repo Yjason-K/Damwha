@@ -6,11 +6,8 @@ export const READINESS_REFRESH_MS = DEFAULT_READINESS_POLL_MS;
 
 export interface ReadinessWatchDeps {
   isQuitting(): boolean;
-  /** 상태 창이 떠 있는가 (statusWindow.isOpen). */
   isOpen(): boolean;
-  /** 상태 창을 다시 그린다 (statusWindow.refresh). */
   refresh(): void;
-  /** 주기 타이머. main.ts는 setInterval + unref로 만든다. */
   every(fn: () => void, ms: number): { cancel(): void };
 }
 
@@ -36,9 +33,9 @@ export function createReadinessWatch(deps: ReadinessWatchDeps) {
    */
   async function refresh(): Promise<void> {
     const reader = readModelReadiness;
-    // 종료가 시작되면(beginQuit) 더는 묻지 않는다. 이 리더는 **번들 psql 프로세스**를 새로 띄우고,
-    // ⌘Q 뒤에 뜬 psql은 stopAll이 postgres에 fast-shutdown을 건 것과 겹쳐 돌다가 종료 후 `ps`
-    // 훑기에 남은 프로세스로 잡힌다 (P4-C17·C19). 아래에서 타이머 자체도 끄지만, 이 줄은 이미
+    // 이 리더는 **번들 psql 프로세스**를 새로 띄우고, ⌘Q(beginQuit) 뒤에 뜬 psql은 stopAll이
+    // postgres에 fast-shutdown을 건 것과 겹쳐 돌다가 종료 후 `ps` 훑기에 남은 프로세스로 잡힌다
+    // (P4-C17·C19). 아래에서 타이머 자체도 끄지만, 이 줄은 이미
     // 깨어나 여기 닿은 한 번을 막는다 — cancelRetry와 scheduleRetry의 quitting 가드와 같은 짝이다.
     if (reader === null || deps.isQuitting() || !deps.isOpen()) return;
     let raw: unknown;

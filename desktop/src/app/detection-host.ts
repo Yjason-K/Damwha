@@ -20,7 +20,6 @@ const START_SCRIPT =
   "window.__damwha_desktop?.startDetectedRecording?.() ?? {started:false, reason:'no-bridge'}";
 const CANCEL_SCRIPT = "window.__damwha_desktop?.cancelDetectedRecording?.()";
 
-/** 시계를 주입받는 모듈에 줄 실제 타이머. 돌려주는 함수가 취소다. */
 export function setTimer(fn: () => void, ms: number): () => void {
   const t = setTimeout(fn, ms);
   return () => clearTimeout(t);
@@ -55,7 +54,6 @@ export async function askSnapshot(
 export interface WatchLoop {
   start(): void;
   stop(): void;
-  /** 돌고 있으면 헬퍼를 새로 띄워 전체 스냅숏을 받는다. 꺼져 있으면 아무것도 하지 않는다. */
   restart(): void;
 }
 
@@ -175,7 +173,6 @@ export function createDetectionControl(deps: {
 export function createRendererCalls(deps: {
   run(script: string, userGesture?: boolean): Promise<unknown>;
   stopRecording(): Promise<{ stopped: boolean; reason?: string }>;
-  /** 담화 창을 앞으로 가져온다. */
   reveal(): void;
   askTimeoutMs: number;
   handshakeTimeoutMs: number;

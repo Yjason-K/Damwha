@@ -2,7 +2,8 @@ import type { SystemAudioSession } from "../process/system-audio";
 import { isAllowedOrigin, originOf } from "./origin";
 
 /**
- * 렌더러가 시스템 오디오를 받는 **유일한** 렌더러 → main 경로 (스펙 §6.11의 예외, 2026-10-26).
+ * 렌더러가 시스템 오디오를 받는 렌더러 → main 경로 (스펙 §6.11의 첫 예외, 2026-10-26). 둘째 예외는
+ * app-protocol.ts의 `damwha://app/__api`다.
  *
  * preload·IPC를 두지 않고 커스텀 스킴 하나로 연다. 렌더러가 `fetch(damwha-audio://system/pcm)`하면 헬퍼가 뜨고
  * PCM이 응답 본문으로 흐른다. 녹음이 끝나면 렌더러가 본문을 cancel해 헬퍼를 끈다. 새로고침·창 파괴로 요청이
@@ -148,11 +149,12 @@ export function createSystemAudioProtocol(deps: SystemAudioProtocolDeps): System
 
   return {
     async handle(request) {
-      // 담화 화면의 origin만 받는다. 이 스킴은 이 맥의 소리를 통째로 내주므로, 탐색 경계를 뚫고 들어온
+      // 이 스킴은 이 맥의 소리를 통째로 내주므로, 탐색 경계를 뚫고 들어온
       // 낯선 페이지가 fetch 한 줄로 녹음을 시작하면 안 된다.
       // 실측(2026-10-26, Electron 44.3): 렌더러의 fetch는 이 스킴에 Origin 헤더를 싣지 않고 referrer만 준다
       // (`http://localhost:5173/`). 페이지는 fetch의 referrer를 자기 origin 밖으로 바꿀 수 없으므로 그 origin을 쓴다.
-      // 그래서 fe가 `referrerPolicy: "no-referrer"`로 부르면 여기서 403이 난다.
+      // 그래서 dev(http 화면)에서 fe가 `referrerPolicy: "no-referrer"`로 부르면 여기서 403이 난다. packaged 화면
+      // `damwha://app`은 Origin도 referrer도 싣지 않아 관문 뒤의 `headerlessOrigin`으로 받는다(main.ts가 packaged에서만 준다).
       const origin = request.headers.get("origin") ?? originOf(request.referrer) ?? deps.headerlessOrigin?.() ?? null;
       if (origin === null || !deps.allowedOrigins().includes(origin)) return json(403, { code: "forbidden" }, null);
       const url = new URL(request.url);
@@ -174,8 +176,8 @@ export interface RendererEvents {
 }
 
 /**
- * 렌더러 문서가 바뀌거나 죽으면 시스템 오디오를 끈다 — 그 문서의 녹음기는 이제 없다. 같은 문서 안의 라우팅
- * (`isSameDocument`)과 서브프레임은 녹음을 끝내지 않는다. 창이 하나라 "모두 끄기"로 충분하다.
+ * 렌더러 문서가 바뀌거나 죽으면 시스템 오디오를 끈다 — 그 문서의 녹음기는 이제 없다. 창이 하나라 "모두 끄기"로
+ * 충분하다.
  */
 export function stopOnRendererReset(contents: RendererEvents, stop: () => void): void {
   contents.on("did-start-navigation", (details: { isMainFrame: boolean; isSameDocument: boolean }) => {

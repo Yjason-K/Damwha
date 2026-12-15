@@ -1,7 +1,7 @@
 import type { MessageBoxOptions } from "electron";
 
 /**
- * 렌더러가 죽은 창을 사람이 되살리게 한다 (#145). 띄우는 것과 `webContents.reload()`는 main.ts다.
+ * 렌더러가 죽은 창을 사람이 되살리게 한다 (#145).
  *
  * 자동으로 다시 불러오지 않는다 — 같은 원인으로 거듭 죽으면 루프가 된다. 사람이 고른다.
  * View > Reload는 죽은 창에서 아무것도 하지 않았다(실측). `webContents.reload()`는 새 렌더러를 띄워 화면과
@@ -10,12 +10,10 @@ import type { MessageBoxOptions } from "electron";
 export type RendererGoneAction = "prompt" | "ignore";
 
 export function decideRendererGone(state: {
-  /** `render-process-gone`의 `details.reason`. */
   reason: string;
   /** 되돌릴 수 없는 종료 지점(`beginQuit`)을 지났다. */
   quitting: boolean;
   destroyed: boolean;
-  /** 이 창에 이미 이 대화상자가 떠 있다. */
   prompting: boolean;
 }): RendererGoneAction {
   if (state.reason === "clean-exit") return "ignore";
