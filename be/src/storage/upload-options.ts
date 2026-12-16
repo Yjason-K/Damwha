@@ -22,11 +22,14 @@ export function decodeOriginalName(name: string): string {
 // ENOSPC보다 항상 먼저 실행된다)에 심어 둔다.
 export const UPLOAD_TEMP_FILENAME_KEY = '__uploadTempFilename';
 
+/** multer 임시 파일 이름의 접두사. 테스트가 이 값으로 남은 파일을 찾는다. */
+export const UPLOAD_TEMP_PREFIX = 'dw-upload-';
+
 export const uploadInterceptorOptions = {
   storage: diskStorage({
     destination: os.tmpdir(),
     filename: (req: any, _file: any, cb: (err: Error | null, name: string) => void) => {
-      const name = `dw-upload-${crypto.randomUUID()}`;
+      const name = `${UPLOAD_TEMP_PREFIX}${crypto.randomUUID()}`;
       req[UPLOAD_TEMP_FILENAME_KEY] = name;
       cb(null, name);
     },
