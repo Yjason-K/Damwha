@@ -100,3 +100,15 @@ describe('maxUploadBytes', () => {
     expect(maxUploadBytes()).toBe(1_073_741_824);
   });
 });
+
+describe('loadEnv SEARCH_EMBEDDING_DIM', () => {
+  const saved = { ...process.env };
+  afterAll(() => { process.env = saved; });
+
+  it('rejects anything but 1024 at startup, naming the variable', () => {
+    process.env = { ...saved, DATABASE_URL: 'postgres://u:p@localhost:5432/d', SEARCH_EMBEDDING_DIM: '768' };
+    expect(() => loadEnv()).toThrow(/SEARCH_EMBEDDING_DIM must be 1024/);
+    process.env.SEARCH_EMBEDDING_DIM = '1024';
+    expect(loadEnv().SEARCH_EMBEDDING_DIM).toBe(1024);
+  });
+});
