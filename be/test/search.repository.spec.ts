@@ -44,7 +44,7 @@ describe('SearchRepository', () => {
     const m = await seedMeeting('기획회의', '2026-06-20T00:00:00Z');
     await seedUtterance(m, 0, '새 UI 개선안을 논의했다', 'ok', null);
     await seedUtterance(m, 1, '점심 메뉴 이야기', 'ok', null);
-    const rows = await repo.keyword(db.pool, { q: 'UI 개선', filters: noFilters, limit: 10, candK: 50 });
+    const rows = await repo.keyword(db.pool, { q: 'UI 개선', filters: noFilters, limit: 10 });
     expect(rows.map((r) => r.text)).toContain('새 UI 개선안을 논의했다');
     expect(rows.map((r) => r.text)).not.toContain('점심 메뉴 이야기');
   });
@@ -52,7 +52,7 @@ describe('SearchRepository', () => {
   it('keyword arm excludes silence/null-text utterances', async () => {
     const m = await seedMeeting('m', null);
     await seedUtterance(m, 0, null, 'silence', null);
-    const rows = await repo.keyword(db.pool, { q: '회의', filters: noFilters, limit: 10, candK: 50 });
+    const rows = await repo.keyword(db.pool, { q: '회의', filters: noFilters, limit: 10 });
     expect(rows.length).toBe(0);
   });
 
@@ -108,7 +108,7 @@ describe('SearchRepository', () => {
     await seedUtterance(ok, 0, '확정 발언', 'ok', null); // processing_version=0
 
     // 공유 filterSql이므로 keyword/browse 두 arm으로 확정본만 반환됨을 확인
-    const kw = await repo.keyword(db.pool, { q: '발언', filters: noFilters, limit: 10, candK: 50 });
+    const kw = await repo.keyword(db.pool, { q: '발언', filters: noFilters, limit: 10 });
     expect(kw.map((r) => r.text)).toEqual(['확정 발언']);
     const br = await repo.browse(db.pool, { filters: noFilters, limit: 10 });
     expect(br.map((r) => r.text)).toEqual(['확정 발언']);
@@ -168,7 +168,7 @@ describe('SearchRepository', () => {
     const rows = await repo.keyword(db.pool, {
       q: '발언',
       filters: { dateFrom: '2026-06-01T00:00:00Z', dateTo: '2026-07-01T00:00:00Z', speakerIds: [sp], meetingIds: null, tagIds: null, folderIds: null },
-      limit: 10, candK: 50,
+      limit: 10,
     });
     expect(rows.map((r) => r.text)).toEqual(['대상 발언']);
   });
@@ -184,7 +184,7 @@ describe('SearchRepository', () => {
     await db.pool.query(`INSERT INTO meeting_tag(meeting_id, tag_id) VALUES($1,$2)`, [tagged, tag]);
     const filters = { ...noFilters, tagIds: [tag] };
 
-    const kw = await repo.keyword(db.pool, { q: '배포', filters, limit: 10, candK: 50 });
+    const kw = await repo.keyword(db.pool, { q: '배포', filters, limit: 10 });
     const br = await repo.browse(db.pool, { filters, limit: 10 });
     const hy = await repo.hybrid(db.pool, {
       q: '배포', qvec: oneHot(0), filters, limit: 10, candK: 50, rrfK: 60, model: MODEL, dim: DIM,
@@ -203,7 +203,7 @@ describe('SearchRepository', () => {
     await db.pool.query(`UPDATE meeting SET folder_id=$1 WHERE id=$2`, [folder, inside]);
     const filters = { ...noFilters, folderIds: [folder] };
 
-    const kw = await repo.keyword(db.pool, { q: '배포', filters, limit: 10, candK: 50 });
+    const kw = await repo.keyword(db.pool, { q: '배포', filters, limit: 10 });
     const br = await repo.browse(db.pool, { filters, limit: 10 });
     const hy = await repo.hybrid(db.pool, {
       q: '배포', qvec: oneHot(0), filters, limit: 10, candK: 50, rrfK: 60, model: MODEL, dim: DIM,
