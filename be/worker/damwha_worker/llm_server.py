@@ -340,9 +340,9 @@ def _start_stderr_relay(proc) -> None:
                 try:
                     sys.stderr.write(line)
                     sys.stderr.flush()
-                except (ValueError, OSError):  # noqa: BLE001 — 미러 실패가 감시를 막지 않는다
+                except (ValueError, OSError):  # 미러 실패가 감시를 막지 않는다
                     pass
-        except (ValueError, OSError):  # noqa: BLE001 — 파이프 자체가 닫히면 그냥 끝난다
+        except (ValueError, OSError):  # 파이프 자체가 닫히면 그냥 끝난다
             pass
 
     threading.Thread(target=_relay, daemon=True, name="damwha-llm-stderr-relay").start()

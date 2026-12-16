@@ -5,12 +5,12 @@ import io
 import pytest
 
 pytest.importorskip("pyannote.core")
-from damwha_worker.evaluation.diarization import (  # noqa: E402
+from damwha_worker.evaluation.diarization import (
     parse_rttm,
     score,
     segments_to_annotation,
 )
-from damwha_worker.models.base import DiarSegment  # noqa: E402
+from damwha_worker.models.base import DiarSegment
 
 
 def test_parse_rttm_yields_segments_in_ms():

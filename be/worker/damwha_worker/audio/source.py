@@ -122,7 +122,7 @@ class MicSource:
                 callback=_callback,
             )
             stream.start()
-        except Exception as exc:  # noqa: BLE001 — PortAudioError 등 장치 계층 예외 전부
+        except Exception as exc:  # PortAudioError 등 장치 계층 예외 전부
             raise WorkerError(
                 AUDIO_DEVICE_FAILED,
                 f"could not open microphone: {exc}",

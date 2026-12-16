@@ -82,7 +82,7 @@ class TailSource:
                 # 이미 캐시된 옛 바이트가 그대로 전사된다. 확정 경계 상한이 무의미해지는
                 # 유일한 경로였다 (설계 §3.5). 대신 read()가 짧게 돌아올 수 있는데,
                 # frames()는 이미 short read를 재시도로 다룬다.
-                return open(self._path, "rb", buffering=0)  # noqa: SIM115 — 수명이 frames()까지다
+                return open(self._path, "rb", buffering=0)  # 수명이 frames()까지다
             except FileNotFoundError:
                 # 아직 안 만들어졌을 뿐일 수 있다 — grace 동안만 기다린다.
                 if self._clock() >= deadline:
