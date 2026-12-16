@@ -351,3 +351,19 @@ def test_delete_rmtree_permission_error_is_permanent_and_keeps_readiness_key(
     assert ei.value.kind is errors.ErrorKind.PERMANENT
     # 실패했으니 readiness key는 그대로 남아야 한다 — 성공했을 때만 지운다.
     assert "mlx-community/whisper-small-mlx" in core.read_model_readiness(conn)["entries"]
+
+
+def test_delete_handler_retries_a_transient_failure(conn):
+    # DeleteModelHandler는 on_failure를 덮어쓰지 않는다 — 기본 정책대로 TRANSIENT는 재시도된다.
+    from damwha_worker.jobs import DeleteModelHandler, JobContext
+
+    job = _running(conn, "delete_model", _STT_TINY_MLX)
+    out = DeleteModelHandler().on_failure(
+        conn,
+        job,
+        JobContext(storage=None, worker_id=W),
+        {"code": "model_delete_failed"},
+        retry=True,
+    )
+    assert out == "requeued"
+    assert _status(conn, job["id"])["status"] == "queued"

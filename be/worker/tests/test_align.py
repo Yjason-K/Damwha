@@ -434,3 +434,27 @@ def test_on_progress_reports_fractions_through_both_passes():
     )
     assert seen and all(0.0 <= f <= 1.0 for f in seen)
     assert seen[-1] == 1.0
+
+
+def test_undecidable_fragment_equidistant_from_both_neighbors_goes_to_the_earlier_one():
+    # 앞 이웃 끝(1700)과 뒤 이웃 시작(2700)이 조각(2100-2300)에서 똑같이 400ms
+    segments = [
+        DiarSegment("A", 0, 2000),
+        DiarSegment("B", 2000, 2400),
+        DiarSegment("C", 2400, 8000),
+    ]
+    words = [
+        Word("앞에", 0, 700, 0.9),
+        Word(" 하던", 700, 1200, 0.9),
+        Word(" 말", 1200, 1700, 0.9),
+        Word("음", 2100, 2300, 0.9),
+        Word(" 뒷말은", 2700, 3500, 0.9),
+        Word(" 길게", 3500, 4500, 0.9),
+        Word(" 이어진다", 4500, 5500, 0.9),
+    ]
+    utts = build_utterances(words, segments, resolve_fragment=lambda *a: None)
+    ok = [u for u in utts if u.status == "ok"]
+    assert [(u.diar_label, u.text) for u in ok] == [
+        ("A", "앞에 하던 말음"),
+        ("C", "뒷말은 길게 이어진다"),
+    ]

@@ -219,7 +219,16 @@ def test_concurrent_writers_on_two_connections_lose_nothing(conn, conn2):
 
 @pytest.mark.parametrize(
     ("value", "enabled"),
-    [(None, True), ("on", True), ("", True), ("off", False), ("OFF", False), (" off ", False)],
+    [
+        (None, True),
+        ("on", True),
+        ("", True),
+        ("0", True),  # 앱이 쓰는 값은 off 하나 — 다른 어휘를 받으면 두 번째 계약이 생긴다
+        ("false", True),
+        ("off", False),
+        ("OFF", False),
+        (" off ", False),
+    ],
 )
 def test_shared_state_switch(monkeypatch, value, enabled):
     if value is None:

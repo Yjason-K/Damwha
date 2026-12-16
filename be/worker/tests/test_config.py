@@ -63,3 +63,21 @@ def test_live_max_minutes_defaults_to_four_hours(monkeypatch):
     assert Settings(_env_file=None).live_max_minutes == 240.0
     monkeypatch.setenv("LIVE_MAX_MINUTES", "30")
     assert Settings(_env_file=None).live_max_minutes == 30.0
+
+
+def test_hf_download_timeout_resumes_once_inside_the_stall_window():
+    # download 타임아웃은 바이트 사이 간격 상한이고 hub는 1초 뒤 한 번만 재개한다 — 최악
+    # 30+1+30초가 무진행 감시보다 짧아야 HTTP 경로가 감시 발화 전에 스스로 끝난다.
+    from damwha_worker import config
+
+    assert 2 * config.HF_DOWNLOAD_TIMEOUT_SECONDS + 1 < config.HF_STALL_SECONDS
+
+
+def test_hf_limits_falls_back_to_defaults_when_settings_cannot_load(monkeypatch):
+    from damwha_worker import config
+
+    def boom():
+        raise OSError("env file unreadable")  # 검증 오류만이 아니라 어떤 실패든
+
+    monkeypatch.setattr(config, "load_settings", boom)
+    assert config.hf_limits() == config._DEFAULT_HF_LIMITS
