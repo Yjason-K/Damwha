@@ -34,7 +34,6 @@ function header(dataSize: number, riffSize: number): Buffer {
 export class LiveAudioService {
   constructor(private readonly storage: StorageService) {}
 
-  /** 헤더만 있는 파일을 만든다. temp write → fsync → rename → 디렉터리 sync. */
   async create(key: string): Promise<void> {
     const full = this.storage.resolve(key);
     const dir = path.dirname(full);
@@ -57,13 +56,12 @@ export class LiveAudioService {
     try { await dh.sync(); } finally { await dh.close(); }
   }
 
-  /** PCM 바이트 수(헤더 제외). 파일이 없으면 -1 — "0바이트 녹음"과 구별해야 한다. */
+  /** 파일이 없으면 -1 — "0바이트 녹음"과 구별해야 한다. */
   async pcmSize(key: string): Promise<number> {
     const st = await this.storage.statOrNull(key);
     return st === null ? -1 : st.size - HEADER_LEN;
   }
 
-  /** `r+`로 열어 콜백을 돌리고 반드시 닫는다. 아래 세 연산이 같은 파일을 같은 모양으로 연다. */
   private async withHandle<T>(key: string, fn: (fh: fs.promises.FileHandle) => Promise<T>): Promise<T> {
     const fh = await fs.promises.open(this.storage.resolve(key), 'r+');
     try {
@@ -119,8 +117,8 @@ export class LiveAudioService {
       // 설계 §3.3.1이 요구하는 그물. 가드된 append만 파일을 늘리므로 산술상으로는
       // 늘 성립하지만, 그 불변식이 깨진 채 헤더에 sealed_bytes를 써 넣으면 정본이
       // 조용히 길거나 짧아진다 — 워커는 sealed_bytes만 보고 그 길이를 진실로 삼는다.
-      // 여기서 던지면 봉인 커밋은 이미 끝난 뒤라 호출자가 best-effort로 삼키고,
-      // 재처리 때 repair_streaming_header가 고친다 (설계 §4.4 ④).
+      // 여기서 던지면 봉인 커밋은 이미 끝난 뒤라 호출자가 에러 로그만 남기고 삼킨다. 재처리의
+      // repair_streaming_header는 헤더를 파일 크기에 맞출 뿐이라 이 어긋남은 고치지 못한다.
       const { size } = await fh.stat();
       if (size - HEADER_LEN !== pcmBytes) {
         throw new Error(`live audio is ${size - HEADER_LEN} PCM bytes but sealed at ${pcmBytes}: ${key}`);

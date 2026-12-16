@@ -79,7 +79,6 @@ export class StorageService {
     }
   }
   // Recursively remove a directory subtree addressed by a relative key prefix.
-  // Routes through resolve() so the traversal guard applies; no-op if missing.
   async deleteDir(keyPrefix: string): Promise<void> {
     const full = this.resolve(keyPrefix);
     await fs.promises.rm(full, { recursive: true, force: true });

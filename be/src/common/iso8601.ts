@@ -1,8 +1,5 @@
-// Strict ISO-8601 validation shared by manual (no class-validator) request
-// validation. Bare Date.parse is too permissive ('July 3 2026', '2026/07/03'
-// pass), which lets non-ISO strings reach $::timestamptz casts and 500. Match a
-// date or date-time (optional time / seconds / fraction / timezone) AND require
-// Date.parse to accept it (catches impossible times like 25:00).
+// Bare Date.parse is too permissive ('July 3 2026', '2026/07/03' pass), which
+// would let non-ISO strings reach $::timestamptz casts and 500.
 //
 // Date.parse also accepts what Postgres refuses (22008, issue 116): days past the
 // month's end ('2026-02-31' rolls over), year 0 and offsets beyond ±15:59. The
@@ -39,7 +36,6 @@ export function isIso8601(v: string): boolean {
   return !Number.isNaN(t) && t >= MIN_INSTANT + margin && t <= MAX_INSTANT - margin;
 }
 
-/** Bare `YYYY-MM-DD` that exists on the calendar and that Postgres `date` accepts (year ≥ 1). */
 export function isIsoDate(v: string): boolean {
   const m = ISO_DATE_RE.exec(v);
   return m !== null && isCalendarDate(Number(m[1]), Number(m[2]), Number(m[3]));

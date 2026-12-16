@@ -8,11 +8,11 @@ import {
   fromWorkerReport,
 } from './capabilities';
 
-/** 워커 보고를 다시 읽기까지의 간격 — 워커 재시작이 새로고침 한 번 안에 반영된다. */
+/** 워커 보고를 다시 읽기까지의 간격 — 그 안의 조회는 DB를 다시 읽지 않는다(보고가 없을 때의 대체값도). */
 const TTL_MS = 30_000;
 
 /**
- * 머신 스펙의 단일 진입점: **워커가 보고한 실측값 우선, 없으면 API 자신의 추정**.
+ * 머신 스펙의 단일 진입점.
  *
  * `CAPABILITIES`(부팅 시 1회 감지)의 `gpu_eligible`은 platform+arch **추측**이라
  * Rosetta python으로 깔린 워커를 못 걸러낸다 — env의 `arm64`를 그대로 통과해 UI가 GPU

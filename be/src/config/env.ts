@@ -73,7 +73,7 @@ const EnvSchema = z.object({
   // 공개 데모 읽기 전용 스위치(설계 §3.6). app.module이 기동 시 읽어 DEMO_READ_ONLY 토큰으로 가드에 넘긴다.
   DEMO_READ_ONLY: z.enum(['true', 'false']).default('false'),
   // 로컬 API 접근 제어(spec 2026-10-08 §3.4). 같은 origin 말고 /api를 부를 수 있는 Origin(쉼표 구분,
-  // 정확히 일치)과, loopback 말고 허용할 Host 이름. 비우면 같은 origin·loopback만.
+  // 정확히 일치)과, loopback 말고 허용할 Host 이름.
   ALLOWED_ORIGINS: z.string().default('').superRefine(validatedBy(parseAllowedOrigins)),
   ALLOWED_HOSTS: z.string().default('').superRefine(validatedBy(parseAllowedHosts)),
   // 공유 서버(share/, 개인 서버 + Cloudflare Tunnel)의 origin (spec selfhost-v2 §2.4·§2.7). 개발은 be/.env의

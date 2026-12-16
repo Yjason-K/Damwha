@@ -104,4 +104,15 @@ describe('fe와 같은 값', () => {
     expect(folded).toEqual(['capture_failed']);
     for (const c of [...written, ...folded]) expect(fe.has(c)).toBe(true);
   });
+
+  it('공유 스냅샷의 speaker_key는 fe mappers의 화자 식별 키와 같은 식이다', () => {
+    const mappers = code('fe/src/features/meeting/api/mappers.ts');
+    const fe = extractOne(mappers, /const identityKey = \(u: WireUtterance\) => (u\.\w+ \?\? u\.\w+);/);
+    // 화자 번호를 매기는 곳이 이 키를 쓰는지 — 선언만 남고 다른 키로 묶으면 여기서 걸린다
+    extractOne(mappers, /(const key = identityKey\(u\);\s*if \(!spkOf\.has\(key\)\) spkOf\.set\(key,)/);
+    const be = extractOne(code('be/src/shares/share-snapshot.ts'), /COALESCE\((u\.\w+, u\.\w+)\) AS speaker_key/);
+    const fields = (s: string) => [...s.matchAll(/u\.(\w+)/g)].map((m) => m[1]);
+    expect(fields(fe)).toEqual(['speaker_id', 'diar_label']);
+    expect(fields(be)).toEqual(fields(fe));
+  });
 });

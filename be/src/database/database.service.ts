@@ -3,7 +3,6 @@ import { Pool, PoolClient, QueryResult, QueryResultRow } from 'pg';
 import { loadEnv } from '../config/env';
 import { listPendingMigrations } from './migrate';
 
-/** 로그용 — 비밀번호만 가린다. */
 function maskUrl(url: string): string {
   try {
     const u = new URL(url);

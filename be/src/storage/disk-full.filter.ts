@@ -16,8 +16,7 @@ import { UPLOAD_TEMP_FILENAME_KEY } from './upload-options';
  * 이 시점에는 meeting·job 행이 아직 없다. 그래서 여기서 정리할 DB 상태도 없다 —
  * 지워야 할 것은 multer가 남긴 임시 파일뿐이다.
  *
- * **`BaseExceptionFilter`를 상속한다.** 이 앱에는 전역 예외 필터가 하나도 없어서(app.module.ts의
- * providers에 APP_FILTER가 없다) 이것이 유일한 필터가 된다. 필터 안에서 `throw`하면 Nest가
+ * **`BaseExceptionFilter`를 상속한다.** 이 앱의 전역 예외 필터는 이것 하나다(app.module.ts의 APP_FILTER). 필터 안에서 `throw`하면 Nest가
  * 그것을 **다시 처리하지 않는다** — ENOSPC가 아닌 모든 오류의 응답이 사라진다. 기본 동작은
  * `super.catch()`로 넘겨야 보존된다.
  *
@@ -31,12 +30,7 @@ import { UPLOAD_TEMP_FILENAME_KEY } from './upload-options';
  * (쓰기가 시작되기 **전**, 그래서 ENOSPC보다 항상 먼저) `req[UPLOAD_TEMP_FILENAME_KEY]`에
  * 그 요청의 임시 파일명을 심어 두고, 여기서 그걸 읽어 `os.tmpdir()`과 합쳐 경로를
  * 되살린다 — 이름이 `crypto.randomUUID()`로 유일해서 다른 요청의 파일을 지울 일이 없다.
- *
- * 리뷰 라운드 1(Important 1, Ruling R15): 처음엔 브리프의 `.path` 기반 코드를 그대로
- * 옮겼는데, 위 실측으로 그게 **이 필터가 존재하는 바로 그 시나리오에서 절대 안 도는
- * 죽은 코드**라는 게 드러났다 — 디스크가 찬 채 실패한 업로드마다 `dw-upload-*`가
- * `os.tmpdir()`에 쌓이는 채로 방치될 뻔했다. 요청 스코프 방식으로 바꾸고, 같은 2MB
- * 장치로 파일이 실제로 안 남는 것까지 재확인했다(task-8-report.md 참고).
+ * 2MB 장치를 채워 실패시킨 업로드에서 임시 파일이 남지 않음을 확인했다.
  *
  * **`useClass`로 등록한다.** `BaseExceptionFilter`는 `httpAdapterHost`를 프로퍼티 주입으로 받고 `catch()`마다
  * `.httpAdapter`를 다시 읽는다. e2e의 `compile()`은 어댑터를 `createNestApplication()`에서야 채우므로, 생성 시점에
@@ -88,7 +82,6 @@ function isNoSpace(e: unknown): boolean {
   return code(e) === 'ENOSPC' || code((e as { cause?: unknown }).cause) === 'ENOSPC';
 }
 
-/** 요청 스코프에 심어 둔 파일명으로 되살린다 — 예외의 `.path`는 실제 ENOSPC엔 없다(위 주석). */
 function tempFileOf(host: ArgumentsHost): string | null {
   try {
     const req = host.switchToHttp().getRequest<Record<string, unknown>>();

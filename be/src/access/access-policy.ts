@@ -4,9 +4,7 @@
  * 형식이 틀린 항목을 조용히 버리면 "설정했는데 403"이 되므로 throw한다 — 기동 실패가 낫다.
  */
 export interface AccessPolicy {
-  /** 같은 origin 말고 /api를 부를 수 있는 Origin. 정확히 일치. */
   readonly allowedOrigins: ReadonlySet<string>;
-  /** loopback 셋 말고 허용할 Host 이름(소문자, 포트 없음). */
   readonly allowedHosts: ReadonlySet<string>;
 }
 

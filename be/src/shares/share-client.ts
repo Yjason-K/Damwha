@@ -16,9 +16,8 @@ export class ShareServiceError extends Error {
   readonly kind: 'unreachable' | 'rejected';
   readonly status: number | null;
   /**
-   * 서버가 4xx로 답했거나, 요청이 아예 나가지 못했다(이름 풀이 실패·연결 거절 — {@link nothingWasSent}) = 객체를
-   * 만들지 않았다. 연결 끊김·타임아웃·3xx·5xx는 false — 서버에 객체가 생겼을 수 있으니 호출부는 그 id를 철회
-   * 대기열에 넣는다(spec selfhost-v2 §2.7 3단계).
+   * 서버가 객체를 만들지 않았음이 확실한가({@link nothingWasSent}). false면 서버에 객체가 생겼을 수 있으니 호출부는
+   * 그 id를 철회 대기열에 넣는다(spec selfhost-v2 §2.7 3단계).
    */
   readonly definitelyNotCreated: boolean;
   constructor(kind: 'unreachable' | 'rejected', status: number | null, message: string, notSent = false) {
@@ -60,8 +59,7 @@ export class ShareTooLargeError extends Error {
 }
 
 /**
- * be가 밖으로 보내는 첫 HTTP 요청 (spec §2.7). 리다이렉트를 따라가지 않고(`manual` — 3xx는 그대로 실패로 본다),
- * 요청마다 타임아웃을 건다. 들어오는 요청의 접근 제어(be/src/access)와는 무관하다(선행 결과 규칙 4).
+ * be가 밖으로 보내는 첫 HTTP 요청 (spec §2.7). 들어오는 요청의 접근 제어(be/src/access)와는 무관하다(선행 결과 규칙 4).
  */
 export class ShareClient {
   private readonly base: URL;
@@ -71,7 +69,7 @@ export class ShareClient {
 
   /**
    * 업로드. `replace`를 주면 공유 서버가 같은 요청 안에서 기존 공유를 지운다(spec selfhost-v2 §2.4 교체) —
-   * 응답이 오면 기존 링크는 이미 막혀 있다. 교체 토큰이 틀리면 서버는 아무것도 만들지 않고 403이다.
+   * `replaced: true`로 응답이 오면 기존 링크는 이미 막혀 있다. 교체 토큰이 틀리면 서버는 아무것도 만들지 않고 403이다.
    */
   async upload(envelope: Uint8Array, o: UploadOptions): Promise<UploadResult> {
     if (envelope.byteLength > SHARE_MAX_ENVELOPE_BYTES) throw new ShareTooLargeError(envelope.byteLength);
@@ -103,7 +101,6 @@ export class ShareClient {
     return { expires_at: body.expires_at, replaced: body.replaced };
   }
 
-  /** 'deleted'·'gone'(이미 없음) 둘 다 성공이다. */
   async remove(remoteId: string, deleteToken: string): Promise<'deleted' | 'gone'> {
     const res = await this.send(`/api/shares/${encodeURIComponent(remoteId)}`, {
       method: 'DELETE',

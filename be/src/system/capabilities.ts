@@ -18,7 +18,6 @@ export function buildCapabilities(input: {
   arch: string;
   totalmemBytes: number;
   chip: string | null;
-  /** 실측값이 있을 때만 — 없으면 platform/arch에서 추정한다. */
   gpuEligible?: boolean;
 }): Capabilities {
   const gpuEligible = input.gpuEligible ?? (input.platform === 'darwin' && input.arch === 'arm64');

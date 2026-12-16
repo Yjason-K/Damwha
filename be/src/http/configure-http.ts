@@ -7,16 +7,16 @@ import type { AccessPolicy } from '../access/access-policy';
 
 export interface HttpOptions {
   policy: AccessPolicy;
-  /** 배포 이미지의 SPA 산출물(dist/public). 없으면 null — dev와 테스트. */
+  /** SPA 산출물(dist/public) — 배포 이미지와 패키지 앱이 싣는다. 없으면 null(dev). */
   publicDir: string | null;
 }
 
 /**
  * main.ts의 HTTP 구성 전부. 접근 제어 e2e가 같은 함수로 앱을 만든다 — 테스트하는 구성이 곧 운영 구성이다.
  *
- * **순서가 계약이다** (spec 2026-10-08 §3.3): 접근 제어 → JSON 파서 → prefix → SPA → Swagger. useBodyParser도
- * 내부에서 app.use를 부르고 Nest 기본 파서(urlencoded 포함)는 init()에서 붙으므로, 접근 제어가 먼저여야
- * 거부된 요청의 본문을 읽지 않는다. SPA·Swagger도 그 뒤라 DNS rebinding의 Host 검사를 받는다.
+ * 접근 제어가 맨 앞인 이유 (spec 2026-10-08 §3.3): useBodyParser도 내부에서 app.use를 부르고 Nest 기본
+ * 파서(urlencoded 포함)는 init()에서 붙으므로, 접근 제어가 먼저여야 거부된 요청의 본문을 읽지 않는다.
+ * SPA·Swagger도 그 뒤라 DNS rebinding의 Host 검사를 받는다.
  */
 export function configureHttp(app: NestExpressApplication, { policy, publicDir }: HttpOptions): void {
   app.use(accessControl(policy));
@@ -27,11 +27,11 @@ export function configureHttp(app: NestExpressApplication, { policy, publicDir }
   // 경로라 한 origin에서 같이 서빙하려면 한쪽에 prefix가 있어야 한다. Swagger는 /docs 그대로.
   app.setGlobalPrefix('api');
 
-  // publicDir이 있으면(배포 이미지 — deploy/api.Dockerfile이 Vite 산출물을 넣는다) SPA도 같이 서빙한다.
+  // publicDir이 있으면(배포 이미지·패키지 앱이 Vite 산출물을 싣는다) SPA도 같이 서빙한다.
   // init 전에 미들웨어로 거는 이유: init이 붙이는 Nest 404 핸들러 뒤에 오면 절대 실행되지 않는다.
   if (publicDir !== null) {
     app.useStaticAssets(publicDir);
-    // /api·/docs 밖의 GET은 전부 index.html — 클라이언트 라우터가 받는다.
+    // 정적 자산이 아닌 /api·/docs·/docs-json 밖의 GET은 index.html — 클라이언트 라우터가 받는다.
     const spa = /^\/(?!api(\/|$)|docs(\/|$)|docs-json$).*/;
     app.use((req: Request, res: Response, next: NextFunction) => {
       if (req.method === 'GET' && spa.test(req.path)) res.sendFile(path.join(publicDir, 'index.html'));
