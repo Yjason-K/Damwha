@@ -2,6 +2,7 @@ import { Test } from '@nestjs/testing';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import request from 'supertest';
 import { Logger } from '@nestjs/common';
+import { SharesService } from '../src/shares/shares.service';
 
 import { AppModule } from '../src/app.module';
 import { CAPABILITIES } from '../src/system/capabilities';
@@ -271,6 +272,20 @@ describe('공유 수명 주기', () => {
       expect(logged).toMatch(/retry failed \(Error\)/);
       expect(logged).not.toMatch(/SECRET/);
     } finally { s1.mockRestore(); s2.mockRestore(); warn.mockRestore(); }
+  });
+
+  it('배경 철회 실패 로그에도 오류 이름과 행 id만 — 메시지는 싣지 않는다', async () => {
+    const service = app.get(SharesService);
+    const warn = jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+    const spy = jest.spyOn(service, 'revokeRows').mockRejectedValueOnce(new Error('SECRET-TOKEN-xyz detail'));
+    try {
+      // 응답을 기다리지 않는 경로라 공개 API로는 실패 시점을 잡을 수 없다 — 그 메서드를 직접 부른다.
+      (service as unknown as { revokeInBackground(rows: unknown[]): void }).revokeInBackground([{ id: 'shr_77' }]);
+      await new Promise((r) => setImmediate(r));
+      const logged = warn.mock.calls.map((c) => String(c[0])).join('\n');
+      expect(logged).toMatch(/background share revoke failed \(Error\) for shr_77/);
+      expect(logged).not.toMatch(/SECRET/);
+    } finally { spy.mockRestore(); warn.mockRestore(); }
   });
 });
 
