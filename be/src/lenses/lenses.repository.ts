@@ -111,7 +111,6 @@ export class LensesRepository {
     return rows;
   }
 
-  // Evidence for the given items, primary first then by utterance start.
   async findEvidence(exec: Exec, itemIds: string[]): Promise<EvidenceRow[]> {
     if (itemIds.length === 0) return [];
     const { rows } = await exec.query<EvidenceRow>(
@@ -169,10 +168,7 @@ export class LensesRepository {
     await exec.query(`UPDATE lens_item SET lifecycle_status='archived', updated_at=now() WHERE id=$1`, [id]);
   }
 
-  // Partial content edit. Stamps source='edited', user_modified=true when an
-  // editable field is present. A no-op patch (no editable field) leaves the row —
-  // including provenance and updated_at — untouched. Returns false when the item
-  // does not exist.
+  // Partial content edit. Returns false when the item does not exist.
   async update(
     exec: Exec,
     id: string,

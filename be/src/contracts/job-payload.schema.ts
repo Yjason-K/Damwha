@@ -32,7 +32,7 @@ export const ModelsSchemaV2 = z
     diarization: DiarizationSchema,
     embedding: EmbeddingSchema,
   })
-  .strict(); // legacy `device` 혼입 차단
+  .strict();
 
 export const ModelsSchemaV3 = z
   .object({

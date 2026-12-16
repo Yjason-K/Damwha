@@ -76,7 +76,6 @@ export interface ExistingLensForMerge {
   primary_utterance_id: string | null;
 }
 
-// Ordered merge decisions: updates/creates in candidate order, then archives.
 export type AiMergeDecision =
   | { type: 'update'; lens_id: string; candidate: AiLensCandidate }
   | { type: 'create'; candidate: AiLensCandidate }

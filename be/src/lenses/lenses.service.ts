@@ -63,10 +63,7 @@ function decodeCursor(raw: string): LensCursor {
   }
 }
 
-// Pure, deterministic merge policy. Emits decisions in a fixed order: each
-// candidate (in order) becomes an 'update' when it matches an eligible existing
-// item by (kind, primary utterance), else a 'create'; then every eligible item
-// no candidate matched is appended as an 'archive'. Ineligible items — user,
+// Pure, deterministic merge policy. Ineligible items — user,
 // edited, user_modified, completed, or archived — are invisible here: never
 // matched, never archived.
 export function classifyAiMerge(

@@ -30,7 +30,6 @@ export async function inspectLink(linkPath: string, launcher: string, fs: LinkFs
     if (isNotFound(e)) return { kind: 'absent' };
     throw e;
   }
-  // 일반 파일·디렉터리는 남의 것 — 절대 덮어쓰지 않는다.
   if (!stat.isSymbolicLink()) return { kind: 'foreign', target: linkPath, isFile: true };
 
   const raw = await fs.readlink(linkPath);

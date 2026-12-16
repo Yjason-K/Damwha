@@ -23,7 +23,7 @@ export interface MeetingRow {
 export interface MeetingListRow extends MeetingRow {
   tags: { id: string; name: string }[];
   participant_count: number;
-  // 카드 아바타용 — 현재 처리 버전 클러스터가 물고 있는 화자. 두 클러스터가 같은 화자에 묶이면 한 번만.
+  // 카드 아바타용.
   participants: { id: string; name: string; provisional: boolean }[];
   decision_count: number;
   action_count: number;
@@ -151,8 +151,7 @@ export class MeetingsRepository {
     );
     return rows[0];
   }
-  // 클러스터는 재처리마다 버전이 갈리므로 현재 processing_version만 센다(has_me도 같다).
-  // 렌즈는 활성만 센다 — archived는 재추출이 내린 항목이다. 할 일 미리보기는 open을 먼저 고른다.
+  // 클러스터는 재처리마다 버전이 갈린다. archived 렌즈는 재추출이 내린 항목이다.
   async list(exec: Queryable): Promise<MeetingListRow[]> {
     const { rows } = await exec.query<MeetingListRow>(`${LIST_SELECT} ORDER BY m.created_at DESC`);
     return rows;
@@ -182,7 +181,6 @@ export class MeetingsRepository {
     return { rows: page.map(({ sort_at: _s, ...r }) => r as MeetingListRow), next };
   }
 
-  // status.stages의 입력 — summary·lens 모두 현재 processing_version 것만 본다(구 버전 행은 무시).
   async findStageInputs(exec: Queryable, id: string): Promise<StageInputs | null> {
     const { rows } = await exec.query<StageInputs>(
       `SELECT m.status AS meeting_status,
@@ -280,8 +278,7 @@ export class MeetingsRepository {
               ) END AS search_index
        FROM meeting m
        LEFT JOIN job j ON j.id = m.current_job_id
-       -- 렌즈·색인도 stages·summary처럼 현재 processing_version으로 한정한다 (이슈 118) —
-       -- 재처리 뒤 새 실행이 생기기 전까지 이전 버전의 결과를 보이지 않는다.
+       -- 재처리 뒤 새 실행이 생기기 전까지 이전 버전의 결과를 보이지 않는다 (이슈 118).
        LEFT JOIN LATERAL (
          SELECT id, status, model, error, finished_at
          FROM lens_extraction_run
@@ -352,9 +349,7 @@ export class MeetingsRepository {
   }
 
   /**
-   * 재처리 가능 상태(done|failed)일 때만 버전을 올린다 — 상태 확인과 증가가 한 UPDATE라
-   * 동시 요청 중 뒤에 온 쪽은 행 잠금이 풀린 뒤 바뀐 status를 다시 평가해 0행이 된다(이슈 #81).
-   * 0행이면 null.
+   * 재처리 가능 상태(done|failed)일 때만 버전을 올린다(이슈 #81). 0행이면 null.
    */
   async bumpVersionForReprocess(exec: Queryable, id: string): Promise<number | null> {
     const { rows } = await exec.query<{ processing_version: number }>(

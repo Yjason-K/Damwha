@@ -35,8 +35,7 @@ const SPEAKER_ID_RE = /^spk_[1-9][0-9]*$/;
 const TRANSCRIPT_DEFAULT_LIMIT = 200;
 const TRANSCRIPT_MAX_LIMIT = 500;
 
-// 쿼리스트링 정수 — 생략은 기본값, 음수·소수·문자는 400. limit=0은 next_offset이 전진하지
-// 않아 페이징 루프가 끝나지 않으므로 min 1로 막는다.
+// limit=0은 next_offset이 전진하지 않아 페이징 루프가 끝나지 않으므로 min 1로 막는다.
 function parseTranscriptInt(name: string, raw: string | undefined, dflt: number, min: number): number {
   if (raw === undefined) return dflt;
   if (!/^\d{1,9}$/.test(raw) || Number(raw) < min) {
@@ -124,7 +123,7 @@ export class MeetingsService {
         summary: !this.parseDeferFlag(body.defer_summary, 'defer_summary'),
       };
     } catch (e) {
-      await unlinkQuietly(file.path); // 검증 실패 → 고아 파일 금지 (spec §5)
+      await unlinkQuietly(file.path);
       throw e;
     }
 
@@ -282,8 +281,7 @@ export class MeetingsService {
     return { ...meeting, tags, tag_suggestions, utterances, clusters, summary };
   }
 
-  // 전사 한 페이지. 에이전트 컨텍스트에 전체 전사가 들어가지 않도록 limit은 500으로 자른다
-  // (초과는 오류가 아니라 잘림). offset/limit 검증은 여기서 — 400은 BadRequestException.
+  // 전사 한 페이지. 에이전트 컨텍스트에 전체 전사가 들어가지 않도록 limit은 500으로 자른다.
   async getTranscript(id: string, offsetRaw?: string, limitRaw?: string) {
     const offset = parseTranscriptInt('offset', offsetRaw, 0, 0);
     const limit = Math.min(parseTranscriptInt('limit', limitRaw, TRANSCRIPT_DEFAULT_LIMIT, 1), TRANSCRIPT_MAX_LIMIT);
@@ -346,7 +344,6 @@ export class MeetingsService {
     const processing = resolveProcessingConfig(global_, override, (await this.caps.get()).gpu_eligible);
     return this.db.withTransaction(async (c) => {
       const version = await this.meetings.bumpVersionForReprocess(c, id);
-      // 위 사전 확인 뒤 다른 요청이 먼저 재처리(또는 상태 변경)했다.
       if (version === null) {
         throw new ConflictException('reprocess allowed only when status is done or failed');
       }

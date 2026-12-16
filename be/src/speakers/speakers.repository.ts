@@ -4,7 +4,7 @@ import { Queryable } from '../jobs/jobs.types';
 export interface SpeakerRow {
   id: string; name: string; enrollment_status: string;
   current_job_id: string | null; enrollment_error: any; created_at: Date;
-  /** '나'로 지정된 화자 (031). 최대 한 명 — speaker_single_me_idx. */
+  /** '나'로 지정된 화자 (031). */
   is_me: boolean;
 }
 
