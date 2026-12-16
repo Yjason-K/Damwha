@@ -459,6 +459,29 @@ describe('lenses api', () => {
     expect((await db.pool.query(`SELECT 1 FROM lens_evidence WHERE lens_item_id=$1`, [item])).rowCount).toBe(0);
   });
 
+  it('dismiss는 항목을 목록·집계에서 빼고, 행·근거는 남기고, 재추출 대상에서 빼도록 user_modified를 찍는다', async () => {
+    const mid = await mkMeeting();
+    const utt = await mkUtt(mid, 0, 0);
+    const item = await mkLens(mid, { kind: 'action', source: 'ai', lifecycle: 'active', primaryUtteranceId: utt });
+    const count = async () =>
+      (await request(srv()).get('/meetings')).body.find((m: any) => m.id === mid).action_count;
+    expect(await count()).toBe(1);
+
+    expect((await request(srv()).post(`/lenses/${item}/dismiss`)).status).toBe(204);
+
+    expect((await request(srv()).get(`/meetings/${mid}/lenses`)).body.items).toEqual([]);
+    expect((await request(srv()).get('/lenses')).body.items).toEqual([]);
+    expect(await count()).toBe(0);
+    const one = await request(srv()).get(`/lenses/${item}`);
+    expect(one.status).toBe(200);
+    expect(one.body.lifecycle_status).toBe('dismissed');
+    expect(one.body.evidence.map((e: any) => e.utterance.id)).toEqual([utt]);
+    const { rows: [row] } = await db.pool.query(`SELECT user_modified FROM lens_item WHERE id=$1`, [item]);
+    expect(row.user_modified).toBe(true);
+
+    expect((await request(srv()).post('/lenses/lens_999999/dismiss')).status).toBe(404);
+  });
+
   it('returns 404 for mutations on unknown items', async () => {
     expect((await request(srv()).post('/lenses/lens_999999/complete')).status).toBe(404);
     expect((await request(srv()).patch('/lenses/lens_999999').send({ text: 'x' })).status).toBe(404);

@@ -92,9 +92,8 @@ export const ENV = new Proxy({} as Env, {
   get: (_t, prop: string) => loadEnv()[prop as keyof Env],
 });
 
-// Narrow reader used in decorator/module metadata (evaluated at import time,
-// BEFORE tests set DATABASE_URL). MUST NOT call loadEnv() — parsing the full
-// schema there would throw on the missing DATABASE_URL during module import.
+// Narrow reader for decorator/module metadata, which is evaluated at import time —
+// before tests set DATABASE_URL, so the full schema would not parse yet.
 export function maxUploadBytes(): number {
   const v = Number(process.env.MAX_UPLOAD_BYTES);
   return Number.isFinite(v) && v > 0 ? v : 1_073_741_824;

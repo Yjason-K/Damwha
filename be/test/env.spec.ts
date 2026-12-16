@@ -1,4 +1,4 @@
-import { loadEnv } from '../src/config/env';
+import { loadEnv, maxUploadBytes } from '../src/config/env';
 
 describe('loadEnv HOST', () => {
   const saved = { ...process.env };
@@ -83,5 +83,20 @@ describe('loadEnv SHARE_API_URL', () => {
   it('rejects a plain-http remote at startup, naming the variable', () => {
     process.env.SHARE_API_URL = 'http://share.example';
     expect(() => loadEnv()).toThrow(/SHARE_API_URL/);
+  });
+});
+
+describe('maxUploadBytes', () => {
+  const saved = { ...process.env };
+  afterAll(() => { process.env = saved; });
+
+  // 데코레이터·모듈 메타데이터에서 import 시점에 불린다 — 테스트가 DATABASE_URL을 넣기 전이다.
+  it('reads MAX_UPLOAD_BYTES without parsing the full env, so a missing DATABASE_URL does not throw', () => {
+    process.env = { ...saved };
+    delete process.env.DATABASE_URL;
+    process.env.MAX_UPLOAD_BYTES = '1024';
+    expect(maxUploadBytes()).toBe(1024);
+    delete process.env.MAX_UPLOAD_BYTES;
+    expect(maxUploadBytes()).toBe(1_073_741_824);
   });
 });

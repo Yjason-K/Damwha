@@ -23,8 +23,8 @@ function header(dataSize: number, riffSize: number): Buffer {
 }
 
 /**
- * 라이브 녹음 WAV의 파일 연산. StorageService.save()가 writeFile(=truncate)이라
- * append 경로에서 쓰면 매 청크가 앞 청크를 덮어쓴다. 그 오용이 불가능하도록 분리했다.
+ * 라이브 녹음 WAV의 파일 연산. StorageService.save()는 writeFile(=truncate)이라
+ * append에 쓰면 매 청크가 앞 청크를 덮어쓴다 — 그래서 따로 둔다.
  *
  * 모든 쓰기는 fdatasync 뒤에 반환한다. API가 200을 돌려준 오디오는 전원 장애에도
  * 남아야 한다 — 원 설계가 fsync를 뺀 근거("프로세스 crash에서는 page cache가 산다")는

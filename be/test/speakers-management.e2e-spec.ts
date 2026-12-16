@@ -469,6 +469,23 @@ describe('speakers management (DELETE)', () => {
       expect(k.suggestion).toBeNull();
     });
 
+    it('409 while any process_meeting job is queued or running — persist may bind the source speaker', async () => {
+      const from = await speaker('Speaker_088', 'provisional');
+      const into = await speaker('합칠 곳', 'ready');
+      const mid = await meeting('처리 중');
+      const { rows: [job] } = await db.pool.query(
+        `INSERT INTO job(type,meeting_id,payload,status) VALUES('process_meeting',$1,'{}'::jsonb,'queued') RETURNING id`, [mid]);
+      for (const status of ['queued', 'running']) {
+        await db.pool.query(`UPDATE job SET status=$2 WHERE id=$1`, [job.id, status]);
+        const res = await request(srv()).post(`/speakers/${from}/merge`).send({ into });
+        expect(res.status).toBe(409);
+        expect(res.body.message).toContain('회의 처리가 진행 중');
+      }
+      expect((await db.pool.query('SELECT 1 FROM speaker WHERE id=$1', [from])).rowCount).toBe(1);
+      await db.pool.query(`UPDATE job SET status='done' WHERE id=$1`, [job.id]);
+      expect((await request(srv()).post(`/speakers/${from}/merge`).send({ into })).status).toBe(200);
+    });
+
     it('rejects self, malformed and unknown targets, and pending targets', async () => {
       const from = await speaker('Speaker_087', 'provisional');
       const pending = await speaker('등록 중', 'pending');
