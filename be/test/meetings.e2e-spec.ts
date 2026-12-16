@@ -457,13 +457,14 @@ describe('meetings', () => {
   });
 
   it('POST /meetings — 잘못된 processing이면 multer의 임시 파일도 지운다', async () => {
-    const temps = () => fs.readdirSync(os.tmpdir()).filter((f) => f.startsWith('dw-upload-')).sort();
-    const before = temps();
+    // 요청 중에 새로 생긴 임시 파일만 본다 — tmp에는 다른 프로세스의 업로드가 남아 있을 수 있다
+    const temps = () => fs.readdirSync(os.tmpdir()).filter((f) => f.startsWith('dw-upload-'));
+    const before = new Set(temps());
     await request(srv()).post('/meetings')
       .field('processing', '{"nope":1}')
       .attach('audio', Buffer.from('a'), { filename: 'a.m4a', contentType: 'audio/mp4' })
       .expect(400);
-    expect(temps()).toEqual(before);
+    expect(temps().filter((f) => !before.has(f))).toEqual([]);
   });
 
   it('POST /meetings/:id/reprocess — body.processing 반영', async () => {
