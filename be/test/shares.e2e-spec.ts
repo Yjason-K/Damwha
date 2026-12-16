@@ -143,6 +143,8 @@ describe('공유 API', () => {
       const r = await rows();
       expect(r.find((x) => x.id === firstRow.id)).toMatchObject({ status: 'revoked', share_key: null, delete_token: null });
       expect(r.find((x) => x.id === second.id)?.status).toBe('active');
+      // 서버가 이미 지운 행이라 철회 요청을 따로 보내지 않는다
+      expect(fake.requests.filter((x) => x.method === 'DELETE')).toHaveLength(0);
     });
 
     it('서버가 교체 토큰을 거절하면 새 링크도 없고 기존 링크는 그대로다', async () => {
