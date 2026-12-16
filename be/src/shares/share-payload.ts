@@ -11,7 +11,8 @@ export class SummaryNotReadyError extends Error {
 
 /**
  * 스냅샷 → 공유 페이로드 (spec §2.1·§2.2). 허용 목록으로 **새로 만든다** — DB 행을 펼치지 않으므로 표에 없는
- * 필드(내부 id, source, is_me, 근거 인용)는 나갈 길이 없다.
+ * 필드(내부 id, source, is_me, 근거 인용)는 나갈 길이 없다. 익명화는 화자 ref의 이름만 지운다 — 요약·렌즈 문장 속
+ * 이름은 그대로다.
  */
 export function buildPayload(
   snap: MeetingSnapshot,

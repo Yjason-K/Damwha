@@ -31,7 +31,7 @@ export function configureHttp(app: NestExpressApplication, { policy, publicDir }
   // init 전에 미들웨어로 거는 이유: init이 붙이는 Nest 404 핸들러 뒤에 오면 절대 실행되지 않는다.
   if (publicDir !== null) {
     app.useStaticAssets(publicDir);
-    // 정적 자산이 아닌 /api·/docs 밖의 GET은 index.html — 클라이언트 라우터가 받는다.
+    // 정적 자산이 아닌 /api·/docs·/docs-json 밖의 GET은 index.html — 클라이언트 라우터가 받는다.
     const spa = /^\/(?!api(\/|$)|docs(\/|$)|docs-json$).*/;
     app.use((req: Request, res: Response, next: NextFunction) => {
       if (req.method === 'GET' && spa.test(req.path)) res.sendFile(path.join(publicDir, 'index.html'));

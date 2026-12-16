@@ -30,6 +30,7 @@ import { UPLOAD_TEMP_FILENAME_KEY } from './upload-options';
  * (쓰기가 시작되기 **전**, 그래서 ENOSPC보다 항상 먼저) `req[UPLOAD_TEMP_FILENAME_KEY]`에
  * 그 요청의 임시 파일명을 심어 두고, 여기서 그걸 읽어 `os.tmpdir()`과 합쳐 경로를
  * 되살린다 — 이름이 `crypto.randomUUID()`로 유일해서 다른 요청의 파일을 지울 일이 없다.
+ * 2MB 장치를 채워 실패시킨 업로드에서 임시 파일이 남지 않음을 확인했다.
  *
  * **`useClass`로 등록한다.** `BaseExceptionFilter`는 `httpAdapterHost`를 프로퍼티 주입으로 받고 `catch()`마다
  * `.httpAdapter`를 다시 읽는다. e2e의 `compile()`은 어댑터를 `createNestApplication()`에서야 채우므로, 생성 시점에

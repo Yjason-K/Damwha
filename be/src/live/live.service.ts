@@ -190,6 +190,7 @@ export class LiveService {
     return { code: 'capture_failed', message: 'the browser reported an unrecognised capture failure' };
   }
 
+  // 업로드(multipart)와의 대칭을 위해 "true"/"false" 문자열도 받는다.
   private parseFlag(v: unknown, field: string): boolean {
     if (v === undefined || v === null || v === '' || v === false || v === 'false') return false;
     if (v === true || v === 'true') return true;
@@ -414,8 +415,7 @@ export class LiveService {
       // 헤더 확정은 봉인 커밋 뒤 best-effort다. 실패해도 워커는 sealed_bytes를 보고,
       // repair_streaming_header가 재처리 때 고친다 (설계 §4.4 ④).
       await this.liveAudio.seal(result.audioKey, result.sealedBytes)
-        // 삼키되 흔적은 남긴다. 여기 실패에는 두 종류가 있다 — 단순 쓰기 실패(재처리 때
-        // repair_streaming_header가 고친다)와, seal()이 새로 확인하는 크기 불변식 위반
+        // 삼키되 흔적은 남긴다. 여기 실패에는 두 종류가 있다 — 단순 쓰기 실패(헤더만 틀린 채 남는다)와, seal()이 새로 확인하는 크기 불변식 위반
         // (파일과 sealed_bytes가 어긋났다는 뜻이라 조용히 지나가면 안 된다).
         .catch((e) => this.log.error(`live header seal failed for ${id}: ${String(e)}`));
     }

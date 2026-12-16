@@ -69,7 +69,7 @@ export class ShareClient {
 
   /**
    * 업로드. `replace`를 주면 공유 서버가 같은 요청 안에서 기존 공유를 지운다(spec selfhost-v2 §2.4 교체) —
-   * `replaced: true`로 응답이 오면 기존 링크는 이미 막혀 있다.
+   * `replaced: true`로 응답이 오면 기존 링크는 이미 막혀 있다. 교체 토큰이 틀리면 서버는 아무것도 만들지 않고 403이다.
    */
   async upload(envelope: Uint8Array, o: UploadOptions): Promise<UploadResult> {
     if (envelope.byteLength > SHARE_MAX_ENVELOPE_BYTES) throw new ShareTooLargeError(envelope.byteLength);

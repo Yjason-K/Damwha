@@ -56,6 +56,7 @@ export class LiveAudioService {
     try { await dh.sync(); } finally { await dh.close(); }
   }
 
+  /** 파일이 없으면 -1 — "0바이트 녹음"과 구별해야 한다. */
   async pcmSize(key: string): Promise<number> {
     const st = await this.storage.statOrNull(key);
     return st === null ? -1 : st.size - HEADER_LEN;
@@ -116,7 +117,7 @@ export class LiveAudioService {
       // 설계 §3.3.1이 요구하는 그물. 가드된 append만 파일을 늘리므로 산술상으로는
       // 늘 성립하지만, 그 불변식이 깨진 채 헤더에 sealed_bytes를 써 넣으면 정본이
       // 조용히 길거나 짧아진다 — 워커는 sealed_bytes만 보고 그 길이를 진실로 삼는다.
-      // 여기서 던지면 봉인 커밋은 이미 끝난 뒤라 호출자가 경고만 남기고 삼킨다. 재처리의
+      // 여기서 던지면 봉인 커밋은 이미 끝난 뒤라 호출자가 에러 로그만 남기고 삼킨다. 재처리의
       // repair_streaming_header는 헤더를 파일 크기에 맞출 뿐이라 이 어긋남은 고치지 못한다.
       const { size } = await fh.stat();
       if (size - HEADER_LEN !== pcmBytes) {

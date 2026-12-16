@@ -13,6 +13,7 @@ import { ModelReadinessService } from './model-readiness.service';
     CapabilitiesService,
     ModelReadinessService,
   ],
+  // ModelReadinessService는 설정 조회와 GET /models가 응답에 얹으므로 내보낸다.
   exports: [CAPABILITIES, CapabilitiesService, ModelReadinessService],
 })
 export class SystemModule {}
