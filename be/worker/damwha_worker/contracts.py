@@ -97,8 +97,7 @@ class ModelsConfig(BaseModel):
 
     summary_model이 nullable인 이유는 preset/preset_revision과 같다: v1/v2에서
     변환된 payload에는 값이 없다. v3 유래는 항상 채워진다. Literal이 아니라 str인
-    이유는 워커가 API의 큐레이션 목록을 알 필요가 없기 때문 — 목록 검증은 API 경계
-    (그리고 워커 env 폴백 값은 목록 밖일 수 있다).
+    이유: 목록 검증은 API 경계에서 하고, 워커 env 폴백 값은 목록 밖일 수 있다.
 
     summary_language는 v6부터 — 그 전 버전 유래는 transcript(당시의 실제 동작)다."""
 
@@ -274,11 +273,11 @@ class ProcessMeetingPayloadWireV6(BaseModel):
 
 
 class ProcessMeetingPayload(BaseModel):
-    """내부 표현 — 항상 정규화된 ModelsConfig. v1/v2/v3는 parse에서 즉시 변환되고
+    """내부 표현 — 항상 정규화된 ModelsConfig. v1~v6은 parse에서 즉시 변환되고
     원본 버전을 보존한다.
     """
 
-    # 기본값 2는 죽은 값이다 — parse 경로(v1/v2/v3)가 항상 실제 버전을 명시적으로
+    # 기본값 2는 죽은 값이다 — parse 경로(v1~v6)가 항상 실제 버전을 명시적으로
     # 채우므로 이 기본값이 쓰이는 일은 없다. v2가 내부 표준이라는 뜻은 아니다.
     schema_version: int = 2
     meeting_id: MeetingId
@@ -301,7 +300,7 @@ class SearchEmbedding(BaseModel):
     model: str
     # Mirrors the zod contract (IndexMeetingPayloadSchema) and the 005 DB CHECK:
     # reject a mis-dimensioned index job at the contract boundary (categorized
-    # PERMANENT failure) rather than letting it die on the DB constraint.
+    # PERMANENT failure, #227) rather than letting it die on the DB constraint.
     dimension: Literal[1024]
 
 

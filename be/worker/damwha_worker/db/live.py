@@ -12,8 +12,9 @@ def fail_live_preview(conn, job_id: str, worker_id: str, error: dict) -> bool:
     실패가 진행 중인 녹음을 끝낼 권한이 없다. 회의는 recording에 남아 append를 계속 받고,
     마무리는 봉인 뒤 API(stop 또는 orphan 스위퍼)가 한다.
 
-    소유권 가드가 0행을 내는 경우는 둘이다: 다른 워커가 이미 재claim했거나(reaper), 0바이트
-    사용자 stop이 회의를 지우면서 job이 FK CASCADE로 함께 사라졌거나. 어느 쪽이든 이 워커는
+    소유권 가드가 0행을 내는 경우: reaper나 사용자 취소가 job을 이미 failed로 닫았거나
+    (live_session은 재queue되지 않는다), 0바이트 사용자 stop이 회의를 지우면서 job이 FK
+    CASCADE로 함께 사라졌거나. 어느 쪽이든 이 워커는
     더 쓸 것이 없다는 뜻이라 false로 보고한다 — 호출자는 'lost'로 끝낸다.
     """
     cur = conn.execute(
@@ -26,7 +27,8 @@ def fail_live_preview(conn, job_id: str, worker_id: str, error: dict) -> bool:
 
 @dataclass(frozen=True)
 class LiveInputState:
-    """signal: 'stop' = API가 봉인을 끝냈다. 'lost' = 소유권 상실(cancel·reaper). None = 계속.
+    """signal: 'stop' = API가 stop_requested_at을 찍었다(봉인과 같은 트랜잭션에서 쓴다).
+        'lost' = 소유권 상실(cancel·reaper). None = 계속.
     committed_bytes: fdatasync 뒤 DB에 커밋된 연속 prefix. 읽기 상한이다 (설계 §3.5).
     sealed_bytes: 그 prefix가 최종 길이로 확정됐다는 표시. EOF의 유일한 근거다.
     """
@@ -39,10 +41,9 @@ class LiveInputState:
 def get_live_input_state(conn, job_id: str, worker_id: str) -> LiveInputState:
     """루프가 1초마다 읽는 종료 신호와 입력 경계 (설계 §3.5).
 
-    셋을 한 SELECT로 읽는 이유는 원자성이 아니다 — 이 커넥션은 autocommit이라
-    READ COMMITTED에서 두 SELECT가 찢어진 상태를 볼 수 없다. 이유는 (a) 왕복 1회이고
-    (b) 경계 읽기가 stop 검사와 같은 소유권 술어 안에 묶여, 그 사이 job이 재claim되면
-    낡은 값을 받는 TOCTOU가 닫히기 때문이다.
+    셋을 한 SELECT로 읽는다. 이 커넥션은 autocommit이라 SELECT를 둘로 나누면 각자 다른
+    시점의 커밋을 본다. 한 SELECT면 (a) 왕복 1회이고 (b) 경계 읽기가 stop 검사와 같은
+    소유권 술어 안에 묶여, 그 사이 소유권을 잃었을 때 낡은 값을 받는 TOCTOU가 닫힌다.
 
     lost일 때 committed=0을 내는 것은 의도적이다. 소유권을 잃은 워커가 마지막으로 본
     경계를 계속 소비하면 이미 남이 쓰고 있는 파일을 전사하게 된다 — 소비자는 이 신호를
@@ -107,8 +108,8 @@ def finalize_live_session(
     워커가 마무리할 자격은 소유권(running + locked_by)만으로는 부족하다. **봉인된 세션**,
     즉 sealed_bytes가 확정 경계와 같을 때만이다 (설계 §4.1). 그래야 duration_ms가 자라는
     중인 파일의 길이가 아니라 API가 정한 최종 길이에서 나온다. 봉인 전이면 마무리할 사람은
-    아직 아무도 없고, 그 판단은 잠금 아래 DB 행으로 다시 확인한다 — 루프의 스냅샷은 최대
-    1초 낡았다.
+    아직 아무도 없고, 그 판단은 잠금 아래 DB 행으로 다시 확인한다 — 루프의 스냅샷은 마지막
+    폴링 때의 값이다.
     """
     try:
         with conn.transaction():

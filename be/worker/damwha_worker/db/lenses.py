@@ -1,4 +1,6 @@
-"""실패가 job이 아니라 `lens_extraction_run`에 기록되는 게 다른 type과 다른 점이다."""
+"""실패는 job과 `lens_extraction_run`에 함께 기록하고 회의는 건드리지 않는다 — 회의를
+failed로 만드는 `fail_process_meeting`·`fail_enroll`과 다른 점이다.
+"""
 
 from psycopg.types.json import Jsonb
 

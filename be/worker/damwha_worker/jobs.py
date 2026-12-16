@@ -3,7 +3,7 @@
 재시도가 없나" 같은 질문에 답하려면 190줄을 통째로 읽어야 했다. 지금은 type 하나가
 `JobHandler` 하나고, run/on_failure/on_shutdown 세 메서드가 그 type의 계약 전부다.
 
-여섯 handler를 굳이 한 파일에 두는 이유는, 이 파일을 읽는 목적이 대개 *정책 비교*이기
+여덟 handler를 굳이 한 파일에 두는 이유는, 이 파일을 읽는 목적이 대개 *정책 비교*이기
 때문이다 — 어떤 type이 재시도를 하고 어떤 type이 회의까지 닫는지는 나란히 놓고 볼 때만
 보인다. 실제 파이프라인 로직은 여기 없다; `pipeline/`에 있고 handler는 얇은 어댑터다.
 """
@@ -30,7 +30,9 @@ from .storage import Storage
 
 log = logging.getLogger("damwha_worker")
 
-#: 미리보기를 반납하며 job에 남기는 사유. 회의에는 아무것도 쓰지 않는다 (설계 §4.2).
+#: live job을 shutdown으로 닫을 때 job에 남기는 사유. browser 세션은 미리보기만 반납하고
+#: 회의에는 아무것도 쓰지 않는다 (설계 §4.2). mic 세션은 회의도 이 사유로 닫힌다
+#: (`LiveSessionHandler._close`).
 WORKER_SHUTDOWN = "worker_shutdown"
 
 
@@ -252,7 +254,8 @@ class LiveSessionHandler(JobHandler):
     type = "live_session"
 
     def run(self, conn, job, payload, ctx):
-        # 소유권 상실은 루프가 1초마다 직접 읽는다(get_live_input_state → 'lost') —
+        # 소유권 상실은 루프가 입력 상태를 폴링할 때 직접 읽는다(get_live_input_state → 'lost').
+        # 폴링 간격은 STOP_POLL_SECONDS(1초)지만 같은 스레드의 전사가 밀리면 그만큼 늦는다.
         # process_meeting의 shutdown 훅은 걸지 않는다. shutdown_event는 루프가 stop으로 다룬다.
         live_models = ctx.build_live_models()
         # source(TailSource)와 run_live_session이 같은 dict를 봐야 한다 — 소스는
@@ -374,14 +377,14 @@ def default_live_source(payload, storage, state_box):
     meeting_single_recording_idx가 다음 녹음을 전부 막는다. 시작조차 못 하는 편이
     네 시간 뒤에 알게 되는 것보다 낫다.
 
-    MicSource와 그 테스트는 나중에 시스템 오디오 캡처가 들어올 때의 참조로 남긴다.
+    MicSource와 그 테스트는 나중에 시스템 오디오 캡처가 들어올 때의 참조로 남긴다 (#219).
     """
     if payload.source == "browser":
         from .audio.tail_source import TailSource
 
         return TailSource(
             storage.resolve(payload.audio_key),
-            # 소스 스레드는 이 자리를 읽기만 한다 — 루프가 1초마다 스냅샷을 통째로
+            # 소스 스레드는 이 자리를 읽기만 한다 — 루프가 폴링마다 스냅샷을 통째로
             # 교체하므로 committed와 sealed가 서로 다른 시점의 값으로 섞이지 않는다.
             input_state=lambda: state_box["state"],
         )

@@ -1,7 +1,8 @@
 """프레임은 16 kHz 모노 int16 LE 512샘플(32 ms) = 1024바이트의 `bytes`다. numpy를 쓰지
 않는 이유는 결정적 테스트가 models extra 없이 돌아야 하기 때문이고, 512샘플인 이유는
-silero VADIterator가 16 kHz에서 그 크기만 받기 때문이다. `AudioSource`는 시스템 오디오
-구현체를 나중에 붙일 자리다 (설계 §2.1).
+silero VADIterator가 16 kHz에서 그 크기만 받기 때문이다. 라이브에서 워커가 쓰는 구현체는
+TailSource 하나다 — 시스템 오디오도 데스크톱 헬퍼가 잡아 fe가 마이크와 섞어 올리므로
+(`fe/src/features/meeting/lib/pcm-mix.ts`) API가 쓰는 같은 파일로 온다.
 """
 
 import logging
@@ -77,11 +78,8 @@ def _import_sounddevice():
 
 
 class MicSource:
-    """`payload.source`가 "browser"면 워커는 이걸 쓰지 않는다 — __main__.py의
-    `default_live_source`가 그 경우 TailSource를 고른다. MicSource는 시스템 오디오
-    구현체가 들어올 자리의 참조 구현으로 남아 있다: AudioSource 프로토콜이 TailSource
-    말고 다른 구현도 지탱한다는 증거이자, 그 구현이 실제로 존재하는 유일한 자리다. 지우지
-    않는다 (설계 §2.1).
+    """워커는 이걸 쓰지 않는다 — `jobs.default_live_source`는 "browser"면 TailSource를 고르고
+    "mic"은 거절한다. 테스트만 부른다 (#219).
 
     첫 실행에 macOS 마이크 권한 프롬프트가 터미널 앱 앞으로 뜬다. 거부·장치 없음·미설치는
     전부 PERMANENT audio_device_failed — 재시도로 달라질 게 없다.

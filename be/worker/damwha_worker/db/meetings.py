@@ -91,8 +91,8 @@ def persist_process_meeting(
             # diar_label→speaker record, the entry point for a user correction, and
             # where a near-miss suggestion is parked. A label identify already bound
             # keeps that speaker; an unbound one mints a provisional speaker plus a
-            # voiceprint carrying its provenance. Without an embedding model there is
-            # no voiceprint to insert, so such a label stays unresolved.
+            # voiceprint carrying its provenance. Without a centroid or an embedding
+            # model there is no voiceprint to insert, so such a label stays unresolved.
             label_to_new_speaker: dict[str, str] = {}
             for c in clusters:
                 centroid = c["centroid"]
@@ -181,11 +181,12 @@ def persist_process_meeting(
                         job_id,
                     ),
                 )
-            # GC provisional speakers orphaned by this (re)process: no utterance/cluster
-            # references them. auto_cluster voiceprints cascade-delete with the speaker.
-            # First run: no-op. Reprocess: removes the prior run's unconfirmed provisionals.
-            # 'ready' (confirmed) speakers are never deleted. Runs AFTER the new rows are
-            # inserted, so this run's just-created provisionals are referenced and kept.
+            # GC provisional speakers no utterance/cluster references. auto_cluster
+            # voiceprints cascade-delete with the speaker. The DELETE is not scoped to this
+            # meeting, and prior versions' utterances are kept (above), so a provisional
+            # they still point to survives a reprocess. 'ready' (confirmed) speakers are
+            # never deleted. Runs AFTER the new rows are inserted, so this run's
+            # just-created provisionals are referenced and kept.
             # A pending suggestion counts as a reference: deleting its target would
             # silently void a merge the user has not answered yet (and the FK's
             # ON DELETE SET NULL would strand the score behind a null id).

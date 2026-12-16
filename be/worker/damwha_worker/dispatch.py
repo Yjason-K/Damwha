@@ -20,8 +20,10 @@ def failures(job: dict) -> int:
 
 
 def run_job(conn, job: dict, ctx: JobContext) -> str:
-    """job 1건 처리. 성공/실패/반납 어느 쪽이든 outcome 문자열로 끝난다 — 예외는 밖으로
-    나가지 않는다. 호출자(run_single_job)는 이 값을 로그로만 쓴다."""
+    """job 1건 처리. 성공/실패/반납 어느 쪽이든 outcome 문자열로 끝난다 — handler 실행 중의
+    예외는 밖으로 나가지 않는다. `on_failure`·`on_shutdown`이 던지는 예외(그 순간의 DB 오류 등)는
+    그대로 올라가 자식이 nonzero로 끝나고, 부모의 크래시 회수가 그 행을 거둔다. 호출자
+    (run_single_job)는 반환값을 로그로만 쓴다."""
     handler = handler_for(job["type"])
     try:
         if ctx.shutdown_event is not None and ctx.shutdown_event.is_set():

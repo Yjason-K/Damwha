@@ -34,7 +34,7 @@ P4-C9의 "두 번째 실행에 새 downloading 0건". 바가 파일 수에도 �
 프로세스는 끝까지 열지 않는다. 주소는 env `DATABASE_URL`(앱이 주입, `llm_entry`는 `--once`
 자식에게서 물려받음), 없으면 `Settings`(웹 흐름의 `.env`)다. 여는 데 실패하면 30초 동안 다시
 시도하지 않는다. **어떤 DB 오류도 다운로드를 깨지 않는다** — 로그만 남기고 계속한다.
-`DAMWHA_SHARED_STATE=off`면 연결 자체를 열지 않는다.
+`DAMWHA_SHARED_STATE=off`면 연결 자체를 열지 않는다 (#228).
 
 **key와 writer.** key는 호출의 `repo_id`(스펙 §6.9 "실제로 건드린 모델만"). writer는 설치 때 받은
 값 — worker 쪽 프로세스는 WORKER_ID, embed는 `"embed"`(R-9a). supervisor는 모델을 받지 않으므로

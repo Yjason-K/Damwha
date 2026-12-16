@@ -37,7 +37,7 @@ class ShutdownRequested(Exception):
     """Graceful shutdown 제어 흐름 예외 — 실패 분류(classify) 대상이 아니다."""
 
 
-# Permanent codes
+# 오디오·payload·라이브 코드. FFMPEG_TIMEOUT만 TRANSIENT이고 나머지는 PERMANENT로 쓰인다.
 CORRUPT_AUDIO = "corrupt_audio"
 # ffmpeg 실패의 원인별 코드 (#104 WK-9). 예전에는 0이 아닌 종료가 전부 corrupt_audio였다.
 SOURCE_MISSING = "source_missing"
@@ -75,7 +75,7 @@ MODEL_DOWNLOAD_FAILED = "model_download_failed"
 DIARIZATION_BUNDLE_MISSING = "diarization_bundle_missing"
 
 # 디스크 부족. PERMANENT인 이유: 디스크가 그대로인 채 재시도해 봐야 같은 자리에서 진다.
-# Phase 5가 만든 백오프 5회를 여기에 태우지 않는다 (Phase 6a 스펙 §8.1).
+# 재시도 백오프(기본 max_attempts 5)를 여기에 태우지 않는다 (Phase 6a 스펙 §8.1).
 DISK_FULL = "DISK_FULL"
 
 # 모델 받기·삭제 job (모델 다운로드 관리 스펙 §7). 넷 다 PERMANENT로 쓰인다 — 다시 해도 같다.

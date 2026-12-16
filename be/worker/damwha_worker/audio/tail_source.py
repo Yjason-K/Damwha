@@ -24,10 +24,10 @@ HEADER_LEN = 44
 BYTES_PER_MS = 32
 DRIFT_BYTES = 960_000
 #: 파일이 아직 없어도 되는 기간. 워커가 브라우저의 첫 POST보다 먼저 claim할 수 있다.
-#: 무한 대기는 hang이므로 상한을 둔다 (설계 §4.1).
+#: 무한 대기는 hang이므로 상한을 둔다 (설계 §4.1, #230).
 ENOENT_GRACE_SECONDS = 60.0
 POLL_SECONDS = 0.05
-#: 봉인된 뒤에도 파일이 확정 경계에 못 미치는 상태를 이만큼 견딘다 (설계 §3.5).
+#: 봉인된 뒤에도 파일이 확정 경계에 못 미치는 상태를 이만큼 견딘다 (설계 §3.5, #230).
 SEALED_SHORT_FILE_SECONDS = 10.0
 
 
@@ -152,7 +152,7 @@ class TailSource:
                     # 반쪽은 영원히 완성되지 않으므로, yielded == sealed를 기다리면 끝나지
                     # 않는 무한 루프가 된다. available(= min(파일 크기, sealed))이 sealed에
                     # 닿았다는 것은 "더 올 바이트가 없다"는 뜻이고, 그 시점에 못 채운 반쪽은
-                    # 버린다 (핵심 성질 3, 브리프의 test_yields_only_complete_frames).
+                    # 버린다.
                     if sealed is not None and available >= sealed:
                         return
                     self._sleep(self._poll)

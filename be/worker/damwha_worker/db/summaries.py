@@ -86,8 +86,8 @@ def persist_summary(
                     "UPDATE job SET status='done', error=%s, updated_at=now() WHERE id=%s",
                     (stale, job_id),
                 )
-                # 주인 잃은 running 행은 reap_stale이 구제하지 못한다(reap된 job에만
-                # join) — 여기서 닫지 않으면 재생성이 영구히 막힌다.
+                # mark_summary_running과 같은 이유로 여기서 닫는다 — 같은 블록이 두 번 있다
+                # (#230).
                 conn.execute(
                     "UPDATE meeting_summary SET status='failed', error=%s, updated_at=now() "
                     "WHERE meeting_id=%s AND processing_version=%s",

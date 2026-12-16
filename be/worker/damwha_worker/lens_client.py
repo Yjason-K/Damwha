@@ -88,9 +88,10 @@ def _due_at_or_none(v: Any) -> Any:
     필드가 _LlmLensResponse 전체 검증을 깨서 추출 run이 통째로
     llm_invalid_response(PERMANENT)로 죽었다.
 
-    값을 고쳐 살리는 관대화는 due_at·confidence·assignee에만 준다. kind·primary_index가
-    틀린 항목은 애초에 의미가 없으므로 고치지 않고 **그 항목만** 버린다(_map_indexes) —
-    인덱스 조작은 없는 발화를 근거로 지목하는 문제라 조용히 넘기면 안 된다.
+    값을 고쳐 살리는 관대화는 due_at·confidence·assignee에만 준다. 모르는 kind와 범위 밖
+    primary_index는 고치지 않고 **그 항목만** 버린다(_drop_unknown_kinds, _map_indexes) —
+    인덱스 조작은 없는 발화를 근거로 지목하는 문제라 조용히 넘기면 안 된다. primary_index가
+    없거나 정수로 읽히지 않으면 응답 전체가 검증에서 거절된다.
     """
     if v is None or isinstance(v, date):
         return v

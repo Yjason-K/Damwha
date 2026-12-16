@@ -24,7 +24,7 @@ SHARED_STATE_ENV = "DAMWHA_SHARED_STATE"
 
 
 def shared_state_enabled() -> bool:
-    """공유 행 writer 둘을 켤지. `DAMWHA_SHARED_STATE`가 `off`일 때만 끈다 (스펙 §6.9).
+    """공유 행 세 키의 쓰기를 켤지 (#228). `DAMWHA_SHARED_STATE`가 `off`일 때만 끈다 (스펙 §6.9).
 
     데스크톱 앱은 외부 DB 모드에서 `off`, 내장 DB 모드에서 `on`을 넣는다(R-4c). 이 변수가 없는
     웹 흐름(`pnpm worker`)은 켬이라 기존 보고 동작이 그대로다. `0`·`false` 같은 다른 어휘는
@@ -67,7 +67,7 @@ _last_stamp: datetime | None = None
 
 def readiness_now() -> str:
     """`models/downloads.py`가 항목의 `started_at`을 이 함수로 찍는다 — merge가 찍는 `updated_at`과
-    같은 형식·같은 순서 보장을 쓰기 위해서다. 그래서 모듈 밖에서도 부르는 공개 이름이다 (R-9c-d).
+    같은 형식·같은 순서 보장을 쓰기 위해서다. 그래서 모듈 밖에서도 부르는 공개 이름이다.
 
     벽시계가 같은 마이크로초를 두 번 주거나(연속 쓰기) 뒤로 가도(NTP) 한 프로세스의 쓰기가 서로를
     동률로 지우지 않게 직전 값보다 최소 1µs 뒤로 민다. 프로세스 사이의 동률은 설계대로 먼저 쓴
@@ -143,7 +143,7 @@ def read_model_readiness(conn) -> dict:
 
     저장된 jsonb가 객체가 아니어도(손으로 넣은 `null`·스칼라·배열) 빈 모양을 돌려준다 —
     읽는 쪽(`llm_server._wait_ready`, 훅의 attempt 계산)이 대기 중에 부르므로, 남이 넣은 값 하나가
-    기다림을 예외로 끝내면 안 된다 (R-9c-c). `entries`의 항목 값은 여기서 검사하지 않는다.
+    기다림을 예외로 끝내면 안 된다. `entries`의 항목 값은 여기서 검사하지 않는다.
     """
     row = conn.execute(
         "SELECT value FROM app_setting WHERE key = %s", (MODEL_READINESS_KEY,)

@@ -7,7 +7,7 @@
 
 **import만으로는 설정을 읽지도 모델을 받지도 않는다.** 설정과 임베더는 `_service()`가 처음
 불릴 때 만든다. 빌드의 진입점 확인과 테스트가 이 모듈을 import하는데, 모듈 수준에서 만들면
-그 자리에서 `DATABASE_URL`을 요구하고 bge-m3(2.2 GB)를 받는다.
+그 자리에서 `DATABASE_URL`을 요구하고 bge-m3(약 2.3 GB)를 받는다.
 """
 
 import json
@@ -25,7 +25,7 @@ from .runtime_report import runtime_facts
 log = logging.getLogger("damwha_worker")
 
 # model_readiness의 writer (스펙 §6.9 "<WORKER_ID 또는 embed>", R-9a). 감독자가 이 값으로 embed의
-# 다운로드를 worker의 것과 구별해 준비 유예를 멈춘다 (Task 10).
+# 다운로드를 worker의 것과 구별해 준비 유예를 멈춘다.
 EMBED_WRITER = "embed"
 
 app = FastAPI()
@@ -92,9 +92,10 @@ def main() -> None:  # pragma: no cover — `damwha-embed` 콘솔 스크립트 /
 
     from .models import downloads
 
-    # 순서가 계약이다 (스펙 §9 P4-C12, §6.9): 로깅 → 런타임 보고 → 다운로드 훅 → 지연 초기화 →
-    # uvicorn. 로깅을 먼저 잡지 않으면 보고가 embed.log에 남지 않는다. 훅은 sentence-transformers를
-    # import하기 **전에** 건다. 훅의 DB 연결은 처음 쓸 때 이 프로세스의 설정(DATABASE_URL)으로 연다.
+    # 순서가 계약이다 (스펙 §9 P4-C12, §6.9): 로깅 → 런타임 보고 → 다운로드 훅 → 모델 적재
+    # (`_service()`) → uvicorn. 로깅을 먼저 잡지 않으면 보고가 embed.log에 남지 않는다.
+    # 훅은 sentence-transformers를 import하기 **전에** 건다. 훅의 DB 연결은 처음 쓸 때 이
+    # 프로세스의 설정(DATABASE_URL)으로 연다.
     console.install_logging(level=logging.INFO)
     log.info("runtime %s", json.dumps(runtime_facts()))
     downloads.install_hf_progress_hook(EMBED_WRITER)

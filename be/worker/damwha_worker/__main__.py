@@ -173,8 +173,9 @@ def run_supervisor(
     if conn is None:
         return
     # 데스크톱 앱의 준비 계약. `supervisor <id> started`는 이 함수를 부르기 **전**에 찍히므로
-    # 잘못된 DATABASE_URL이면 그 줄만 남고 여기 백오프 루프에 무기한 머문다 — 화면은
-    # "준비됨"인데 큐는 영원히 안 돈다. 이 줄만이 "실제로 붙었다"를 뜻한다.
+    # 잘못된 DATABASE_URL이면 그 줄만 남고 여기 백오프 루프에 무기한 머문다. 이 줄만이
+    # "실제로 붙었다"를 뜻하고, 앱은 이 줄을 보기 전까지 worker를 준비로 보지 않는다
+    # (desktop `services/worker.ts`의 `makeReadinessWatch`).
     log.info("supervisor %s ready (db connected)", settings.worker_id)
     _reap_own_orphans(conn, settings)
     _clean_stale_downloads(settings)
@@ -202,7 +203,7 @@ def run_supervisor(
             continue
         if not has_job:
             # 취소 뒤 다음 job이 안 돌면 청소가 자식 종료 시점에만 걸려 임시 파일이 그대로
-            # 남는다(D2 최종 리뷰).
+            # 남는다.
             if monotonic() - last_stale_clean >= _stale_download_age(settings):
                 _clean_stale_downloads(settings)
                 last_stale_clean = monotonic()
@@ -213,7 +214,7 @@ def run_supervisor(
         proc = spawn_fn()
         # spawn과 holder 할당 사이 시그널이 오면 자식에 SIGTERM이 전달되지 않아
         # 자식이 stage-boundary 없이 job을 끝까지 실행한다(부모는 대기). 창은
-        # 바이트코드 몇 개 수준이고 결과도 graceful(정상 완료)이라 수용한다.
+        # 바이트코드 몇 개 수준이고 결과도 graceful(정상 완료)이라 수용한다 (#230).
         child_holder["proc"] = proc
         code = _wait_child(proc)
         child_holder["proc"] = None

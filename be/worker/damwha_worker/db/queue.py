@@ -1,5 +1,6 @@
-"""도메인 테이블은 건드리지 않는다. 예외는 `mark_processing` 하나로, claim 직후 회의를
-processing으로 넘기는 같은 전이의 반쪽이라 여기 있다.
+"""도메인 테이블을 건드리는 곳은 둘이다. `mark_processing`은 claim 직후 회의를 processing으로
+넘기는 같은 전이의 반쪽이고, 회수(`_REAP_SQL`)는 실패로 닫은 job의 렌즈 run·요약·회의·화자
+행을 같은 문장에서 함께 닫는다.
 """
 
 from psycopg.types.json import Jsonb
@@ -106,8 +107,9 @@ def requeue_for_shutdown(conn, job_id: str, worker_id: str) -> int:
     return cur.rowcount
 
 
-# 회수 계약은 한 벌이고 `stale`의 **선택자만** 다르다 — 시간 기반(reap_stale)과 소유자 기반
-# (reap_own_orphans). 두 벌로 두면 live_session·소진·딸린 행 정리 중 한쪽만 고쳐질 자리다.
+# 회수 계약은 한 벌이다. 시간 기반(reap_stale)과 소유자 기반(reap_own_orphans)은 `stale`의
+# 선택자만 다르고, 크래시 회수(reap_crashed_child)는 원인·백오프 조각을 더한다.
+# 두 벌로 두면 live_session·소진·딸린 행 정리 중 한쪽만 고쳐질 자리다.
 _REAP_SQL = """
         WITH stale AS (
           SELECT id, type, meeting_id, interruptions, max_interruptions, stage
