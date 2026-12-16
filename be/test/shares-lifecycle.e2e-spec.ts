@@ -85,6 +85,39 @@ describe('공유 수명 주기', () => {
     expect(fake.requests).toHaveLength(0);
   });
 
+  describe('회의 삭제 — 기존 pending과 방금 내린 active가 섞이면', () => {
+    const PENDING_EXPIRES = new Date(Date.now() + 3 * 86_400_000);
+    const seedPending = (meetingId: string) =>
+      db.pool.query(
+        `INSERT INTO meeting_share(meeting_id,status,remote_id,delete_token,scope,duration_days,consent_version,consented_at,expires_at,
+                                   revoke_attempts,revoke_attempted_at)
+         VALUES($1,'revoke_pending',$2,$3,'{}',7,1,now(),$4,1,now())`,
+        [meetingId, newShareId(7), newDeleteToken(), PENDING_EXPIRES],
+      );
+    const deletes = () => fake.requests.filter((r) => r.method === 'DELETE');
+
+    it('active만 철회를 보내고, 성공해도 남은 pending 때문에 pending·그 만료 시각', async () => {
+      const { meetingId } = await seedSharedMeeting(db.pool);
+      await share(meetingId);
+      await seedPending(meetingId);
+      fake.requests.length = 0;
+      const res = await request(srv()).delete(`/meetings/${meetingId}`).expect(200);
+      expect(deletes()).toHaveLength(1);
+      expect(res.body).toEqual({ share_revoke: 'pending', share_expires_at: PENDING_EXPIRES.toISOString() });
+    });
+
+    it('active 철회도 실패하면 둘 중 늦은 만료 시각', async () => {
+      const { meetingId } = await seedSharedMeeting(db.pool);
+      const s = await share(meetingId); // 7일 — 기존 pending(3일)보다 늦다
+      await seedPending(meetingId);
+      fake.mode = 'drop';
+      fake.requests.length = 0;
+      const res = await request(srv()).delete(`/meetings/${meetingId}`).expect(200);
+      expect(deletes()).toHaveLength(1);
+      expect(res.body).toEqual({ share_revoke: 'pending', share_expires_at: s.expires_at });
+    });
+  });
+
   it('회의 삭제 — 이미 만료된 revoke_pending은 살아 있는 링크로 세지 않는다', async () => {
     const { meetingId } = await seedSharedMeeting(db.pool);
     await share(meetingId);
