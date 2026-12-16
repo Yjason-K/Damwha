@@ -110,8 +110,6 @@ export class MeetingsRepository {
     );
     return rows[0] ?? null;
   }
-  // Partial update of title/recorded_at/folder_id. Only keys present in `patch` are written;
-  // an empty patch falls back to a plain SELECT (so 404 detection still works).
   async update(
     exec: Queryable,
     id: string,
@@ -237,9 +235,7 @@ export class MeetingsRepository {
     );
     return { total: count.total, rows };
   }
-  // Clusters for the meeting at its CURRENT processing_version (older reprocess
-  // rounds are hidden). LEFT JOIN speaker so unresolved clusters yield null
-  // speaker fields. These carry the clu_<n> ids the resolve endpoint needs.
+  // These carry the clu_<n> ids the resolve endpoint needs.
   async findClusters(exec: Queryable, meetingId: string): Promise<ClusterRow[]> {
     const { rows } = await exec.query<ClusterRow>(
       `SELECT c.id, c.diar_label, c.resolved_speaker_id,
@@ -427,7 +423,6 @@ export class MeetingsRepository {
     return res.rowCount ?? 0;
   }
 
-  // reattach (or insert) the single cluster-derived voiceprint to the final speaker (idempotent)
   async upsertClusterVoiceprint(
     exec: Queryable, clusterId: string, speakerId: string, model: string, dimension: number,
   ): Promise<void> {

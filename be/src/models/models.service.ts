@@ -46,7 +46,6 @@ export class ModelsService {
       now: Date.now(),
       modelJobs,
     };
-    // 1단계: modelRefs 없이 조립해 "삭제 가능 후보"(역할이 지울 수 있고 지금 설정이 안 쓰는 행)를 뽑는다.
     const draft = buildModelsView({ ...base, modelRefs: new Set() });
     const candidates = draft.models.filter(
       (m) => (DELETABLE_ROLES as readonly string[]).includes(m.role) && m.inUseFor.length === 0,
@@ -66,7 +65,6 @@ export class ModelsService {
     }
   }
 
-  /** 논리 키마다 가장 최근 받기·삭제 job 하나. 못 읽으면 빈 배열(행마다 job: null이 된다). */
   private async readModelJobs(): Promise<ModelJobRow[]> {
     try {
       const r = await this.db.pool.query(
@@ -82,7 +80,6 @@ export class ModelsService {
         role: row.role,
         name: row.name,
         backend: row.backend ?? null,
-        // (D2 최종 리뷰) fe로는 안 보낸다 — buildModelsView의 pending 판정에만 쓴다(models-view.ts).
         updatedAt: new Date(row.updated_at).toISOString(),
         error:
           row.error && typeof row.error === 'object' && typeof row.error.code === 'string'

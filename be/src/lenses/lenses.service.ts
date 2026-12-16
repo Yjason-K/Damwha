@@ -98,12 +98,10 @@ export function classifyAiMerge(
   return decisions;
 }
 
-// The distinct evidence utterances a candidate references (primary + supporting).
 function candidateUtterances(candidate: AiLensCandidate): Set<string> {
   return new Set<string>([candidate.primary_utterance_id, ...candidate.supporting_utterance_ids]);
 }
 
-// The item content fields the extractor owns on a created/updated AI item.
 function aiFields(candidate: AiLensCandidate) {
   return {
     kind: candidate.kind, text: candidate.text,
@@ -293,7 +291,6 @@ export class LensesService {
   // utterance) is a worker contract violation, so we throw and roll everything back.
   async mergeAiExtraction(meetingId: string, candidates: AiLensCandidate[]): Promise<void> {
     await this.db.withTransaction(async (c) => {
-      // 1. Every distinct evidence utterance must belong to this meeting.
       for (const candidate of candidates) {
         for (const uttId of candidateUtterances(candidate)) {
           if (!(await this.repo.utteranceInMeeting(c, meetingId, uttId))) {
@@ -302,10 +299,8 @@ export class LensesService {
         }
         await this.assertAssigneeMembership(c, meetingId, candidate.assignee_speaker_id);
       }
-      // 2. Classify against the meeting's current items.
       const existing = await this.repo.listForMerge(c, meetingId);
       const decisions = classifyAiMerge(existing, candidates);
-      // 3. Apply in order.
       for (const decision of decisions) {
         if (decision.type === 'update') {
           await this.repo.updateAiFields(c, decision.lens_id, aiFields(decision.candidate));
@@ -334,7 +329,6 @@ export class LensesService {
     }
   }
 
-  // --- helpers --------------------------------------------------------------
   private async hydrate(exec: Exec, id: string) {
     const row = await this.repo.findById(exec, id);
     if (!row) throw new NotFoundException('lens item not found');
@@ -400,7 +394,6 @@ export class LensesService {
   }
 }
 
-// snake_case response object: the item row with a nested meeting and ordered evidence.
 function toItem(row: LensItemRow, evidence: EvidenceRow[]) {
   return {
     id: row.id,

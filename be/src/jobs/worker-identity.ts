@@ -7,7 +7,6 @@
  */
 export const APP_WORKER_PREFIX = 'desktop-';
 
-/** 이 신분이 앱이 띄운 worker의 것인가. */
 export function isAppWorkerId(workerId: string): boolean {
   return workerId.startsWith(APP_WORKER_PREFIX);
 }

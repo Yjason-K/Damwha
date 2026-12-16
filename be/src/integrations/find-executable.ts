@@ -34,7 +34,6 @@ export async function findExecutable(name: 'claude' | 'codex', deps: FindDeps): 
     const line = r.stdout.trim().split('\n').pop()?.trim() ?? '';
     if (isAbsolute(line) && (await deps.isExecutable(line))) return line;
   } catch {
-    // 셸 실행 실패는 못 찾은 것으로 본다.
   }
   return null;
 }

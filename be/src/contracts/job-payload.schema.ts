@@ -105,7 +105,6 @@ export const ProcessMeetingPayloadV5Schema = z.object({
   schema_version: z.literal(5), ...processMeetingCommon,
   models: ModelsSchemaV3, identify: IdentifySchemaV4, followups: FollowupsSchemaV5,
 });
-// v6 = v5 + models.summary_language (ModelsSchemaV4).
 export const ProcessMeetingPayloadV6Schema = z.object({
   schema_version: z.literal(6), ...processMeetingCommon,
   models: ModelsSchemaV4, identify: IdentifySchemaV4, followups: FollowupsSchemaV5,

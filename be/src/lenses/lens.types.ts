@@ -57,8 +57,6 @@ export interface LensCursor {
   id: string;
 }
 
-// One lens candidate emitted by the AI extractor for a meeting. Evidence is
-// referenced by utterance id; the primary anchors the item, supporting adds context.
 export type AiLensCandidate = {
   kind: LensKind;
   text: string;
@@ -68,8 +66,6 @@ export type AiLensCandidate = {
   supporting_utterance_ids: string[];
 };
 
-// The minimal existing-item shape classifyAiMerge reasons over: identity, the
-// eligibility fields, and the utterance currently in the primary evidence slot.
 export interface ExistingLensForMerge {
   id: string;
   kind: LensKind;

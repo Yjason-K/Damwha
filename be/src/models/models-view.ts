@@ -20,7 +20,6 @@ export const MODEL_STALL_MS = 120_000;
 export type InUse = 'stt' | 'summary' | 'lens' | 'fixed';
 export type Installed = 'yes' | 'no' | 'partial' | 'unknown';
 
-/** (D2) 행이 싣는, 그 논리 키의 가장 최근 모델 job (모델 다운로드 관리 스펙 §5.1·§5.2). */
 export interface ModelJobRef {
   id: string;
   type: 'download_model' | 'delete_model';
@@ -51,7 +50,6 @@ export interface ModelRow {
   approxBytes: number | null;
   downloading: { bytesDone: number; bytesTotal: number } | null;
   deletable: boolean;
-  /** (D2) 이 논리 키의 마지막 받기·삭제 job. 없으면 null. */
   job: ModelJobRef | null;
 }
 
@@ -60,11 +58,9 @@ export interface ModelsView {
   totalBytes: number | null;
   pending: boolean;
   models: ModelRow[];
-  /** (D2) worker가 잰 남은 용량. 못 읽었거나 아직 없으면 null. */
   freeBytes: number | null;
 }
 
-/** 논리 키 — 받기·삭제·job 참조의 공통 식별자 (모델 다운로드 관리 스펙 §5.2). */
 export const modelKey = (role: string, name: string, backend: string | null) => `${role}:${name}:${backend ?? ''}`;
 
 export interface ModelsViewInput {
@@ -75,9 +71,7 @@ export interface ModelsViewInput {
   inventory: ModelInventory | null;
   readiness: ModelReadiness;
   now: number;
-  /** (D2) 논리 키마다 가장 최근 job 하나 — 서비스가 고른다. */
   modelJobs: ModelJobRow[];
-  /** (D2) queued/running job이 쓰는 모델의 논리 키 — 서비스가 `model_job_refs`로 채운다. */
   modelRefs: Set<string>;
 }
 

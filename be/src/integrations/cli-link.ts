@@ -58,7 +58,6 @@ export async function installLink(linkPath: string, launcher: string, fs: LinkFs
       const now = await inspectLink(linkPath, launcher, fs);
       if (now.kind === 'current') return now;
       if (now.kind === 'foreign') throw new ConflictError(now.target);
-      // 그 사이 담화 링크가 생겼다면 아래 교체 경로로 처리한다.
     }
   }
 

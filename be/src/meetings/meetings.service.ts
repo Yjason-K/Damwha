@@ -115,7 +115,7 @@ export class MeetingsService {
       recordedAt = this.parseRecordedAt(body.recorded_at);
       folderId = parseFolderId(body.folder_id);
       if (folderId) await assertFolderExists(this.folders, this.db.pool, folderId);
-      const override = this.parseOverrideString(body.processing); // JSON.parse + zod, 오류는 BadRequest
+      const override = this.parseOverrideString(body.processing)
       speakers = this.parseSpeakersString(body.speakers);
       const global_ = await this.settings.getProcessingConfig();
       processing = resolveProcessingConfig(global_, override, (await this.caps.get()).gpu_eligible);
@@ -382,7 +382,6 @@ export class MeetingsService {
         : null;
       const meeting = await this.meetings.lockById(c, id);
       if (!meeting) throw new NotFoundException('meeting not found');
-      // job을 잠그는 사이 회의가 다른 job으로 옮겨갔으면 방금 잠근 job은 무의미하다.
       if (!job || meeting.current_job_id !== job.id
           || (job.status !== 'queued' && job.status !== 'running')) {
         throw new ConflictException('no processing in progress to cancel');
@@ -505,7 +504,6 @@ export class MeetingsService {
         }
       }
 
-      // unified bulk assign → updated_utterances = utterance count for this diar_label
       const updated = await this.meetings.bulkAssignSpeaker(
         c, meetingId, cluster.processing_version, cluster.diar_label, finalSpeakerId,
       );
