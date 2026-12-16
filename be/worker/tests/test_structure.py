@@ -7,6 +7,7 @@ worker 쪽 값은 import해서 쓰고, 상대(be·contracts·fe)는 소스에서
 from __future__ import annotations
 
 import ast
+import inspect
 import re
 import typing
 
@@ -17,6 +18,7 @@ from damwha_worker.db import core
 from damwha_worker.models import base
 from damwha_worker.pipeline import live_session, model_jobs
 from tests.source_helpers import (
+    REPO,
     WORKER_PKG,
     extract_one,
     py_files,
@@ -226,3 +228,59 @@ def test_every_live_session_error_is_permanent():
     for call in calls:
         args = [*call.args, *(k.value for k in call.keywords)]
         assert any(ast.unparse(a) == "ErrorKind.PERMANENT" for a in args), ast.unparse(call)
+
+
+# ── 프로세스 기동 ───────────────────────────────────────────────────
+
+
+def _function_source(path, name: str) -> str:
+    src = path.read_text(encoding="utf-8")
+    for node in ast.walk(ast.parse(src)):
+        if isinstance(node, ast.FunctionDef) and node.name == name:
+            return strip_py_comments(ast.get_source_segment(src, node))
+    raise AssertionError(f"{name} not found in {path}")
+
+
+def test_hf_progress_hook_is_installed_before_the_model_stack_and_only_in_the_child():
+    child = _function_source(WORKER_PKG / "__main__.py", "run_child")
+    assert child.index("install_hf_progress_hook(") < child.index("run_single_job(")
+    supervisor = _function_source(WORKER_PKG / "__main__.py", "run_supervisor_main")
+    assert "install_hf_progress_hook" not in supervisor
+
+
+def test_the_app_does_not_pass_hf_limits_as_env():
+    # 상한의 출처는 worker config 하나다 — 앱이 env로 덮으면 두 번째 출처가 생긴다.
+    from damwha_worker.models import downloads
+
+    desktop = "\n".join(
+        strip_ts_comments(p.read_text(encoding="utf-8"))
+        for p in sorted((REPO / "desktop" / "src").rglob("*.ts"))
+    )
+    for name in downloads.HF_LIMIT_ENV_KEYS:
+        assert name not in desktop, name
+
+
+def test_every_worker_process_logs_its_runtime_facts():
+    callers = _files_matching(r"(?<!def )\bruntime_facts\(\)")
+    assert callers == {"__main__.py", "capabilities.py", "embed_service.py", "llm_entry.py"}
+    main = _code(WORKER_PKG / "__main__.py")
+    assert main.count("runtime_facts()") == 2  # supervisor와 --once 자식
+
+
+def test_llm_progress_connection_bounds_match_the_download_hook():
+    from damwha_worker import llm_server
+    from damwha_worker.models import downloads
+
+    assert llm_server._CONNECT_KWARGS == downloads._CONNECT_KWARGS
+
+
+def test_every_live_audio_source_exposes_position_ms():
+    from damwha_worker.audio import source
+    from tests import fakes
+
+    # RaisingSource(fakes)는 프레임을 하나도 내지 않으므로 계약 밖이다.
+    classes = [source.FileSource, source.MicSource, tail_source.TailSource]
+    classes += [fakes.SilenceSource, fakes.GrowingFileSource]
+    for cls in classes:
+        src = strip_py_comments(inspect.getsource(cls))
+        assert re.search(r"def position_ms\(|self\.position_ms\s*=", src), cls.__name__
