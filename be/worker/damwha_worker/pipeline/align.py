@@ -1,6 +1,7 @@
 from dataclasses import dataclass
 
 from ..models.base import DiarSegment, SpeechSpan, Word
+from .speaker_arbiter import Arbitrate, ResolveFragment
 
 # 무단어 diar 세그먼트가 이 길이 미만이면 row를 만들지 않는다. 화자 겹침에서 나오는
 # sub-second 파편은 전사 불가능한 diarization 아티팩트라 transcribe_failed/silence
@@ -77,14 +78,13 @@ def _label_runs(assignment: list[tuple[Word, DiarSegment]]) -> list[tuple[str, l
 
 def _smooth_backchannels(
     assignment: list[tuple[Word, DiarSegment]],
-    arbitrate=None,
+    arbitrate: Arbitrate | None = None,
     on_run=None,
 ) -> list[tuple[Word, DiarSegment]]:
     """겹침 백채널 세그먼트에 탈취된 짧은 word run을 주변 화자로 재귀속한다.
 
-    arbitrate(start_ms, end_ms, own_label, neighbor_label) -> bool | None이 주어지면
-    임베딩 판정이 흡수/보존을 결정하고(후보 폭도 ARBITRATE_MAX_RUN_MS로 확대),
-    None(판정 불가)일 때만 기존 겹침 휴리스틱으로 폴백한다.
+    arbitrate가 주어지면 임베딩 판정이 흡수/보존을 결정하고(후보 폭도
+    ARBITRATE_MAX_RUN_MS로 확대), None(판정 불가)일 때만 기존 겹침 휴리스틱으로 폴백한다.
     """
     max_run_ms = ARBITRATE_MAX_RUN_MS if arbitrate is not None else BACKCHANNEL_MAX_RUN_MS
     changed = True
@@ -129,15 +129,14 @@ def _smooth_backchannels(
 
 def _absorb_fragments(
     assignment: list[tuple[Word, DiarSegment]],
-    resolve,
+    resolve: ResolveFragment,
     on_run=None,
 ) -> list[tuple[Word, DiarSegment]]:
     """짧은 run(조각)을 resolve가 고른 이웃 화자로 옮긴다.
 
-    resolve(start_ms, end_ms, own_label, candidate_labels) -> str | None 은 조각을 가질
-    화자 라벨을 돌려준다 — own_label이면 그대로 두고, 후보 중 하나면 그 화자로 옮기며,
-    None(판정 불가)이면 시간상 더 가까운 이웃에게 붙인다. 옮기면 run 경계가 바뀌므로
-    처음부터 다시 훑는다. 옮길 때마다 run이 하나씩 줄어 반드시 끝난다.
+    resolve는 조각을 가질 화자 라벨을 돌려준다 — 조각 자신의 라벨이면 그대로 두고, 후보 중
+    하나면 그 화자로 옮기며, None(판정 불가)이면 시간상 더 가까운 이웃에게 붙인다. 옮기면
+    run 경계가 바뀌므로 처음부터 다시 훑는다. 옮길 때마다 run이 하나씩 줄어 반드시 끝난다.
     """
     changed = True
     while changed:
@@ -177,8 +176,8 @@ def build_utterances(
     words: list[Word],
     segments: list[DiarSegment],
     failed_spans: list[SpeechSpan] | None = None,
-    arbitrate=None,
-    resolve_fragment=None,
+    arbitrate: Arbitrate | None = None,
+    resolve_fragment: ResolveFragment | None = None,
     on_progress=None,
 ) -> list[Utterance]:
     """on_progress(fraction)은 스무딩·조각 흡수 루프가 훑는 위치를 0~1로 알린다. 루프가
