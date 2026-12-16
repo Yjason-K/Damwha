@@ -284,3 +284,9 @@ def test_every_live_audio_source_exposes_position_ms():
     for cls in classes:
         src = strip_py_comments(inspect.getsource(cls))
         assert re.search(r"def position_ms\(|self\.position_ms\s*=", src), cls.__name__
+
+
+def test_llm_stderr_relay_starts_before_waiting_for_readiness():
+    # 대기 중에도 파이프를 읽어야 조기 종료 트레이스백이 남고, 긴 대기에서 파이프가 차지 않는다.
+    body = _function_source(WORKER_PKG / "llm_server.py", "managed_llm_server")
+    assert body.index("_start_stderr_relay(proc)") < body.index("_wait_ready(")
