@@ -13,8 +13,7 @@ export interface MeetingRow {
   audio_key: string; normalized_key: string | null; recorded_at: Date | null;
   duration_ms: number | null; status: string; is_favorite: boolean; current_job_id: string | null;
   processing_version: number; error: any;
-  /** 라이브 캡처가 어떻게 얻어졌는가(예: capture_gap) — error("처리가 실패했는가")와는 별개다.
-   *  markUploaded는 일부러 이 필드를 건드리지 않는다 (마이그레이션 023). */
+  /** 라이브 캡처가 어떻게 얻어졌는가(예: capture_gap) — error("처리가 실패했는가")와는 별개다 (마이그레이션 023). */
   capture_error: any;
   folder_id: string;
   created_at: Date;

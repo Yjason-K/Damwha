@@ -221,7 +221,6 @@ export class MeetingsService {
       }
       patch.recorded_at = body.recorded_at;
     }
-    // 회의는 늘 한 폴더에 있다 — null(폴더에서 빼기)은 받지 않는다. 녹음 중인 회의도 옮길 수 있다.
     if ('folder_id' in body) {
       const folderId = parseFolderId(body.folder_id);
       if (folderId === undefined) throw new BadRequestException('folder_id must be a folder id');

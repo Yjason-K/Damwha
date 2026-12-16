@@ -84,7 +84,7 @@ export interface ModelsViewInput {
 export function isDownloadingNow(e: ModelReadinessEntry, now: number): boolean {
   if (e.state !== 'downloading' || e.updatedAt === null) return false;
   const t = Date.parse(e.updatedAt);
-  // 읽을 수 없는 시각은 "받는 중"이 아니다 — 진행 표시가 영영 남지 않게(fe와 같은 규칙).
+  // 진행 표시가 영영 남지 않게(fe와 같은 규칙).
   return !Number.isNaN(t) && now - t <= MODEL_STALL_MS;
 }
 

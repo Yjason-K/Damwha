@@ -258,8 +258,8 @@ export class SharesService {
   }
 
   /**
-   * 응답을 기다리지 않는 철회. 실패해도 행은 revoke_pending으로 남아 스위퍼가 다시 시도한다. 로그에는 오류 이름과
-   * 행 id만 싣는다 — 키·삭제 토큰이 어떤 경로로도 로그에 섞이지 않게.
+   * 응답을 기다리지 않는 철회. 실패해도 행은 revoke_pending으로 남아 스위퍼가 다시 시도한다. 오류 메시지는
+   * 로그에 싣지 않는다 — 키·삭제 토큰이 섞일 수 있다.
    */
   private revokeInBackground(rows: ShareRow[]): void {
     if (rows.length === 0) return;

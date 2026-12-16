@@ -62,7 +62,6 @@ export class SpeakersService {
     return updated;
   }
 
-  // 등록 상태는 따지지 않는다 — 회의에서 자동으로 생긴 provisional 화자도 '나'일 수 있다.
   async setMe(id: string) {
     return this.db.withTransaction(async (c) => {
       if (!(await this.speakers.lockById(c, id))) throw new NotFoundException('speaker not found');
@@ -75,8 +74,7 @@ export class SpeakersService {
   }
 
   // id를 into에 합치고 id를 지운다. 회의 단위 resolve(clusters/:id/resolve)의 전역판이다 — 같은
-  // 사람이 여러 회의에서 서로 다른 화자로 남았을 때 한 번에 묶는다. into는 성문이 있는
-  // ready/provisional만 받는다(resolve와 같은 규칙). 삭제와 같은 이유로 등록·회의 처리 중엔 409.
+  // 사람이 여러 회의에서 서로 다른 화자로 남았을 때 한 번에 묶는다. 등록·회의 처리 중 409는 삭제와 같은 이유다.
   async merge(id: string, body: { into?: unknown }) {
     if (typeof body?.into !== 'string' || !SPEAKER_ID_RE.test(body.into)) {
       throw new BadRequestException('into must match ^spk_[1-9][0-9]*$');

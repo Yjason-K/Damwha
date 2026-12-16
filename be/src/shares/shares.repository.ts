@@ -164,7 +164,7 @@ export class SharesRepository {
     return rows;
   }
 
-  /** 만료된 active·revoke_pending → expired. **스위퍼만 부른다**(GET은 상태를 바꾸지 않는다). 물리 삭제는 공유 서버의 스위퍼 몫. */
+  /** 만료된 active·revoke_pending → expired. 물리 삭제는 공유 서버의 스위퍼 몫. */
   async expireDue(exec: Exec): Promise<number> {
     const { rowCount } = await exec.query(
       `UPDATE meeting_share SET status='expired', share_key=NULL, delete_token=NULL

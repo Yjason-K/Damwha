@@ -210,8 +210,6 @@ export class LensesRepository {
     return (res.rowCount ?? 0) > 0;
   }
 
-  // "결정 아님" — 목록에서 빼되 행과 근거는 남긴다. 재추출이 같은 (kind, 근거 발화)를
-  // 다시 내도 워커가 이 행을 보고 되살리지 않는다.
   async dismiss(exec: Exec, id: string): Promise<boolean> {
     const res = await exec.query(
       `UPDATE lens_item SET lifecycle_status='dismissed', user_modified=true, updated_at=now()

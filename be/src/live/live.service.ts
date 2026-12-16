@@ -26,10 +26,7 @@ const BYTES_PER_MS = 32;
 /** 누적 PCM 상한 = 16,000 Hz × 2바이트 × 4시간 (설계 §4.2). */
 export const MAX_PCM_BYTES = 460800000;
 
-/**
- * stop이 X-Capture-Error로 실어 오는 브라우저측 캡처 실패 (설계 §5.3·§7). 문구는
- * 사용자에게 보이므로 FE의 CaptureErrorNotice와 같은 코드를 쓴다.
- */
+/** stop이 X-Capture-Error로 실어 오는 브라우저측 캡처 실패 (설계 §5.3·§7). */
 const CAPTURE_FAILURES: Record<string, string> = {
   device_ended: 'the microphone stopped before the user did',
   buffer_overflow: 'the upload backlog exceeded the buffer limit',
@@ -96,7 +93,7 @@ export class LiveService {
     if (typeof v !== 'string' || !/^\d+$/.test(v)) throw new BadRequestException(`${field} must be a non-negative integer`);
     const n = Number(v);
     // "9007199254740993"은 정규식을 통과하지만 Number를 거치며 다른 값이 된다. 그 값으로
-    // 오프셋 산술을 하면 경계가 조용히 어긋난다 — 헤더도 bigint와 같은 검증을 받는다 (설계 §3.2).
+    // 오프셋 산술을 하면 경계가 조용히 어긋난다 (설계 §3.2).
     if (!Number.isSafeInteger(n)) throw new BadRequestException(`${field} is out of range`);
     return n;
   }
@@ -311,9 +308,8 @@ export class LiveService {
     }
 
     const captureError = this.captureFailure(headers['x-capture-error']);
-    // append와 달리 여기서는 형식이 틀려도 400을 내지 않는다. 거절된 청크는 클라이언트가
-    // 다시 보내면 되지만 거절된 stop은 회의를 'recording'에 가둔다 — X-Capture-Error를
-    // 관대하게 받는 것과 같은 이유다(설계 §7, API가 종결자). 못 읽으면 갭 판정만 건너뛴다.
+    // 거절된 청크는 클라이언트가 다시 보내면 되지만 거절된 stop은 회의를 'recording'에 가둔다 —
+    // X-Capture-Error를 관대하게 받는 것과 같은 이유다(설계 §7, API가 종결자).
     const raw = headers['x-capture-elapsed'];
     const elapsed = typeof raw === 'string' && /^\d+$/.test(raw) && Number.isSafeInteger(Number(raw))
       ? Number(raw) : null;
