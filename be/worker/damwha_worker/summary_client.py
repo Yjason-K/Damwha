@@ -54,7 +54,6 @@ def _summary_system_prompt(output_language: SummaryLanguage, with_tags: bool) ->
 
 
 def _pick_tags(returned: Any, candidates: list[str]) -> list[str]:
-    """모델이 고른 이름을 후보 표기로 되돌린다. 후보 밖·중복·비문자열은 버리고 상한에서 자른다."""
     if not isinstance(returned, list):
         return []
     by_key = {c.strip().lower(): c for c in candidates}
@@ -122,7 +121,7 @@ def _map_indexes(
 
 
 def _strip_code_fence(content: str) -> str:
-    """Unwrap a ```json ... ``` block. Models wrap JSON despite response_format."""
+    """Models wrap JSON despite response_format."""
     text = content.strip()
     if not text.startswith("```"):
         return text
@@ -144,7 +143,6 @@ _SPEAKER_KEYS = ("speaker_name", "speaker_id")
 
 
 def _render_transcript(utterances: list[dict[str, Any]]) -> str:
-    """`<index> <speaker>: <text>` 한 줄씩. 인덱스는 1-based."""
     lines: list[str] = []
     for index, utterance in enumerate(utterances, start=1):
         # 발화문 안의 개행은 접는다 — 한 utterance가 여러 줄이 되면 인덱스와 줄이
@@ -161,8 +159,6 @@ def _render_transcript(utterances: list[dict[str, Any]]) -> str:
 
 
 class SummaryClient:
-    """Small synchronous adapter for OpenAI-compatible chat-completion APIs."""
-
     def __init__(
         self,
         base_url: str,

@@ -55,7 +55,7 @@ class Devices(BaseModel):
     stt: Device
 
 
-class ModelsV1(BaseModel):  # 기존 Models 이름 변경
+class ModelsV1(BaseModel):
     whisper_model: Literal["large-v3-turbo", "large-v3"]
     device: Literal["mps", "cpu", "cuda"]
     language: str
@@ -94,9 +94,7 @@ class ModelsWireV3(BaseModel):
 
 
 class ModelsConfig(BaseModel):
-    """내부 정규 표현 — 파이프라인/registry는 이 모양만 다룬다.
-
-    이름이 Models가 아닌 이유: pipeline/process_meeting.py의 Models는 로드된 ML
+    """이름이 Models가 아닌 이유: pipeline/process_meeting.py의 Models는 로드된 ML
     어댑터(VAD/Diarizer/Embedder/Transcriber) 묶음이고 registry.py가 그걸 import한다.
 
     summary_model이 nullable인 이유는 preset/preset_revision과 같다: v1/v2에서
@@ -163,8 +161,6 @@ def _v4_models_to_internal(m: ModelsWireV4) -> ModelsConfig:
 
 
 class Identify(BaseModel):
-    """v1–v3 wire shape — one threshold, which binds a cluster to a speaker."""
-
     threshold: float
 
 
@@ -233,8 +229,6 @@ class ProcessMeetingPayloadWireV3(BaseModel):
 
 
 class ProcessMeetingPayloadWireV4(BaseModel):
-    """wire v4 = v3 models + the two-tier identify band."""
-
     schema_version: Literal[4]
     meeting_id: MeetingId
     audio_key: str
@@ -265,8 +259,6 @@ class FollowupsConfig(BaseModel):
 
 
 class ProcessMeetingPayloadWireV5(BaseModel):
-    """wire v5 = v4 + 후속 job(렌즈/요약) 스위치."""
-
     schema_version: Literal[5]
     meeting_id: MeetingId
     audio_key: str
@@ -278,8 +270,6 @@ class ProcessMeetingPayloadWireV5(BaseModel):
 
 
 class ProcessMeetingPayloadWireV6(BaseModel):
-    """wire v6 = v5 + models.summary_language."""
-
     schema_version: Literal[6]
     meeting_id: MeetingId
     audio_key: str
@@ -591,7 +581,6 @@ def _parse_process_meeting(data: dict) -> ProcessMeetingPayload:
 
 
 def parse_models(payload: dict) -> ModelsConfig:
-    """registry용: process_meeting payload dict → 정규화된 내부 ModelsConfig."""
     return _parse_process_meeting(payload).models
 
 

@@ -112,7 +112,6 @@ def _due_at_or_none(v: Any) -> Any:
 
 
 def _confidence_or_none(v: Any) -> Any:
-    """모르는 확신도 표기는 그 항목만 확신도 없음으로 둔다(due_at과 같은 관대화)."""
     if isinstance(v, str) and v.strip().lower() in {"high", "medium", "low"}:
         return v.strip().lower()
     return None
@@ -122,7 +121,6 @@ _KINDS = frozenset({"action", "decision", "promise"})
 
 
 def _kind_text(v: Any) -> str:
-    """대소문자·공백은 confidence처럼 접는다. 문자열이 아니면 모르는 kind다."""
     return v.strip().lower() if isinstance(v, str) else ""
 
 
@@ -146,15 +144,12 @@ def _drop_unknown_kinds(items: Any) -> Any:
 
 
 def _assignee_text(v: Any) -> Any:
-    """형식은 여기서 보지 않는다 — 명단 대조는 _map_indexes가 한다. 문자열이 아니면 담당자 없음."""
     return v if isinstance(v, str) else None
 
 
 class _LlmLensItem(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    # 모르는 kind는 _drop_unknown_kinds가 검증 전에 걸렀다.
-    # 여기 오는 값은 셋 중 하나를 접은 것이다.
     kind: Annotated[Literal["action", "decision", "promise"], BeforeValidator(_kind_text)]
     text: NonEmptyText
     # nullable 두 필드는 기본값 None — response_format이 로컬 런타임에서 권고사항이라
@@ -233,7 +228,6 @@ def _map_indexes(
 
 
 def _render_speakers(utterances: list[dict[str, Any]]) -> str:
-    """`<speaker_id> <name>` 한 줄씩, 등장 순서대로 한 번씩."""
     seen: dict[str, str] = {}
     for utterance in utterances:
         speaker_id = utterance.get("speaker_id")
@@ -245,7 +239,6 @@ def _render_speakers(utterances: list[dict[str, Any]]) -> str:
 
 
 def _render_transcript(utterances: list[dict[str, Any]]) -> str:
-    """`<index> <speaker>: <text>` 한 줄씩. 인덱스는 1-based."""
     lines: list[str] = []
     for index, utterance in enumerate(utterances, start=1):
         # 발화문 안의 개행은 접는다 — 한 utterance가 여러 줄이 되면 인덱스와 줄이
@@ -271,7 +264,7 @@ def _render_prompt(utterances: list[dict[str, Any]], meeting_date: date | None) 
 
 
 def _strip_code_fence(content: str) -> str:
-    """Unwrap a ```json ... ``` block. Models wrap JSON despite response_format."""
+    """Models wrap JSON despite response_format."""
     text = content.strip()
     if not text.startswith("```"):
         return text
@@ -281,8 +274,6 @@ def _strip_code_fence(content: str) -> str:
 
 
 class LensClient:
-    """Small synchronous adapter for OpenAI-compatible chat-completion APIs."""
-
     def __init__(
         self,
         base_url: str,

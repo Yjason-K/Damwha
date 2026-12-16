@@ -1,6 +1,4 @@
-"""자라는 WAV를 따라 읽는 AudioSource — 브라우저가 올리고 API가 쓰는 파일의 소비자.
-
-FileSource와 결정적으로 다른 점은 **EOF가 "끝"이 아니라 "따라잡음"**이라는 것이다.
+"""FileSource와 결정적으로 다른 점은 **EOF가 "끝"이 아니라 "따라잡음"**이라는 것이다.
 진짜 EOF는 sealed_bytes가 값을 주고 읽기 오프셋이 거기 닿았을 때만 성립한다.
 파일 크기가 아니라 DB의 sealed_bytes가 권위인 이유: 파일 append·헤더 재작성·DB commit이
 한 트랜잭션이 될 수 없어서 셋 중 무엇이 진실인지 정해야 하기 때문이다 (설계 §2.7).
@@ -25,8 +23,7 @@ from .source import FRAME_BYTES
 log = logging.getLogger("damwha_worker")
 
 HEADER_LEN = 44
-BYTES_PER_MS = 32  # 16000 samples/s * 2 bytes = 32000 bytes/s
-#: 미리보기가 이만큼 뒤처지면 따라잡는다. 30초 = 30 * 32000.
+BYTES_PER_MS = 32
 DRIFT_BYTES = 960_000
 #: 파일이 아직 없어도 되는 기간. 워커가 브라우저의 첫 POST보다 먼저 claim할 수 있다.
 #: 무한 대기는 hang이므로 상한을 둔다 (설계 §4.1).
@@ -58,8 +55,8 @@ class TailSource:
         self._sleep = sleep
         self._clock = clock
         self._stopped = False
-        self._yielded = 0  # yield한 PCM 바이트 (position의 근거)
-        self._rest = b""  # 아직 프레임을 못 채운 나머지
+        self._yielded = 0
+        self._rest = b""
         self._short_since: float | None = None
         self.skips = 0
 
@@ -84,7 +81,6 @@ class TailSource:
                 # frames()는 이미 short read를 재시도로 다룬다.
                 return open(self._path, "rb", buffering=0)  # 수명이 frames()까지다
             except FileNotFoundError:
-                # 아직 안 만들어졌을 뿐일 수 있다 — grace 동안만 기다린다.
                 if self._clock() >= deadline:
                     raise WorkerError(
                         IO_ERROR,
@@ -105,7 +101,6 @@ class TailSource:
         return None
 
     def _available(self, committed: int) -> int:
-        """읽어도 되는 PCM 바이트. 확정 경계와 실제 파일 길이 중 작은 쪽이다 (설계 §3.5)."""
         try:
             pcm = os.path.getsize(self._path) - HEADER_LEN
         except OSError as e:
@@ -144,7 +139,7 @@ class TailSource:
         f = self._open()
         if f is None:
             return
-        f.seek(HEADER_LEN)  # PCM은 헤더 44바이트 다음부터 — 크기 필드는 절대 읽지 않는다
+        f.seek(HEADER_LEN)
         try:
             while not self._stopped:
                 state = self._input_state()

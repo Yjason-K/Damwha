@@ -1,10 +1,3 @@
-"""워커 진입점: 부모(supervisor) 루프와 자식(--once) 한 건 처리.
-
-job 하나를 실제로 어떻게 처리하는지는 여기 없다 — dispatch.py가 handler를 고르고,
-jobs.py가 type별 정책을 갖고 있다. 이 파일이 다루는 건 프로세스 경계뿐이다:
-시그널 2단계 처리, 자식 spawn과 exit code 분기, backoff, reaper 스레드.
-"""
-
 import json
 import logging
 import os
@@ -48,9 +41,7 @@ def run_single_job(
     build_live_models_fn=None,
     build_live_source_fn=None,
 ) -> int:
-    """자식 진입점: job 1건 처리 후 exit code 반환.
-
-    0 = 처리 완료(성공/정상 fail/requeue/shutdown requeue), 3 = no job.
+    """exit code: 0 = 처리 완료(성공/정상 fail/requeue/shutdown requeue), 3 = no job.
     자식은 재접속하지 않는다(spec §8) — connect 실패·미포착 예외는 전파해
     nonzero로 exit하고, 부모가 backoff/reaper로 복구한다.
     """
@@ -83,7 +74,6 @@ def run_single_job(
             build_live_models_fn=build_live_models_fn,
             build_live_source_fn=build_live_source_fn,
         )
-        # job-level outcome 로그 유지
         log.info("job %s type=%s → %s", job["id"], job["type"], outcome)
         return 0
     finally:
@@ -94,9 +84,8 @@ def run_single_job(
 
 
 def _wait_child(proc) -> int:
-    """자식 종료까지 대기하며 returncode를 회수한다. shutdown 시 terminate/kill은
-    부모 시그널 핸들러가 child_holder로 직접 보내므로, 여기서는 폴링만 한다.
-    (0.5초 폴링이라 시그널 후 자식 종료를 곧 회수한다.)"""
+    """shutdown 시 terminate/kill은 부모 시그널 핸들러가 child_holder로 직접 보내므로,
+    여기서는 폴링만 한다. (0.5초 폴링이라 시그널 후 자식 종료를 곧 회수한다.)"""
     while True:
         try:
             return proc.wait(timeout=0.5)
@@ -167,12 +156,11 @@ def _reap_crashed_child(conn, settings, since, code: int) -> None:
 def _stale_download_age(settings) -> float:
     """청소 age = 2 × 무진행 상한. `settings.hf_stall_seconds`를 따르되, 0 같은 설정값이
     "받는 중인 파일까지 전부 지운다"가 되지 않도록 워커 상수 `HF_STALL_SECONDS`를 바닥으로 둔다
-    (모델 다운로드 관리 스펙 §7.5, D2 최종 리뷰)."""
+    (모델 다운로드 관리 스펙 §7.5)."""
     return 2 * max(settings.hf_stall_seconds, HF_STALL_SECONDS)
 
 
 def _clean_stale_downloads(settings) -> None:
-    """버려진 다운로드 임시 파일을 치운다 (모델 다운로드 관리 스펙 §7.5). 실패는 로그만."""
     try:
         age = _stale_download_age(settings)
         n = cache_scan.clean_stale_incomplete(cache_scan.hub_cache_dir(), age)
@@ -221,7 +209,7 @@ def run_supervisor(
             # DB가 죽으면 그 job을 쥔 자식도 함께 죽는다. 그 행을 여기서 되돌리지 않으면
             # 회수 세 층이 모두 비켜 가 30분 reaper까지 `running`으로 얼어 있다 (P5-C8).
             _reap_own_orphans(conn, settings)
-            consecutive_failures = 0  # DB 재접속은 자식 크래시가 아니다
+            consecutive_failures = 0
             continue
         if not has_job:
             # 취소 뒤 다음 job이 안 돌면 청소가 자식 종료 시점에만 걸려 임시 파일이 그대로
@@ -276,7 +264,6 @@ def run_supervisor(
 
 
 def _reconnect(connect_fn, shutdown, *, initial_delay: float = 1.0, max_delay: float = 30.0):
-    """capped 지수 backoff로 재접속. shutdown이 set되면 None."""
     delay = initial_delay
     while not shutdown.is_set():
         try:
@@ -290,7 +277,6 @@ def _reconnect(connect_fn, shutdown, *, initial_delay: float = 1.0, max_delay: f
 
 
 def run_child(settings, shutdown: threading.Event) -> int:
-    """--once 자식: 시그널 핸들러 설치 후 job 1건 처리."""
     log.info("runtime %s", json.dumps(runtime_report.runtime_facts()))
     # HF 다운로드 진행 훅 (스펙 §6.9) — 모델 스택은 job 안에서 wiring 빌더가 import하므로 그보다
     # 앞이다. writer는 WORKER_ID (R-9a). supervisor는 모델을 받지 않으므로 설치하지 않는다.
@@ -299,7 +285,7 @@ def run_child(settings, shutdown: threading.Event) -> int:
     def _on_signal(signum, frame):
         log.info("signal %s received — stop at next stage boundary (send again to force)", signum)
         shutdown.set()
-        signal.signal(signum, signal.SIG_DFL)  # 2차 = 즉시 종료
+        signal.signal(signum, signal.SIG_DFL)
 
     for sig in (signal.SIGINT, signal.SIGTERM):
         signal.signal(sig, _on_signal)
@@ -322,7 +308,7 @@ def run_child(settings, shutdown: threading.Event) -> int:
 
 
 def log_lens_llm_health(base_url: str, *, managed: bool = False) -> None:
-    """기동 시 1회 호출. 실패해도 워커는 뜬다 — process_meeting은 LLM을 쓰지 않으므로
+    """실패해도 워커는 뜬다 — process_meeting은 LLM을 쓰지 않으므로
     LLM 서버가 없다고 오디오 처리까지 막을 이유가 없다. 대신 크게 경고한다.
 
     `managed`면 서버가 아직 안 떠 있는 게 정상이다(렌즈/요약 자식이 job 직전에 띄운다)
@@ -380,9 +366,7 @@ def _once_argv(run_id: str | None) -> list[str]:
 
 
 def _kill_child_group(proc, *, killpg=os.killpg) -> None:
-    """2차 신호 — `--once` 자식의 **프로세스 그룹**을 통째로 SIGKILL한다.
-
-    자식만 `proc.kill()`하면 자식이 즉사해 `managed_llm_server`의
+    """자식만 `proc.kill()`하면 자식이 즉사해 `managed_llm_server`의
     `finally: _stop(proc)`(terminate→wait→kill)가 영영 안 돈다 — 그 자식이 띄운 LLM 서버는
     pid 1로 재부모화돼 남는다. P4-C20(2026-09-18, 2회 재현)이 실측한 고아가 정확히 그것이다.
 
@@ -409,7 +393,6 @@ def _kill_child_group(proc, *, killpg=os.killpg) -> None:
 
 
 def run_supervisor_main(settings, shutdown: threading.Event, *, run_id: str | None = None) -> None:
-    """부모: 2단계 시그널 핸들러 설치 후 supervisor 루프."""
     log.info("runtime %s", json.dumps(runtime_report.runtime_facts()))
     child_holder = {"proc": None, "count": 0}
 
@@ -475,9 +458,7 @@ def _flush_streams() -> None:
 
 
 def _hard_exit(code: int, *, flush_fn=_flush_streams, exit_fn=os._exit) -> None:
-    """`--once` 자식을 **인터프리터 finalize 없이** 끝낸다.
-
-    P4-C7 실측(2026-09-19): 무진행 90초로 다운로드를 끊은 자식이 job 을 재큐까지 끝내
+    """P4-C7 실측(2026-09-19): 무진행 90초로 다운로드를 끊은 자식이 job 을 재큐까지 끝내
     놓고 죽지 않았다. 메인 스레드가 `Py_FinalizeEx → wait_for_thread_shutdown →
     threading._shutdown() → Thread.join()` 에서 영구 대기였다 — `_run_watched` 가 버린
     다운로드는 **파이썬 스레드로는 daemon** 이지만 `hf_xet` 이 남긴 네이티브 스레드
@@ -507,5 +488,5 @@ def main() -> None:  # pragma: no cover — 실모델 + 시그널 배선 (로컬
     run_supervisor_main(settings, shutdown, run_id=run_id)
 
 
-if __name__ == "__main__":  # pragma: no cover
+if __name__ == "__main__":
     main()

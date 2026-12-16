@@ -1,9 +1,3 @@
-"""process_meeting 결과 영속화와 실패 마킹.
-
-`persist_process_meeting`이 이 패키지에서 가장 큰 함수다 — utterance·meeting_cluster·
-voiceprint를 한 트랜잭션에 쓰고, job 가드와 meeting 가드를 둘 다 적용한다.
-"""
-
 from psycopg.types.json import Jsonb
 
 from .core import _Abort, _vec
@@ -55,7 +49,6 @@ def persist_process_meeting(
         raise ValueError("output_language is required when enqueuing follow-up jobs")
     try:
         with conn.transaction():
-            # (1) job ownership
             owned = conn.execute(
                 "SELECT 1 FROM job WHERE id=%s AND locked_by=%s AND status='running' FOR UPDATE",
                 (job_id, worker_id),
@@ -63,7 +56,6 @@ def persist_process_meeting(
             if owned is None:
                 raise _Abort
 
-            # (2) meeting guard
             cur = conn.execute(
                 """
                 UPDATE meeting SET status='done', error=NULL,
@@ -108,8 +100,6 @@ def persist_process_meeting(
                 suggested = c.get("suggested_speaker_id")
                 similarity = c.get("suggested_similarity")
                 if bound is not None or centroid is None or embedding_model is None:
-                    # Bound outright, or not comparable at all — either way nothing is
-                    # minted here, and a binding leaves no near-miss to record.
                     conn.execute(
                         """
                         INSERT INTO meeting_cluster(meeting_id, diar_label, centroid,

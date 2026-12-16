@@ -1,9 +1,3 @@
-"""claim한 job 1건을 handler에 넘기고, 예외를 outcome으로 번역한다.
-
-이 파일이 아는 것은 세 가지뿐이다 — shutdown이 걸렸는가, payload가 계약에 맞는가,
-예외가 TRANSIENT인가. job type별 분기는 전부 `jobs.HANDLERS`가 답한다.
-"""
-
 import logging
 import threading
 
@@ -78,7 +72,6 @@ def handle_job(
     build_live_source=None,
     live_max_minutes=240.0,
 ) -> str:
-    """주입물을 kwarg로 받는 입구. 테스트는 필요한 빌더만 채워 부른다."""
     ctx = JobContext(
         storage=storage,
         worker_id=worker_id,
@@ -120,7 +113,7 @@ def run_once(
     llm_server=None,
     shutdown_event=None,
 ) -> str | None:
-    """claim → 처리. 큐가 비어 있으면 None."""
+    """큐가 비어 있으면 None."""
     job = db.claim(conn, worker_id)
     if job is None:
         return None
@@ -160,9 +153,7 @@ def context_from_settings(
     shutdown_event: threading.Event | None = None,
     register_abort=None,
 ) -> JobContext:
-    """settings + (payload, settings)를 받는 빌더들 → 인자 없는 빌더로 감싼 JobContext.
-
-    빌더를 여기서 부르지 않고 lambda로 미루는 게 요점이다 — handler가 자기에게 필요한
+    """빌더를 여기서 부르지 않고 lambda로 미루는 게 요점이다 — handler가 자기에게 필요한
     것 하나만 실제로 호출한다.
     """
     payload = job["payload"]
@@ -213,7 +204,6 @@ def dispatch_claimed_job(
     build_live_models_fn=None,
     build_live_source_fn=None,
 ) -> str:
-    """claim된 job 1건: heartbeat 진입 → 지연 빌더를 묶은 JobContext로 실행."""
     ctx = context_from_settings(
         job,
         storage,

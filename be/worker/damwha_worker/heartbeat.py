@@ -7,9 +7,7 @@ log = logging.getLogger("damwha_worker")
 
 
 class Heartbeat:
-    """job 소유권을 주기적으로 갱신한다.
-
-    beat가 0행을 갱신하면 소유권을 잃은 것이다 — 운영자 취소(BE가 job을 failed로)
+    """beat가 0행을 갱신하면 소유권을 잃은 것이다 — 운영자 취소(BE가 job을 failed로)
     또는 reaper의 회수. 그때 `set_on_lost`로 걸어 둔 훅을 정확히 한 번 부르고
     beat를 멈춘다. 워커는 이 훅으로 자신이 띄운 LLM 서버를 내려, 취소 즉시
     메모리를 돌려주고 진행 중 HTTP 요청을 실패시킨다(결과는 소유권 가드에 막혀
@@ -68,7 +66,7 @@ class Heartbeat:
                 try:
                     if db.heartbeat(conn, self._job_id, self._worker_id) == 0:
                         self._fire_lost()
-                        break  # 더 갱신할 소유권이 없다
+                        break
                 except Exception:  # noqa: BLE001 — a transient beat failure must not kill the heartbeat thread
                     log.warning(
                         "heartbeat failed for job %s (reconnect next interval)",

@@ -1,5 +1,3 @@
-"""검색 색인(index_meeting) 결과 영속화."""
-
 from psycopg.types.json import Jsonb
 
 from .core import _Abort, _vec
@@ -10,7 +8,6 @@ def persist_index_meeting(
 ) -> str:
     try:
         with conn.transaction():
-            # (1) job ownership guard
             owned = conn.execute(
                 "SELECT 1 FROM job WHERE id=%s AND locked_by=%s AND status='running' FOR UPDATE",
                 (job_id, worker_id),
@@ -37,7 +34,6 @@ def persist_index_meeting(
                     ),
                 )
                 return "discarded"
-            # upsert embeddings (UNIQUE utterance_id, model)
             for e in embeddings:
                 conn.execute(
                     """

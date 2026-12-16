@@ -186,7 +186,6 @@ def _open_readiness_connection(settings):
 
 
 def _parse_stamp(value):
-    """`model_readiness`의 고정 정밀도 UTC 문자열 → datetime. 알아볼 수 없으면 None."""
     if not isinstance(value, str):
         return None
     try:

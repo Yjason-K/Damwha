@@ -1,7 +1,5 @@
-"""LLM 서버 진입 모듈 — `python -m damwha_worker.llm_entry --run-id=<uuid> --model … …` (스펙 §6.2).
-
-`--once` 자식(`llm_server.managed_llm_server`)이 이 모듈로 `mlx_lm.server`를 띄운다. 콘솔 스크립트
-`mlx_lm.server`를 직접 부르지 않는 이유가 둘이다.
+"""`--once` 자식(`llm_server.managed_llm_server`)이 이 모듈로 `mlx_lm.server`를 띄운다.
+콘솔 스크립트 `mlx_lm.server`를 직접 부르지 않는 이유가 둘이다.
 
 - 셔뱅을 타면 옛 경로가 남아 있을 때 죽지 않고 조용히 다른 런타임을 실행한다 (Phase 0 R-6).
 - `python -m mlx_lm.server`는 upstream CLI라 `--run-id`를 주면 모르는 인자로 죽고, 안 주면

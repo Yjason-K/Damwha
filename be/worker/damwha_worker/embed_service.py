@@ -1,4 +1,4 @@
-"""쿼리 임베딩 전용 로컬 서비스. API가 localhost로만 호출. ML은 src/ 밖 유지.
+"""검색 쿼리 임베딩 전용 로컬 서비스.
 
 진입: `python -m damwha_worker.embed_service [--run-id=<uuid>]` (스펙 §6.2) 또는 `damwha-embed`
 콘솔 스크립트(`uv tool install` 경로 — 걷어낸 셀프호스팅 배포가 쓰던 진입점, `pyproject.toml`
@@ -30,7 +30,7 @@ EMBED_WRITER = "embed"
 
 app = FastAPI()
 _lock = threading.Lock()
-_loaded = None  # (settings, embedder) — _service()가 채운다
+_loaded = None
 # main()이 settings.embed_service_host로 채운다. 미들웨어가 설정 전체(DATABASE_URL 필수)를
 # 읽지 않게 값만 둔다. None이면 loopback만 받는다.
 _bind_host: str | None = None
@@ -49,7 +49,6 @@ async def _refuse_browsers(request, call_next):
 
 
 def _service():
-    """설정과 임베더를 처음 부를 때 한 번만 만든다. `(settings, embedder)`를 돌려준다."""
     global _loaded
     if _loaded is None:
         with _lock:  # 엔드포인트는 스레드풀에서 돈다 — 모델을 두 번 올리지 않는다

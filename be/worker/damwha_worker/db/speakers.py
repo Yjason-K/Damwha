@@ -1,5 +1,3 @@
-"""화자 등록(enroll_speaker) 결과 영속화와 실패 마킹."""
-
 from psycopg.types.json import Jsonb
 
 from .core import _Abort, _vec

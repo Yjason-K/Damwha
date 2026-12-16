@@ -1,6 +1,4 @@
-"""스트리밍 헤더 WAV writer — 녹음 중에는 길이 미정, 닫을 때만 실제 크기.
-
-표준 wave 모듈은 close()에서만 헤더를 쓴다. 자식이 죽으면 길이 0짜리 헤더가 남고,
+"""표준 wave 모듈은 close()에서만 헤더를 쓴다. 자식이 죽으면 길이 0짜리 헤더가 남고,
 ffmpeg는 data 크기가 실제보다 작은 헤더를 만나면 그 길이로 잘라 읽는다(실측: PCM 7초·
 헤더 5초 → 5초). 반대로 0xFFFFFFFF(ffmpeg가 seek 불가 출력에 쓰는 관례)면 EOF까지
 읽는다. 그래서 열 때 두 크기 필드를 0xFFFFFFFF로 두고 close()에서만 고친다 — 어느
@@ -17,7 +15,7 @@ import threading
 
 SR = 16000
 CHANNELS = 1
-SAMPLE_WIDTH = 2  # int16
+SAMPLE_WIDTH = 2
 HEADER_LEN = 44
 STREAMING_SIZE = 0xFFFFFFFF
 
@@ -105,9 +103,7 @@ def repair_streaming_header(path: str) -> bool:
 
 
 class WriterThread(threading.Thread):
-    """큐의 프레임을 디스크로 옮기는 전용 스레드. None을 받으면 끝난다(파일은 안 닫는다).
-
-    미리보기 파이프라인(whisper·DB)과 다른 스레드에 두는 이유: 추론이 멈춰도 파일 쓰기는
+    """미리보기 파이프라인(whisper·DB)과 다른 스레드에 두는 이유: 추론이 멈춰도 파일 쓰기는
     디스크 속도로만 진행돼야 "녹음은 잃지 않는다"가 성립한다 (설계 §2.9).
 
     죽은 이유는 error에 남긴다 — live_session의 Capture.error와 짝이다. 예외를 삼키면

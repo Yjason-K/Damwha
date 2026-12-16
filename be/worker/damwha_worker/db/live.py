@@ -1,6 +1,4 @@
-"""라이브 세션 — 입력 경계 조회, 미리보기 utterance, 봉인 후 마무리.
-
-`committed_bytes`/`sealed_bytes`를 읽고 쓰는 유일한 파이썬 쪽 자리다. 파일 길이는
+"""`committed_bytes`/`sealed_bytes`를 읽고 쓰는 유일한 파이썬 쪽 자리다. 파일 길이는
 어떤 경로에서도 권위가 아니다.
 """
 
@@ -32,14 +30,9 @@ def fail_live_preview(conn, job_id: str, worker_id: str, error: dict) -> bool:
     return cur.rowcount > 0
 
 
-# ── 라이브 세션 (설계 §4·§5) ─────────────────────────────────────────────
-
-
 @dataclass(frozen=True)
 class LiveInputState:
-    """이 세션의 입력 경계 스냅샷. 읽기 스레드에 통째로 교체해 건네므로 불변이다.
-
-    signal: 'stop' = API가 봉인을 끝냈다. 'lost' = 소유권 상실(cancel·reaper). None = 계속.
+    """signal: 'stop' = API가 봉인을 끝냈다. 'lost' = 소유권 상실(cancel·reaper). None = 계속.
     committed_bytes: fdatasync 뒤 DB에 커밋된 연속 prefix. 읽기 상한이다 (설계 §3.5).
     sealed_bytes: 그 prefix가 최종 길이로 확정됐다는 표시. EOF의 유일한 근거다.
     """
@@ -114,9 +107,7 @@ def finalize_live_session(
     duration_ms: int,
     process_payload: dict,
 ) -> str:
-    """녹음 종료: 회의를 uploaded로 바꾸고 payload의 v5 process_meeting을 그대로 큐잉한다.
-
-    잠금 순서는 persist와 같은 job → meeting. API의 stop도 같은 순서라 교차하지 않는다.
+    """잠금 순서는 persist와 같은 job → meeting. API의 stop도 같은 순서라 교차하지 않는다.
     라이브 발화는 여기서 지우지 않는다 — 최종 패스가 도는 1~2분 동안 미리보기로 남아야 한다.
 
     워커가 마무리할 자격은 소유권(running + locked_by)만으로는 부족하다. **봉인된 세션**,

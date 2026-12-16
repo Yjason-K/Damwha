@@ -1,6 +1,4 @@
-"""실모델·실클라이언트 조립. 워커 자식 프로세스가 쓰는 유일한 구현이다.
-
-torch/pyannote/mlx는 import만으로 수 초에서 수십 초가
+"""torch/pyannote/mlx는 import만으로 수 초에서 수십 초가
 걸리는데, dispatch가 이 함수들을 job type에 따라 하나만 부르므로 index_meeting job은
 STT 스택을 아예 건드리지 않는다. 모듈 최상단으로 올리면 그 절약이 사라진다.
 

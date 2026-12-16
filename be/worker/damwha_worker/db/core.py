@@ -1,6 +1,4 @@
-"""연결과 모듈 공용 원시 요소.
-
-`_Abort`는 트랜잭션 취소용 제어 흐름 예외다 — 소유권 가드가 0행을 돌려주면 이걸 던져
+"""`_Abort`는 트랜잭션 취소용 제어 흐름 예외다 — 소유권 가드가 0행을 돌려주면 이걸 던져
 `with conn.transaction()` 블록을 롤백시키고, 바깥에서 잡아 outcome으로 번역한다. 예외를
 쓰는 이유는 psycopg의 트랜잭션 컨텍스트가 정상 반환을 곧 커밋으로 보기 때문이다.
 
@@ -22,8 +20,6 @@ def connect(url: str, **kwargs) -> psycopg.Connection:
     return psycopg.connect(url, row_factory=dict_row, autocommit=True, **kwargs)
 
 
-# ── 공유 행 스위치 ─────────────────────────────────────────────────────
-
 SHARED_STATE_ENV = "DAMWHA_SHARED_STATE"
 
 
@@ -43,9 +39,7 @@ WORKER_CAPABILITIES_KEY = "worker_capabilities"
 
 
 def upsert_worker_capabilities(conn, value: dict) -> None:
-    """워커가 관측한 자기 머신 스펙을 API가 읽을 자리에 남긴다 (capabilities.py 참고).
-
-    job 테이블 계약과 달리 단방향이라 소유권 가드가 없다 — 워커가 하나뿐인 배포에서는
+    """job 테이블 계약과 달리 단방향이라 소유권 가드가 없다 — 워커가 하나뿐인 배포에서는
     last-writer-wins가 곧 정답이고, 여러 대라면 마지막에 뜬 워커의 스펙이 실린다.
     외부 DB 모드(`DAMWHA_SHARED_STATE=off`)에서는 쓰지 않는다 — 앱이 소유하지 않은 DB다.
     """
@@ -60,8 +54,6 @@ def upsert_worker_capabilities(conn, value: dict) -> None:
     )
 
 
-# ── model_readiness (스펙 §6.9) ────────────────────────────────────────
-
 MODEL_READINESS_KEY = "model_readiness"
 _READINESS_STATES = frozenset({"downloading", "ready", "failed"})
 
@@ -74,9 +66,7 @@ _last_stamp: datetime | None = None
 
 
 def readiness_now() -> str:
-    """`model_readiness`가 쓰는, 이 프로세스 안에서 **순증가**하는 UTC 시각 문자열.
-
-    `models/downloads.py`가 항목의 `started_at`을 이 함수로 찍는다 — merge가 찍는 `updated_at`과
+    """`models/downloads.py`가 항목의 `started_at`을 이 함수로 찍는다 — merge가 찍는 `updated_at`과
     같은 형식·같은 순서 보장을 쓰기 위해서다. 그래서 모듈 밖에서도 부르는 공개 이름이다 (R-9c-d).
 
     벽시계가 같은 마이크로초를 두 번 주거나(연속 쓰기) 뒤로 가도(NTP) 한 프로세스의 쓰기가 서로를
@@ -120,9 +110,7 @@ WHERE COALESCE(app_setting.value->'entries'->%(entry_key)s->>'updated_at', '') <
 
 
 def merge_model_readiness(conn, key: str, entry: dict, writer: str) -> None:
-    """`model_readiness.entries[key]`를 원자적으로 갈아 끼운다.
-
-    이 key에 더 새(또는 같은 시각의) 값이 이미 있으면 아무것도 안 한다.
+    """이 key에 더 새(또는 같은 시각의) 값이 이미 있으면 아무것도 안 한다.
 
     `updated_at`과 `writer`는 **이 함수가** 찍는다 — 호출자가 준 값은 버린다. 호출자에게 맡기면
     비교 기준이 호출자마다 달라지고, 빠뜨리면 빈 문자열이 되어 어떤 옛 값도 덮어쓴다. 찍은 시각
@@ -174,15 +162,11 @@ def read_model_readiness(conn) -> dict:
     }
 
 
-# ── model_inventory (모델 다운로드 관리 스펙 §4.2) ─────────────────────
-
 MODEL_INVENTORY_KEY = "model_inventory"
 
 
 def write_model_inventory(conn, value: dict) -> None:
-    """캐시 스캔 스냅샷으로 행 전체를 덮어쓴다.
-
-    writer는 worker 부모의 inventory 스레드 **하나**다(embed·`llm_entry`는 쓰지 않는다). 그래서
+    """writer는 worker 부모의 inventory 스레드 **하나**다(embed·`llm_entry`는 쓰지 않는다). 그래서
     merge가 필요 없고 `worker_capabilities`와 같은 덮어쓰기다. 외부 DB 모드
     (`DAMWHA_SHARED_STATE=off`)에서는 쓰지 않는다.
     """

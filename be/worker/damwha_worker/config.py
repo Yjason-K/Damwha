@@ -110,7 +110,6 @@ class Settings(BaseSettings):
     # 첫 실행은 HF 다운로드를 포함한다 — 27B는 수십 GB라 넉넉히 잡는다.
     lens_llm_server_start_timeout_seconds: float = 600.0
     lens_llm_server_stop_timeout_seconds: float = 20.0
-    # HF 상한 (스펙 §6.6-b). 근거는 이 파일 머리의 상수 주석에 있다.
     hf_etag_timeout_seconds: int = HF_ETAG_TIMEOUT_SECONDS
     hf_download_timeout_seconds: int = HF_DOWNLOAD_TIMEOUT_SECONDS
     hf_request_timeout_seconds: int = HF_REQUEST_TIMEOUT_SECONDS

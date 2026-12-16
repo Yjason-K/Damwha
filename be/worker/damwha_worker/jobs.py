@@ -1,6 +1,4 @@
-"""job type 하나당 실행·실패·shutdown 정책을 한 자리에 묶는다.
-
-예전에는 `handle_job` 한 함수에 if 체인이 두 개 있었다 — 위쪽은 실행, 아래쪽은 실패
+"""예전에는 `handle_job` 한 함수에 if 체인이 두 개 있었다 — 위쪽은 실행, 아래쪽은 실패
 처리. type을 하나 더하면 50줄 떨어진 두 곳을 같이 고쳐야 했고, "live_session은 왜
 재시도가 없나" 같은 질문에 답하려면 190줄을 통째로 읽어야 했다. 지금은 type 하나가
 `JobHandler` 하나고, run/on_failure/on_shutdown 세 메서드가 그 type의 계약 전부다.
@@ -37,20 +35,12 @@ WORKER_SHUTDOWN = "worker_shutdown"
 
 
 def no_llm_server(_model):
-    """LLM 서버를 워커가 관리하지 않을 때의 기본값 — 아무것도 띄우지 않는다."""
     return nullcontext()
-
-
-# --------------------------------------------------------------------------- #
-# 주입물
-# --------------------------------------------------------------------------- #
 
 
 @dataclass(frozen=True)
 class JobContext:
-    """job 1건을 처리하는 데 필요한 주입물 전부.
-
-    모델과 LLM 클라이언트는 값이 아니라 *빌더*로 받는다. 실제 빌드는 handler가 하므로
+    """모델과 LLM 클라이언트는 값이 아니라 *빌더*로 받는다. 실제 빌드는 handler가 하므로
     claim한 job이 실제로 쓰는 것 하나만 만들어진다 — index_meeting job이 torch를
     import하며 수십 초를 쓰지 않는 이유다. 테스트는 필요한 빌더만 채우고 나머지는
     None으로 둔다.
@@ -68,7 +58,6 @@ class JobContext:
     #: 라이브 오디오 소스를 만든다. state_box["state"]는 세션이 갱신하는 입력 상태이고
     #: 소스가 읽는다.
     build_live_source: Callable[[LiveSessionPayload, Storage, dict], object] | None = None
-    #: 모델 이름을 받아 LLM 서버를 띄우는 컨텍스트 매니저
     llm_server: Callable[[str], object] = no_llm_server
 
     search_embedding: tuple = (None, None)
@@ -77,28 +66,17 @@ class JobContext:
     summary_llm_model: str | None = None
     #: 모델 받기가 게이트 모델(화자 분리)을 받을 때 쓴다 — 앱 밖(터미널 worker)에서만 값이 있다
     hf_token: str | None = None
-    #: 앱에 실린 화자 분리 모델 폴더 (스펙 2026-09-30 §3.3)
     diarization_model_dir: str | None = None
     meeting_timezone: str = "Asia/Seoul"
     live_max_minutes: float = 240.0
 
     shutdown_event: threading.Event | None = None
-    #: heartbeat가 소유권 상실(운영자 취소/reaper)을 감지했을 때 부를 훅을 걸고 떼는 자리
     register_abort: Callable | None = None
-
-
-# --------------------------------------------------------------------------- #
-# 소유권 상실 훅
-# --------------------------------------------------------------------------- #
 
 
 @contextmanager
 def abort_hook(register_abort, on_lost):
-    """heartbeat가 소유권 상실(운영자 취소/reaper)을 감지했을 때 부를 훅을 본문 동안 건다.
-
-    본문이 끝나면 훅을 해제해 정상 완료 직후 beat 경합을 막는다. on_lost가 None이면
-    걸 게 없다.
-    """
+    """본문이 끝나면 훅을 해제해 정상 완료 직후 beat 경합을 막는다."""
     if register_abort is None or on_lost is None:
         yield
         return
@@ -126,19 +104,10 @@ def shutdown_abort_hook(register_abort, shutdown_event):
     return abort_hook(register_abort, shutdown_event.set if shutdown_event is not None else None)
 
 
-# --------------------------------------------------------------------------- #
-# handler 계약
-# --------------------------------------------------------------------------- #
-
-
 class JobHandler:
-    """job type 하나의 계약. 서브클래스는 run()과, 기본과 다른 정책만 덮어쓴다."""
-
-    #: job.type 컬럼 값
     type: str = ""
 
     def run(self, conn, job: dict, payload, ctx: JobContext) -> str:
-        """job을 실제로 처리하고 outcome 문자열을 돌려준다."""
         raise NotImplementedError
 
     def on_failure(self, conn, job: dict, ctx: JobContext, error: dict, *, retry: bool) -> str:
@@ -159,15 +128,9 @@ class JobHandler:
 
 
 def _requeue_or(conn, job, ctx, error, *, retry: bool, close) -> str:
-    """`retry`면 반납하고(마지막 오류를 남긴다), 아니면 `close`가 정한 방식으로 닫는다."""
     if retry:
         return "requeued" if db.requeue(conn, job["id"], ctx.worker_id, error) else "lost"
     return close()
-
-
-# --------------------------------------------------------------------------- #
-# handler 구현
-# --------------------------------------------------------------------------- #
 
 
 class ProcessMeetingHandler(JobHandler):
@@ -371,8 +334,6 @@ class LiveSessionHandler(JobHandler):
 
 
 class DownloadModelHandler(JobHandler):
-    """모델 미리 받기 (모델 다운로드 관리 스펙 §7.1·§7.2·§7.4)."""
-
     type = "download_model"
 
     def run(self, conn, job, payload, ctx):
@@ -403,11 +364,10 @@ class DownloadModelHandler(JobHandler):
 
 class DeleteModelHandler(JobHandler):
     """전사·요약 모델 삭제 (스펙 §7.3). `on_failure`를 덮어쓰지 않는다 — 기본 정책 그대로
-    TRANSIENT 실패는 재시도된다(D2 최종 리뷰. 이전 docstring은 "재시도 없음"이라 적었지만
-    틀렸다). 삭제는 멱등이다: 실패한 디렉터리 삭제는 다시 지우면 그만이고, 재시도마다
-    `model_job_refs`를 다시 검사하므로 안전하다. API가 이 job을 `max_attempts=1`로 넣어
-    지금은 실질적으로 재시도가 거의 안 일어나지만, 그건 job 설정이지 이 handler의 계약이
-    아니다 — max_attempts가 바뀌면 이 경로가 실제로 쓰인다."""
+    TRANSIENT 실패는 재시도된다. 삭제는 멱등이다: 실패한 디렉터리 삭제는 다시 지우면
+    그만이고, 재시도마다 `model_job_refs`를 다시 검사하므로 안전하다. API가 이 job을
+    `max_attempts=1`로 넣어 지금은 실질적으로 재시도가 거의 안 일어나지만, 그건 job
+    설정이지 이 handler의 계약이 아니다 — max_attempts가 바뀌면 이 경로가 실제로 쓰인다."""
 
     type = "delete_model"
 
@@ -429,9 +389,7 @@ def _repo_of(job) -> str | None:
 
 
 def is_browser_live(job: dict) -> bool:
-    """이 job이 브라우저가 캡처하는 라이브 세션인가.
-
-    payload의 source로 가르는 이유는 소유권이다. browser 세션의 오디오는 브라우저가 API로
+    """payload의 source로 가르는 이유는 소유권이다. browser 세션의 오디오는 브라우저가 API로
     보내고 API가 파일에 쓰므로, 워커 장애는 미리보기만 끝낼 수 있다 (설계 §4.1). mic 세션은
     반대로 워커가 캡처자라 워커를 잃으면 그 녹음도 없다 — 기존 거절 정책대로 회의까지 닫는다.
     """
@@ -439,11 +397,7 @@ def is_browser_live(job: dict) -> bool:
 
 
 def default_live_source(payload, storage, state_box):
-    """payload의 source로 구현체를 고른다.
-
-    'browser'가 유일하게 동작하는 경로다 — API가 쓰는 파일을 따라 읽는다.
-
-    'mic'은 계약에 자리만 남아 있고 **여기서 즉시 거절한다.** 캡처를 브라우저로 옮긴 뒤로
+    """'mic'은 계약에 자리만 남아 있고 **여기서 즉시 거절한다.** 캡처를 브라우저로 옮긴 뒤로
     mic 세션은 조용히 틀린 결과를 만든다: API는 브라우저가 보낸 바이트를 파일에 쓰고 워커는
     이 Mac의 마이크를 전사하므로 정본과 미리보기가 서로 다른 소리가 되고, MicSource는
     봉인 경계를 보지 않으므로 stop 뒤에도 max_minutes(4시간)까지 돈다 — 그동안
@@ -468,10 +422,6 @@ def default_live_source(payload, storage, state_box):
         stage="capture",
     )
 
-
-# --------------------------------------------------------------------------- #
-# 레지스트리
-# --------------------------------------------------------------------------- #
 
 HANDLERS: dict[str, JobHandler] = {
     handler.type: handler

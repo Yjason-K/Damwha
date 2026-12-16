@@ -1,6 +1,4 @@
-"""오디오 프레임 소스 — 마이크(sounddevice)와 파일(테스트·smoke).
-
-프레임은 16 kHz 모노 int16 LE 512샘플(32 ms) = 1024바이트의 `bytes`다. numpy를 쓰지
+"""프레임은 16 kHz 모노 int16 LE 512샘플(32 ms) = 1024바이트의 `bytes`다. numpy를 쓰지
 않는 이유는 결정적 테스트가 models extra 없이 돌아야 하기 때문이고, 512샘플인 이유는
 silero VADIterator가 16 kHz에서 그 크기만 받기 때문이다. `AudioSource`는 시스템 오디오
 구현체를 나중에 붙일 자리다 (설계 §2.1).
@@ -21,7 +19,7 @@ log = logging.getLogger("damwha_worker")
 SR = 16000
 FRAME_SAMPLES = 512
 FRAME_BYTES = FRAME_SAMPLES * 2
-FRAME_MS = FRAME_SAMPLES * 1000 // SR  # 32
+FRAME_MS = FRAME_SAMPLES * 1000 // SR
 
 
 class AudioSource(Protocol):
@@ -38,8 +36,6 @@ class AudioSource(Protocol):
 
 
 class FileSource:
-    """WAV 파일을 프레임으로 흘린다. realtime=True면 프레임당 32 ms 대기(smoke용)."""
-
     def __init__(self, path: str, *, realtime: bool = False, sleep=time.sleep) -> None:
         self._path = path
         self._realtime = realtime
@@ -81,9 +77,7 @@ def _import_sounddevice():
 
 
 class MicSource:
-    """기본 입력 장치를 연다. 콜백은 큐에 넣기만 하고, frames()가 그 큐를 비운다.
-
-    `payload.source`가 "browser"면 워커는 이걸 쓰지 않는다 — __main__.py의
+    """`payload.source`가 "browser"면 워커는 이걸 쓰지 않는다 — __main__.py의
     `default_live_source`가 그 경우 TailSource를 고른다. MicSource는 시스템 오디오
     구현체가 들어올 자리의 참조 구현으로 남아 있다: AudioSource 프로토콜이 TailSource
     말고 다른 구현도 지탱한다는 증거이자, 그 구현이 실제로 존재하는 유일한 자리다. 지우지

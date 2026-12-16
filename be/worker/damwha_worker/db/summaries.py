@@ -1,5 +1,3 @@
-"""회의 요약(summarize_meeting) 행의 running/영속/실패 전이."""
-
 from psycopg.types.json import Jsonb
 
 from .core import _Abort
@@ -62,9 +60,7 @@ def persist_summary(
     segments: list,
     suggested_tags: list | None = None,
 ) -> str:
-    """검증이 끝난 요약으로 기존 행을 덮어쓴다 — 통째 교체라 머지 로직이 없다.
-
-    UPSERT가 아니라 평범한 UPDATE다. 행은 잡을 큐잉한 트랜잭션에서 이미
+    """UPSERT가 아니라 평범한 UPDATE다. 행은 잡을 큐잉한 트랜잭션에서 이미
     queued로 만들어져 있으므로 INSERT 경로가 필요 없다.
     """
     try:
@@ -99,8 +95,7 @@ def persist_summary(
                     (stale, meeting_id, processing_version),
                 )
                 return "discarded"
-            # 요약 행은 큐잉 시점에 이미 만들어져 있다(queued). 여기서는 결과만
-            # 덮어쓴다 — 읽기 전용이라 머지할 사람 손댄 값이 없다.
+            # 결과만 덮어쓴다 — 읽기 전용이라 머지할 사람 손댄 값이 없다.
             conn.execute(
                 """
                 UPDATE meeting_summary

@@ -1,6 +1,4 @@
-"""job 테이블 생애주기 — claim, 진행 보고, 반납, 수확.
-
-도메인 테이블은 건드리지 않는다. 예외는 `mark_processing` 하나로, claim 직후 회의를
+"""도메인 테이블은 건드리지 않는다. 예외는 `mark_processing` 하나로, claim 직후 회의를
 processing으로 넘기는 같은 전이의 반쪽이라 여기 있다.
 """
 
@@ -8,7 +6,7 @@ from psycopg.types.json import Jsonb
 
 
 def claim(conn, worker_id: str) -> dict | None:
-    """queued job 하나를 잠근다. live_session은 사람이 회의 중이라 밀린 job보다 먼저 집는다
+    """live_session은 사람이 회의 중이라 밀린 job보다 먼저 집는다
     (API의 JobsRepository.claim과 같은 정렬)."""
     return conn.execute(
         """
@@ -29,9 +27,7 @@ def claim(conn, worker_id: str) -> dict | None:
 def mark_processing(
     conn, meeting_id: str, job_id: str, processing_version: int, worker_id: str
 ) -> int:
-    """회의를 `processing`으로 올린다. meeting 가드 **와** job 가드를 함께 건다.
-
-    job 가드가 없던 동안 취소와 경합했다: 취소는 job.status 와 meeting.status 만 바꾸고
+    """job 가드가 없던 동안 취소와 경합했다: 취소는 job.status 와 meeting.status 만 바꾸고
     `current_job_id`·`processing_version` 은 그대로 두므로 meeting 가드를 그냥 통과했고,
     그러면 이 UPDATE 가 `markCancelled` 가 쓴 `failed` 를 `processing` 으로 되돌렸다.
     그 뒤 회의는 **도달 불가**가 된다 — 취소는 409(진행 중인 job 이 없다), 재처리도
@@ -228,9 +224,7 @@ def reap_stale(conn, stale_minutes: float) -> tuple[int, int]:
 
 
 def reap_own_orphans(conn, worker_id: str) -> tuple[int, int]:
-    """자기 신분으로 잠긴 `running` 행을 **시간을 기다리지 않고** 되돌린다.
-
-    부르는 쪽이 "지금 내 `--once` 자식은 하나도 살아 있지 않다"를 보장할 때만 옳다.
+    """부르는 쪽이 "지금 내 `--once` 자식은 하나도 살아 있지 않다"를 보장할 때만 옳다.
     supervisor는 자식을 한 번에 하나만 띄우고 `_wait_child`로 회수하므로 그 자리가 셋이다 —
     기동 직후, 자식을 거둔 직후, DB 재접속 직후. 그 순간 내 신분으로 잠긴 행은 전부 고아다.
 
@@ -269,7 +263,6 @@ def fail_job(conn, job_id: str, worker_id: str, error: dict) -> bool:
 
 
 def peek_queued(conn) -> bool:
-    """큐에 처리 대기 job이 있는지 읽기 전용 확인. 어떤 행도 claim하지 않는다."""
     # 백오프 중인 job은 빼고 본다 (#104 WK-10). 빼지 않으면 백오프 한 번(최대 15분) 동안 poll마다
     # `--once` 자식이 통째로 떴다가 claim할 게 없어 exit 3으로 끝났다. claim이 같은 조건을 여전히
     # 강제하므로 여기서 걸러도 놓치는 job은 없다.
@@ -283,5 +276,4 @@ def peek_queued(conn) -> bool:
 
 
 def db_now(conn):
-    """DB 시계의 지금. supervisor가 자식을 띄우기 직전에 읽어 크래시 귀속의 기준으로 쓴다."""
     return conn.execute("SELECT now() AS t").fetchone()["t"]
