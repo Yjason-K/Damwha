@@ -51,7 +51,7 @@ def run_single_job(
     자식은 재접속하지 않는다(spec §8) — connect 실패·미포착 예외는 전파해
     nonzero로 exit하고, 부모가 backoff/reaper로 복구한다.
     """
-    conn = connect_fn()  # 실패 시 예외 전파 → nonzero exit → 부모 backoff (자식 재접속 없음)
+    conn = connect_fn()
     try:
         job = db.claim(conn, settings.worker_id)
         if job is None:

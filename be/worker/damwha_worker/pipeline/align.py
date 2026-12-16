@@ -151,7 +151,7 @@ def _absorb_fragments(
             if len(run_words) > FRAGMENT_MAX_WORDS and end - start >= FRAGMENT_MIN_MS:
                 continue
             # 이웃 화자 → (조각과 맞닿은 세그먼트, 조각과의 시간 간격). 앞 run은 끝 단어,
-            # 뒤 run은 첫 단어 기준. 앞뒤가 같은 화자면 앞을 쓴다(동점도 앞 화자 우선).
+            # 뒤 run은 첫 단어 기준. 앞뒤가 같은 화자면 앞을 쓴다.
             neighbors: dict[str, tuple[DiarSegment, int]] = {}
             if k > 0:
                 w, seg = assignment[runs[k - 1][1][-1]]

@@ -32,7 +32,6 @@ Device = Literal["cpu", "gpu"]
 
 # 요약·렌즈 출력 언어 (다국어 스펙 §5). transcript = 녹취 언어 따름 —
 # 옛 버전 job은 이 값으로 읽는다.
-# 값의 진실원은 @damwha/contracts의 SUMMARY_LANGUAGES.
 SummaryLanguage = Literal["transcript", "ko", "en"]
 
 

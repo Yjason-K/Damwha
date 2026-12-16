@@ -33,7 +33,6 @@ def run_job(conn, job: dict, ctx: JobContext) -> str:
         if ctx.shutdown_event is not None and ctx.shutdown_event.is_set():
             # claim과 dispatch 사이에 시그널 — 모델 빌드 전에 반납
             raise ShutdownRequested("shutdown requested before dispatch")
-        # 등록되지 않은 type이면 여기서 ValueError가 난다 (contracts.parse_payload).
         payload = parse_payload(job["type"], job["payload"])
         return handler.run(conn, job, payload, ctx)
     except ShutdownRequested:

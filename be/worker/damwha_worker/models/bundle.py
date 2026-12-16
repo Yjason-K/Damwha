@@ -5,7 +5,7 @@ desktop이 `DIARIZATION_MODEL_DIR`로
 적재(`pyannote_diar`)·inventory·다운로드 job이 **이 한 함수**로 "번들이 쓸 만한가"를 가른다 —
 셋이 따로 판정하면 카드는 "받음"인데 적재는 실패하는 식으로 갈린다.
 
-worker 부모(inventory 스레드)가 import한다 — 표준 라이브러리만 쓴다(`specs`도 그렇다).
+worker 부모(inventory 스레드)가 import한다.
 실행 시 해시는 재지 않는다. 무결성은 빌드(`build-models.sh`)·`check-bundle`·`.app` 서명 봉인이
 맡는다(§4.5).
 """
