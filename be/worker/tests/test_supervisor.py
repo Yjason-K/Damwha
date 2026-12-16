@@ -728,7 +728,10 @@ def test_supervisor_falls_back_to_plain_reclaim_when_crash_reclaim_fails(
 
 def test_run_single_job_propagates_a_connect_failure(pg_url, tmp_path):
     # 자식은 재접속하지 않는다 — 예외가 나가 nonzero로 끝나야 부모가 backoff한다.
+    calls = []
+
     def connect():
+        calls.append(1)
         raise OSError("db down")
 
     with pytest.raises(OSError, match="db down"):
@@ -741,6 +744,7 @@ def test_run_single_job_propagates_a_connect_failure(pg_url, tmp_path):
             build_embedder_fn=lambda payload, settings: FakeEmbedder(),
             build_text_embedder_fn=lambda settings: FakeTextEmbedder(),
         )
+    assert len(calls) == 1
 
 
 def test_supervisor_does_not_treat_a_child_exit_during_shutdown_as_a_crash(

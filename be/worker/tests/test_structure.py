@@ -9,7 +9,10 @@ from __future__ import annotations
 import ast
 import inspect
 import re
+import sys
 import typing
+
+import pytest
 
 from damwha_worker import contracts
 from damwha_worker.audio import tail_source, wav_writer
@@ -70,6 +73,9 @@ def _ts_versions(src: str, name: str) -> set[int]:
 
 def _ts_list(src: str, name: str) -> tuple[str, ...]:
     body = extract_one(src, rf"(?s)export const {name} = \[(.*?)\] as const;")
+    # 작은따옴표 문자열 말고 다른 원소(큰따옴표·spread·식별자)가 있으면 조용히 빠지지 않게 멈춘다.
+    rest = re.sub(r"'[^']+'", "", strip_ts_comments(body))
+    assert re.fullmatch(r"[\s,]*", rest), f"{name}: unsupported element {rest.strip()!r}"
     return tuple(re.findall(r"'([^']+)'", body))
 
 
@@ -170,8 +176,27 @@ def test_only_the_inventory_thread_writes_model_inventory():
     assert _files_matching(r"(?<!def )\bwrite_model_inventory\(") == {"inventory.py"}
 
 
+def _calling_functions(path, name: str) -> set[str]:
+    tree = ast.parse(path.read_text(encoding="utf-8"))
+    found = set()
+    for fn in ast.walk(tree):
+        if isinstance(fn, ast.FunctionDef):
+            for node in ast.walk(fn):
+                if (
+                    isinstance(node, ast.Call)
+                    and isinstance(node.func, ast.Attribute | ast.Name)
+                    and getattr(node.func, "attr", getattr(node.func, "id", None)) == name
+                ):
+                    found.add(fn.name)
+    return found
+
+
 def test_only_the_supervisor_reaps_its_own_orphans():
+    # 자식이 없을 때만 옳다 — 호출은 supervisor의 _reap_own_orphans 한 곳에 모인다.
     assert _files_matching(r"(?<!def )\breap_own_orphans\(") == {"__main__.py"}
+    assert _calling_functions(WORKER_PKG / "__main__.py", "reap_own_orphans") == {
+        "_reap_own_orphans"
+    }
 
 
 def test_committed_bytes_sql_lives_in_db_live():
@@ -181,8 +206,8 @@ def test_committed_bytes_sql_lives_in_db_live():
             if (
                 isinstance(node, ast.Constant)
                 and isinstance(node.value, str)
-                and "committed_bytes" in node.value
-                and re.search(r"\b(SELECT|UPDATE|INSERT|WHERE)\b", node.value)
+                and "committed_bytes" in node.value.lower()
+                and re.search(r"\b(SELECT|UPDATE|INSERT|WHERE)\b", node.value, re.I)
             ):
                 found.add(p.relative_to(WORKER_PKG).as_posix())
     assert found == {"db/live.py"}
@@ -193,9 +218,19 @@ def test_committed_bytes_sql_lives_in_db_live():
 
 def test_wiring_has_no_module_level_imports():
     tree = ast.parse((WORKER_PKG / "wiring.py").read_text(encoding="utf-8"))
+
+    def module_level(nodes):
+        # 함수·클래스 본문은 import 때 돌지 않는다. try·if·with 본문은 돈다.
+        for n in nodes:
+            if isinstance(n, ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef):
+                continue
+            yield n
+            for field in ("body", "orelse", "finalbody", "handlers"):
+                yield from module_level(getattr(n, field, []))
+
     top = [
         n
-        for n in tree.body
+        for n in module_level(tree.body)
         if isinstance(n, ast.Import | ast.ImportFrom)
         and not (isinstance(n, ast.ImportFrom) and n.module == "__future__")
     ]
@@ -252,19 +287,25 @@ def test_the_app_does_not_pass_hf_limits_as_env():
     # 상한의 출처는 worker config 하나다 — 앱이 env로 덮으면 두 번째 출처가 생긴다.
     from damwha_worker.models import downloads
 
-    desktop = "\n".join(
-        strip_ts_comments(p.read_text(encoding="utf-8"))
-        for p in sorted((REPO / "desktop" / "src").rglob("*.ts"))
-    )
-    for name in downloads.HF_LIMIT_ENV_KEYS:
-        assert name not in desktop, name
+    files = sorted((REPO / "desktop" / "src").rglob("*.ts"))
+    assert files
+    desktop = "\n".join(strip_ts_comments(p.read_text(encoding="utf-8")) for p in files)
+    config_keys = [
+        f.upper() for f in Settings.model_fields if f.startswith("hf_") and f.endswith("_seconds")
+    ]
+    assert config_keys
+    for name in (*downloads.HF_LIMIT_ENV_KEYS, *config_keys):
+        assert not re.search(rf"\b{name}\b", desktop), name
 
 
 def test_every_worker_process_logs_its_runtime_facts():
     callers = _files_matching(r"(?<!def )\bruntime_facts\(\)")
     assert callers == {"__main__.py", "capabilities.py", "embed_service.py", "llm_entry.py"}
-    main = _code(WORKER_PKG / "__main__.py")
-    assert main.count("runtime_facts()") == 2  # supervisor와 --once 자식
+    for entry in ("run_child", "run_supervisor_main"):
+        body = _function_source(WORKER_PKG / "__main__.py", entry)
+        assert re.search(
+            r"log\.info\(\s*\"runtime %s\", json\.dumps\(runtime_report\.runtime_facts\(\)\)", body
+        ), entry
 
 
 def test_llm_progress_connection_bounds_match_the_download_hook():
@@ -282,11 +323,40 @@ def test_every_live_audio_source_exposes_position_ms():
     classes = [source.FileSource, source.MicSource, tail_source.TailSource]
     classes += [fakes.SilenceSource, fakes.GrowingFileSource]
     for cls in classes:
-        src = strip_py_comments(inspect.getsource(cls))
-        assert re.search(r"def position_ms\(|self\.position_ms\s*=", src), cls.__name__
+        # live_session이 속성으로 읽는다 — 메서드면 시각 대신 bound method를 받는다.
+        attr = inspect.getattr_static(cls, "position_ms", None)
+        if attr is not None:
+            assert isinstance(attr, property), cls.__name__
+        else:
+            src = strip_py_comments(inspect.getsource(cls))
+            assert re.search(r"self\.position_ms\s*=", src), cls.__name__
 
 
 def test_llm_stderr_relay_starts_before_waiting_for_readiness():
     # 대기 중에도 파이프를 읽어야 조기 종료 트레이스백이 남고, 긴 대기에서 파이프가 차지 않는다.
     body = _function_source(WORKER_PKG / "llm_server.py", "managed_llm_server")
     assert body.index("_start_stderr_relay(proc)") < body.index("_wait_ready(")
+
+
+@pytest.mark.parametrize(
+    ("module", "relative_ok"),
+    [
+        ("browser_guard.py", False),  # llm_entry·embed_service가 모델을 올리기 전에 쓴다
+        ("models/specs.py", True),
+        ("models/bundle.py", True),
+        ("models/cache_scan.py", True),
+        ("models/disk.py", True),
+    ],
+)
+def test_parent_light_modules_import_only_the_standard_library(module, relative_ok):
+    # 전이 import는 test_model_specs의 subprocess 검사가 본다. 여기는 직접 import의 출처.
+    tree = ast.parse((WORKER_PKG / module).read_text(encoding="utf-8"))
+    for node in ast.walk(tree):
+        if isinstance(node, ast.ImportFrom) and node.level:
+            assert relative_ok, f"{module}: relative import {node.module}"
+            continue
+        if isinstance(node, ast.Import | ast.ImportFrom):
+            names = [a.name for a in node.names] if isinstance(node, ast.Import) else [node.module]
+            for name in names:
+                top = name.split(".")[0]
+                assert top == "__future__" or top in sys.stdlib_module_names, f"{module}: {name}"

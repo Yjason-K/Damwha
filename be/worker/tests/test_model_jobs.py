@@ -353,17 +353,17 @@ def test_delete_rmtree_permission_error_is_permanent_and_keeps_readiness_key(
     assert "mlx-community/whisper-small-mlx" in core.read_model_readiness(conn)["entries"]
 
 
-def test_delete_handler_retries_a_transient_failure(conn):
+def test_delete_handler_retries_a_transient_failure(conn, monkeypatch):
     # DeleteModelHandler는 on_failure를 덮어쓰지 않는다 — 기본 정책대로 TRANSIENT는 재시도된다.
-    from damwha_worker.jobs import DeleteModelHandler, JobContext
+    from damwha_worker import dispatch, jobs
+    from damwha_worker.jobs import JobContext
 
-    job = _running(conn, "delete_model", _STT_TINY_MLX)
-    out = DeleteModelHandler().on_failure(
-        conn,
-        job,
-        JobContext(storage=None, worker_id=W),
-        {"code": "model_delete_failed"},
-        retry=True,
-    )
+    def _flaky(*a, **k):
+        raise RuntimeError("transient")  # 분류되지 않은 예외 = TRANSIENT
+
+    monkeypatch.setattr(jobs, "run_delete_model", _flaky)
+    seed_job(conn, type="delete_model", payload=_STT_TINY_MLX, max_attempts=3)
+    job = db.claim(conn, W)
+    out = dispatch.run_job(conn, job, JobContext(storage=None, worker_id=W))
     assert out == "requeued"
     assert _status(conn, job["id"])["status"] == "queued"

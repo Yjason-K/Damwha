@@ -1011,7 +1011,9 @@ def test_stage_logs_carry_no_utterance_text_or_absolute_path(conn, tmp_path, cap
         vad=FakeVAD([SpeechSpan(0, 900)]),
         diarizer=FakeDiarizer([DiarSegment("SPEAKER_00", 0, 1000)]),
         embedder=FakeEmbedder([[1.0] + [0.0] * 191]),
-        transcriber=FakeTranscriber([Word(secret, 0, 500, 0.9)]),
+        transcriber=FakeTranscriber(
+            [Word(secret, 0, 500, 0.9)], progress_steps=[(500, 1000), (1000, 1000)]
+        ),
     )
     with caplog.at_level("INFO", logger="damwha_worker"):
         out = run_process_meeting(
@@ -1028,6 +1030,7 @@ def test_stage_logs_carry_no_utterance_text_or_absolute_path(conn, tmp_path, cap
     messages = [r.getMessage() for r in caplog.records]
     assert any("stage=align done" in m for m in messages), messages
     assert any("stage=stt done" in m for m in messages), messages
+    assert any("stage=stt running" in m for m in messages), messages
     for m in messages:
         assert secret not in m
         assert str(tmp_path) not in m
