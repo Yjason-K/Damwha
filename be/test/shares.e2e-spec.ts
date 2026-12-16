@@ -9,6 +9,7 @@ import { SHARE_ENABLED } from '../src/shares/share-enabled.guard';
 import { SharesSweeper } from '../src/shares/shares.sweeper';
 import { SharesRepository } from '../src/shares/shares.repository';
 import { ShareClient } from '../src/shares/share-client';
+import { SharesService } from '../src/shares/shares.service';
 import net from 'node:net';
 import { startTestDb, StartedTestDb } from './db';
 import { startFakeShareServer, FakeShareServer } from './fake-share-server';
@@ -133,6 +134,7 @@ describe('공유 API', () => {
       const { meetingId } = await seedSharedMeeting(db.pool);
       await request(srv()).post(`/meetings/${meetingId}/share`).send(body()).expect(201);
       const firstRow = (await rows())[0];
+      const revoke = jest.spyOn(app.get(SharesService), 'revokeRows');
       const second = (await request(srv()).post(`/meetings/${meetingId}/share`).send(body()).expect(201)).body.share;
       // 기다리지 않는다 — 교체는 업로드 요청 안에서 끝났다
       expect(fake.objects.has(firstRow.remote_id)).toBe(false);
@@ -143,8 +145,9 @@ describe('공유 API', () => {
       const r = await rows();
       expect(r.find((x) => x.id === firstRow.id)).toMatchObject({ status: 'revoked', share_key: null, delete_token: null });
       expect(r.find((x) => x.id === second.id)?.status).toBe('active');
-      // 서버가 이미 지운 행이라 철회 요청을 따로 보내지 않는다
-      expect(fake.requests.filter((x) => x.method === 'DELETE')).toHaveLength(0);
+      // 서버가 이미 지운 행이라 철회를 따로 걸지 않는다 — 배경 철회는 응답 전에 동기로 시작되므로 경합이 없다
+      expect(revoke).not.toHaveBeenCalled();
+      revoke.mockRestore();
     });
 
     it('서버가 교체 토큰을 거절하면 새 링크도 없고 기존 링크는 그대로다', async () => {
