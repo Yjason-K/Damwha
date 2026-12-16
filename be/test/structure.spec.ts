@@ -1,5 +1,6 @@
 import { SHARE_DURATION_DAYS } from '@damwha/contracts';
 import { CHUNK_BYTES } from '../src/live/live.service';
+import { APP_WORKER_PREFIX } from '../src/jobs/worker-identity';
 import { MEETING_STATUSES } from '../src/meetings/meeting-stages';
 import { readdirSync } from 'fs';
 import { join } from 'path';
@@ -114,5 +115,24 @@ describe('fe와 같은 값', () => {
     const fields = (s: string) => [...s.matchAll(/u\.(\w+)/g)].map((m) => m[1]);
     expect(fields(fe)).toEqual(['speaker_id', 'diar_label']);
     expect(fields(be)).toEqual(fields(fe));
+  });
+});
+
+describe('desktop·worker와 같은 값', () => {
+  it('앱이 띄운 worker의 신분 접두사는 desktop config와 같다', () => {
+    const desktop = extractOne(code('desktop/src/config/config.ts'), /export const APP_WORKER_PREFIX = "([^"]+)";/);
+    expect(APP_WORKER_PREFIX).toBe(desktop);
+    // desktop이 그 접두사로 RUN_WORKER_ID를 만든다
+    extractOne(code('desktop/src/config/config.ts'), /(const RUN_WORKER_ID = `\$\{APP_WORKER_PREFIX\}\$\{randomUUID\(\)\}`;)/);
+  });
+
+  it('라이브 stop의 markUploaded는 워커 finalize_live_session과 같은 SET을 쓴다(capture_error는 둘 다 건드리지 않는다)', () => {
+    const set = (sql: string) => sql.replace(/\$\d+|%s/g, '?').replace(/\s+/g, ' ').trim();
+    const be = extractOne(code('be/src/meetings/meetings.repository.ts'),
+      /async markUploaded[\s\S]*?`UPDATE meeting SET ([^`]*?) WHERE id=/);
+    const worker = extractOne(read('be/worker/damwha_worker/db/live.py'),
+      /def finalize_live_session[\s\S]*?UPDATE meeting SET ([\s\S]*?)\s+WHERE id=%s AND status='recording'/);
+    expect(set(be)).toBe("status='uploaded', duration_ms=?, error=NULL");
+    expect(set(worker)).toBe(set(be));
   });
 });
