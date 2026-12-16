@@ -4,14 +4,11 @@ import { DeviceSchema } from '../contracts/job-payload.schema';
 import { SUMMARY_MODELS, WHISPER_MODELS } from '@damwha/contracts';
 import { loadEnv } from '../config/env';
 import { ProcessingConfig, resolvePreset } from './presets';
-import { Logger } from '@nestjs/common';
-
-const log = new Logger('ProcessingConfig');
 
 // 언어는 읽기와 쓰기가 비대칭이다. 쓰기는 카탈로그로 조인다 — 이 필드는 예전에
 // FE의 자유 텍스트 입력이었고, `kor`/`한국어` 같은 값이 검증 없이 whisper까지
 // 그대로 흘러 조용히 엉뚱하게 디코딩됐다. 읽기는 계속 자유 문자열이다: 조이기
-// 전에 저장된 행과 env `STT_LANGUAGE`(자유값)를 400/파싱 실패로 만들지 않는다.
+// 전에 저장된 행을 400/파싱 실패로 만들지 않는다.
 const storedLanguageSchema = z.string().trim().min(1);
 const putLanguageSchema = z.enum(STT_LANGUAGES);
 // 요약 언어는 처음부터 카탈로그로 조인다 — language와 달리 조이기 전에 저장된 자유값이 없다.
@@ -58,14 +55,12 @@ export const PutProcessingValueSchema = z.discriminatedUnion('preset', [
 ]);
 export type PutProcessingValue = z.infer<typeof PutProcessingValueSchema>;
 
-// env는 v1 형태(WHISPER_DEVICE 단일 값) — v1과 동일 매핑으로 v2 config 변환 (spec §1)
+// 저장된 처리 설정이 없거나 읽을 수 없을 때의 기본값. 요약 모델·언어만 env를 따른다.
 export function envFallbackProcessingConfig(): ProcessingConfig {
   const env = loadEnv();
-  if (env.WHISPER_DEVICE === 'cuda') log.warn('WHISPER_DEVICE=cuda — treating as cpu (cuda is a non-goal)');
-  const dev = env.WHISPER_DEVICE === 'mps' ? ('gpu' as const) : ('cpu' as const);
   return {
-    preset: 'custom', preset_revision: null, language: env.STT_LANGUAGE,
-    whisper_model: env.WHISPER_MODEL, devices: { diarization: dev, stt: dev },
+    preset: 'custom', preset_revision: null, language: 'ko',
+    whisper_model: 'large-v3-turbo', devices: { diarization: 'gpu', stt: 'gpu' },
     summary_model: env.SUMMARY_LLM_MODEL,
     summary_language: env.SUMMARY_LANGUAGE,
   };

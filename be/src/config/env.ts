@@ -31,9 +31,6 @@ const EnvSchema = z.object({
   DAMWHA_INSTANCE: z.string().optional(),
   // 앱이 알려 주는 번들 안 CLI 런처 절대 경로. 있어야 /integrations가 켜진다(spec 2026-10-20 §2.7).
   DAMWHA_CLI_LAUNCHER: z.string().optional(),
-  WHISPER_MODEL: z.enum(['large-v3-turbo', 'large-v3']).default('large-v3-turbo'),
-  WHISPER_DEVICE: z.enum(['mps', 'cpu', 'cuda']).default('mps'),
-  STT_LANGUAGE: z.string().default('ko'),
   // speaker-diarization-3.1 is broken under the installed pyannote.audio 4.x:
   // segmentation is fine but clustering collapses every speaker into one label
   // (measured on mtg_5 — 105 utterances on one label vs 3 on the other for a

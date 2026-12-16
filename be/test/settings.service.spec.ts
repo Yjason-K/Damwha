@@ -19,12 +19,13 @@ describe('SettingsService.getProcessingConfig', () => {
   afterEach(async () => { await db.reset(); });
   afterAll(async () => { await app?.close(); await db?.stop(); });
 
-  it('행 없음 → env 폴백 (WHISPER_DEVICE=mps → 전 단계 gpu, preset custom, revision null)', async () => {
+  it('행 없음 → 기본값 (large-v3-turbo, ko, 전 단계 gpu, preset custom, revision null)', async () => {
     const cfg = await service.getProcessingConfig();
     expect(cfg.preset).toBe('custom');
     expect(cfg.preset_revision).toBeNull();
     expect(cfg.devices).toEqual({ diarization: 'gpu', stt: 'gpu' });
     expect(cfg.whisper_model).toBe('large-v3-turbo');
+    expect(cfg.language).toBe('ko');
   });
 
   it('이름 프리셋 저장 → 항상 상수에서 resolve', async () => {
