@@ -18,7 +18,7 @@ import { FoldersModule } from '../folders/folders.module';
 export class LiveModule implements NestModule {
   configure(consumer: MiddlewareConsumer) {
     // octet-stream 본문을 Buffer로 받는다. main.ts의 useBodyParser는 e2e 테스트 앱에
-    // 걸리지 않으므로 여기에 둔다. 상한은 청크 하나 + 여유.
+    // 걸리지 않으므로 여기에 둔다.
     consumer
       .apply(express.raw({ type: 'application/octet-stream', limit: CHUNK_BYTES + 1024 }))
       .forRoutes(

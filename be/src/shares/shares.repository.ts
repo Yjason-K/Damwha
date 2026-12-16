@@ -37,7 +37,7 @@ export class ShareInProgressError extends Error {
 
 @Injectable()
 export class SharesRepository {
-  /** 회의 행을 잠근다. 없으면 false — 그사이 지워진 것이다. */
+  /** false면 그사이 지워진 것이다. */
   async lockMeeting(exec: Exec, meetingId: string): Promise<boolean> {
     return (await exec.query('SELECT 1 FROM meeting WHERE id=$1 FOR UPDATE', [meetingId])).rowCount === 1;
   }

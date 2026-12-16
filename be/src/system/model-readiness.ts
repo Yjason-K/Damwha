@@ -40,7 +40,6 @@ const RowSchema = z.object({
 });
 
 export interface ModelReadinessEntry {
-  /** `entries` 맵의 key. HF repo id다. */
   key: string;
   state: z.infer<typeof StateSchema>;
   bytesDone: number;
@@ -62,7 +61,6 @@ export interface ModelReadiness {
   entries: ModelReadinessEntry[];
 }
 
-/** 행이 없거나 읽을 수 없을 때. "받는 중인 모델이 없다"와 같은 뜻이다. */
 export const EMPTY_MODEL_READINESS: ModelReadiness = Object.freeze({
   updatedAt: null,
   entries: [],

@@ -88,7 +88,6 @@ function isNoSpace(e: unknown): boolean {
   return code(e) === 'ENOSPC' || code((e as { cause?: unknown }).cause) === 'ENOSPC';
 }
 
-/** 요청 스코프에 심어 둔 파일명으로 되살린다 — 예외의 `.path`는 실제 ENOSPC엔 없다(위 주석). */
 function tempFileOf(host: ArgumentsHost): string | null {
   try {
     const req = host.switchToHttp().getRequest<Record<string, unknown>>();

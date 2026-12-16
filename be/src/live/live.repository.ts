@@ -77,7 +77,7 @@ export class LiveRepository {
 
   /** 확정 경계 전진. fdatasync 완료 후에만 부른다 — last_input_at도 같이 갱신한다,
    *  경계가 전진했다는 사실 자체가 producer가 방금 살아 있었다는 증거이기 때문이다
-   *  (설계 §3.3 ④). 신규 job 생성 TX에서 bytes=0으로도 부른다. */
+   *  (설계 §3.3 ④). */
   async setCommitted(exec: Queryable, jobId: string, bytes: number): Promise<void> {
     await exec.query(
       `UPDATE job SET committed_bytes=$2, last_input_at=now(), updated_at=now() WHERE id=$1`,
@@ -98,8 +98,6 @@ export class LiveRepository {
   }
 
   /**
-   * 스위퍼가 손봐야 할 라이브 세션. 두 종류다.
-   *
    * (a) 봉인 전 — 버려진 producer. 두 번째 갈래가 필수다: 브라우저가 /meetings/live 성공
    *     뒤 첫 POST 전에 죽으면 last_input_at이 NULL이라 첫 갈래에 영원히 안 걸린다.
    *
@@ -131,8 +129,6 @@ export class LiveRepository {
    *
    * `now()`가 아니라 `clock_timestamp()`다. `now()`는 트랜잭션 시작 시각이라 잠금 대기로
    * 오래 멈춰 있었으면 실제 현재보다 과거를 가리킨다. 판정 기준은 잠금을 얻은 지금이다.
-   *
-   * 행이 사라졌으면 false — 없는 세션을 봉인 대상으로 삼지 않는다.
    */
   async isProducerExpired(exec: Queryable, jobId: string, seconds: number): Promise<boolean> {
     const { rows } = await exec.query<{ expired: boolean }>(

@@ -6,7 +6,6 @@ export type LensKind = 'action' | 'decision' | 'promise';
 /** 공유 한 번에 담을 회의의 한 시점. 내부 id는 화자 식별용 speaker_key 말고는 들고 나가지 않는다. */
 export interface MeetingSnapshot {
   meeting: { title: string | null; recorded_at: Date; duration_ms: number | null; processing_version: number };
-  /** 현재 processing_version의 요약. 없으면 null. */
   summary: { status: string; topics: string[]; segments: SummarySegment[] } | null;
   lenses: {
     kind: LensKind;

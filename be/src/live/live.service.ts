@@ -20,7 +20,6 @@ const RECORDING_INDEX = 'meeting_single_recording_idx';
 
 /** 청크 하나 = 512샘플 프레임 32개 = 1.024초. 청크가 고정 크기라야 offset 산술이 정확하다. */
 export const CHUNK_BYTES = 32768;
-/** 오디오 재생 시간보다 캡처 경과가 이만큼 앞서면 시간이 사라진 것으로 본다. */
 export const GAP_THRESHOLD_MS = 2000;
 const BYTES_PER_MS = 32;
 /** 누적 PCM 상한: 4시간 (설계 §4.2). */
@@ -120,7 +119,6 @@ export class LiveService {
     return this.bigint(job.committed_bytes, 'committed_bytes');
   }
 
-  /** 확정 경계 뒤 미확정 꼬리를 잘라낸다. 여기서의 실패는 곧 디스크 실패다 (설계 §3.3 ①·②). */
   private async recoverOrFail(audioKey: string, committed: number, jobId: string): Promise<void> {
     try {
       await this.liveAudio.recover(audioKey, committed);
@@ -130,8 +128,6 @@ export class LiveService {
   }
 
   /**
-   * 확정 경계에 완전 쓰기를 하고 같은 TX에서 그 경계를 전진시킨다 (설계 §3.3 ③·④).
-   *
    * 4시간 상한을 넘는 요청은 상한까지의 prefix만 쓰고 여기서 봉인한다 (설계 §4.2) —
    * 초과분을 파일에 남기면 정본이 계약보다 길어진다. `seal`은 stop이 켠다: 꼬리 sync 뒤
    * committed와 sealed가 **하나의 TX에서** 같이 커밋돼야 한다 (설계 §3.4).
@@ -182,8 +178,6 @@ export class LiveService {
   }
 
   /**
-   * X-Capture-Error를 capture_error에 넣을 모양으로 바꾼다.
-   *
    * 모르는 값이라고 400을 던지지 않는다 — 이 헤더는 진단이고, API는 이 세션의 종결자다
    * (설계 §7). 헤더 하나 때문에 stop이 거절되면 회의가 'recording'에 갇히고 부분 유일
    * 인덱스가 다음 녹음까지 막는다. 사유를 못 알아들어도 "캡처가 실패했다"는 사실은
@@ -196,8 +190,6 @@ export class LiveService {
     return { code: 'capture_failed', message: 'the browser reported an unrecognised capture failure' };
   }
 
-  // JSON body라 multipart 문자열 파싱은 없다. 불리언은 불리언으로 받되, 업로드와의 대칭을
-  // 위해 "true"/"false" 문자열도 받는다. 그 외는 400.
   private parseFlag(v: unknown, field: string): boolean {
     if (v === undefined || v === null || v === '' || v === false || v === 'false') return false;
     if (v === true || v === 'true') return true;
@@ -299,7 +291,6 @@ export class LiveService {
     const final = this.intHeader(headers['x-final-offset'], 'X-Final-Offset');
     const tail = body ?? Buffer.alloc(0);
     if (offset % 2 !== 0 || final % 2 !== 0) throw new BadRequestException('offsets must be even');
-    // 자투리는 청크 하나를 못 채운 나머지다 (설계 §3.4). 그보다 크면 청크로 보냈어야 한다.
     if (tail.length >= CHUNK_BYTES) {
       throw new BadRequestException(`stop body must be smaller than ${CHUNK_BYTES} bytes`);
     }
@@ -329,7 +320,6 @@ export class LiveService {
         // 기록된다: ACK를 잃은 stop 재시도가 바로 그 헤더가 도착하는 경로다.
         if (captureError) await this.live.setCaptureError(c, id, captureError);
 
-        // 멱등 재시도: 이 job은 이미 봉인됐다. 같은 길이면 성공, 다르면 계약 위반이다.
         if (job.sealed_bytes !== null) {
           const sealed = this.bigint(job.sealed_bytes, 'sealed_bytes');
           if (sealed !== final) {
@@ -416,7 +406,6 @@ export class LiveService {
       throw e;
     }
 
-    // 여기서부터는 커밋된 뒤다. 응답 결정을 HTTP로 바꾼다 (설계 §3.3).
     if ('conflict' in result) throw new ConflictException(result.conflict);
     if (result.discarded) {
       await this.storage.deleteDir(this.storage.meetingDir(id));
@@ -490,8 +479,6 @@ export class LiveService {
   }
 
   /**
-   * PCM 청크를 확정 경계에 이어 붙인다.
-   *
    * 오프셋의 진실은 파일 길이가 아니라 job.committed_bytes다 (설계 §3.2). 크래시는 파일에
    * 미확정 꼬리를 남길 수 있고, 파일 길이를 믿으면 그 꼬리를 정본으로 인정하게 된다.
    * 그래서 잠근 직후 recover로 경계 뒤를 잘라낸 다음에야 오프셋을 비교한다.
@@ -542,7 +529,6 @@ export class LiveService {
           return { conflict: { expected_offset: committed } };
         }
         if (offset !== committed) {
-          // 앞섰거나 뒤처졌다. 경계를 전진시키지 않았으므로 생존 시각도 건드리지 않는다.
           return { conflict: { expected_offset: committed } };
         }
 
@@ -562,7 +548,6 @@ export class LiveService {
       if (e instanceof LiveDiskError) return this.markDiskFailure(id, e);
       throw e;
     }
-    // 커밋된 뒤에만 HTTP 상태로 바꾼다 (설계 §3.3).
     if ('conflict' in decision) throw new ConflictException(decision.conflict);
     return decision.ok;
   }

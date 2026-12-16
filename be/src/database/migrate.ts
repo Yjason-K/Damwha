@@ -20,9 +20,7 @@ function migrationFiles(): string[] {
 }
 
 export interface MigrationStatus {
-  /** `_migrations` 행 수. 테이블이 없으면 0. */
   applied: number;
-  /** 아직 적용되지 않은 파일명(정렬). */
   pending: string[];
   /** `_migrations`에는 있는데 이 트리에 `.sql`이 없는 이름(정렬) — 더 새 코드가 올린 스키마다. */
   unknown: string[];
@@ -44,7 +42,6 @@ export async function migrationStatus(pool: Pool): Promise<MigrationStatus> {
   };
 }
 
-/** 아직 `_migrations`에 기록되지 않은 파일명(정렬). 테이블 자체가 없으면 전부. */
 export async function listPendingMigrations(pool: Pool): Promise<string[]> {
   return (await migrationStatus(pool)).pending;
 }

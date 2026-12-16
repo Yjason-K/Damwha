@@ -34,7 +34,6 @@ function header(dataSize: number, riffSize: number): Buffer {
 export class LiveAudioService {
   constructor(private readonly storage: StorageService) {}
 
-  /** 헤더만 있는 파일을 만든다. temp write → fsync → rename → 디렉터리 sync. */
   async create(key: string): Promise<void> {
     const full = this.storage.resolve(key);
     const dir = path.dirname(full);
@@ -57,13 +56,11 @@ export class LiveAudioService {
     try { await dh.sync(); } finally { await dh.close(); }
   }
 
-  /** PCM 바이트 수(헤더 제외). 파일이 없으면 -1 — "0바이트 녹음"과 구별해야 한다. */
   async pcmSize(key: string): Promise<number> {
     const st = await this.storage.statOrNull(key);
     return st === null ? -1 : st.size - HEADER_LEN;
   }
 
-  /** `r+`로 열어 콜백을 돌리고 반드시 닫는다. 아래 세 연산이 같은 파일을 같은 모양으로 연다. */
   private async withHandle<T>(key: string, fn: (fh: fs.promises.FileHandle) => Promise<T>): Promise<T> {
     const fh = await fs.promises.open(this.storage.resolve(key), 'r+');
     try {

@@ -279,7 +279,6 @@ export class SharesService {
     await this.retryPending();
   }
 
-  /** 겹쳐 부르면 진행 중인 한 번을 같이 기다린다. */
   retryPending(): Promise<void> {
     this.retrying ??= (async () => {
       try {

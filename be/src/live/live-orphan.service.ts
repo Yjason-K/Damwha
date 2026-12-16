@@ -13,8 +13,6 @@ import { MeetingRow, MeetingsRepository } from '../meetings/meetings.repository'
 export const ORPHAN_SECONDS = 90;
 
 /**
- * 버려진 producer를 봉인한다.
- *
  * 기존 reaper로는 이것을 볼 수 없다. reapStale의 CTE는 job.locked_at staleness만 보는데
  * tail 대기 중인 워커는 heartbeat를 계속 뛴다 — 워커 생존은 브라우저 생존의 증거가 아니다.
  *
@@ -128,7 +126,6 @@ export class LiveOrphanService {
           if (!job || !meeting || meeting.status !== 'recording'
               || meeting.current_job_id !== job.id) return false;
 
-          // ④ 이미 봉인이면 producer 시각을 보지 않는다.
           if (job.sealed_bytes !== null) return await this.recoverSealed(c, job, meeting);
 
           // ② 미봉인이면 잠금을 얻은 지금의 DB 시계로 생존 조건을 다시 본다. 후보 조회와

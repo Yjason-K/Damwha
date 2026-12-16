@@ -5,7 +5,6 @@ export type Queryable = Pool | PoolClient;
 const SEQ = { meeting: 'mtg', speaker: 'spk' } as const;
 
 /**
- * 시퀀스에서 사람이 읽기 쉬운 엔티티 id를 채번한다.
  * meeting/speaker는 파일 저장 전 id가 필요하므로 트랜잭션 밖(pool)에서 선할당한다.
  * prefix는 리터럴 맵에서만 오므로 SQL 인젝션 위험 없음.
  */
