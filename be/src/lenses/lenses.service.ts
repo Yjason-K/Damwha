@@ -64,7 +64,7 @@ function decodeCursor(raw: string): LensCursor {
 }
 
 // Pure, deterministic merge policy. Ineligible items — user,
-// edited, user_modified, completed, or archived — are invisible here: never
+// edited, user_modified, completed, archived or dismissed — are invisible here: never
 // matched, never archived.
 export function classifyAiMerge(
   existing: ExistingLensForMerge[],
@@ -146,7 +146,7 @@ export class LensesService {
     return { items, next_cursor: hasMore ? encodeCursor(page[page.length - 1]) : null, total };
   }
 
-  // 단건 조회. 목록과 달리 lifecycle·completion 필터가 없다 — dismissed(archived)
+  // 단건 조회. 목록과 달리 lifecycle·completion 필터가 없다 — dismissed·archived
   // 항목도 lifecycle_status로 드러내 돌려준다.
   async get(id: string) {
     this.parseIdFilter(id, LENS_ID_RE, 'id');
@@ -283,8 +283,8 @@ export class LensesService {
     });
   }
 
-  // Worker-facing boundary: apply an AI extraction run against a meeting's lens
-  // items in one transaction. Not an HTTP path — a bad payload (e.g. a foreign
+  // Apply an AI extraction run against a meeting's lens items in one transaction. Only the
+  // tests call this — the worker merges in its own SQL (db/lenses.py, #219). Not an HTTP path — a bad payload (e.g. a foreign
   // utterance) is a worker contract violation, so we throw and roll everything back.
   async mergeAiExtraction(meetingId: string, candidates: AiLensCandidate[]): Promise<void> {
     await this.db.withTransaction(async (c) => {

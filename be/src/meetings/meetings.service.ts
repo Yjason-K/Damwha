@@ -89,7 +89,7 @@ export class MeetingsService {
     private readonly sharesService: SharesService,
   ) {}
 
-  // Validation scope (Plan 1): MIME + extension + size only. Deep audio-integrity
+  // Validation scope (Plan 1): MIME + size only. Deep audio-integrity
   // validation (ffmpeg probe) happens in the Plan 2 worker normalize stage.
   async upload(
     file: Express.Multer.File | undefined,
@@ -200,7 +200,7 @@ export class MeetingsService {
   }
 
   // Manual validation (no global ValidationPipe): title must be string|null,
-  // recorded_at must be an ISO-8601 datetime. null is rejected — the column is
+  // recorded_at must be an ISO-8601 date or datetime. null is rejected — the column is
   // NOT NULL since migration 021 and every meeting keeps a reference time.
   async update(
     id: string, body: { title?: unknown; recorded_at?: unknown; folder_id?: unknown },
@@ -234,7 +234,7 @@ export class MeetingsService {
 
   // Cascade removes clusters/utterances/embeddings/jobs; then drop on-disk files.
   // An in-flight worker holding this meeting's job is tolerated: its ownership
-  // guards discard when the job/meeting rows disappear (see db-schema notes).
+  // guards discard when the job/meeting rows disappear.
   // 공유 링크는 같은 트랜잭션에서 철회 대기로 돌린다(spec 2026-10-09 §2.7) — meeting_share는 SET NULL이라 행과
   // 삭제 토큰이 남고, 커밋 뒤 한 번 철회를 시도한다. 오프라인이면 pending으로 응답하고 스위퍼가 이어 간다.
   async remove(id: string): Promise<RevokeSummary> {
@@ -254,7 +254,7 @@ export class MeetingsService {
 
   async list() { return this.meetings.list(this.db.pool); }
 
-  // 쿼리가 하나라도 있을 때만 페이지 응답. 없으면 list()의 배열 그대로 (fe는 쿼리 없이 부른다).
+  // limit이나 cursor가 있을 때만 페이지 응답. 없으면 list()의 배열 그대로 (fe는 쿼리 없이 부른다).
   async listPage(limitRaw?: string, cursorRaw?: string) {
     const limit = Math.min(parseTranscriptInt('limit', limitRaw, MEETING_PAGE_DEFAULT_LIMIT, 1), MEETING_PAGE_MAX_LIMIT);
     const after = cursorRaw === undefined ? null : decodeMeetingCursor(cursorRaw);

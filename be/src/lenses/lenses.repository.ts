@@ -163,7 +163,7 @@ export class LensesRepository {
   }
 
   // Archive an AI item the merge dropped: flips lifecycle only, leaving evidence
-  // and user_modified untouched (unlike the user-facing archive()).
+  // and user_modified untouched (unlike the user-facing dismiss()).
   async archiveAi(exec: Exec, id: string): Promise<void> {
     await exec.query(`UPDATE lens_item SET lifecycle_status='archived', updated_at=now() WHERE id=$1`, [id]);
   }

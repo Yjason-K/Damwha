@@ -300,7 +300,6 @@ export class MeetingsRepository {
     );
     return rows[0] ?? null;
   }
-  // reprocess: bump version + reset status, return new version (single short tx via caller)
   async lockById(exec: Queryable, id: string): Promise<MeetingRow | null> {
     const { rows } = await exec.query<MeetingRow>(`SELECT * FROM meeting WHERE id=$1 FOR UPDATE`, [id]);
     return rows[0] ?? null;
@@ -328,9 +327,9 @@ export class MeetingsRepository {
   }
 
   /**
-   * 라이브 캡처 실패 — 종결자는 API 하나다. 워커의 get_stop_requested는 job.error를
+   * 라이브 캡처 실패 — 종결자는 API 하나다. 워커의 get_live_input_state는 job.error를
    * 보지 않으므로 error만 넣으면 워커가 계속 tail한다 (설계 §7). markCancelled와 같은 모양이지만
-   * 호출 이유(운영자 취소 vs 디스크 I/O 실패)가 달라 별도 메서드로 둔다.
+   * 호출 이유(운영자 취소 vs 디스크 I/O 실패·producer 미시작)가 달라 별도 메서드로 둔다.
    */
   async markFailed(exec: Queryable, id: string, error: object): Promise<void> {
     await exec.query(

@@ -93,7 +93,7 @@ export class ModelsService {
   }
 
   /**
-   * "삭제 가능 후보" 행이 queued/running job이 쓰는 모델인지 **쿼리 한 번**으로 판정한다(브리프 Step 5 노트).
+   * "삭제 가능 후보" 행이 queued/running job이 쓰는 모델인지 **쿼리 한 번**으로 판정한다.
    * 오류가 나면 후보 전부를 "쓰는 중"(deletable: false)으로 본다 — 안전한 쪽.
    */
   private async readModelRefs(
@@ -191,7 +191,7 @@ export class ModelsService {
       throw new BadRequestException({ statusCode: 400, code: 'invalid_job', message: 'only download_model jobs can be cancelled' });
     }
     // 스펙 §5.3의 "queued면 바로 failed" 규칙은 **한 번도 안 돈**(attempts=0) job에만 안전하다.
-    // attempts>0인 queued는 TRANSIENT로 한 번 이상 재queue된 job이다 — worker가 이미 이 repo의
+    // attempts>0인 queued는 TRANSIENT로 재queue됐거나 claim 뒤 중단 회수된 job이다 — worker가 이미 이 repo의
     // model_readiness 항목을 썼을 수 있고, 그 키를 지우는 것은 worker/embed/llm_entry만 하는
     // app_setting 단일 writer 계약이다(§4.2, be/CLAUDE.md). 여기서 API가 바로 failed로 닫으면
     // readiness에 남은 항목이 desktop 상태 창에 "다시 시작"을 계속 띄운다(§7.4 — 최종 실패로

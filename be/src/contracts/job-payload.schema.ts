@@ -13,7 +13,7 @@ const DiarizationSchema = z.object({
 });
 const EmbeddingSchema = z.object({ model: z.string(), dimension: z.number().int() });
 
-// v1 — 큐 잔존 job / 기존 fixture 호환용. Task 6 전까지는 신규 enqueue도 v1.
+// v1 — 큐 잔존 job·옛 fixture 읽기 호환용. 새 enqueue는 v6이다.
 export const ModelsSchemaV1 = z.object({
   whisper_model: z.enum(['large-v3-turbo', 'large-v3']),
   device: z.enum(['mps', 'cpu', 'cuda']),
@@ -174,15 +174,14 @@ export const SummarizeMeetingPayloadSchema = z.discriminatedUnion('schema_versio
 ]);
 
 // 라이브 세션(실시간 녹음). process는 API가 시작 시점에 완전히 해석한 process_meeting
-// payload 그대로다 — 워커는 여기서 whisper/ECAPA/임계값을 읽고, 종료 시 이 블록을
+// payload 그대로다 — 워커는 여기서 whisper/ECAPA/임계값을 읽고, 종료 시(워커든 API stop이든) 이 블록을
 // 그대로 최종 job의 payload로 넣는다. 설정을 두 번 풀지 않고 라이브 패스와 최종
 // 패스가 같은 모델로 돈다는 것이 구조로 보장된다.
-// source는 나중에 시스템 오디오를 붙일 자리 (설계 §2.1).
 const liveSessionCommon = {
   meeting_id: z.string().regex(/^mtg_[1-9][0-9]*$/),
   audio_key: z.string().min(1),
-  // source는 오디오를 누가 잡는가다. 'browser'가 기본 경로이고, 'mic'은 나중에 시스템
-  // 오디오 구현체가 들어올 자리의 참조 구현으로 남는다 (설계 §2.1).
+  // source는 오디오를 누가 잡는가다. 'browser'뿐이다 — 시스템 오디오도 desktop이 잡아 fe가 마이크에
+  // 섞어 browser로 보낸다. 'mic'은 남아 있지만 워커가 dispatch에서 거절한다(audio_device_failed, #219).
   source: z.enum(['mic', 'browser']),
 };
 const LiveSessionPayloadV1Schema = z.object({
@@ -306,9 +305,7 @@ export function buildLiveSessionPayload(args: {
     schema_version: 2,
     meeting_id: args.meetingId,
     audio_key: args.audioKey,
-    // 실제로 이 값을 시작하는 곳은 LiveService.start() 하나뿐이고, 그 오디오는 항상
-    // 브라우저가 잡는다 — 'mic'은 나중에 붙을 시스템 오디오 참조 구현의 자리다 (설계
-    // §2.1, review Critical 1).
+    // 이 값을 시작하는 곳은 LiveService.start() 하나뿐이고, 그 오디오는 항상 브라우저가 잡는다.
     source: 'browser',
     process: buildProcessMeetingPayload({
       meetingId: args.meetingId, audioKey: args.audioKey,
