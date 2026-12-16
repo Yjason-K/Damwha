@@ -10,7 +10,7 @@ export class JobsRepository {
     exec: Queryable,
     args: { type: JobType; meetingId: string | null; payload: unknown; maxAttempts?: number },
   ): Promise<JobRow> {
-    // maxAttempts를 안 주면 컬럼 DEFAULT(5)를 그대로 쓴다 — 상수를 여기 복제하지 않는다.
+    // maxAttempts를 안 주면 컬럼 DEFAULT를 그대로 쓴다 — 상수를 여기 복제하지 않는다.
     const { rows } = args.maxAttempts === undefined
       ? await exec.query<JobRow>(
           `INSERT INTO job(type, meeting_id, payload)
@@ -233,8 +233,8 @@ export class JobsRepository {
          FOR UPDATE SKIP LOCKED
        ),
        -- live_session은 재queue 대상이 아니다 (설계 §2.2·§4.2). 다시 claim해 봐야 다음 워커는
-       -- 이미 지나간 오디오를 앞에서부터 다시 전사한다. max_attempts=1이 보통 그것을 보장하지만,
-       -- 남는 attempts를 가진 라이브 행이 생겨도 여기서 failed로 간다 — 두 집합이 정확히
+       -- 이미 지나간 오디오를 앞에서부터 다시 전사한다. 판정은 type만 보므로 attempts와 무관하게
+       -- 라이브 행은 여기서 failed로 간다 — 두 집합이 정확히
        -- 반대라야 stale live job이 running에 영원히 남지 않는다.
        -- 30분간 heartbeat 성공이 없었다 = 중단 한 번 (Phase 6b-3 스펙 §4.2). attempts는 보지 않는다.
        requeued AS (

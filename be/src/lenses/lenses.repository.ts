@@ -52,10 +52,6 @@ export class LensesRepository {
     return rows[0] ?? null;
   }
 
-  // Keyset-paginated list. `filters` are already validated/defaulted by the
-  // service; `cursor` (if present) is the decoded
-  // { meeting_at, meeting_id, updated_at, id } tuple.
-  // Fetches limit+1 so the caller can tell whether a next page exists.
   async list(
     exec: Exec,
     filters: ListFilters & Required<Pick<LensListFilters, 'limit'>>,
@@ -81,7 +77,6 @@ export class LensesRepository {
     return rows;
   }
 
-  // Same filters as `list`, without the cursor: the size of the whole result.
   async count(exec: Exec, filters: ListFilters): Promise<number> {
     const { params, where } = filterClauses(filters);
     const { rows } = await exec.query<{ n: number }>(
@@ -104,8 +99,6 @@ export class LensesRepository {
     return rows;
   }
 
-  // The meeting's lens items with the utterance currently in each primary slot,
-  // reduced to the fields classifyAiMerge needs to decide eligibility and match.
   async listForMerge(exec: Exec, meetingId: string): Promise<ExistingLensForMerge[]> {
     const { rows } = await exec.query<ExistingLensForMerge>(
       `SELECT li.id, li.kind, li.source, li.user_modified, li.lifecycle_status, li.completion_status,
@@ -118,7 +111,6 @@ export class LensesRepository {
     return rows;
   }
 
-  // Evidence for the given items, primary first then by utterance start.
   async findEvidence(exec: Exec, itemIds: string[]): Promise<EvidenceRow[]> {
     if (itemIds.length === 0) return [];
     const { rows } = await exec.query<EvidenceRow>(
@@ -146,7 +138,6 @@ export class LensesRepository {
     return rows[0].id;
   }
 
-  // Insert an AI-extracted item: source='ai', unmodified, active, open.
   async insertAi(
     exec: Exec,
     args: { meetingId: string; kind: string; text: string; assigneeSpeakerId: string | null; dueAt: string | null },
@@ -160,8 +151,6 @@ export class LensesRepository {
     return rows[0].id;
   }
 
-  // Refresh a matched AI item's content from the extractor. Keeps source/lifecycle/
-  // completion/user_modified as-is (the item stays an active, unmodified AI item).
   async updateAiFields(
     exec: Exec,
     id: string,
@@ -174,15 +163,12 @@ export class LensesRepository {
   }
 
   // Archive an AI item the merge dropped: flips lifecycle only, leaving evidence
-  // and user_modified untouched (unlike the user-facing archive()).
+  // and user_modified untouched (unlike the user-facing dismiss()).
   async archiveAi(exec: Exec, id: string): Promise<void> {
     await exec.query(`UPDATE lens_item SET lifecycle_status='archived', updated_at=now() WHERE id=$1`, [id]);
   }
 
-  // Partial content edit. Stamps source='edited', user_modified=true when an
-  // editable field is present. A no-op patch (no editable field) leaves the row —
-  // including provenance and updated_at — untouched. Returns false when the item
-  // does not exist.
+  // Partial content edit. Returns false when the item does not exist.
   async update(
     exec: Exec,
     id: string,
@@ -229,7 +215,6 @@ export class LensesRepository {
     await exec.query(`UPDATE lens_item SET user_modified=true, updated_at=now() WHERE id=$1`, [id]);
   }
 
-  // The utterance_id currently holding the item's primary evidence slot, or null if none.
   async findPrimaryEvidenceUtteranceId(exec: Exec, lensId: string): Promise<string | null> {
     const { rows } = await exec.query<{ utterance_id: string }>(
       `SELECT utterance_id FROM lens_evidence WHERE lens_item_id=$1 AND relation='primary'`,
@@ -246,7 +231,6 @@ export class LensesRepository {
     );
   }
 
-  // Drop all evidence for an item, used to replace a merged AI item's evidence set.
   async deleteAllEvidence(exec: Exec, lensId: string): Promise<void> {
     await exec.query(`DELETE FROM lens_evidence WHERE lens_item_id=$1`, [lensId]);
   }

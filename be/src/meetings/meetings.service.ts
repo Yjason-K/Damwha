@@ -35,8 +35,7 @@ const SPEAKER_ID_RE = /^spk_[1-9][0-9]*$/;
 const TRANSCRIPT_DEFAULT_LIMIT = 200;
 const TRANSCRIPT_MAX_LIMIT = 500;
 
-// 쿼리스트링 정수 — 생략은 기본값, 음수·소수·문자는 400. limit=0은 next_offset이 전진하지
-// 않아 페이징 루프가 끝나지 않으므로 min 1로 막는다.
+// limit=0은 next_offset이 전진하지 않아 페이징 루프가 끝나지 않으므로 min 1로 막는다.
 function parseTranscriptInt(name: string, raw: string | undefined, dflt: number, min: number): number {
   if (raw === undefined) return dflt;
   if (!/^\d{1,9}$/.test(raw) || Number(raw) < min) {
@@ -90,7 +89,7 @@ export class MeetingsService {
     private readonly sharesService: SharesService,
   ) {}
 
-  // Validation scope (Plan 1): MIME + extension + size only. Deep audio-integrity
+  // Validation scope (Plan 1): MIME + size only. Deep audio-integrity
   // validation (ffmpeg probe) happens in the Plan 2 worker normalize stage.
   async upload(
     file: Express.Multer.File | undefined,
@@ -115,7 +114,7 @@ export class MeetingsService {
       recordedAt = this.parseRecordedAt(body.recorded_at);
       folderId = parseFolderId(body.folder_id);
       if (folderId) await assertFolderExists(this.folders, this.db.pool, folderId);
-      const override = this.parseOverrideString(body.processing); // JSON.parse + zod, 오류는 BadRequest
+      const override = this.parseOverrideString(body.processing);
       speakers = this.parseSpeakersString(body.speakers);
       const global_ = await this.settings.getProcessingConfig();
       processing = resolveProcessingConfig(global_, override, (await this.caps.get()).gpu_eligible);
@@ -124,7 +123,7 @@ export class MeetingsService {
         summary: !this.parseDeferFlag(body.defer_summary, 'defer_summary'),
       };
     } catch (e) {
-      await unlinkQuietly(file.path); // 검증 실패 → 고아 파일 금지 (spec §5)
+      await unlinkQuietly(file.path);
       throw e;
     }
 
@@ -201,7 +200,7 @@ export class MeetingsService {
   }
 
   // Manual validation (no global ValidationPipe): title must be string|null,
-  // recorded_at must be an ISO-8601 datetime. null is rejected — the column is
+  // recorded_at must be an ISO-8601 date or datetime. null is rejected — the column is
   // NOT NULL since migration 021 and every meeting keeps a reference time.
   async update(
     id: string, body: { title?: unknown; recorded_at?: unknown; folder_id?: unknown },
@@ -235,7 +234,7 @@ export class MeetingsService {
 
   // Cascade removes clusters/utterances/embeddings/jobs; then drop on-disk files.
   // An in-flight worker holding this meeting's job is tolerated: its ownership
-  // guards discard when the job/meeting rows disappear (see db-schema notes).
+  // guards discard when the job/meeting rows disappear.
   // 공유 링크는 같은 트랜잭션에서 철회 대기로 돌린다(spec 2026-10-09 §2.7) — meeting_share는 SET NULL이라 행과
   // 삭제 토큰이 남고, 커밋 뒤 한 번 철회를 시도한다. 오프라인이면 pending으로 응답하고 스위퍼가 이어 간다.
   async remove(id: string): Promise<RevokeSummary> {
@@ -255,7 +254,7 @@ export class MeetingsService {
 
   async list() { return this.meetings.list(this.db.pool); }
 
-  // 쿼리가 하나라도 있을 때만 페이지 응답. 없으면 list()의 배열 그대로 (fe는 쿼리 없이 부른다).
+  // limit이나 cursor가 있을 때만 페이지 응답. 없으면 list()의 배열 그대로 (fe는 쿼리 없이 부른다).
   async listPage(limitRaw?: string, cursorRaw?: string) {
     const limit = Math.min(parseTranscriptInt('limit', limitRaw, MEETING_PAGE_DEFAULT_LIMIT, 1), MEETING_PAGE_MAX_LIMIT);
     const after = cursorRaw === undefined ? null : decodeMeetingCursor(cursorRaw);
@@ -282,8 +281,7 @@ export class MeetingsService {
     return { ...meeting, tags, tag_suggestions, utterances, clusters, summary };
   }
 
-  // 전사 한 페이지. 에이전트 컨텍스트에 전체 전사가 들어가지 않도록 limit은 500으로 자른다
-  // (초과는 오류가 아니라 잘림). offset/limit 검증은 여기서 — 400은 BadRequestException.
+  // 전사 한 페이지. 에이전트 컨텍스트에 전체 전사가 들어가지 않도록 limit은 500으로 자른다.
   async getTranscript(id: string, offsetRaw?: string, limitRaw?: string) {
     const offset = parseTranscriptInt('offset', offsetRaw, 0, 0);
     const limit = Math.min(parseTranscriptInt('limit', limitRaw, TRANSCRIPT_DEFAULT_LIMIT, 1), TRANSCRIPT_MAX_LIMIT);
@@ -346,7 +344,6 @@ export class MeetingsService {
     const processing = resolveProcessingConfig(global_, override, (await this.caps.get()).gpu_eligible);
     return this.db.withTransaction(async (c) => {
       const version = await this.meetings.bumpVersionForReprocess(c, id);
-      // 위 사전 확인 뒤 다른 요청이 먼저 재처리(또는 상태 변경)했다.
       if (version === null) {
         throw new ConflictException('reprocess allowed only when status is done or failed');
       }
@@ -382,7 +379,6 @@ export class MeetingsService {
         : null;
       const meeting = await this.meetings.lockById(c, id);
       if (!meeting) throw new NotFoundException('meeting not found');
-      // job을 잠그는 사이 회의가 다른 job으로 옮겨갔으면 방금 잠근 job은 무의미하다.
       if (!job || meeting.current_job_id !== job.id
           || (job.status !== 'queued' && job.status !== 'running')) {
         throw new ConflictException('no processing in progress to cancel');
@@ -505,7 +501,6 @@ export class MeetingsService {
         }
       }
 
-      // unified bulk assign → updated_utterances = utterance count for this diar_label
       const updated = await this.meetings.bulkAssignSpeaker(
         c, meetingId, cluster.processing_version, cluster.diar_label, finalSpeakerId,
       );

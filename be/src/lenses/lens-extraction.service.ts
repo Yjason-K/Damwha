@@ -35,7 +35,7 @@ export class LensExtractionService {
 
       const active = await this.extractions.findActiveRun(exec, meeting.id, meeting.processing_version);
       // 진행 중 추출이 다른 언어로 큐잉됐어도 그것을 돌려준다 — lens_extraction_run에 언어 열이
-      // 없다. 끝난 뒤 다시 요청하면 새 언어로 만든다.
+      // 없다. 끝난 뒤 다시 요청하면 새 언어로 만든다 (#219).
       if (active) return this.response(active);
 
       const run = await this.extractions.createQueuedRun(exec, {
@@ -57,7 +57,7 @@ export class LensExtractionService {
   }
 
   /**
-   * 운영자 취소 (POST /meetings/:id/lenses/cancel). 화면 미노출 — 진행 중 run이
+   * 취소 (POST /meetings/:id/lenses/cancel). 회의 화면의 취소 버튼이 부른다 — 진행 중 run이
    * 없으면 409. 잡과 run을 함께 failed(cancelled)로 닫는다.
    *
    * 잠금은 job → meeting → run 순서다 — 워커(mark_lens_run_running 등)가 job을 먼저 잠그므로

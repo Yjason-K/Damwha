@@ -29,7 +29,6 @@ export class NotesService {
     return { note: row ? map(row) : null };
   }
 
-  /** 저장된 경우 `{ note }`, 지운 경우 `null`(컨트롤러가 204로 변환). */
   async put(meetingId: string, body: { body_md?: unknown }) {
     await this.assertMeeting(meetingId);
     if (typeof body.body_md !== 'string') throw new BadRequestException('body_md must be a string');

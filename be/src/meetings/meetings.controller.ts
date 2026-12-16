@@ -78,7 +78,7 @@ export class MeetingsController {
 
   @Get()
   @ApiOperation({ summary: '회의 목록' })
-  @ApiQuery({ name: 'limit', required: false, description: '쿼리가 하나라도 있으면 페이지 응답 { items, next_cursor }. 기본 20, 최대 100.' })
+  @ApiQuery({ name: 'limit', required: false, description: 'limit이나 cursor가 있으면 페이지 응답 { items, next_cursor }. 기본 20, 최대 100.' })
   @ApiQuery({ name: 'cursor', required: false, description: '이전 페이지의 next_cursor' })
   list(@Query('limit') limit?: string, @Query('cursor') cursor?: string) {
     // 쿼리가 없으면 기존 배열 응답 그대로 — fe 목록이 이 형태에 기대고 있다.
@@ -191,8 +191,8 @@ export class MeetingsController {
   @ApiOperation({
     summary: '처리 취소',
     description:
-      '현재 process_meeting 잡(queued/running)과 회의를 failed(cancelled)로 닫는다. ' +
-      '워커는 다음 stage 경계 또는 heartbeat에서 소유권 상실을 감지해 멈춘다. 진행 중인 것이 없으면 409. ' +
+      '회의의 현재 잡(process_meeting 또는 녹음 중인 live_session, queued/running)과 회의를 failed(cancelled)로 닫는다. ' +
+      '워커는 소유권 상실을 감지해 멈춘다(처리는 다음 stage 경계·heartbeat에서, 라이브는 1초 입력 상태 폴링에서). 진행 중인 것이 없으면 409. ' +
       '취소된 회의는 failed와 같이 reprocess로 다시 돌릴 수 있다.',
   })
   @HttpCode(200)

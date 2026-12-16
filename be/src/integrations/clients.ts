@@ -61,7 +61,6 @@ export async function registerClient(
   let previous: string | undefined;
   if (typeof state.registration === 'object' && 'other' in state.registration) {
     previous = state.registration.other;
-    // 남의 항목은 명시적 replace 없이는 건드리지 않는다.
     if (!opts.replace) throw new ConflictError(state.registration.other);
     const removed = await run(bin, removeArgs(id));
     if (removed.code !== 0) throw fail(`${id} mcp remove`, removed);

@@ -49,7 +49,6 @@ export class SummaryRepository {
     return rows[0]?.job_id ?? null;
   }
 
-  /** 취소 — 진행 중(queued/running) 요약 행만 failed로. 끝난 행은 건드리지 않는다. */
   async markCancelled(exec: Queryable, meetingId: string, error: object): Promise<boolean> {
     const { rowCount } = await exec.query(
       `UPDATE meeting_summary SET status='failed', error=$2::jsonb, updated_at=now()

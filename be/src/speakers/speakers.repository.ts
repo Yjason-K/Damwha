@@ -4,7 +4,7 @@ import { Queryable } from '../jobs/jobs.types';
 export interface SpeakerRow {
   id: string; name: string; enrollment_status: string;
   current_job_id: string | null; enrollment_error: any; created_at: Date;
-  /** '나'로 지정된 화자 (031). 최대 한 명 — speaker_single_me_idx. */
+  /** '나'로 지정된 화자 (031). */
   is_me: boolean;
 }
 
@@ -70,10 +70,9 @@ export class SpeakersRepository {
     return rows[0];
   }
   // Provisional speakers survive only while something still points at them. The
-  // predicate mirrors the worker's persist-time GC (db.py) exactly, so the list
-  // hides precisely the rows that GC would delete — a provisional speaker whose
-  // meeting was reprocessed keeps its old utterances but loses its cluster, and
-  // until the next persist runs it lingers as a speaker who never said anything.
+  // predicate mirrors the worker's persist-time GC (db/meetings.py) exactly, so the list
+  // hides precisely the rows that GC would delete. Old-version utterances count as a
+  // reference on both sides.
   // 'ready'/'pending'/'failed' are never filtered: an enrolled speaker is built
   // from a voice sample and legitimately has no cluster.
   async list(exec: Queryable): Promise<SpeakerWithSample[]> {
@@ -137,7 +136,7 @@ export class SpeakersRepository {
   // worker's identify stage can bind THIS speaker to utterances minutes before
   // persist inserts them, so we cannot tell in advance which speaker a running
   // pipeline will pick. Deleting mid-pipeline would FK-violate at persist and
-  // trigger a retry storm. Acceptable for a single-user tool.
+  // trigger a retry storm. Acceptable for a single-user tool (근본 수정은 #219).
   async hasActiveProcessMeetingJob(exec: Queryable): Promise<boolean> {
     const res = await exec.query(
       `SELECT 1 FROM job WHERE type='process_meeting' AND status IN ('queued','running') LIMIT 1`,
