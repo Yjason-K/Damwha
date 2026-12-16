@@ -64,6 +64,16 @@ describe('공유 수명 주기', () => {
     expect((await row()).delete_token).not.toBeNull();
   });
 
+  it('회의 삭제 — 오프라인에서 이미 중지해 revoke_pending인 공유도 응답이 pending을 알린다 (#210)', async () => {
+    const { meetingId } = await seedSharedMeeting(db.pool);
+    const s = await share(meetingId);
+    fake.mode = 'drop';
+    await request(srv()).delete(`/meetings/${meetingId}/share`).expect(202);
+    const res = await request(srv()).delete(`/meetings/${meetingId}`).expect(200);
+    expect(res.body).toEqual({ share_revoke: 'pending', share_expires_at: s.expires_at });
+    expect(await row()).toMatchObject({ meeting_id: null, status: 'revoke_pending' });
+  });
+
   it('다시 연결되면 스위퍼가 철회를 끝낸다 (간격이 지난 행만)', async () => {
     const { meetingId } = await seedSharedMeeting(db.pool);
     await share(meetingId);
