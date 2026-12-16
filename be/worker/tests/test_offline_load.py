@@ -238,7 +238,7 @@ def test_faster_whisper_asks_for_local_files_first(monkeypatch):
     _fake_module(monkeypatch, "faster_whisper", WhisperModel=WhisperModel)
     from damwha_worker.models.whisper_faster import FasterWhisper
 
-    FasterWhisper("large-v3-turbo", device="cpu")
+    FasterWhisper("large-v3-turbo")
 
     assert seen == [True]
 
@@ -280,3 +280,19 @@ def test_an_empty_cache_offline_is_transient_not_permanent():
     miss = errors.classify(_miss())
     assert miss.kind is errors.ErrorKind.TRANSIENT
     assert miss.code == errors.MODEL_DOWNLOAD_FAILED
+
+
+def test_faster_whisper_runs_int8_on_cpu(monkeypatch):
+    # gpu STT는 mlx-whisper가 맡는다 — faster-whisper는 cpu(int8) 경로 하나뿐이다.
+    seen = []
+
+    class WhisperModel:
+        def __init__(self, size, device=None, compute_type=None, local_files_only=False):
+            seen.append((device, compute_type))
+
+    _fake_module(monkeypatch, "faster_whisper", WhisperModel=WhisperModel)
+    from damwha_worker.models.whisper_faster import FasterWhisper
+
+    FasterWhisper("large-v3-turbo")
+
+    assert seen == [("cpu", "int8")]

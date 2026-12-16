@@ -551,7 +551,7 @@ pnpm worker
 - job 내부 GPU 피크 억제를 위해 mlx-whisper는 active 메모리 상한(`mx.set_memory_limit`, 물리 메모리의 절반)을 두고, 텍스트 임베더(BGE-M3)는 파이프라인 GPU 모델과 경쟁하지 않도록 CPU에 올린다.
 - `process_meeting`의 정규화 파일은 존재하면 재사용한다. 새 파일은 임시 경로에서 probe 성공 후 atomic replace로만 publish되므로 중단된 ffmpeg의 부분 파일은 재사용되지 않는다. 원본 변경 여부를 hash로 검증하지는 않는다.
 - GPU `process_meeting`, CPU 색인/등록, LLM 렌즈 추출은 여전히 하나의 직렬 queue를 공유한다. 짧은 CPU/LLM job이 회의 처리 뒤에서 대기해 명시한 latency SLO를 위반하거나 backlog가 지속될 때 type-filtered supervisor로 분리한다.
-- `STT_CHUNK_MINUTES` 설정은 존재하지만 현재 adapter가 수동 chunk 분할에 사용하지 않는다. MLX/faster-whisper 내부 처리를 따른다.
+- 수동 chunk 분할은 하지 않는다. MLX/faster-whisper 내부 처리를 따른다(`STT_CHUNK_MINUTES` 설정은 2026-12-16에 지웠다).
 - poller 자체 HTTP health endpoint는 없다. `embed_service`만 `/health`를 제공한다. poller 상태는 heartbeat와 job 진행률로 판단한다.
 - stage 성능 로그에는 job/entity ID와 count만 기록하고 transcript, 화자 PII, absolute path는 기록하지 않는다.
 - **긴 stage는 진행 중에도 로그를 남긴다.** `timed_stage`가 15초마다 `stage=<name> running elapsed_ms=...` tick을 찍어(daemon thread) STT·diarize·LLM 대기 중 콘솔이 무음이 되지 않게 한다. `summarize_meeting`/`extract_lenses`의 LLM 호출도 같은 래퍼를 쓴다. STT는 추가로 clip 단위 실진행을 보고한다 — 어댑터가 `on_progress(done_ms, total_ms)`를 호출하고 `SttProgressReporter`가 `units=i/N pct= rate= eta_s=` 로그와 `job.progress`(stt 75 → align 90 구간 선형보간)를 갱신한다. 로그·DB 쓰기는 최소 2초 간격으로 throttle하며 첫 호출과 마지막 unit은 항상 보고한다. 진행 보고 실패는 WARNING만 남기고 전사를 죽이지 않는다. align도 스무딩·조각 흡수 루프가 훑는 위치를 `FractionProgress`로 보고해 `job.progress`를 align 90 → persist 95 구간에 흘린다(루프 재시작으로 값이 뒤로 가면 최대값 유지, 2초 간격, 끝은 항상 기록) — 전에는 align 동안 화면이 90%에 멈춰 있었다.

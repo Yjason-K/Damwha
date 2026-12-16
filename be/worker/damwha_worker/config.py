@@ -75,7 +75,6 @@ class Settings(BaseSettings):
     heartbeat_interval_seconds: float = 30.0
     reaper_stale_minutes: float = 30.0
     reaper_interval_seconds: float = 300.0
-    stt_chunk_minutes: float = 25.0
     # 라이브 세션 상한. 넘으면 stop이 온 것과 똑같이 finalize한다 (설계 §4).
     live_max_minutes: float = 240.0
     model_cache_dir: str | None = None
@@ -111,10 +110,6 @@ class Settings(BaseSettings):
     # 첫 실행은 HF 다운로드를 포함한다 — 27B는 수십 GB라 넉넉히 잡는다.
     lens_llm_server_start_timeout_seconds: float = 600.0
     lens_llm_server_stop_timeout_seconds: float = 20.0
-    # 단일 진실 원천은 env(FFMPEG_BIN/FFPROBE_BIN) — pipeline/ffmpeg.py가 호출 시점에
-    # 직접 읽는다. 여기 두 필드는 문서화·.env 운용 경로용 사본이다.
-    ffmpeg_bin: str = "ffmpeg"
-    ffprobe_bin: str = "ffprobe"
     # HF 상한 (스펙 §6.6-b). 근거는 이 파일 머리의 상수 주석에 있다.
     hf_etag_timeout_seconds: int = HF_ETAG_TIMEOUT_SECONDS
     hf_download_timeout_seconds: int = HF_DOWNLOAD_TIMEOUT_SECONDS

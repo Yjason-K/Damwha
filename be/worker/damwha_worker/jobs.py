@@ -17,7 +17,7 @@ from contextlib import contextmanager, nullcontext
 from dataclasses import dataclass
 
 from . import db, errors
-from .contracts import SummaryResponse
+from .contracts import LiveSessionPayload, SummaryResponse
 from .errors import AUDIO_DEVICE_FAILED, ErrorKind, WorkerError
 from .llm_server import run_guarding_disk_full
 from .models import specs
@@ -65,8 +65,9 @@ class JobContext:
     build_lens_client: Callable[[], object] | None = None
     build_summary_client: Callable[[], object] | None = None
     build_live_models: Callable[[], object] | None = None
-    #: (payload, storage, state_box) → 라이브 오디오 소스
-    build_live_source: Callable[..., object] | None = None
+    #: 라이브 오디오 소스를 만든다. state_box["state"]는 세션이 갱신하는 입력 상태이고
+    #: 소스가 읽는다.
+    build_live_source: Callable[[LiveSessionPayload, Storage, dict], object] | None = None
     #: 모델 이름을 받아 LLM 서버를 띄우는 컨텍스트 매니저
     llm_server: Callable[[str], object] = no_llm_server
 

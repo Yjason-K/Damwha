@@ -29,7 +29,7 @@ def build_models(payload: dict, settings: Settings) -> Models:
     else:
         from .whisper_faster import FasterWhisper
 
-        transcriber = FasterWhisper(m.whisper_model, device="cpu")
+        transcriber = FasterWhisper(m.whisper_model)
 
     diar_device = torch_device(m.devices.diarization)
     return Models(
@@ -69,7 +69,7 @@ def build_live_models(payload: dict, settings: Settings):
     else:
         from .whisper_faster import FasterWhisper
 
-        transcriber = FasterWhisper(m.whisper_model, device="cpu")
+        transcriber = FasterWhisper(m.whisper_model)
     return LiveModels(
         transcriber=transcriber,
         embedder=EcapaEmbedder(m.embedding.model, "cpu"),

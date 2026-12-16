@@ -81,3 +81,24 @@ def test_hf_limits_falls_back_to_defaults_when_settings_cannot_load(monkeypatch)
 
     monkeypatch.setattr(config, "load_settings", boom)
     assert config.hf_limits() == config._DEFAULT_HF_LIMITS
+
+
+@pytest.mark.parametrize("where", ["shell", "dotenv"])
+def test_leftover_env_for_removed_fields_does_not_block_startup(monkeypatch, tmp_path, where):
+    # 지운 필드의 키가 .env·셸에 남아 있어도 기동한다(extra="ignore" — .env의 모르는 키는
+    # 그게 없으면 ValidationError다). FFMPEG_BIN·FFPROBE_BIN은 pipeline/ffmpeg.py가
+    # os.environ에서 직접 읽는다.
+    leftover = {
+        "FFMPEG_BIN": "/opt/ffmpeg",
+        "FFPROBE_BIN": "/opt/ffprobe",
+        "STT_CHUNK_MINUTES": "not-a-number",
+    }
+    env_file = tmp_path / ".env"
+    if where == "dotenv":
+        env_file.write_text("".join(f"{k}={v}\n" for k, v in leftover.items()))
+    else:
+        for k, v in leftover.items():
+            monkeypatch.setenv(k, v)
+    s = Settings(_env_file=env_file)
+    assert not hasattr(s, "stt_chunk_minutes")
+    assert not hasattr(s, "ffmpeg_bin")

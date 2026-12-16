@@ -107,7 +107,7 @@ def test_issue_102_adapters_preserve_word_boundaries(
             _install_fake_faster(monkeypatch, calls, word_texts=raw_words)
             from damwha_worker.models.whisper_faster import FasterWhisper
 
-            transcriber = FasterWhisper("large-v3-turbo", "cpu")
+            transcriber = FasterWhisper("large-v3-turbo")
         case unreachable:
             assert_never(unreachable)
 
@@ -149,7 +149,7 @@ def test_faster_passes_guards_and_clip(monkeypatch):
     _install_fake_faster(monkeypatch, calls)
     from damwha_worker.models.whisper_faster import FasterWhisper
 
-    words = FasterWhisper("large-v3-turbo", device="cpu").transcribe("a.wav", "ko", SPANS)
+    words = FasterWhisper("large-v3-turbo").transcribe("a.wav", "ko", SPANS)
     (kwargs,) = calls
     assert kwargs["clip_timestamps"] == FLAT_S
     assert kwargs["condition_on_previous_text"] is False
@@ -163,7 +163,7 @@ def test_faster_none_spans_omits_clip(monkeypatch):
     _install_fake_faster(monkeypatch, calls)
     from damwha_worker.models.whisper_faster import FasterWhisper
 
-    FasterWhisper("large-v3-turbo", device="cpu").transcribe("a.wav", "ko")
+    FasterWhisper("large-v3-turbo").transcribe("a.wav", "ko")
     (kwargs,) = calls
     assert "clip_timestamps" not in kwargs
 
@@ -183,7 +183,7 @@ def test_faster_empty_spans_skips_library_and_returns_empty(monkeypatch):
     _install_fake_faster(monkeypatch, calls)
     from damwha_worker.models.whisper_faster import FasterWhisper
 
-    assert FasterWhisper("large-v3-turbo", device="cpu").transcribe("a.wav", "ko", []) == []
+    assert FasterWhisper("large-v3-turbo").transcribe("a.wav", "ko", []) == []
     assert calls == []
 
 
@@ -224,7 +224,7 @@ def test_faster_reports_progress_as_segments_stream(monkeypatch):
     from damwha_worker.models.whisper_faster import FasterWhisper
 
     seen = []
-    FasterWhisper("large-v3-turbo", device="cpu").transcribe(
+    FasterWhisper("large-v3-turbo").transcribe(
         "a.wav", "ko", SPANS, on_progress=lambda done, total: seen.append((done, total))
     )
     assert seen == [(2_700, 8_600), (8_600, 8_600)]
@@ -237,7 +237,7 @@ def test_faster_progress_inside_a_clip_counts_partial(monkeypatch):
     from damwha_worker.models.whisper_faster import FasterWhisper
 
     seen = []
-    FasterWhisper("large-v3-turbo", device="cpu").transcribe(
+    FasterWhisper("large-v3-turbo").transcribe(
         "a.wav", "ko", SPANS, on_progress=lambda done, total: seen.append((done, total))
     )
     assert seen == [(1_000, 8_600)]
@@ -249,7 +249,7 @@ def test_faster_whole_file_reports_no_progress(monkeypatch):
     from damwha_worker.models.whisper_faster import FasterWhisper
 
     seen = []
-    FasterWhisper("large-v3-turbo", device="cpu").transcribe(
+    FasterWhisper("large-v3-turbo").transcribe(
         "a.wav", "ko", on_progress=lambda done, total: seen.append((done, total))
     )
     assert seen == []
@@ -319,7 +319,7 @@ def test_faster_explicit_language_passes_through(monkeypatch):
     _install_fake_faster(monkeypatch, calls)
     from damwha_worker.models.whisper_faster import FasterWhisper
 
-    FasterWhisper("large-v3-turbo", device="cpu").transcribe("a.wav", "ko", SPANS)
+    FasterWhisper("large-v3-turbo").transcribe("a.wav", "ko", SPANS)
     (kwargs,) = calls
     assert kwargs["language"] == "ko"
 
@@ -330,7 +330,7 @@ def test_faster_auto_passes_none(monkeypatch):
     _install_fake_faster(monkeypatch, calls)
     from damwha_worker.models.whisper_faster import FasterWhisper
 
-    FasterWhisper("large-v3-turbo", device="cpu").transcribe("a.wav", "auto", SPANS)
+    FasterWhisper("large-v3-turbo").transcribe("a.wav", "auto", SPANS)
     (kwargs,) = calls
     assert kwargs["language"] is None
 
@@ -394,7 +394,7 @@ def test_faster_drops_stock_hallucination_per_segment(monkeypatch, caplog):
     from damwha_worker.models.whisper_faster import FasterWhisper
 
     with caplog.at_level(logging.INFO, logger="damwha_worker"):
-        words = FasterWhisper("large-v3-turbo", "cpu").transcribe("a.wav", "ko", SPANS[:1])
+        words = FasterWhisper("large-v3-turbo").transcribe("a.wav", "ko", SPANS[:1])
     assert [w.text for w in words] == [" 도와주셔서", " 감사합니다.", " 감사합니다."]
     assert "stt dropped 1 stock-phrase segment(s): 감사합니다." in caplog.text
 
