@@ -74,6 +74,17 @@ describe('공유 수명 주기', () => {
     expect(await row()).toMatchObject({ meeting_id: null, status: 'revoke_pending' });
   });
 
+  it('회의 삭제 — 이미 revoke_pending인 공유는 다시 보내지 않는다(재시도 간격은 스위퍼 몫)', async () => {
+    const { meetingId } = await seedSharedMeeting(db.pool);
+    await share(meetingId);
+    fake.mode = 'drop';
+    await request(srv()).delete(`/meetings/${meetingId}/share`).expect(202);
+    fake.requests.length = 0;
+    const res = await request(srv()).delete(`/meetings/${meetingId}`).expect(200);
+    expect(res.body.share_revoke).toBe('pending');
+    expect(fake.requests).toHaveLength(0);
+  });
+
   it('회의 삭제 — 이미 만료된 revoke_pending은 살아 있는 링크로 세지 않는다', async () => {
     const { meetingId } = await seedSharedMeeting(db.pool);
     await share(meetingId);
