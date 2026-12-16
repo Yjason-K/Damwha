@@ -16,13 +16,16 @@ import time
 
 from . import capabilities, console, db, inventory, runtime_report, wiring
 from .config import HF_STALL_SECONDS, load_settings
-from .dispatch import dispatch_claimed_job, handle_job, run_once  # noqa: F401 — 공개 진입점
+from .dispatch import dispatch_claimed_job, handle_job, run_once
 from .jobs import default_live_source
 from .llm_server import managed_llm_server
 from .llm_server import probe_models as check_lens_llm
 from .models import cache_scan, downloads
 from .reaper import run_reaper_loop
 from .storage import Storage
+
+# dispatch 진입점의 재수출 — 테스트가 `damwha_worker.__main__`에서 가져다 쓴다.
+__all__ = ["dispatch_claimed_job", "handle_job", "run_once"]
 
 log = logging.getLogger("damwha_worker")
 
