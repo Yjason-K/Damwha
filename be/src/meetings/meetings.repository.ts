@@ -110,6 +110,7 @@ export class MeetingsRepository {
     );
     return rows[0] ?? null;
   }
+  // An empty patch falls back to a plain SELECT so 404 detection still works.
   async update(
     exec: Queryable,
     id: string,
@@ -348,7 +349,9 @@ export class MeetingsRepository {
   }
 
   /**
-   * 재처리 가능 상태(done|failed)일 때만 버전을 올린다(이슈 #81). 0행이면 null.
+   * 재처리 가능 상태(done|failed)일 때만 버전을 올린다 — 상태 확인과 증가가 한 UPDATE라
+   * 동시 요청 중 뒤에 온 쪽은 행 잠금이 풀린 뒤 바뀐 status를 다시 평가해 0행이 된다(이슈 #81).
+   * 0행이면 null.
    */
   async bumpVersionForReprocess(exec: Queryable, id: string): Promise<number | null> {
     const { rows } = await exec.query<{ processing_version: number }>(

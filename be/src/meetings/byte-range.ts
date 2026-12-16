@@ -3,6 +3,7 @@ export type ByteRange = { start: number; end: number };
 /**
  * 단일 `Range: bytes=…` 헤더를 해석한다 (RFC 9110 §14, 이슈 117).
  * - 범위 → 206, `'unsatisfiable'` → 416, `null` → Range를 무시하고 200 전체.
+ * - 다중 범위·다른 단위·형식 오류·끝<시작은 무시한다(RFC가 허용). 빈 파일도 무시한다.
  * - 숫자는 BigInt로 비교한다 — 안전 정수를 넘는 값끼리도 순서를 잃지 않는다.
  */
 export function parseByteRange(header: string, size: number): ByteRange | 'unsatisfiable' | null {

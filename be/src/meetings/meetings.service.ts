@@ -114,7 +114,7 @@ export class MeetingsService {
       recordedAt = this.parseRecordedAt(body.recorded_at);
       folderId = parseFolderId(body.folder_id);
       if (folderId) await assertFolderExists(this.folders, this.db.pool, folderId);
-      const override = this.parseOverrideString(body.processing)
+      const override = this.parseOverrideString(body.processing);
       speakers = this.parseSpeakersString(body.speakers);
       const global_ = await this.settings.getProcessingConfig();
       processing = resolveProcessingConfig(global_, override, (await this.caps.get()).gpu_eligible);

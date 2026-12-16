@@ -13,7 +13,7 @@ const DiarizationSchema = z.object({
 });
 const EmbeddingSchema = z.object({ model: z.string(), dimension: z.number().int() });
 
-// v1 — 큐 잔존 job·옛 fixture 읽기 호환용. 새 enqueue는 v6이다.
+// v1 — 큐 잔존 job·옛 fixture 읽기 호환용. 새로 만드는 payload는 v6이다(옛 라이브 세션의 마무리는 품은 v5를 그대로 넣는다).
 export const ModelsSchemaV1 = z.object({
   whisper_model: z.enum(['large-v3-turbo', 'large-v3']),
   device: z.enum(['mps', 'cpu', 'cuda']),
