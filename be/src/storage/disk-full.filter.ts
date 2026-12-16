@@ -1,5 +1,5 @@
 import { ArgumentsHost, Catch, Logger } from '@nestjs/common';
-import { BaseExceptionFilter, HttpAdapterHost } from '@nestjs/core';
+import { BaseExceptionFilter } from '@nestjs/core';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
@@ -38,37 +38,15 @@ import { UPLOAD_TEMP_FILENAME_KEY } from './upload-options';
  * `os.tmpdir()`에 쌓이는 채로 방치될 뻔했다. 요청 스코프 방식으로 바꾸고, 같은 2MB
  * 장치로 파일이 실제로 안 남는 것까지 재확인했다(task-8-report.md 참고).
  *
- * **생성자가 `HttpAdapterHost` 그 자체를 받아 `this.httpAdapterHost`에 저장한다 —
- * `.httpAdapter` 값을 미리 꺼내 저장하지 않는다.** `app.module.ts`의 `useFactory`는
- * `NestFactory.create()`(운영)에서는 문제없이 동작하지만, 이 프로젝트의 모든 e2e
- * 스펙이 쓰는 `Test.createTestingModule({...}).compile()`은 다르다 — `compile()`
- * 안에서 프로바이더(이 팩토리 포함)가 먼저 만들어지고, `container.setHttpAdapter(...)`는
- * 그 뒤 `TestingModule.createNestApplication()`이 불릴 때에야 실행된다
- * (`@nestjs/testing`의 `testing-module.builder.js`/`testing-module.js` 확인). 그래서
- * 생성 시점에 `host.httpAdapter`를 한 번 읽어 저장하면 **영원히 `undefined`가 찍힌다** —
- * `meetings.e2e-spec.ts`로 실측: 이 필터를 그렇게 구현한 채 붙이면 ENOSPC가 아닌
- * 예외(예: 404 테스트)가 `super.catch()`로 위임될 때 `applicationRef`가 `undefined`라
- * `applicationRef.isHeadersSent(...)`에서 죽고, 그 예외가 응답을 내보내는 코드 경로
- * 안에서 나서 응답이 영영 안 나간다 — supertest는 응답을 무한정 기다리고, 스위트
- * 전체가 멈춘 것처럼 보인다(브리프가 준 컨트롤러 목록의 모든 e2e 스펙이 한 번쯤은
- * 404/400 같은 비-ENOSPC 예외를 던진다). `HttpAdapterHost` 인스턴스 자체를 들고 있으면
- * `catch()` 시점에 `this.httpAdapterHost.httpAdapter`를 그때그때 다시 읽으므로,
- * `createNestApplication()`이 나중에 그 값을 채워도 반영된다 — 운영·테스트 양쪽 다
- * 안전하다. `BaseExceptionFilter.httpAdapterHost`는 `.d.ts`에서 `readonly`이지만
- * 런타임에는 그냥 평범한 필드라 여기서 대입해도 안전하다(타입만 캐스트로 피한다).
+ * **`useClass`로 등록한다.** `BaseExceptionFilter`는 `httpAdapterHost`를 프로퍼티 주입으로 받고 `catch()`마다
+ * `.httpAdapter`를 다시 읽는다. e2e의 `compile()`은 어댑터를 `createNestApplication()`에서야 채우므로, 생성 시점에
+ * 어댑터 값을 꺼내 두면 비-ENOSPC 위임이 응답 없이 멈춘다 — 처음 구현이 `meetings.e2e-spec.ts`에서 그렇게 멈췄다.
  */
 const INSUFFICIENT_STORAGE = 507;
 
 @Catch()
 export class DiskFullFilter extends BaseExceptionFilter {
   private readonly log = new Logger(DiskFullFilter.name);
-
-  constructor(adapterHost?: HttpAdapterHost) {
-    super();
-    if (adapterHost) {
-      (this as unknown as { httpAdapterHost: HttpAdapterHost }).httpAdapterHost = adapterHost;
-    }
-  }
 
   catch(exception: unknown, host: ArgumentsHost): void {
     if (!isNoSpace(exception)) {
