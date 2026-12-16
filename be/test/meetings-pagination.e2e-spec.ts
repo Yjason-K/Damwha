@@ -72,6 +72,20 @@ describe('GET /meetings (keyset page)', () => {
     expect([...seen].sort()).toEqual([...ids].sort());
   });
 
+  it('drops no rows when recorded_at differs only below a millisecond — the cursor keeps microseconds', async () => {
+    const earlier = await mk('2026-03-01T00:00:00.000123Z');
+    const later = await mk('2026-03-01T00:00:00.000456Z');
+    const seen: string[] = [];
+    let cursor = '';
+    for (let i = 0; i < 5; i++) {
+      const res = await request(srv()).get(`/meetings?limit=1${cursor}`).expect(200);
+      seen.push(...res.body.items.map((m: { id: string }) => m.id));
+      if (!res.body.next_cursor) break;
+      cursor = `&cursor=${res.body.next_cursor}`;
+    }
+    expect(seen).toEqual([later, earlier]);
+  });
+
   it('bad cursor 400', async () => {
     await request(srv()).get('/meetings?cursor=not-a-cursor').expect(400);
     const wrongShape = Buffer.from(JSON.stringify({ sort_at: 'x', id: 1 })).toString('base64url');
