@@ -1,7 +1,7 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { z } from 'zod';
 import { buildSummarizeMeetingPayload } from '../contracts/job-payload.schema';
-import { SUMMARY_MODELS } from '../contracts/model-catalog';
+import { SUMMARY_MODELS } from '@damwha/contracts';
 import { formatZodIssues } from '../common/zod-issues';
 import { DatabaseService } from '../database/database.service';
 import { JobsRepository } from '../jobs/jobs.repository';

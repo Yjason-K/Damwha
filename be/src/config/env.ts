@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { SUMMARY_MODELS } from '../contracts/model-catalog';
+import { SUMMARY_MODELS } from '@damwha/contracts';
 import { SUMMARY_LANGUAGES } from '@damwha/contracts';
 import { parseAllowedHosts, parseAllowedOrigins } from '../access/access-policy';
 import { parseShareApiUrl } from '../shares/share-api-url';

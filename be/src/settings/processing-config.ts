@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { STT_LANGUAGES, SUMMARY_LANGUAGES } from '@damwha/contracts';
-import { DeviceSchema, WHISPER_MODELS } from '../contracts/job-payload.schema';
-import { SUMMARY_MODELS } from '../contracts/model-catalog';
+import { DeviceSchema } from '../contracts/job-payload.schema';
+import { SUMMARY_MODELS, WHISPER_MODELS } from '@damwha/contracts';
 import { loadEnv } from '../config/env';
 import { ProcessingConfig, resolvePreset } from './presets';
 import { Logger } from '@nestjs/common';

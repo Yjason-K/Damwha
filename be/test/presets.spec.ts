@@ -1,5 +1,5 @@
 import { PRESET_REVISION, resolvePreset } from '../src/settings/presets';
-import { SUMMARY_MODELS } from '../src/contracts/model-catalog';
+import { SUMMARY_MODELS } from '@damwha/contracts';
 
 describe('resolvePreset — 요약 모델', () => {
   it('프리셋별 요약 모델 매핑', () => {
