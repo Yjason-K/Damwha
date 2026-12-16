@@ -29,7 +29,7 @@ describe('DiskFullFilter 배선', () => {
   it('ENOSPC가 아닌 예외는 Nest 기본 응답 그대로 나간다', async () => {
     const res = await request(srv()).get('/meetings/mtg_999999').timeout(5000);
     expect(res.status).toBe(404);
-    expect(res.body).toMatchObject({ statusCode: 404 });
+    expect(res.body).toEqual({ statusCode: 404, message: 'meeting not found', error: 'Not Found' });
   });
 
   it('처리되지 않은 오류는 500 기본 본문이다', async () => {

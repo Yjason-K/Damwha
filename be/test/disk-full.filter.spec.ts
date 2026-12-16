@@ -87,7 +87,7 @@ describe('DiskFullFilter', () => {
     const filter = withHost(adapterHost);
     // BaseExceptionFilter에 위임하면 404가 404로 나간다. 다시 던졌다면 응답이 아예 없다.
     expect(() => filter.catch(new NotFoundException('없어요'), host)).not.toThrow();
-    expect(sent.status === undefined || sent.status === 404).toBe(true);
+    expect(sent.status).toBe(404);
   });
 
   // 회귀 고정: Test.createTestingModule({...}).compile()은 프로바이더(이 필터 포함)를
@@ -106,7 +106,7 @@ describe('DiskFullFilter', () => {
     const filter = withHost(adapterHost); // 이 시점 this.httpAdapterHost.httpAdapter === undefined
     adapterHost.httpAdapter = fakeHttpAdapter as never; // createNestApplication()이 나중에 채운다
     expect(() => filter.catch(new NotFoundException('없어요'), host)).not.toThrow();
-    expect(sent.status === undefined || sent.status === 404).toBe(true);
+    expect(sent.status).toBe(404);
   });
 
   // 리뷰 라운드 1(Important 1, Ruling R15): 브리프의 tempFileOf(exception)는 exception.path를

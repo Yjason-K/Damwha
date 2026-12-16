@@ -73,7 +73,7 @@ const EnvSchema = z.object({
   // desktop 없이 띄우면 transcript(녹취 언어 따름) — 이 설정이 생기기 전의 동작이다.
   // 목록 밖 값이면 기동 실패(SUMMARY_LLM_MODEL과 같은 이유).
   SUMMARY_LANGUAGE: z.enum(SUMMARY_LANGUAGES).default('transcript'),
-  // 공개 데모 읽기 전용 스위치(설계 §3.6). 가드는 process.env를 직접 읽는다 — 여기는 문서화용.
+  // 공개 데모 읽기 전용 스위치(설계 §3.6). app.module이 기동 시 읽어 DEMO_READ_ONLY 토큰으로 가드에 넘긴다.
   DEMO_READ_ONLY: z.enum(['true', 'false']).default('false'),
   // 로컬 API 접근 제어(spec 2026-10-08 §3.4). 같은 origin 말고 /api를 부를 수 있는 Origin(쉼표 구분,
   // 정확히 일치)과, loopback 말고 허용할 Host 이름. 비우면 같은 origin·loopback만.
