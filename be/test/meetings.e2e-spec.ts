@@ -5,6 +5,7 @@ import * as os from 'os';
 import * as fs from 'fs';
 import { startTestDb, StartedTestDb } from './db';
 import { AppModule } from '../src/app.module';
+import { UPLOAD_TEMP_PREFIX } from '../src/storage/upload-options';
 import { CAPABILITIES } from '../src/system/capabilities';
 
 describe('meetings', () => {
@@ -458,7 +459,7 @@ describe('meetings', () => {
 
   it('POST /meetings — 잘못된 processing이면 multer의 임시 파일도 지운다', async () => {
     // 요청 중에 새로 생긴 임시 파일만 본다 — tmp에는 다른 프로세스의 업로드가 남아 있을 수 있다
-    const temps = () => fs.readdirSync(os.tmpdir()).filter((f) => f.startsWith('dw-upload-'));
+    const temps = () => fs.readdirSync(os.tmpdir()).filter((f) => f.startsWith(UPLOAD_TEMP_PREFIX));
     const before = new Set(temps());
     await request(srv()).post('/meetings')
       .field('processing', '{"nope":1}')

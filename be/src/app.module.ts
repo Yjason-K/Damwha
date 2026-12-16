@@ -53,7 +53,7 @@ import { DiskFullFilter } from './storage/disk-full.filter';
     // 공개 데모 읽기 전용(설계 §3.6).
     { provide: DEMO_READ_ONLY, useFactory: () => loadEnv().DEMO_READ_ONLY === 'true' },
     { provide: APP_GUARD, useClass: DemoReadOnlyGuard },
-    // 업로드 중 ENOSPC를 507로 바꾼다(Electron Phase 6a 스펙 §8.2). 이 앱의 유일한
+    // 업로드 중 ENOSPC를 507로 바꾼다(Electron Phase 6a 스펙 §8.2). 이 앱의 유일한 전역 필터다.
     { provide: APP_FILTER, useClass: DiskFullFilter },
   ],
 })

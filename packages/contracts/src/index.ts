@@ -54,7 +54,7 @@ export type Device = (typeof DEVICES)[number];
  * `auto`는 언어를 비워 whisper가 감지하게 하는 값이다(파일당 1개로 확정).
  * 워커가 `None`으로 변환한다 — `be/worker/damwha_worker/models/base.py`.
  *
- * 이 목록은 **쓰기 경로에서만** 강제된다. 읽기(저장된 행 / env `STT_LANGUAGE`)는
+ * 이 목록은 **쓰기 경로에서만** 강제된다. 읽기(저장된 행)는
  * 자유 문자열을 계속 허용한다 — 목록을 도입하기 전에 저장된 값이 있기 때문.
  */
 export const STT_LANGUAGES = ['auto', 'ko', 'en', 'ja', 'zh'] as const;
