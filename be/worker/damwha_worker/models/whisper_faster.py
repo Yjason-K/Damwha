@@ -1,8 +1,8 @@
-"""faster-whisper transcription adapter (CUDA / CPU, non-Apple-Silicon).
+"""faster-whisper transcription adapter (CPU, int8).
 
 Implements the `Transcriber` protocol. Selected when the payload's `devices.stt`
 is `cpu` (mlx-whisper handles `gpu`). Runs on CPU on Apple Silicon so the light
-preset's cpu STT stays available there; kept for CUDA portability too.
+preset's cpu STT stays available there.
 """
 
 from ..pipeline.stt_repetition import drop_repetition_loops
@@ -52,13 +52,12 @@ def _clipped_done_ms(spans: list[SpeechSpan], position_ms: int) -> int:
 
 
 class FasterWhisper:
-    def __init__(self, whisper_model: str, device: str) -> None:
+    def __init__(self, whisper_model: str) -> None:
         from faster_whisper import WhisperModel
 
         from .downloads import load_cache_first
 
         size = _MODEL.get(whisper_model, whisper_model)
-        compute_type = "float16" if device == "cuda" else "int8"
         # 캐시 우선 (스펙 §6.6-b). `download_model`이 자기 `tqdm_class`(disabled_tqdm)를 넘기므로
         # 이 경로는 훅의 진행 보고에서 빠지고 무진행 감시도 안 붙는다(알려진 한계) — 그래서
         # 캐시 우선이 더 중요하다. 캐시가 차 있으면 네트워크 호출이 0건이라 먹통 네트워크에서도
@@ -67,8 +66,8 @@ class FasterWhisper:
             _repo_id(size),
             lambda local_files_only: WhisperModel(
                 size,
-                device="cuda" if device == "cuda" else "cpu",
-                compute_type=compute_type,
+                device="cpu",
+                compute_type="int8",
                 local_files_only=local_files_only,
             ),
         )
