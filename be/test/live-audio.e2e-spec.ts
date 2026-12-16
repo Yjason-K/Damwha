@@ -333,6 +333,19 @@ describe('live audio append', () => {
     expect(rows[0].capture_error.gap_ms).toBe(20000 - CHUNK / 32);
   });
 
+  it('stop keeps the browser reason when the tail also shows a gap', async () => {
+    const { body: m } = await start().expect(201);
+    await send(m.id, 0, chunk(1)).expect(200);
+    await request(srv()).post(`/meetings/${m.id}/live/stop`)
+      .set('Content-Type', 'application/octet-stream')
+      .set('X-Audio-Offset', String(CHUNK)).set('X-Final-Offset', String(CHUNK))
+      .set('X-Capture-Error', 'device_ended')
+      .set('X-Capture-Elapsed', '20000')
+      .send(Buffer.alloc(0)).expect(200);
+    const { rows } = await db.pool.query('SELECT capture_error FROM meeting WHERE id=$1', [m.id]);
+    expect(rows[0].capture_error.code).toBe('device_ended');
+  });
+
   it('two concurrent appends at the same offset — exactly one wins', async () => {
     const { body: m } = await start().expect(201);
     const [a, b] = await Promise.all([send(m.id, 0, chunk(1)), send(m.id, 0, chunk(2))]);
