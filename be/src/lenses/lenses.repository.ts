@@ -9,7 +9,7 @@ type Exec = Pool | PoolClient;
 // Both keys are truncated to milliseconds because that is all a JS Date — and
 // so an encoded cursor — can carry. Comparing an untruncated column against a
 // millisecond cursor rounds past rows and silently drops a page of results.
-const MEETING_KEY = `date_trunc('milliseconds', COALESCE(m.recorded_at, m.created_at))`;
+const MEETING_KEY = `date_trunc('milliseconds', m.recorded_at)`;
 const ITEM_KEY = `date_trunc('milliseconds', li.updated_at)`;
 
 const ITEM_COLUMNS = `

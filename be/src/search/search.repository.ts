@@ -14,7 +14,7 @@ export interface SearchRow {
   utterance_id: string;
   meeting_id: string;
   meeting_title: string | null;
-  recorded_at: Date | null;
+  recorded_at: Date;
   speaker_id: string | null;
   speaker_name: string | null;
   diar_label: string;
