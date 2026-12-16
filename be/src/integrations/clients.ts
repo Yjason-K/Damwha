@@ -66,8 +66,11 @@ export async function registerClient(
     const removed = await run(bin, removeArgs(id));
     if (removed.code !== 0) throw fail(`${id} mcp remove`, removed);
   }
-  const added = await run(bin, addArgs(id, linkPath));
   // remove는 끝났는데 add가 실패하면 이전 등록이 사라진 상태다 — 되돌릴 수 있게 이전 명령을 오류에 싣는다.
+  // 시간 초과·실행 실패는 종료 코드 없이 reject로 온다(run-command.ts). 그 경우도 같다.
+  const added = await run(bin, addArgs(id, linkPath)).catch((e: unknown) => {
+    throw new IntegrationCommandError(`${id} mcp add failed: ${e instanceof Error ? e.message : String(e)}`, previous);
+  });
   if (added.code !== 0) throw fail(`${id} mcp add`, added, previous);
   return clientState(id, bin, linkPath, run);
 }

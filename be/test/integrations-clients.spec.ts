@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { clientState, manualCommands, registerClient, unregisterClient } from '../src/integrations/clients';
 import { findExecutable, loginShellPath } from '../src/integrations/find-executable';
-import { ConflictError } from '../src/integrations/errors';
+import { ConflictError, IntegrationCommandError } from '../src/integrations/errors';
 import { runCommand, type RunResult } from '../src/integrations/run-command';
 
 const LINK = '/Users/test/.local/bin/damwha';
@@ -125,6 +125,19 @@ describe.each(['claude-code', 'codex'] as const)('clients (%s)', (id) => {
       args[1] === 'add' ? { code: 1, stdout: '', stderr: 'cannot write config' } : base(f, args);
     const err = await registerClient(id, BIN, LINK, run, { replace: true }).catch((e) => e);
     expect(err.message).toMatch(/cannot write config/);
+    expect(typeof err.previous).toBe('string');
+    expect(err.previous.length).toBeGreaterThan(0);
+  });
+
+  it('교체 중 add 가 시간 초과·실행 실패로 reject 돼도 오류에 이전 명령이 담긴다', async () => {
+    const base = fakeRun(id, 'other').run;
+    const run = async (f: string, args: string[]): Promise<RunResult> => {
+      if (args[1] === 'add') throw Object.assign(new Error('Command failed: timed out'), { killed: true });
+      return base(f, args);
+    };
+    const err = await registerClient(id, BIN, LINK, run, { replace: true }).catch((e) => e);
+    expect(err).toBeInstanceOf(IntegrationCommandError);
+    expect(err.message).toMatch(/timed out/);
     expect(typeof err.previous).toBe('string');
     expect(err.previous.length).toBeGreaterThan(0);
   });
