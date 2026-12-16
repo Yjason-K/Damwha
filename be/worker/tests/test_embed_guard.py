@@ -8,9 +8,9 @@ fastapi는 models extra라 테스트 전용 venv(worker:sync:test)에는 없다 
 import pytest
 
 pytest.importorskip("fastapi")
-from fastapi.testclient import TestClient  # noqa: E402
+from fastapi.testclient import TestClient
 
-from damwha_worker import embed_service  # noqa: E402
+from damwha_worker import embed_service
 
 
 @pytest.fixture

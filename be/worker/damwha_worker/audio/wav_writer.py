@@ -40,7 +40,7 @@ class WavWriter:
     def __init__(self, path: str, sample_rate: int = SR) -> None:
         os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
         self._sample_rate = sample_rate
-        self._f = open(path, "wb")  # noqa: SIM115 — 수명이 close()까지다
+        self._f = open(path, "wb")  # 수명이 close()까지다
         self._f.write(_header(STREAMING_SIZE, STREAMING_SIZE, sample_rate))
         self._bytes = 0
         self._closed = False

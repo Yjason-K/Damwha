@@ -35,11 +35,11 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from damwha_worker.models.base import SpeechSpan, Word  # noqa: E402
-from damwha_worker.pipeline.ffmpeg import probe  # noqa: E402
-from damwha_worker.pipeline.stt_repetition import drop_repetition_loops  # noqa: E402
-from damwha_worker.pipeline.stt_spans import prepare_stt_spans  # noqa: E402
-from damwha_worker.pipeline.stt_stock_phrases import drop_stock_hallucination  # noqa: E402
+from damwha_worker.models.base import SpeechSpan, Word
+from damwha_worker.pipeline.ffmpeg import probe
+from damwha_worker.pipeline.stt_repetition import drop_repetition_loops
+from damwha_worker.pipeline.stt_spans import prepare_stt_spans
+from damwha_worker.pipeline.stt_stock_phrases import drop_stock_hallucination
 
 _SR = 16000
 _WINDOW_S = 30.0  # whisper 디코딩 창 — clip이 이보다 짧아도 창 하나를 통째로 쓴다

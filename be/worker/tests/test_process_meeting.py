@@ -996,3 +996,41 @@ def test_empty_diarization_and_empty_vad_yields_no_utterances(conn, tmp_path):
         ).fetchone()["n"]
         == 0
     )
+
+
+def test_stage_logs_carry_no_utterance_text_or_absolute_path(conn, tmp_path, caplog):
+    # 단계 로그의 detail은 카운트·ID만 — 발화 텍스트·절대경로를 남기지 않는다(프라이버시).
+    secret = "민감한발화XYZ"
+    mid = seed_meeting(
+        conn, status="processing", processing_version=0, audio_key="meetings/m/original.m4a"
+    )
+    jid = seed_job(conn, meeting_id=mid, payload={})
+    conn.execute("UPDATE meeting SET current_job_id=%s WHERE id=%s", (jid, mid))
+    db.claim(conn, "w1")
+    models = Models(
+        vad=FakeVAD([SpeechSpan(0, 900)]),
+        diarizer=FakeDiarizer([DiarSegment("SPEAKER_00", 0, 1000)]),
+        embedder=FakeEmbedder([[1.0] + [0.0] * 191]),
+        transcriber=FakeTranscriber(
+            [Word(secret, 0, 500, 0.9)], progress_steps=[(500, 1000), (1000, 1000)]
+        ),
+    )
+    with caplog.at_level("INFO", logger="damwha_worker"):
+        out = run_process_meeting(
+            conn,
+            conn.execute("SELECT * FROM job WHERE id=%s", (jid,)).fetchone(),
+            _payload(mid, "meetings/m/original.m4a"),
+            models,
+            Storage(str(tmp_path)),
+            worker_id="w1",
+            normalize_fn=lambda s, d: None,
+            probe_fn=lambda p: ProbeResult(1000),
+        )
+    assert out == "committed"
+    messages = [r.getMessage() for r in caplog.records]
+    assert any("stage=align done" in m for m in messages), messages
+    assert any("stage=stt done" in m for m in messages), messages
+    assert any("stage=stt running" in m for m in messages), messages
+    for m in messages:
+        assert secret not in m
+        assert str(tmp_path) not in m

@@ -87,14 +87,30 @@ def test_faster_repo_id_falls_back_to_size(monkeypatch):
         specs._faster_models.cache_clear()
 
 
-def test_importing_specs_stays_light():
+# 워커 부모(supervisor)와 그 스레드가 import하는 모듈. 부모는 모델 스택을 올리지 않는다 —
+# 올리면 job이 없어도 수 GB를 쥔다. 무거운 패키지가 없는 환경(CI)에서는 import 자체가 실패한다.
+_PARENT_MODULES = (
+    "models.specs",
+    "models.bundle",
+    "models.cache_scan",
+    "models.disk",
+    "inventory",
+    "capabilities",
+    "browser_guard",
+    "wiring",
+)
+
+
+@pytest.mark.parametrize("module", _PARENT_MODULES)
+def test_parent_modules_stay_light(module):
     """부모가 import해도 무거운 모듈이 따라오지 않는다 (스펙 §4.1)."""
     code = (
         "import sys\n"
+        f"import damwha_worker.{module}\n"
         "from damwha_worker.models import specs\n"
         "specs.all_specs()\n"
-        "bad = [m for m in ('faster_whisper', 'huggingface_hub', 'torch', 'mlx', 'ctranslate2')"
-        " if m in sys.modules]\n"
+        "heavy = ('faster_whisper', 'huggingface_hub', 'torch', 'mlx', 'ctranslate2', 'numpy')\n"
+        "bad = [m for m in heavy if m in sys.modules]\n"
         "print(','.join(bad))\n"
     )
     out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=True)

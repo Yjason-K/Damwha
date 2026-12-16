@@ -134,7 +134,7 @@ class RaisingSource:
 
     def frames(self):
         raise self._exc
-        yield  # noqa: RET503 — 제너레이터로 만들기 위한 도달 불가 yield
+        yield  # 제너레이터로 만들기 위한 도달 불가 yield
 
     def stop(self) -> None:
         pass

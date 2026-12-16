@@ -233,3 +233,27 @@ def test_identify_embedding_returns_none_below_threshold_or_without_candidates(c
     assert identify_embedding(conn, far, "speechbrain/spkrec-ecapa-voxceleb", 192, 0.6) is None
     # 모델이 다르면 후보가 아니다
     assert identify_embedding(conn, [1.0] + [0.0] * 191, "other-model", 192, 0.6) is None
+
+
+def test_every_match_sets_at_most_one_id_and_similarity_iff_an_id(conn):
+    sid = seed_speaker(conn, enrollment_status="ready")
+    seed_voiceprint(conn, speaker_id=sid, embedding=[1.0, 0.0] + [0.0] * 190)
+    out = identify_clusters(
+        conn,
+        {
+            "bind": [1.0, 0.0] + [0.0] * 190,  # 1.0
+            "suggest": [1.0, 1.0] + [0.0] * 190,  # ≈0.707
+            "below": [1.0, 3.0] + [0.0] * 190,  # ≈0.316
+            "none": None,
+        },
+        model="speechbrain/spkrec-ecapa-voxceleb",
+        dimension=192,
+        threshold=0.8,
+        suggest_threshold=0.6,
+    )
+    assert out["bind"].speaker_id == sid
+    assert out["suggest"].suggested_speaker_id == sid
+    for label, m in out.items():
+        assert not (m.speaker_id and m.suggested_speaker_id), label
+        has_id = m.speaker_id is not None or m.suggested_speaker_id is not None
+        assert (m.similarity is not None) == has_id, label

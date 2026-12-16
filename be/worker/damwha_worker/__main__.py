@@ -51,7 +51,7 @@ def run_single_job(
     자식은 재접속하지 않는다(spec §8) — connect 실패·미포착 예외는 전파해
     nonzero로 exit하고, 부모가 backoff/reaper로 복구한다.
     """
-    conn = connect_fn()  # 실패 시 예외 전파 → nonzero exit → 부모 backoff (자식 재접속 없음)
+    conn = connect_fn()
     try:
         job = db.claim(conn, settings.worker_id)
         if job is None:
@@ -110,7 +110,7 @@ def _reap_own_orphans(conn, settings) -> None:
     """
     try:
         requeued, failed = db.reap_own_orphans(conn, settings.worker_id)
-    except Exception:  # noqa: BLE001 — 회수 실패가 폴링을 멈춰선 안 된다
+    except Exception:  # 회수 실패가 폴링을 멈춰선 안 된다
         log.exception("own-orphan reclaim failed")
         return
     if requeued or failed:
@@ -153,7 +153,7 @@ def _reap_crashed_child(conn, settings, since, code: int) -> None:
         requeued, failed = db.reap_crashed_child(
             conn, settings.worker_id, since, describe_exit(code)
         )
-    except Exception:  # noqa: BLE001 — 회수 실패가 폴링을 멈춰선 안 된다
+    except Exception:  # 회수 실패가 폴링을 멈춰선 안 된다
         log.exception("crashed child reclaim failed (exit=%s) — plain reclaim instead", code)
     else:
         if requeued or failed:
@@ -203,7 +203,7 @@ def run_supervisor(
             has_job = db.peek_queued(conn)
             # 이 시각 뒤에 잠긴 행 = 이번 자식이 claim한 행. 크래시 원인을 그 행에만 붙인다.
             spawned_after = db.db_now(conn) if has_job else None
-        except Exception:  # noqa: BLE001 — DB 장애: 재접속 후 계속
+        except Exception:  # DB 장애: 재접속 후 계속
             log.exception("supervisor peek error — reconnecting")
             try:
                 conn.close()
@@ -357,7 +357,7 @@ def report_host_capabilities(settings) -> None:
         finally:
             conn.close()
         log.info("host capabilities reported: %s", caps)
-    except Exception:
+    except Exception:  # noqa: BLE001 — 보고 실패가 워커 기동을 막지 않는다
         log.warning(
             "could not report host capabilities — the API falls back to its own "
             "CAPABILITIES_* env guess",

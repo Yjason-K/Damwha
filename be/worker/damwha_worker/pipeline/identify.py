@@ -17,11 +17,11 @@ MATCHABLE_STATUSES = ("ready", "provisional")
 class ClusterMatch:
     """What identification concluded about one diarization cluster.
 
-    Exactly one of the two ids is set, or neither. `speaker_id` means bound —
+    `speaker_id` means bound —
     persist attributes the cluster's utterances to it and mints nothing.
     `suggested_speaker_id` means the score landed in the too-close-to-call band:
     a fresh provisional speaker is still minted, but the candidate is recorded so
-    the user can confirm the merge. `similarity` is set iff one of them is.
+    the user can confirm the merge.
     """
 
     speaker_id: str | None = None

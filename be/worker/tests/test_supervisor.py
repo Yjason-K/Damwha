@@ -6,6 +6,8 @@ import sys
 import threading
 from types import SimpleNamespace
 
+import pytest
+
 from damwha_worker import __main__ as m
 from damwha_worker import db
 from damwha_worker.__main__ import run_single_job, run_supervisor
@@ -722,3 +724,54 @@ def test_supervisor_falls_back_to_plain_reclaim_when_crash_reclaim_fails(
     _run_once_with(pg_url, monkeypatch, _spawn)
     row = conn.execute("SELECT status, locked_by FROM job WHERE id=%s", (jid,)).fetchone()
     assert row["status"] == "queued" and row["locked_by"] is None
+
+
+def test_run_single_job_propagates_a_connect_failure(pg_url, tmp_path):
+    # 자식은 재접속하지 않는다 — 예외가 나가 nonzero로 끝나야 부모가 backoff한다.
+    calls = []
+
+    def connect():
+        calls.append(1)
+        raise OSError("db down")
+
+    with pytest.raises(OSError, match="db down"):
+        run_single_job(
+            _settings_stub(pg_url),
+            Storage(str(tmp_path)),
+            threading.Event(),
+            connect_fn=connect,
+            build_models_fn=lambda payload, settings: None,
+            build_embedder_fn=lambda payload, settings: FakeEmbedder(),
+            build_text_embedder_fn=lambda settings: FakeTextEmbedder(),
+        )
+    assert len(calls) == 1
+
+
+def test_supervisor_does_not_treat_a_child_exit_during_shutdown_as_a_crash(
+    conn, pg_url, monkeypatch
+):
+    # 핸들러 설치 전 SIGTERM으로 죽은 자식은 nonzero지만 정상 종료 경로다.
+    mid = seed_meeting(conn, status="done", processing_version=0)
+    conn.execute(
+        "INSERT INTO job(type, meeting_id, payload) VALUES('index_meeting', %s, %s)",
+        (mid, '{"schema_version": 1}'),
+    )
+    shutdown = threading.Event()
+    waits = []
+    monkeypatch.setattr(shutdown, "wait", lambda t: (waits.append(t), True)[1])
+    reaped = []
+    monkeypatch.setattr(m, "_reap_crashed_child", lambda *a: reaped.append(a))
+
+    def _spawn():
+        shutdown.set()
+        return _StubProc(-15)
+
+    run_supervisor(
+        _peek_settings(),
+        shutdown,
+        connect_fn=lambda: db.connect(pg_url),
+        spawn_fn=_spawn,
+        child_holder={"proc": None, "count": 0},
+    )
+    assert waits == []
+    assert reaped == []

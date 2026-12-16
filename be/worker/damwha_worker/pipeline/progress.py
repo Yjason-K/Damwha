@@ -2,7 +2,7 @@
 
 Transcriber는 clip(또는 segment)을 하나 끝낼 때마다 `(done_ms, total_ms)`를 넘긴다.
 여기서 unit 카운트·퍼센트·처리속도·ETA를 파생시켜 로그로 남기고, stage 구간 안에서
-선형보간한 job.progress를 DB에 쓴다. 발화 텍스트는 절대 다루지 않는다(프라이버시).
+선형보간한 job.progress를 DB에 쓴다. 발화 텍스트는 받지도 다루지도 않는다(프라이버시).
 """
 
 import logging

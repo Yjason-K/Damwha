@@ -270,3 +270,8 @@ def test_summary_response_requires_known_utterance_id_shape():
                 ],
             }
         )
+
+
+def test_unregistered_job_type_is_rejected():
+    with pytest.raises(ValueError, match="unknown job type"):
+        parse_payload("transcode_meeting", {"schema_version": 1})

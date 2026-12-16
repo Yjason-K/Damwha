@@ -222,7 +222,7 @@ def run_live_session(
             )
             state["seq"] += 1
             state["failures"] = 0
-        except Exception as exc:  # noqa: BLE001 — 클립 하나는 세션을 죽이지 않는다
+        except Exception as exc:  # 클립 하나는 세션을 죽이지 않는다
             state["failures"] += 1
             log.warning(
                 "%s live clip failed (%d/%d): %r", ctx, state["failures"], clip_failure_limit, exc
