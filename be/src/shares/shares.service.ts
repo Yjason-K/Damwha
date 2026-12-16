@@ -202,6 +202,7 @@ export class SharesService {
       if (outcome.gone) throw new GoneException({ statusCode: 410, code: 'MEETING_DELETED', message: 'the meeting was deleted while sharing' });
       return { share: this.toView((await this.repo.findById(this.db.pool, shareId))!) };
     } catch (e) {
+      // 서버가 분명히 만들지 않은 경우만 예약을 지운다. 아니면 위에서 철회 대기열로 보냈다(또는 스위퍼가 보낸다).
       if (!mayExistRemotely) await this.repo.deleteIfCreating(this.db.pool, shareId).catch(() => undefined);
       throw toHttp(e);
     }
