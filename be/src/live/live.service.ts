@@ -23,8 +23,8 @@ export const CHUNK_BYTES = 32768;
 /** 오디오 재생 시간보다 캡처 경과가 이만큼 앞서면 시간이 사라진 것으로 본다. */
 export const GAP_THRESHOLD_MS = 2000;
 const BYTES_PER_MS = 32;
-/** 누적 PCM 상한 = 16,000 Hz × 2바이트 × 4시간 (설계 §4.2). */
-export const MAX_PCM_BYTES = 460800000;
+/** 누적 PCM 상한: 4시간 (설계 §4.2). */
+export const MAX_PCM_BYTES = 16_000 * 2 * 4 * 60 * 60;
 
 /** stop이 X-Capture-Error로 실어 오는 브라우저측 캡처 실패 (설계 §5.3·§7). 코드는 fe CaptureErrorNotice가 사용자에게 그린다. */
 const CAPTURE_FAILURES: Record<string, string> = {

@@ -1,9 +1,8 @@
 import { z } from 'zod';
 
 /**
- * `app_setting`의 **두 번째** 공유 행 (Phase 4 스펙 §6.9). `worker_capabilities`와 같은 방향 —
- * worker·embed·`llm_entry`가 쓰고 **API는 읽기 전용**이다. 이 파일에 쓰기 경로가 생기면 그 계약이
- * 깨진다: 세 writer가 한 SQL 문의 원자적 merge로 갱신하는 행을 API가 읽고-고쳐-쓰면 서로를 지운다.
+ * `app_setting`의 **두 번째** 공유 행 (Phase 4 스펙 §6.9). worker·embed·`llm_entry` 세 writer가 한 SQL 문의
+ * 원자적 merge로 갱신한다 — API가 읽고-고쳐-쓰면 서로를 지운다.
  *
  * 원본은 `be/worker/damwha_worker/db/core.py`의 `merge_model_readiness`이고, 같은 값을 앱 상태 창도
  * 읽는다(`desktop/src/services/model-readiness.ts` — 그쪽은 번들 psql로 직접 읽는다). 두 리더가

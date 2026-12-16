@@ -52,9 +52,9 @@ function sysctlChip(): Promise<string | null> {
 let cached: Capabilities | null = null;
 export async function detectCapabilities(): Promise<Capabilities> {
   if (cached) return cached;
-  // 스펙 전체가 워커가 도는 머신의 것이지 API가 도는 머신의 것이 아니다. 배포 이미지
-  // (deploy/)에서는 API가 Linux 컨테이너 안이고 워커는 호스트 Mac이라, compose가
-  // 호스트 값을 이 env들로 알려준다. 개발에선 비어 있고 프로세스 값을 쓴다.
+  // 스펙 전체가 워커가 도는 머신의 것이지 API가 도는 머신의 것이 아니다. 이 env들은 API 밖에서
+  // 호스트를 알린다 — 테스트 밖에서 쓰는 곳은 CI(.github/workflows/ci.yml, PLATFORM·ARCH)뿐이다: Linux 러너에서
+  // be 테스트가 Apple Silicon 호스트로 돌아야 업로드가 gpu_eligible로 통과한다. 개발·앱에선 비어 있고 프로세스 값을 쓴다.
   const platform = process.env.CAPABILITIES_PLATFORM || process.platform;
   const arch = process.env.CAPABILITIES_ARCH || process.arch;
   // 컨테이너 안의 os.totalmem()은 Docker Desktop VM 할당량이지 Mac의 RAM이 아니다 —

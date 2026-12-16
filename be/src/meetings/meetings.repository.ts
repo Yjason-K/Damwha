@@ -10,7 +10,7 @@ export interface TranscriptRow {
 
 export interface MeetingRow {
   id: string; title: string | null; original_filename: string | null;
-  audio_key: string; normalized_key: string | null; recorded_at: Date | null;
+  audio_key: string; normalized_key: string | null; recorded_at: Date;
   duration_ms: number | null; status: string; is_favorite: boolean; current_job_id: string | null;
   processing_version: number; error: any;
   /** 라이브 캡처가 어떻게 얻어졌는가(예: capture_gap) — error("처리가 실패했는가")와는 별개다 (마이그레이션 023). */
@@ -160,7 +160,7 @@ export class MeetingsRepository {
     return rows;
   }
 
-  // keyset 페이지 — 정렬키는 COALESCE(recorded_at, created_at) DESC, id DESC. sort_at은 ::text로 읽어
+  // keyset 페이지 — 정렬키는 recorded_at DESC, id DESC. sort_at은 ::text로 읽어
   // 마이크로초를 보존한다(JS Date를 거치면 ms로 잘려 같은 시각 행이 페이지 경계에서 겹치거나 빠진다).
   // 한 행 더 읽어 다음 페이지가 있는지 판정한다.
   async listPage(
@@ -170,11 +170,11 @@ export class MeetingsRepository {
     let where = '';
     if (after) {
       params.push(after.sort_at, after.id);
-      where = `WHERE (COALESCE(m.recorded_at, m.created_at), m.id) < ($2::timestamptz, $3::text)`;
+      where = `WHERE (m.recorded_at, m.id) < ($2::timestamptz, $3::text)`;
     }
     const { rows } = await exec.query<MeetingListRow & { sort_at: string }>(
-      `${LIST_SELECT.replace('SELECT m.*,', 'SELECT m.*, COALESCE(m.recorded_at, m.created_at)::text AS sort_at,')}
-       ${where} ORDER BY COALESCE(m.recorded_at, m.created_at) DESC, m.id DESC LIMIT $1`,
+      `${LIST_SELECT.replace('SELECT m.*,', 'SELECT m.*, m.recorded_at::text AS sort_at,')}
+       ${where} ORDER BY m.recorded_at DESC, m.id DESC LIMIT $1`,
       params,
     );
     const hasMore = rows.length > limit;

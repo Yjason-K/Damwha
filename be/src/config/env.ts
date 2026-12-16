@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { SUMMARY_MODELS } from '../contracts/model-catalog';
+import { SUMMARY_MODELS } from '@damwha/contracts';
 import { SUMMARY_LANGUAGES } from '@damwha/contracts';
 import { parseAllowedHosts, parseAllowedOrigins } from '../access/access-policy';
 import { parseShareApiUrl } from '../shares/share-api-url';
@@ -31,9 +31,6 @@ const EnvSchema = z.object({
   DAMWHA_INSTANCE: z.string().optional(),
   // 앱이 알려 주는 번들 안 CLI 런처 절대 경로. 있어야 /integrations가 켜진다(spec 2026-10-20 §2.7).
   DAMWHA_CLI_LAUNCHER: z.string().optional(),
-  WHISPER_MODEL: z.enum(['large-v3-turbo', 'large-v3']).default('large-v3-turbo'),
-  WHISPER_DEVICE: z.enum(['mps', 'cpu', 'cuda']).default('mps'),
-  STT_LANGUAGE: z.string().default('ko'),
   // speaker-diarization-3.1 is broken under the installed pyannote.audio 4.x:
   // segmentation is fine but clustering collapses every speaker into one label
   // (measured on mtg_5 — 105 utterances on one label vs 3 on the other for a
@@ -52,13 +49,13 @@ const EnvSchema = z.object({
   IDENTIFY_THRESHOLD: z.coerce.number().default(0.8),
   IDENTIFY_SUGGEST_THRESHOLD: z.coerce.number().default(0.6),
   SEARCH_EMBEDDING_MODEL: z.string().default('BAAI/bge-m3'),
-  // Phase 2는 임베딩 차원을 1024로 고정(utterance_embedding.embedding = vector(1024)).
-  // 오설정으로 색인 잡이 영구 실패하지 않도록 literal 1024만 허용.
+  // utterance_embedding.embedding이 vector(1024)다(마이그레이션 002). 다른 차원은 색인 잡이
+  // 전부 영구 실패하므로 기동에서 막는다.
   SEARCH_EMBEDDING_DIM: z.coerce
     .number()
     .int()
     .default(1024)
-    .refine((n) => n === 1024, 'SEARCH_EMBEDDING_DIM must be 1024 in Phase 2'),
+    .refine((n) => n === 1024, 'SEARCH_EMBEDDING_DIM must be 1024 (utterance_embedding is vector(1024))'),
   EMBED_SERVICE_URL: z.string().default('http://127.0.0.1:8100'),
   EMBED_SERVICE_TIMEOUT_MS: z.coerce.number().default(800),
   EMBED_SERVICE_ALLOW_NON_LOOPBACK: z.string().default('false'),
@@ -73,7 +70,7 @@ const EnvSchema = z.object({
   // desktop 없이 띄우면 transcript(녹취 언어 따름) — 이 설정이 생기기 전의 동작이다.
   // 목록 밖 값이면 기동 실패(SUMMARY_LLM_MODEL과 같은 이유).
   SUMMARY_LANGUAGE: z.enum(SUMMARY_LANGUAGES).default('transcript'),
-  // 공개 데모 읽기 전용 스위치(설계 §3.6). 가드는 process.env를 직접 읽는다 — 여기는 문서화용.
+  // 공개 데모 읽기 전용 스위치(설계 §3.6). app.module이 기동 시 읽어 DEMO_READ_ONLY 토큰으로 가드에 넘긴다.
   DEMO_READ_ONLY: z.enum(['true', 'false']).default('false'),
   // 로컬 API 접근 제어(spec 2026-10-08 §3.4). 같은 origin 말고 /api를 부를 수 있는 Origin(쉼표 구분,
   // 정확히 일치)과, loopback 말고 허용할 Host 이름. 비우면 같은 origin·loopback만.

@@ -36,10 +36,8 @@ export interface LensItemRow {
   created_at: Date;
   updated_at: Date;
   meeting_title: string | null;
-  meeting_recorded_at: Date | null;
-  // COALESCE(recorded_at, created_at) — the meeting's sort key. recorded_at is
-  // NOT NULL since migration 021, so the fallback is now unreachable; it is kept
-  // because rewriting the keyset sort key buys nothing and risks the ordering.
+  meeting_recorded_at: Date;
+  // date_trunc('milliseconds', recorded_at) — the meeting's sort key.
   meeting_sort_at: Date;
 }
 

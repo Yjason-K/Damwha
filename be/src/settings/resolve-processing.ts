@@ -1,8 +1,8 @@
 import { z } from 'zod';
 import { BadRequestException } from '@nestjs/common';
 import { STT_LANGUAGES } from '@damwha/contracts';
-import { DeviceSchema, WHISPER_MODELS } from '../contracts/job-payload.schema';
-import { SUMMARY_MODELS } from '../contracts/model-catalog';
+import { DeviceSchema } from '../contracts/job-payload.schema';
+import { SUMMARY_MODELS, WHISPER_MODELS } from '@damwha/contracts';
 import { ProcessingConfig, resolvePreset } from './presets';
 
 // job 오버라이드 — PUT 스키마와 별개(혼합 허용, 의도된 비대칭; spec §5)

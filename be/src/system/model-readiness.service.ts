@@ -8,7 +8,7 @@ import {
 } from './model-readiness';
 
 /**
- * `app_setting.model_readiness`를 **읽기만** 한다 (Phase 4 스펙 §6.9). 읽는 방식은
+ * `app_setting.model_readiness`를 읽는다 (Phase 4 스펙 §6.9). 읽는 방식은
  * `CapabilitiesService.readWorkerReport`와 같은 꼴이다 — 같은 테이블의 같은 단방향 행이고,
  * 같은 이유로 실패가 조용한 폴백이어야 한다.
  *

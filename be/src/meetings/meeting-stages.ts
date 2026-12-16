@@ -1,22 +1,29 @@
 export type StageState = 'pending' | 'queued' | 'running' | 'done' | 'failed' | 'skipped';
 export interface Stages { process: StageState; summary: StageState; lens: StageState }
 
+/** meeting.status — 마이그레이션의 meeting_status_check와 같다(test/structure.spec.ts). */
+export const MEETING_STATUSES = ['recording', 'uploaded', 'processing', 'done', 'failed'] as const;
+export type MeetingStatus = (typeof MEETING_STATUSES)[number];
+
 export interface StageInputs {
-  /** meeting.status: recording | uploaded | processing | done | failed */
-  meeting_status: string;
+  meeting_status: MeetingStatus;
   /** 현재 processing_version의 요약 행 status. 행이 없으면 null. */
   summary_status: string | null;
   /** 현재 processing_version의 최신 lens_extraction_run status. 없으면 null. */
   lens_status: string | null;
 }
 
-function processStage(status: string): StageState {
+function processStage(status: MeetingStatus): StageState {
   switch (status) {
     case 'done': return 'done';
     case 'failed': return 'failed';
     case 'processing': return 'running';
     case 'uploaded': return 'queued';
-    default: return 'pending'; // recording — 처리가 시작되지 않았다
+    case 'recording': return 'pending'; // 처리가 시작되지 않았다
+    default: {
+      const unhandled: never = status;
+      return unhandled;
+    }
   }
 }
 

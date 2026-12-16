@@ -40,6 +40,10 @@ const fakeHttpAdapter = {
   end: () => undefined,
 };
 
+// Nest가 프로퍼티 주입으로 채우는 httpAdapterHost를 손으로 넣는다 (app.module은 useClass로 등록한다).
+const withHost = (h: HttpAdapterHost): DiskFullFilter =>
+  Object.assign(new DiskFullFilter(), { httpAdapterHost: h });
+
 describe('DiskFullFilter', () => {
   it('ENOSPC를 507과 DISK_FULL 코드로 바꾼다', () => {
     const { host, sent } = hostWith();
@@ -69,7 +73,7 @@ describe('DiskFullFilter', () => {
   it('ENOSPC가 아닌 오류는 기본 처리로 넘긴다 — 다시 던지면 응답이 없다', () => {
     const { host } = hostWith();
     const err = Object.assign(new Error('boom'), { code: 'EACCES' });
-    const filter = new DiskFullFilter(new HttpAdapterHost());
+    const filter = withHost(new HttpAdapterHost());
     const spy = jest.spyOn(Object.getPrototypeOf(Object.getPrototypeOf(filter)), 'catch').mockImplementation(() => undefined);
     filter.catch(err, host);
     expect(spy).toHaveBeenCalledWith(err, host);
@@ -80,10 +84,10 @@ describe('DiskFullFilter', () => {
     const { host, sent } = hostWith();
     const adapterHost = new HttpAdapterHost();
     adapterHost.httpAdapter = fakeHttpAdapter as never;
-    const filter = new DiskFullFilter(adapterHost);
+    const filter = withHost(adapterHost);
     // BaseExceptionFilter에 위임하면 404가 404로 나간다. 다시 던졌다면 응답이 아예 없다.
     expect(() => filter.catch(new NotFoundException('없어요'), host)).not.toThrow();
-    expect(sent.status === undefined || sent.status === 404).toBe(true);
+    expect(sent.status).toBe(404);
   });
 
   // 회귀 고정: Test.createTestingModule({...}).compile()은 프로바이더(이 필터 포함)를
@@ -99,10 +103,10 @@ describe('DiskFullFilter', () => {
   it('생성자 시점엔 httpAdapter가 없다가 나중에 채워져도 위임이 된다 (TestingModule.compile() 순서)', () => {
     const { host, sent } = hostWith();
     const adapterHost = new HttpAdapterHost(); // 아직 httpAdapter 없음 — compile() 직후 상태
-    const filter = new DiskFullFilter(adapterHost); // 이 시점 this.httpAdapterHost.httpAdapter === undefined
+    const filter = withHost(adapterHost); // 이 시점 this.httpAdapterHost.httpAdapter === undefined
     adapterHost.httpAdapter = fakeHttpAdapter as never; // createNestApplication()이 나중에 채운다
     expect(() => filter.catch(new NotFoundException('없어요'), host)).not.toThrow();
-    expect(sent.status === undefined || sent.status === 404).toBe(true);
+    expect(sent.status).toBe(404);
   });
 
   // 리뷰 라운드 1(Important 1, Ruling R15): 브리프의 tempFileOf(exception)는 exception.path를

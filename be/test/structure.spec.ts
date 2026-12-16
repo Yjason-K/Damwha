@@ -1,6 +1,9 @@
 import { SHARE_DURATION_DAYS } from '@damwha/contracts';
 import { CHUNK_BYTES } from '../src/live/live.service';
-import { extractOne, read, sqlWrites, srcFiles, stripComments } from './support/source';
+import { MEETING_STATUSES } from '../src/meetings/meeting-stages';
+import { readdirSync } from 'fs';
+import { join } from 'path';
+import { REPO, extractOne, read, sqlWrites, srcFiles, stripComments } from './support/source';
 
 // 주석으로만 적혀 있던 구조 규칙을 소스를 읽어 지킨다(#187). 주석 안의 글자에 걸리지 않게 stripComments를 거친다.
 const code = (rel: string) => stripComments(read(rel));
@@ -51,6 +54,19 @@ describe('구조 규칙', () => {
     expect(refs(api, 'EXISTS')).toHaveLength(3);
     expect(refs(worker, 'AND NOT EXISTS')).toEqual(refs(api, 'OR EXISTS'));
     expect(refs(worker, 'EXISTS')).toHaveLength(3);
+  });
+});
+
+describe('DB와 같은 값', () => {
+  it('MEETING_STATUSES는 마지막 마이그레이션의 meeting_status_check와 같다', () => {
+    const dir = 'be/src/database/migrations';
+    // 001의 CHECK는 이름 없이 인라인이다. 022부터 이름 붙은 제약을 갈아 끼우므로 그중 마지막을 본다.
+    const files = readdirSync(join(REPO, dir)).filter((f) => f.endsWith('.sql')).sort();
+    // 그 제약을 마지막으로 건드린 파일에서 읽어야 한다 — 모르는 모양으로 바꿨으면 여기서 throw한다.
+    const last = files.filter((f) => /meeting_status_check/i.test(read(`${dir}/${f}`))).pop()!;
+    const list = extractOne(read(`${dir}/${last}`), /CONSTRAINT meeting_status_check\s+CHECK \(status IN \(([^)]*)\)\)/g);
+    const latest = [...list.matchAll(/'(\w+)'/g)].map((m) => m[1]).sort();
+    expect([...MEETING_STATUSES].sort()).toEqual(latest);
   });
 });
 

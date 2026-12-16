@@ -20,7 +20,6 @@ describe('job payload contract', () => {
     // loadEnv() (used by the build* helpers) requires DATABASE_URL; this
     // standalone unit test has no DB harness, so provide a dummy.
     process.env.DATABASE_URL ??= 'postgres://localhost/test';
-    process.env.WHISPER_MODEL = 'large-v3-turbo';
     process.env.EMBEDDING_DIM = '192';
     process.env.IDENTIFY_THRESHOLD = '0.8';
     process.env.IDENTIFY_SUGGEST_THRESHOLD = '0.6';

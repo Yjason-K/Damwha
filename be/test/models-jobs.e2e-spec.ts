@@ -20,7 +20,7 @@ describe('POST /models/*', () => {
   afterEach(async () => { await db.reset(); });
   afterAll(async () => { await app?.close(); await db?.stop(); });
 
-  // 기본 처리 설정(env 폴백): large-v3-turbo · devices.stt는 env WHISPER_DEVICE(mps→gpu). 렌즈 = 4B.
+  // 기본 처리 설정(폴백): large-v3-turbo · devices.stt = gpu. 렌즈 = 4B.
   async function currentBackend(): Promise<'mlx' | 'faster'> {
     const r = await request(srv()).get('/settings/processing');
     return r.body.devices.stt === 'gpu' ? 'mlx' : 'faster';

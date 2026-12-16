@@ -1,6 +1,6 @@
-import { Device, WHISPER_MODELS } from '../contracts/job-payload.schema';
-import { SummaryModel } from '../contracts/model-catalog';
-import type { SummaryLanguage } from '@damwha/contracts';
+import type { Device } from '../contracts/job-payload.schema';
+import { WHISPER_MODELS } from '@damwha/contracts';
+import type { SummaryLanguage, SummaryModel } from '@damwha/contracts';
 
 export const PRESET_REVISION = '2026-08-12.3';
 export type PresetName = 'light' | 'standard' | 'quality';
