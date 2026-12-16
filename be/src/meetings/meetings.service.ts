@@ -243,13 +243,14 @@ export class MeetingsService {
       // 회의 행을 먼저 잠근다 — 공유 확정(회의 FOR UPDATE → activate)이 내림과 삭제 사이에 커밋하면 새 active가
       // meeting_id NULL·키를 단 채 남아 아무도 멈추지 않는 링크가 된다. 잠그면 확정이 끝난 뒤에 그 행까지 내린다.
       await this.shares.lockMeeting(c, id);
+      const alreadyPending = await this.shares.listLivePending(c, id);
       const shares = await this.shares.markActiveRevokePending(c, id);
       const deleted = await this.meetings.deleteById(c, id);
-      return { deleted, shares };
+      return { deleted, shares, alreadyPending };
     });
     if (!result.deleted) throw new NotFoundException('meeting not found');
     await this.storage.deleteDir(this.storage.meetingDir(id));
-    return this.sharesService.revokeRows(result.shares);
+    return this.sharesService.revokeForDelete(result.shares, result.alreadyPending);
   }
 
   async list() { return this.meetings.list(this.db.pool); }

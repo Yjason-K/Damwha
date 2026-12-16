@@ -245,6 +245,19 @@ export class SharesService {
   }
 
   /**
+   * 회의 삭제의 응답. 방금 내린 active만 한 번 철회를 시도하고, 이미 철회 대기이던 행은 보내지 않고 pending으로
+   * 센다(#210) — 다시 보내면 스위퍼의 재시도 간격을 건너뛰고, 쌓인 만큼 원격 요청이 한꺼번에 나간다.
+   */
+  async revokeForDelete(active: ShareRow[], alreadyPending: ShareRow[]): Promise<RevokeSummary> {
+    const summary = await this.revokeRows(active);
+    if (alreadyPending.length === 0) return summary;
+    const times = alreadyPending.map((r) => r.expires_at?.getTime() ?? 0);
+    if (summary.share_expires_at) times.push(Date.parse(summary.share_expires_at));
+    const latest = times.reduce((a, b) => Math.max(a, b), 0);
+    return { share_revoke: 'pending', share_expires_at: latest ? new Date(latest).toISOString() : null };
+  }
+
+  /**
    * 응답을 기다리지 않는 철회. 실패해도 행은 revoke_pending으로 남아 스위퍼가 다시 시도한다. 로그에는 오류 이름과
    * 행 id만 싣는다 — 키·삭제 토큰이 어떤 경로로도 로그에 섞이지 않게.
    */
