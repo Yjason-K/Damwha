@@ -73,8 +73,9 @@ describe('GET /meetings (keyset page)', () => {
   });
 
   it('drops no rows when recorded_at differs only below a millisecond — the cursor keeps microseconds', async () => {
-    const earlier = await mk('2026-03-01T00:00:00.000123Z');
+    // later를 먼저 넣는다 — id 순으로는 earlier가 앞이라, 마이크로초가 잘리면 순서가 뒤집힌다.
     const later = await mk('2026-03-01T00:00:00.000456Z');
+    const earlier = await mk('2026-03-01T00:00:00.000123Z');
     const seen: string[] = [];
     let cursor = '';
     for (let i = 0; i < 5; i++) {

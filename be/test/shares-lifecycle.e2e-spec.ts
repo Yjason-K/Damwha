@@ -282,7 +282,7 @@ describe('공유 수명 주기', () => {
       // 응답을 기다리지 않는 경로라 공개 API로는 실패 시점을 잡을 수 없다 — 그 메서드를 직접 부른다.
       (service as unknown as { revokeInBackground(rows: unknown[]): void }).revokeInBackground([{ id: 'shr_77' }]);
       await new Promise((r) => setImmediate(r));
-      const logged = warn.mock.calls.map((c) => String(c[0])).join('\n');
+      const logged = warn.mock.calls.map((c) => c.map(String).join(' ')).join('\n');
       expect(logged).toMatch(/background share revoke failed \(Error\) for shr_77/);
       expect(logged).not.toMatch(/SECRET/);
     } finally { spy.mockRestore(); warn.mockRestore(); }

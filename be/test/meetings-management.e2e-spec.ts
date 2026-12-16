@@ -192,6 +192,8 @@ describe('meetings management (PATCH / DELETE)', () => {
       const fid = await mkFolder('녹음 중 옮기기');
       const res = await request(srv()).patch(`/meetings/${m.id}`).send({ folder_id: fid }).expect(200);
       expect(res.body).toMatchObject({ status: 'recording', folder_id: fid });
+      const row = await db.pool.query('SELECT folder_id FROM meeting WHERE id=$1', [m.id]);
+      expect(row.rows[0].folder_id).toBe(fid);
     });
 
     it('PATCH { folder_id: null | nonexistent | malformed } → 400 and leaves the folder', async () => {

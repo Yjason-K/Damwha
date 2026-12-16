@@ -9,13 +9,13 @@ describe('구조 규칙', () => {
   it('live 경로는 StorageService.save()를 부르지 않는다 — save는 writeFile(truncate)이라 녹음을 지운다', () => {
     const files = [...srcFiles('be/src/live'), 'be/src/storage/live-audio.service.ts'];
     expect(files.length).toBeGreaterThan(3);
-    const offenders = files.filter((f) => /\.save\(/.test(code(f)));
+    const offenders = files.filter((f) => /\.save\s*\(/.test(code(f)));
     expect(offenders).toEqual([]);
   });
 
   it('expireDue는 스위퍼(SharesService.sweep)만 부른다', () => {
     const calls = srcFiles().flatMap((f) =>
-      [...code(f).matchAll(/\.expireDue\(/g)].map(() => f));
+      [...code(f).matchAll(/\.expireDue\s*\(/g)].map(() => f));
     expect(calls).toEqual(['be/src/shares/shares.service.ts']);
     const sweep = extractOne(code('be/src/shares/shares.service.ts'), /async sweep\(\)[^{]*\{([\s\S]*?)\n {2}\}/);
     expect(sweep).toContain('.expireDue(');
@@ -29,7 +29,7 @@ describe('구조 규칙', () => {
   it('integrations는 클라이언트 설정 파일을 직접 쓰지 않는다 — 각 클라이언트 CLI만 부른다', () => {
     const files = srcFiles('be/src/integrations');
     const offenders = files.filter((f) =>
-      /\b(writeFile|appendFile|createWriteStream|copyFile|open)\(/.test(code(f)));
+      /\b(writeFile|appendFile|createWriteStream|copyFile|open)(Sync)?\s*\(/.test(code(f)));
     expect(offenders).toEqual([]);
   });
 
@@ -40,14 +40,17 @@ describe('구조 규칙', () => {
   });
 
   it('API 화자 목록은 worker persist의 provisional GC와 같은 참조 술어로 거른다', () => {
-    const refs = (block: string) =>
-      [...block.matchAll(/EXISTS \((SELECT 1 FROM \w+ WHERE \w+ = s\.id)\)/g)].map((m) => m[1]).sort();
+    // API는 "참조가 하나라도 있으면 남긴다"(OR EXISTS), worker는 "하나도 없으면 지운다"(AND NOT EXISTS) — 서로의 부정이다.
+    const refs = (block: string, joiner: string) =>
+      [...block.matchAll(new RegExp(`${joiner} \\((SELECT 1 FROM \\w+ WHERE \\w+ = s\\.id)\\)`, 'g'))].map((m) => m[1]).sort();
     const api = extractOne(code('be/src/speakers/speakers.repository.ts'),
       /async list\(exec: Queryable\)[\s\S]*?(WHERE s\.enrollment_status <> 'provisional'[\s\S]*?)ORDER BY/);
     const worker = extractOne(read('be/worker/damwha_worker/db/meetings.py'),
       /DELETE FROM speaker s\s+(WHERE s\.enrollment_status='provisional'[\s\S]*?)"""/);
-    expect(refs(api)).toHaveLength(3);
-    expect(refs(api)).toEqual(refs(worker));
+    expect(refs(api, 'OR EXISTS')).toHaveLength(3);
+    expect(refs(api, 'EXISTS')).toHaveLength(3);
+    expect(refs(worker, 'AND NOT EXISTS')).toEqual(refs(api, 'OR EXISTS'));
+    expect(refs(worker, 'EXISTS')).toHaveLength(3);
   });
 });
 
@@ -74,5 +77,11 @@ describe('fe와 같은 값', () => {
     const liveCode = srcFiles('be/src/live').map(code).join('\n');
     for (const c of server) expect(liveCode).toContain(`code: '${c}'`);
     for (const c of browser) expect(fe.has(c)).toBe(true);
+    // 거꾸로, be가 capture_error에 직접 쓰는 코드는 모두 fe가 안다.
+    const written = [...liveCode.matchAll(/setCaptureError(?:IfUnset)?\(\s*\w+,\s*[\w.]+,\s*\{\s*code: '(\w+)'/g)].map((m) => m[1]);
+    const folded = [...extractOne(live, /private captureFailure\([^)]*\)[^{]*\{([\s\S]*?)\n {2}\}/).matchAll(/code: '(\w+)'/g)].map((m) => m[1]);
+    expect(written.length).toBeGreaterThan(0);
+    expect(folded).toEqual(['capture_failed']);
+    for (const c of [...written, ...folded]) expect(fe.has(c)).toBe(true);
   });
 });

@@ -13,6 +13,7 @@ describe('구조 테스트 헬퍼', () => {
     const out = stripComments('q(`SELECT 1 -- note\n ${a /* x */}`); // y');
     expect(out).toContain('-- note');
     expect(out).toContain('${a');
+    expect(out).not.toContain('/* x */');
     expect(out).not.toContain('// y');
   });
 
@@ -38,6 +39,8 @@ describe('구조 테스트 헬퍼', () => {
   it('srcFiles는 레포 기준 상대 경로로 be/src의 ts를 돌려준다', () => {
     const files = srcFiles();
     expect(files).toContain('be/src/main.ts');
+    expect(files).toContain('be/src/live/live.service.ts');
+    expect(srcFiles('be/src/live').every((f) => f.startsWith('be/src/live/'))).toBe(true);
     expect(files.every((f) => f.endsWith('.ts'))).toBe(true);
     expect(read('be/src/main.ts').length).toBeGreaterThan(0);
   });
