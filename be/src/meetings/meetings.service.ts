@@ -222,6 +222,7 @@ export class MeetingsService {
       patch.recorded_at = body.recorded_at;
     }
     if ('folder_id' in body) {
+      // 회의는 늘 한 폴더에 있다 — null(폴더에서 빼기)은 받지 않는다.
       const folderId = parseFolderId(body.folder_id);
       if (folderId === undefined) throw new BadRequestException('folder_id must be a folder id');
       await assertFolderExists(this.folders, this.db.pool, folderId);

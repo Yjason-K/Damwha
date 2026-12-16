@@ -26,7 +26,7 @@ const BYTES_PER_MS = 32;
 /** 누적 PCM 상한 = 16,000 Hz × 2바이트 × 4시간 (설계 §4.2). */
 export const MAX_PCM_BYTES = 460800000;
 
-/** stop이 X-Capture-Error로 실어 오는 브라우저측 캡처 실패 (설계 §5.3·§7). */
+/** stop이 X-Capture-Error로 실어 오는 브라우저측 캡처 실패 (설계 §5.3·§7). 코드는 fe CaptureErrorNotice가 사용자에게 그린다. */
 const CAPTURE_FAILURES: Record<string, string> = {
   device_ended: 'the microphone stopped before the user did',
   buffer_overflow: 'the upload backlog exceeded the buffer limit',

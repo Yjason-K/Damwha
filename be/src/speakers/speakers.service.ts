@@ -74,7 +74,7 @@ export class SpeakersService {
   }
 
   // id를 into에 합치고 id를 지운다. 회의 단위 resolve(clusters/:id/resolve)의 전역판이다 — 같은
-  // 사람이 여러 회의에서 서로 다른 화자로 남았을 때 한 번에 묶는다. 등록·회의 처리 중 409는 삭제와 같은 이유다.
+  // 사람이 여러 회의에서 서로 다른 화자로 남았을 때 한 번에 묶는다. into 규칙은 resolve와 같고, 등록·회의 처리 중 409는 삭제와 같은 이유다.
   async merge(id: string, body: { into?: unknown }) {
     if (typeof body?.into !== 'string' || !SPEAKER_ID_RE.test(body.into)) {
       throw new BadRequestException('into must match ^spk_[1-9][0-9]*$');
