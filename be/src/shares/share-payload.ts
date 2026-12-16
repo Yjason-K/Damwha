@@ -11,8 +11,7 @@ export class SummaryNotReadyError extends Error {
 
 /**
  * 스냅샷 → 공유 페이로드 (spec §2.1·§2.2). 허용 목록으로 **새로 만든다** — DB 행을 펼치지 않으므로 표에 없는
- * 필드(내부 id, source, is_me, 근거 인용)는 나갈 길이 없다. 화자 ref는 발화 기록 → 렌즈 담당자 순서로 처음
- * 나온 차례대로 s1, s2…다. 익명화는 이 ref의 이름만 지운다 — 요약·렌즈 문장 속 이름은 그대로다.
+ * 필드(내부 id, source, is_me, 근거 인용)는 나갈 길이 없다.
  */
 export function buildPayload(
   snap: MeetingSnapshot,
@@ -64,7 +63,7 @@ export function buildPayload(
       due_at: l.due_at,
       assignee_ref: l.assignee_speaker_id === null ? null : refOf(l.assignee_speaker_id, l.assignee_name),
       start_ms: l.primary?.start_ms ?? null,
-      // 발화 기록을 빼고 공유하면 스크롤할 대상이 없다 — 근거가 공유되는 발화여도 false.
+      // 발화 기록을 빼고 공유하면 스크롤할 대상이 없다.
       linkable: scope.transcript && l.primary?.shared === true,
     }));
   }

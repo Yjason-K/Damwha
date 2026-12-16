@@ -1,8 +1,8 @@
 const LOCAL = new Set(['localhost', '127.0.0.1']);
 
 /**
- * 공유 서버 주소 (spec selfhost-v2 §2.7 "밖으로 나가는 HTTP"). https만, 개발용 http://localhost·127.0.0.1만 예외.
- * 경로·쿼리·자격 증명이 붙은 값은 받지 않는다 — 링크(`<origin>/s/<id>#<key>`)와 API 경로를 이 origin에서 만든다.
+ * 공유 서버 주소 (spec selfhost-v2 §2.7 "밖으로 나가는 HTTP"). 링크(`<origin>/s/<id>#<key>`)와 API 경로를 이 origin에서
+ * 만든다.
  */
 export function parseShareApiUrl(raw: string): URL {
   let u: URL;

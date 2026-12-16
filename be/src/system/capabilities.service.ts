@@ -12,7 +12,7 @@ import {
 const TTL_MS = 30_000;
 
 /**
- * 머신 스펙의 단일 진입점: **워커가 보고한 실측값 우선, 없으면 API 자신의 추정**.
+ * 머신 스펙의 단일 진입점.
  *
  * `CAPABILITIES`(부팅 시 1회 감지)의 `gpu_eligible`은 platform+arch **추측**이라
  * Rosetta python으로 깔린 워커를 못 걸러낸다 — env의 `arm64`를 그대로 통과해 UI가 GPU

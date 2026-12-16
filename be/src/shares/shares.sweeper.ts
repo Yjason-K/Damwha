@@ -4,8 +4,7 @@ import { SHARE_ENABLED } from './share-enabled.guard';
 import { SharesService } from './shares.service';
 
 /**
- * 공유의 뒷정리 (spec §2.7): 기동 시와 5분마다 만료 정리 -> 오래된 creating 정리 -> 철회 재시도.
- * 오프라인에서 지운 회의의 링크가 여기서 다시 연결될 때 철회된다. 공유가 꺼진 실행에서는 아무것도 하지 않는다.
+ * 공유의 뒷정리 (spec §2.7). 오프라인에서 지운 회의의 링크가 여기서 다시 연결될 때 철회된다.
  */
 @Injectable()
 export class SharesSweeper implements OnApplicationBootstrap {

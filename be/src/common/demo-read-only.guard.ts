@@ -2,8 +2,8 @@ import { CanActivate, ExecutionContext, ForbiddenException, Inject, Injectable }
 import type { Request } from 'express';
 
 /**
- * 공개 데모의 읽기 전용 가드 (설계 §3.6). DEMO_READ_ONLY=true 일 때 GET/HEAD/OPTIONS 외
- * 요청을 403으로 거절한다. 예외는 POST /search 하나 — 검색은 읽기인데 본문이 커서 POST다.
+ * 공개 데모의 읽기 전용 가드 (설계 §3.6). POST /search를 받는 것은 검색이 읽기인데 본문이 커서 POST이기
+ * 때문이다.
  *
  * SPA 인터셉터가 같은 요청을 앞에서 끊지만 그건 UX 장치다. API는 공개 URL이라
  * `curl -X DELETE /api/meetings/:id` 한 줄로 시드가 지워지므로 이 가드가 본체다.

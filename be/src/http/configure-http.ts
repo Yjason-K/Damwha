@@ -14,9 +14,8 @@ export interface HttpOptions {
 /**
  * main.ts의 HTTP 구성 전부. 접근 제어 e2e가 같은 함수로 앱을 만든다 — 테스트하는 구성이 곧 운영 구성이다.
  *
- * **순서가 계약이다** (spec 2026-10-08 §3.3): 접근 제어 → JSON 파서 → prefix → SPA → Swagger. useBodyParser도
- * 내부에서 app.use를 부르고 Nest 기본 파서(urlencoded 포함)는 init()에서 붙으므로, 접근 제어가 먼저여야
- * 거부된 요청의 본문을 읽지 않는다. SPA·Swagger도 그 뒤라 DNS rebinding의 Host 검사를 받는다.
+ * 접근 제어가 맨 앞인 이유 (spec 2026-10-08 §3.3): useBodyParser도 내부에서 app.use를 부르고 Nest 기본
+ * 파서(urlencoded 포함)는 init()에서 붙으므로, 접근 제어가 먼저여야 거부된 요청의 본문을 읽지 않는다. SPA·Swagger도 그 뒤라 DNS rebinding의 Host 검사를 받는다.
  */
 export function configureHttp(app: NestExpressApplication, { policy, publicDir }: HttpOptions): void {
   app.use(accessControl(policy));

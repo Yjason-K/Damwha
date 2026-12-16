@@ -65,7 +65,7 @@ export class SharesRepository {
     return (await exec.query<ShareRow>('SELECT * FROM meeting_share WHERE id=$1', [id])).rows[0] ?? null;
   }
 
-  /** 회의 화면이 보여 줄 공유: active가 있으면 그것, 없으면 가장 최근 revoke_pending. 만료가 지난 행은 걸러낸다(바꾸지 않는다). */
+  /** 회의 화면이 보여 줄 공유. */
   async findCurrent(exec: Exec, meetingId: string): Promise<ShareRow | null> {
     const { rows } = await exec.query<ShareRow>(
       `SELECT * FROM meeting_share WHERE meeting_id=$1 AND status IN ('active','revoke_pending')
@@ -149,7 +149,7 @@ export class SharesRepository {
   }
 
   /**
-   * 다시 시도할 때가 된 철회. 간격은 5분에서 두 배씩, 최대 1시간 (spec §2.7 재시도). 30초 여유를 둔다 — 스위퍼는
+   * 다시 시도할 때가 된 철회 (spec §2.7 재시도). 30초 여유를 둔다 — 스위퍼는
    * 5분마다 돌고 시도 시각은 틱보다 몇 ms 늦게 찍혀서, 여유 없이 `<= now()`로 비교하면 매번 한 틱을 건너뛰어 간격이
    * 두 배가 된다.
    */

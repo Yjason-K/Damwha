@@ -2,8 +2,6 @@ import { CallHandler, ExecutionContext, Injectable, Logger, NestInterceptor } fr
 import { Observable, tap } from 'rxjs';
 import type { Request, Response } from 'express';
 
-// 요청당 한 줄: METHOD path status duration. 에러도 여기서 로깅하되 다시 throw하여
-// 응답 형식은 Nest 기본 예외 처리에 맡긴다(응답 바디를 바꾸지 않음).
 // 프라이버시: querystring은 검색어 등 본문을 담을 수 있으므로 req.path만 기록(쿼리 제외).
 @Injectable()
 export class HttpLoggingInterceptor implements NestInterceptor {
