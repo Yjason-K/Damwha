@@ -56,7 +56,6 @@ def main() -> None:
 
     downloads.install_hf_progress_hook(_worker_id())
 
-    # 스펙 2026-10-08 §3.8 — 서버가 뜨기 전에 원래 APIHandler의 메서드를 감싼다(llm_guard 주석).
     import mlx_lm.server as mlx_server
 
     from . import llm_guard

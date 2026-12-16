@@ -14,7 +14,7 @@ def failures(job: dict) -> int:
     """재시도 예산 소비량 = attempts − interruptions (Phase 6b-3 스펙 §4.1).
 
     "스스로 낸 실패 수"가 아니다 — 실행 중이면 지금 실행을, 성공했으면 그 실행을 포함한다.
-    회수(크래시·heartbeat 부재)로 끝난 실행만 빠진다. db.requeue의 백오프 지수와 같은 식이다.
+    회수(크래시·heartbeat 부재)로 끝난 실행만 빠진다.
     """
     return job["attempts"] - job["interruptions"]
 
@@ -25,7 +25,6 @@ def run_job(conn, job: dict, ctx: JobContext) -> str:
     handler = handler_for(job["type"])
     try:
         if ctx.shutdown_event is not None and ctx.shutdown_event.is_set():
-            # claim과 dispatch 사이에 시그널 — 모델 빌드 전에 반납
             raise ShutdownRequested("shutdown requested before dispatch")
         payload = parse_payload(job["type"], job["payload"])
         return handler.run(conn, job, payload, ctx)
@@ -153,9 +152,6 @@ def context_from_settings(
     shutdown_event: threading.Event | None = None,
     register_abort=None,
 ) -> JobContext:
-    """빌더를 여기서 부르지 않고 lambda로 미루는 게 요점이다 — handler가 자기에게 필요한
-    것 하나만 실제로 호출한다.
-    """
     payload = job["payload"]
     return JobContext(
         storage=storage,
@@ -217,7 +213,6 @@ def dispatch_claimed_job(
         build_live_models_fn=build_live_models_fn,
         build_live_source_fn=build_live_source_fn,
         shutdown_event=shutdown_event,
-        # heartbeat가 소유권 상실(운영자 취소/reaper)을 감지하면 LLM 서버를 내린다
         register_abort=getattr(heartbeat_cm, "set_on_lost", None),
     )
     with heartbeat_cm:

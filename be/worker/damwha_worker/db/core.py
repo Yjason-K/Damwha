@@ -27,8 +27,8 @@ def shared_state_enabled() -> bool:
     """공유 행 writer 둘을 켤지. `DAMWHA_SHARED_STATE`가 `off`일 때만 끈다 (스펙 §6.9).
 
     데스크톱 앱은 외부 DB 모드에서 `off`, 내장 DB 모드에서 `on`을 넣는다(R-4c). 이 변수가 없는
-    웹 흐름(`pnpm worker`)은 켬이라 기존 보고 동작이 그대로다. 대소문자·앞뒤 공백은 무시하지만
-    `0`·`false` 같은 다른 어휘는 받지 않는다 — 앱이 쓰는 값은 `off` 하나이고, 어휘를 넓히면
+    웹 흐름(`pnpm worker`)은 켬이라 기존 보고 동작이 그대로다. `0`·`false` 같은 다른 어휘는
+    받지 않는다 — 앱이 쓰는 값은 `off` 하나이고, 어휘를 넓히면
     두 번째 계약이 생긴다. **DB URL 모양으로 모드를 추정하지 않는다** — 워커는 자기가 어느 DB에
     붙었는지 알 수 없다.
     """
@@ -57,8 +57,8 @@ def upsert_worker_capabilities(conn, value: dict) -> None:
 MODEL_READINESS_KEY = "model_readiness"
 _READINESS_STATES = frozenset({"downloading", "ready", "failed"})
 
-# 시각 문자열은 **고정 정밀도**(마이크로초 6자리, UTC `Z`)다. 비교를 SQL의 text `<`로 하므로
-# 사전순이 곧 시간순이어야 한다 — 소수부 유무가 섞이면 '…20Z' < '…20.5Z'가 거짓이 된다.
+# 비교를 SQL의 text `<`로 하므로 사전순이 곧 시간순이어야 한다 — 소수부 유무가 섞이면
+# '…20Z' < '…20.5Z'가 거짓이 된다.
 # 밀리초로 줄이지 않는다: 진행 갱신 직후의 ready가 같은 밀리초에 찍히면 동률(`<` 거부)로 버려진다.
 _ISO_FORMAT = "%Y-%m-%dT%H:%M:%S.%fZ"
 _stamp_lock = threading.Lock()
@@ -85,7 +85,6 @@ def readiness_now() -> str:
 # 한 SQL 문이다. 두 문장(읽고 → 고쳐 쓰기)으로 나누면 그 사이에 다른 writer가 끼어 서로의 key를
 # 지운다. `ON CONFLICT DO UPDATE`는 충돌한 행을 잠근 뒤 **가장 최근 커밋된** 값 위에서 식을
 # 평가하므로(READ COMMITTED) 동시 writer가 줄을 선다.
-#   - entries: 현재 맵에 이 key 하나만 `||`로 덮는다.
 #   - WHERE: 이 key의 기존 updated_at이 새 값보다 **엄격히** 작을 때만 쓴다. 동률은 버린다 —
 #     `<=`면 같은 시각의 진행 갱신이 ready를 덮는다. 없는 key는 COALESCE(…, '')가 통과시킨다.
 #   - 최상위 updated_at: GREATEST — 다른 key의 더 오래된 쓰기가 시계를 되돌리지 않는다.
@@ -110,9 +109,7 @@ WHERE COALESCE(app_setting.value->'entries'->%(entry_key)s->>'updated_at', '') <
 
 
 def merge_model_readiness(conn, key: str, entry: dict, writer: str) -> None:
-    """이 key에 더 새(또는 같은 시각의) 값이 이미 있으면 아무것도 안 한다.
-
-    `updated_at`과 `writer`는 **이 함수가** 찍는다 — 호출자가 준 값은 버린다. 호출자에게 맡기면
+    """`updated_at`과 `writer`는 **이 함수가** 찍는다 — 호출자가 준 값은 버린다. 호출자에게 맡기면
     비교 기준이 호출자마다 달라지고, 빠뜨리면 빈 문자열이 되어 어떤 옛 값도 덮어쓴다. 찍은 시각
     하나를 항목과 WHERE 양쪽에 같이 쓴다. 빠진 필드는 스펙 §6.9 모양의 기본값으로 채운다.
     """
@@ -167,8 +164,7 @@ MODEL_INVENTORY_KEY = "model_inventory"
 
 def write_model_inventory(conn, value: dict) -> None:
     """writer는 worker 부모의 inventory 스레드 **하나**다(embed·`llm_entry`는 쓰지 않는다). 그래서
-    merge가 필요 없고 `worker_capabilities`와 같은 덮어쓰기다. 외부 DB 모드
-    (`DAMWHA_SHARED_STATE=off`)에서는 쓰지 않는다.
+    merge가 필요 없고 `worker_capabilities`와 같은 덮어쓰기다.
     """
     if not shared_state_enabled():
         return

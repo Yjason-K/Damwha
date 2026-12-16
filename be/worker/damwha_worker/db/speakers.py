@@ -51,7 +51,7 @@ def persist_enroll(
                 (speaker_id, job_id),
             )
             if cur.rowcount == 0:
-                raise _Abort  # speaker superseded by a newer enroll job
+                raise _Abort
             conn.execute(
                 """
                 INSERT INTO voiceprint(speaker_id, embedding, model, dimension,

@@ -25,7 +25,6 @@ class Heartbeat:
         self._lock = threading.Lock()
 
     def set_on_lost(self, callback) -> None:
-        """소유권 상실 시 부를 훅. None이면 해제 — 정상 완료 직후의 경합을 막는다."""
         with self._lock:
             self._on_lost = callback
 

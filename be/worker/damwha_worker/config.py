@@ -86,10 +86,9 @@ class Settings(BaseSettings):
     # 렌즈 프롬프트의 "Meeting date"를 렌더하는 존. recorded_at은 timestamptz라
     # 존을 고정하지 않으면 오전 이른 회의가 UTC로 전날이 되어 due_at이 하루씩 밀린다.
     meeting_timezone: str = "Asia/Seoul"
-    # 필수 — 기본값을 두지 않는다. 기본값이 있으면 "주소를 안 넣었다"와 "그 주소에
-    # 서버가 없다"가 구별되지 않고, lens_llm_managed 경로는 이 URL의 host:port에
-    # 서버를 bind하므로 포트가 명시돼 있어야 한다. 설정 누락은 기동 시점에
-    # ValidationError로 드러나는 편이 낫다.
+    # 기본값이 있으면 "주소를 안 넣었다"와 "그 주소에 서버가 없다"가 구별되지 않고,
+    # lens_llm_managed 경로는 이 URL의 host:port에 서버를 bind하므로 포트가 명시돼 있어야
+    # 한다. 설정 누락은 기동 시점에 ValidationError로 드러나는 편이 낫다.
     lens_llm_base_url: str
     lens_llm_model: str = "mlx-community/Qwen3.5-4B-8bit"
     summary_llm_model: str = "mlx-community/Qwen3.5-4B-8bit"

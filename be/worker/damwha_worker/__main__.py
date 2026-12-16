@@ -110,9 +110,7 @@ def _reap_own_orphans(conn, settings) -> None:
 
 
 def describe_exit(code: int) -> dict:
-    """자식의 종료를 job.error 모양으로 (#104 WK-1). 음수 returncode는 시그널이다.
-
-    SIGKILL은 macOS 메모리 압박의 흔한 결과지만 그것만으로 OOM을 단정할 수 없다(수동 kill,
+    """SIGKILL은 macOS 메모리 압박의 흔한 결과지만 그것만으로 OOM을 단정할 수 없다(수동 kill,
     앱 종료 등) — 여기서는 사실만 적고, 메모리 가능성 안내는 화면 문구가 맡는다.
     """
     if code < 0:
@@ -136,9 +134,7 @@ def describe_exit(code: int) -> dict:
 
 
 def _reap_crashed_child(conn, settings, since, code: int) -> None:
-    """크래시한 자식이 claim한 행은 원인과 백오프를 붙여 되돌리고, 나머지 고아는 기본 회수한다.
-
-    크래시 회수가 실패해도 기본 회수는 시도한다 — 원인은 로그에만 남지만 job이 `running`에 남아
+    """크래시 회수가 실패해도 기본 회수는 시도한다 — 원인은 로그에만 남지만 job이 `running`에 남아
     30분 reaper를 기다리지는 않는다. 기본 회수마저 실패하면(DB가 죽은 경우) 재접속 뒤 회수가 맡는다.
     """
     try:
@@ -154,7 +150,7 @@ def _reap_crashed_child(conn, settings, since, code: int) -> None:
 
 
 def _stale_download_age(settings) -> float:
-    """청소 age = 2 × 무진행 상한. `settings.hf_stall_seconds`를 따르되, 0 같은 설정값이
+    """`settings.hf_stall_seconds`를 따르되, 0 같은 설정값이
     "받는 중인 파일까지 전부 지운다"가 되지 않도록 워커 상수 `HF_STALL_SECONDS`를 바닥으로 둔다
     (모델 다운로드 관리 스펙 §7.5)."""
     return 2 * max(settings.hf_stall_seconds, HF_STALL_SECONDS)
@@ -173,11 +169,6 @@ def _clean_stale_downloads(settings) -> None:
 def run_supervisor(
     settings, shutdown, *, connect_fn, spawn_fn, child_holder, monotonic=time.monotonic
 ) -> None:
-    """부모: peek → job 있으면 자식 spawn → 종료 대기 → exit code 분기.
-
-    자식 exit code: 0=처리 완료(즉시 재peek), 3=no job(poll sleep),
-    그 외(2 포함)=크래시(capped backoff + WARNING).
-    """
     conn = _reconnect(connect_fn, shutdown)
     if conn is None:
         return
@@ -192,7 +183,6 @@ def run_supervisor(
     while not shutdown.is_set():
         try:
             has_job = db.peek_queued(conn)
-            # 이 시각 뒤에 잠긴 행 = 이번 자식이 claim한 행. 크래시 원인을 그 행에만 붙인다.
             spawned_after = db.db_now(conn) if has_job else None
         except Exception:  # DB 장애: 재접속 후 계속
             log.exception("supervisor peek error — reconnecting")
@@ -203,8 +193,7 @@ def run_supervisor(
             conn = _reconnect(connect_fn, shutdown)
             if conn is None:
                 return
-            # 재접속에서도 같은 줄을 찍는다. 한 번만 찍으면 degraded에서 ok로 돌아온 것을
-            # 앱이 관찰할 수 없다 (스펙 §6.6).
+            # 한 번만 찍으면 degraded에서 ok로 돌아온 것을 앱이 관찰할 수 없다 (스펙 §6.6).
             log.info("supervisor %s ready (db connected)", settings.worker_id)
             # DB가 죽으면 그 job을 쥔 자식도 함께 죽는다. 그 행을 여기서 되돌리지 않으면
             # 회수 세 층이 모두 비켜 가 30분 reaper까지 `running`으로 얼어 있다 (P5-C8).
@@ -213,7 +202,7 @@ def run_supervisor(
             continue
         if not has_job:
             # 취소 뒤 다음 job이 안 돌면 청소가 자식 종료 시점에만 걸려 임시 파일이 그대로
-            # 남는다(D2 최종 리뷰) — idle에서도 청소하되, 2×stall마다 한 번으로 묶는다.
+            # 남는다(D2 최종 리뷰).
             if monotonic() - last_stale_clean >= _stale_download_age(settings):
                 _clean_stale_downloads(settings)
                 last_stale_clean = monotonic()
@@ -243,7 +232,6 @@ def run_supervisor(
                 break
         else:
             consecutive_failures += 1
-            # 크래시한 자식이 쥐고 있던 행도 고아다 (DB는 멀쩡한 OOM·SIGKILL 경로).
             _reap_crashed_child(conn, settings, spawned_after, code)
             delay = min(
                 settings.poll_interval_seconds * (2 ** (consecutive_failures - 1)),
@@ -309,7 +297,7 @@ def run_child(settings, shutdown: threading.Event) -> int:
 
 def log_lens_llm_health(base_url: str, *, managed: bool = False) -> None:
     """실패해도 워커는 뜬다 — process_meeting은 LLM을 쓰지 않으므로
-    LLM 서버가 없다고 오디오 처리까지 막을 이유가 없다. 대신 크게 경고한다.
+    LLM 서버가 없다고 오디오 처리까지 막을 이유가 없다.
 
     `managed`면 서버가 아직 안 떠 있는 게 정상이다(렌즈/요약 자식이 job 직전에 띄운다)
     — 경고하지 않는다."""
@@ -355,10 +343,6 @@ def report_host_capabilities(settings) -> None:
 
 
 def _once_argv(run_id: str | None) -> list[str]:
-    """`--once` 자식 spawn argv. 부모가 받은 `--run-id`를 그대로 이어 붙인다(있으면).
-
-    `sys.executable`은 그대로 승계한다 — 번들 python이 자동으로 자식에 전해진다.
-    """
     argv = [sys.executable, "-m", "damwha_worker", "--once"]
     if run_id is not None:
         argv.append(f"{runtime_report.RUN_ID_PREFIX}{run_id}")
@@ -374,7 +358,7 @@ def _kill_child_group(proc, *, killpg=os.killpg) -> None:
     리더이고(pgid == pid), 그 자식이 띄운 것들은 같은 그룹에 있다. 그래서 `killpg(자식 pid)`는
     **우리가 만든 그 세션에만** 닿는다 — supervisor 자신의 그룹도, 남의 그룹도 아니다.
 
-    그룹이 이미 비었거나(ESRCH) 신호를 못 보내면 자식만이라도 죽인다. 여기서 예외가 새면
+    여기서 예외가 새면
     신호 핸들러가 터져 supervisor가 `os._exit`까지 못 간다.
 
     **먼저 `poll()`로 이미 죽은 자식을 거른다.** `proc.kill()`은 `Popen.send_signal`을 거치고

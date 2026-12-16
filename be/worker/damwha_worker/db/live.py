@@ -1,7 +1,3 @@
-"""`committed_bytes`/`sealed_bytes`를 읽고 쓰는 유일한 파이썬 쪽 자리다. 파일 길이는
-어떤 경로에서도 권위가 아니다.
-"""
-
 from dataclasses import dataclass
 
 from psycopg.types.json import Jsonb
@@ -10,9 +6,7 @@ from .core import _Abort
 
 
 def fail_live_preview(conn, job_id: str, worker_id: str, error: dict) -> bool:
-    """미리보기 job만 닫는다. 회의도, 확정·봉인 경계도 건드리지 않는다 (설계 §4.1·§4.2).
-
-    fail_process_meeting과 나란히 두었지만 하는 일이 정반대다. 저쪽은 "이 회의의 처리가
+    """fail_process_meeting과 나란히 두었지만 하는 일이 정반대다. 저쪽은 "이 회의의 처리가
     실패했다"를 회의에 전파하고, 이쪽은 전파하지 **않는다** — 브라우저 캡처로 옮긴 뒤로
     오디오는 API가 쓰고 워커는 그 파일을 따라 읽을 뿐이라, 워커의 OOM·SIGTERM·클립 연속
     실패가 진행 중인 녹음을 끝낼 권한이 없다. 회의는 recording에 남아 append를 계속 받고,

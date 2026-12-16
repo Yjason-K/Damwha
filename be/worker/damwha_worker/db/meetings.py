@@ -198,7 +198,6 @@ def persist_process_meeting(
                   AND NOT EXISTS (SELECT 1 FROM meeting_cluster WHERE suggested_speaker_id = s.id)
                 """
             )
-            # 라이브 미리보기 행은 정본이 들어오는 이 순간 역할이 끝난다 (설계 §2.4).
             conn.execute("DELETE FROM live_utterance WHERE meeting_id=%s", (meeting_id,))
             conn.execute(
                 "UPDATE job SET status='done', progress=100, updated_at=now() WHERE id=%s",

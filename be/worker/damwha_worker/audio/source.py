@@ -25,7 +25,7 @@ FRAME_MS = FRAME_SAMPLES * 1000 // SR
 class AudioSource(Protocol):
     #: yield한 마지막 프레임의 끝 시각(ms). 아직 하나도 안 냈으면 0. Capture._run이 매
     #: 프레임마다 읽으므로(pipeline/live_session.py), 구현이 이를 빠뜨리면 런타임에서만
-    #: 터진다 — TailSource·GrowingFileSource(테스트 fake)와 계약이 같아야 한다.
+    #: 터진다.
     position_ms: int
 
     def frames(self) -> Iterator[bytes]:
@@ -53,7 +53,7 @@ class FileSource:
             while not self._stopped.is_set():
                 pcm = w.readframes(FRAME_SAMPLES)
                 if len(pcm) < FRAME_BYTES:
-                    return  # 마지막 자투리는 버린다
+                    return
                 if self._realtime:
                     self._sleep(FRAME_MS / 1000)
                 self.position_ms += FRAME_MS

@@ -1,6 +1,4 @@
-"""FileSource와 결정적으로 다른 점은 **EOF가 "끝"이 아니라 "따라잡음"**이라는 것이다.
-진짜 EOF는 sealed_bytes가 값을 주고 읽기 오프셋이 거기 닿았을 때만 성립한다.
-파일 크기가 아니라 DB의 sealed_bytes가 권위인 이유: 파일 append·헤더 재작성·DB commit이
+"""파일 크기가 아니라 DB의 sealed_bytes가 권위인 이유: 파일 append·헤더 재작성·DB commit이
 한 트랜잭션이 될 수 없어서 셋 중 무엇이 진실인지 정해야 하기 때문이다 (설계 §2.7).
 
 같은 이유로 **읽기 상한도 파일 크기가 아니라 committed_bytes**다 (설계 §3.5). 파일에는
@@ -144,7 +142,6 @@ class TailSource:
             while not self._stopped:
                 state = self._input_state()
                 if state.signal == "lost":
-                    # 이 job은 더 이상 우리 것이 아니다. 남의 세션 파일을 계속 읽지 않는다.
                     return
                 sealed = state.sealed_bytes
                 available = self._available(state.committed_bytes)

@@ -6,8 +6,7 @@ from psycopg.types.json import Jsonb
 
 
 def claim(conn, worker_id: str) -> dict | None:
-    """live_session은 사람이 회의 중이라 밀린 job보다 먼저 집는다
-    (API의 JobsRepository.claim과 같은 정렬)."""
+    """live_session은 사람이 회의 중이라 밀린 job보다 먼저 집는다."""
     return conn.execute(
         """
         UPDATE job SET status='running', locked_by=%s, locked_at=now(),
@@ -36,8 +35,7 @@ def mark_processing(
 
     소유권 가드가 늦게 붙었다. status='running'만 보던 동안, 기동 회수가 앞 실행의 job을
     되돌리고 새 worker가 같은 job을 재claim한 뒤 **이전 worker의 늦은 호출**이 도착하면
-    그대로 통과했다 — 자기 것이 아닌 job의 상태 전이다. set_stage·heartbeat와 같은 가드를
-    쓴다. 0행이면 이 워커는 더 쓸 것이 없다.
+    그대로 통과했다 — 자기 것이 아닌 job의 상태 전이다. 0행이면 이 워커는 더 쓸 것이 없다.
     """
     cur = conn.execute(
         """
@@ -78,8 +76,7 @@ def requeue(conn, job_id: str, worker_id: str, error: dict) -> int:
     # 시도 시각이 0 · 30s · 90s · 210s · 450s가 된다.
     #
     # 지수는 재시도 예산 소비량(attempts − interruptions) − 1이다 — 크래시 회수가 백오프를
-    # 부풀리지 않는다 (Phase 6b-3 스펙 §4.3). dispatch.failures()와 같은 식이고
-    # be/test/fixtures/job-reap/grid.json의 retry 격자가 둘을 함께 고정한다.
+    # 부풀리지 않는다 (Phase 6b-3 스펙 §4.3).
     #
     # error를 함께 쓴다 — 재시도 대기 중 화면의 "마지막 오류"가 여기서 온다(스펙 §6.3).
     # 다음 claim은 지우지 않는다: 재시도 중인 job의 마지막 오류로 남는다.
@@ -122,9 +119,8 @@ _REAP_SQL = """
         -- 워커는 이미 지나간 오디오를 앞에서부터 다시 전사한다. max_attempts=1이 보통
         -- 그것을 보장하지만, 남는 attempts를 가진 라이브 행이 생겨도 여기서 failed로 간다 —
         -- 두 집합이 정확히 반대라야 stale live job이 running에 영원히 남지 않는다.
-        -- 회수는 중단 한 번이다 (Phase 6b-3 스펙 §4.2). interruptions를 +1 하고 그것으로
-        -- 상한을 판정한다. attempts는 읽지도 바꾸지도 않는다 — 실행 중이던 job은 재시도
-        -- 예산이 남아 있다(다 썼다면 dispatch가 이미 failed로 닫았다).
+        -- 회수는 중단 한 번이다 (Phase 6b-3 스펙 §4.2). attempts는 읽지도 바꾸지도 않는다 —
+        -- 실행 중이던 job은 재시도 예산이 남아 있다(다 썼다면 dispatch가 이미 failed로 닫았다).
         requeued AS (
           UPDATE job SET status='queued', interruptions = interruptions + 1,
                  locked_by=NULL, locked_at=NULL, next_attempt_at={requeue_next}, updated_at=now()
@@ -161,7 +157,7 @@ _REAP_SQL = """
         -- 보내고 API가 파일에 쓰므로 워커가 죽어도 녹음은 계속된다 (설계 §4.1의
         -- OOM/SIGKILL 행). 여기서 회의를 failed로 만들면 아직 업로드 중인 멀쩡한 녹음을
         -- 죽인다. job은 그대로 failed가 되고, 마무리는 stop이나 orphan 스위퍼가 API
-        -- 경로로 맡는다. TypeScript의 JobsRepository.reapStale과 같은 계약이다.
+        -- 경로로 맡는다.
         -- current_job_id 가드: 밀려난 옛 job이 새 실행의 회의를 덮지 않는다 (스펙 §6.1).
         fail_meetings AS (
           UPDATE meeting m SET status='failed',
@@ -224,9 +220,8 @@ def reap_stale(conn, stale_minutes: float) -> tuple[int, int]:
 
 
 def reap_own_orphans(conn, worker_id: str) -> tuple[int, int]:
-    """부르는 쪽이 "지금 내 `--once` 자식은 하나도 살아 있지 않다"를 보장할 때만 옳다.
-    supervisor는 자식을 한 번에 하나만 띄우고 `_wait_child`로 회수하므로 그 자리가 셋이다 —
-    기동 직후, 자식을 거둔 직후, DB 재접속 직후. 그 순간 내 신분으로 잠긴 행은 전부 고아다.
+    """부르는 쪽이 "지금 내 `--once` 자식은 하나도 살아 있지 않다"를 보장할 때만 옳다. 그때
+    내 신분으로 잠긴 행은 전부 고아다.
 
     이것이 없으면 DB가 죽어 자식이 함께 죽었을 때 회수 세 층이 모두 비켜 간다 — 기동
     회수는 **앞 실행**의 행만 보고, supervisor의 `--once` 스캔은 supervisor가 재시작해야

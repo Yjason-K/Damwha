@@ -6,7 +6,6 @@ from .core import _Abort
 def mark_summary_running(
     conn, *, job_id: str, worker_id: str, meeting_id: str, processing_version: int
 ) -> str:
-    """요약 행을 running으로 넘긴다. 잡 가드 + 회의 가드 둘 다 통과해야 한다."""
     try:
         with conn.transaction():
             owned = conn.execute(
@@ -122,9 +121,7 @@ def persist_summary(
 
 
 def fail_summary(conn, job_id: str, worker_id: str, error: dict) -> str:
-    """요약 실패는 요약 행과 잡만 건드린다 — meeting은 done을 유지한다.
-
-    meeting_summary는 job_id로 키를 잡는다(reap_stale의 fail_summaries, BE의
+    """meeting_summary는 job_id로 키를 잡는다(reap_stale의 fail_summaries, BE의
     jobs.repository와 동일한 키) — processing_version은 파싱되지 않은 원본
     payload에서 나올 수 있어(예: parse_payload 자체가 실패한 잡) None일 수
     있고, 그러면 (meeting_id, processing_version) 키는 행을 하나도 못 찾아

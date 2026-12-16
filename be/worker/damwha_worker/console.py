@@ -1,6 +1,5 @@
 """로그는 줄 단위로 스크롤하고 바는 한 줄을 계속 덮어쓰므로, 그냥 섞으면 바 잔해가
-로그 줄에 붙는다. `BarAwareStreamHandler`가 로그를 내보내기 전에 바를 지우고 뒤에
-다시 그려서 이를 막는다. TTY가 아니면(로그 파일·CI) 바는 아무것도 쓰지 않는다 —
+로그 줄에 붙는다. TTY가 아니면(로그 파일·CI) 바는 아무것도 쓰지 않는다 —
 `\\r` 스팸이 파일을 덮는 것을 원치 않기 때문이다.
 """
 
@@ -56,7 +55,6 @@ class ProgressBar:
             self._frame = ""
 
     def _erase(self) -> None:
-        """줄만 비운다 — frame은 남겨 로그 뒤에 다시 그릴 수 있게 한다."""
         if not self._enabled:
             return
         with _lock:

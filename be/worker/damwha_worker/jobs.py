@@ -40,12 +40,6 @@ def no_llm_server(_model):
 
 @dataclass(frozen=True)
 class JobContext:
-    """모델과 LLM 클라이언트는 값이 아니라 *빌더*로 받는다. 실제 빌드는 handler가 하므로
-    claim한 job이 실제로 쓰는 것 하나만 만들어진다 — index_meeting job이 torch를
-    import하며 수십 초를 쓰지 않는 이유다. 테스트는 필요한 빌더만 채우고 나머지는
-    None으로 둔다.
-    """
-
     storage: Storage
     worker_id: str
 
@@ -76,7 +70,6 @@ class JobContext:
 
 @contextmanager
 def abort_hook(register_abort, on_lost):
-    """본문이 끝나면 훅을 해제해 정상 완료 직후 beat 경합을 막는다."""
     if register_abort is None or on_lost is None:
         yield
         return
@@ -88,9 +81,7 @@ def abort_hook(register_abort, on_lost):
 
 
 def llm_abort_hook(register_abort, proc):
-    """워커가 직접 띄운 LLM 서버(proc)가 있을 때만 — 소유권을 잃으면 proc에 SIGTERM.
-
-    진행 중 HTTP 요청이 즉시 실패해 파이프라인이 에러 경로로 빠지고, managed_llm_server의
+    """진행 중 HTTP 요청이 즉시 실패해 파이프라인이 에러 경로로 빠지고, managed_llm_server의
     finally가 wait/kill 에스컬레이션을 마무리한다. 외부 서버 재사용(proc None)이면 죽일 게
     없으니 걸지 않는다.
     """
@@ -111,17 +102,11 @@ class JobHandler:
         raise NotImplementedError
 
     def on_failure(self, conn, job: dict, ctx: JobContext, error: dict, *, retry: bool) -> str:
-        """기본: 재시도 여지가 있으면 반납, 없으면 job만 failed로 닫는다.
-
-        `retry`는 dispatch가 계산한다 — TRANSIENT이면서 재시도 예산 소비량
-        (attempts − interruptions)이 max에 못 미칠 때만 참.
-        """
         if retry:
             return "requeued" if db.requeue(conn, job["id"], ctx.worker_id, error) else "lost"
         return "failed" if db.fail_job(conn, job["id"], ctx.worker_id, error) else "lost"
 
     def on_shutdown(self, conn, job: dict, ctx: JobContext) -> str:
-        """기본: 반납해 다음 기동이나 다른 워커가 처음부터 이어받게 한다."""
         log.info("job %s type=%s → shutdown requeue", job["id"], job["type"])
         ok = db.requeue_for_shutdown(conn, job["id"], ctx.worker_id)
         return "requeued_shutdown" if ok else "lost"
@@ -134,8 +119,6 @@ def _requeue_or(conn, job, ctx, error, *, retry: bool, close) -> str:
 
 
 class ProcessMeetingHandler(JobHandler):
-    """녹음 파일 한 건의 전체 처리. 실패하면 회의도 failed로 닫는다."""
-
     type = "process_meeting"
 
     def run(self, conn, job, payload, ctx):
@@ -166,8 +149,6 @@ class ProcessMeetingHandler(JobHandler):
 
 
 class EnrollSpeakerHandler(JobHandler):
-    """화자 등록 샘플 한 건. 실패하면 그 화자를 failed로 표시한다."""
-
     type = "enroll_speaker"
 
     def run(self, conn, job, payload, ctx):
@@ -191,8 +172,6 @@ class EnrollSpeakerHandler(JobHandler):
 
 
 class IndexMeetingHandler(JobHandler):
-    """검색 색인. 실패해도 job만 닫는다 — 회의는 done을 유지한다(기본 정책 그대로)."""
-
     type = "index_meeting"
 
     def run(self, conn, job, payload, ctx):
@@ -207,8 +186,6 @@ class IndexMeetingHandler(JobHandler):
 
 
 class ExtractLensesHandler(JobHandler):
-    """렌즈 추출. 실패는 job이 아니라 extraction_run에 기록된다."""
-
     type = "extract_lenses"
 
     def run(self, conn, job, payload, ctx):
@@ -241,15 +218,12 @@ class ExtractLensesHandler(JobHandler):
 
 
 class SummarizeMeetingHandler(JobHandler):
-    """회의 요약. 실패는 summary 행에 기록된다."""
-
     type = "summarize_meeting"
 
     def run(self, conn, job, payload, ctx):
         def summarize(**kwargs) -> SummaryResponse:
             with ctx.llm_server(payload.model) as proc, llm_abort_hook(ctx.register_abort, proc):
                 client = ctx.build_summary_client()
-                # 모델의 지연 로드 중 삼켜진 DISK_FULL도 요청 타임아웃 전에 전파한다.
                 return run_guarding_disk_full(proc, lambda: client.summarize(**kwargs))
 
         return run_summarize_meeting(
@@ -306,7 +280,6 @@ class LiveSessionHandler(JobHandler):
         return self._close(conn, job, ctx, error)
 
     def on_shutdown(self, conn, job, ctx):
-        # live job은 어떤 경우에도 requeue_for_shutdown에 들어가지 않는다 (설계 §4.2).
         log.info("job %s → live session returned on shutdown", job["id"])
         return self._close(
             conn,
@@ -322,9 +295,6 @@ class LiveSessionHandler(JobHandler):
 
     @staticmethod
     def _close(conn, job, ctx, error) -> str:
-        """browser 세션은 미리보기만 반납한다 — 마무리는 봉인 뒤 API가 이어받는다 (설계
-        §4.1 3행). 회의는 recording에 남아 append를 계속 받는다. mic 세션은 워커가
-        캡처자라 반납할 미리보기가 아니라 잃은 녹음이므로 회의까지 닫는다."""
         ok = (
             db.fail_live_preview(conn, job["id"], ctx.worker_id, error)
             if is_browser_live(job)

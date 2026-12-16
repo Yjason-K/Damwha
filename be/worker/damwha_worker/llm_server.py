@@ -68,7 +68,7 @@ def _server_command(server_bin: str) -> list[str]:
     빈 값이 기본이다. 이 워커와 **같은 인터프리터**로 `-m damwha_worker.llm_entry`를 띄우고,
     부모(`--once` 자식)가 받은 `--run-id`를 모듈 바로 뒤에 이어 붙인다 (스펙 §6.2). 콘솔
     스크립트의 셔뱅을 타지 않으므로 번들 python이 그대로 이어지고, argv의 run-id로 앱이 이
-    프로세스의 소유를 증명한다. 부모가 run-id를 받지 않았으면 지어내지 않는다.
+    프로세스의 소유를 증명한다.
 
     값이 있으면 그 실행 파일을 그대로 쓰는 탈출구다(수동 운용·다른 백엔드). `--run-id`를 붙이지
     않는다 — 임의의 백엔드는 모르는 인자로 죽을 수 있고, 앱은 그렇게 띄운 서버를 소유한다고
@@ -118,7 +118,7 @@ def managed_llm_server(
     """`model`을 서빙하는 LLM 서버를 보장한 채 본문을 실행한다.
 
     yield 값은 워커가 띄운 프로세스이고, 띄우지 않았으면(비활성 또는 외부 서버 재사용)
-    None이다. 본문이 예외로 끝나도 워커가 띄운 서버는 반드시 내린다.
+    None이다.
     """
     base_url = settings.lens_llm_base_url
     if not settings.lens_llm_managed:
@@ -378,10 +378,6 @@ def run_guarding_disk_full(proc, fn):
     줄에서 그대로 잘라낸 것이다 — `models/disk.py::check_free_space`가 이미
     `desktop/src/diagnostics/causes.ts`의 `diskFull` 모양대로 만든 문자열이므로, 여기서는
     그것을 한 글자도 새로 짓지 않고 그대로 다시 쓴다.
-
-    `proc`가 없거나(외부 서버 재사용) 래치가 안 붙어 있으면(`_start_stderr_relay`가 안
-    불렸거나 `proc.stderr`가 없는 대역) 감시할 것이 없으니 `fn()`을 그 자리에서 그대로
-    돌린다 — 동작이 이 함수가 생기기 전과 같다.
     """
     event = getattr(proc, "damwha_disk_full_event", None)
     if proc is None or event is None:

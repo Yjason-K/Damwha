@@ -13,9 +13,6 @@ request로 부르고 답을 읽을 수 있었다.
 `_set_cors_headers`는 아무 헤더도 쓰지 않게 덮는다 — Origin이 맞지 않아도
 `Allow-Methods: *`·`Allow-Headers: *`를 쓴다(server.py:1075-1084). 이 메서드가
 `cli_args.allowed_origins`의 유일한 소비자라, 이걸 덮으면 그 인자는 효과가 없다.
-
-모양이 기대와 다르면(mlx_lm이 바뀌어 APIHandler·_set_cors_headers·do_*가 없음) RuntimeError —
-조용히 가드 없이 뜨지 않는다.
 """
 
 from __future__ import annotations

@@ -54,7 +54,7 @@ GPU_UNAVAILABLE = "gpu_unavailable"
 # 라이브 세션 (설계 §8). 둘 다 PERMANENT — 끊긴 녹음은 이어 붙일 수 없다.
 AUDIO_DEVICE_FAILED = "audio_device_failed"
 LIVE_STT_FAILED = "live_stt_failed"
-# Mostly-transient codes (model_load_failed은 import류일 때 PERMANENT — classify 참조)
+# Mostly-transient codes
 MODEL_LOAD_FAILED = "model_load_failed"
 OOM = "oom"
 IO_ERROR = "io_error"
