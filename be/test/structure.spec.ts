@@ -81,6 +81,10 @@ describe('fe와 같은 값', () => {
     const written = [...liveCode.matchAll(/setCaptureError(?:IfUnset)?\(\s*\w+,\s*[\w.]+,\s*\{\s*code: '(\w+)'/g)].map((m) => m[1]);
     const folded = [...extractOne(live, /private captureFailure\([^)]*\)[^{]*\{([\s\S]*?)\n {2}\}/).matchAll(/code: '(\w+)'/g)].map((m) => m[1]);
     expect(written.length).toBeGreaterThan(0);
+    // 리터럴로 못 읽는 호출은 captureFailure 결과를 넘기는 한 곳뿐이다 — 다른 모양의 호출이 생기면 여기서 걸린다.
+    const calls = [...liveCode.matchAll(/\.setCaptureError(?:IfUnset)?\(/g)].length;
+    expect(liveCode.match(/setCaptureError\(\s*\w+,\s*[\w.]+,\s*captureError\s*\)/g)).toHaveLength(1);
+    expect(calls).toBe(written.length + 1);
     expect(folded).toEqual(['capture_failed']);
     for (const c of [...written, ...folded]) expect(fe.has(c)).toBe(true);
   });
