@@ -1,6 +1,8 @@
 import { Test } from '@nestjs/testing';
 import { INestApplication } from '@nestjs/common';
 import request from 'supertest';
+import * as os from 'os';
+import * as fs from 'fs';
 import { startTestDb, StartedTestDb } from './db';
 import { AppModule } from '../src/app.module';
 import { CAPABILITIES } from '../src/system/capabilities';
@@ -452,6 +454,16 @@ describe('meetings', () => {
     expect(res.status).toBe(400);
     const meetings = await db.pool.query('SELECT count(*)::int AS n FROM meeting');
     expect(meetings.rows[0].n).toBe(0);
+  });
+
+  it('POST /meetings — 잘못된 processing이면 multer의 임시 파일도 지운다', async () => {
+    const temps = () => fs.readdirSync(os.tmpdir()).filter((f) => f.startsWith('dw-upload-')).sort();
+    const before = temps();
+    await request(srv()).post('/meetings')
+      .field('processing', '{"nope":1}')
+      .attach('audio', Buffer.from('a'), { filename: 'a.m4a', contentType: 'audio/mp4' })
+      .expect(400);
+    expect(temps()).toEqual(before);
   });
 
   it('POST /meetings/:id/reprocess — body.processing 반영', async () => {
