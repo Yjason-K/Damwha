@@ -81,3 +81,14 @@ def test_hf_limits_falls_back_to_defaults_when_settings_cannot_load(monkeypatch)
 
     monkeypatch.setattr(config, "load_settings", boom)
     assert config.hf_limits() == config._DEFAULT_HF_LIMITS
+
+
+def test_leftover_env_for_removed_fields_does_not_block_startup(monkeypatch):
+    # 지운 필드의 키가 .env·셸에 남아 있어도 기동한다(extra="ignore"). FFMPEG_BIN·FFPROBE_BIN은
+    # pipeline/ffmpeg.py가 os.environ에서 직접 읽는다.
+    monkeypatch.setenv("FFMPEG_BIN", "/opt/ffmpeg")
+    monkeypatch.setenv("FFPROBE_BIN", "/opt/ffprobe")
+    monkeypatch.setenv("STT_CHUNK_MINUTES", "not-a-number")
+    s = Settings()
+    assert not hasattr(s, "stt_chunk_minutes")
+    assert not hasattr(s, "ffmpeg_bin")

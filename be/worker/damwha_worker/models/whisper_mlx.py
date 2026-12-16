@@ -3,8 +3,7 @@
 Implements the `Transcriber` protocol. mlx-whisper runs on the Apple GPU via MLX
 (not torch), so the pipeline `device` is irrelevant here. Returns word-level
 timestamps. mlx-whisper handles long audio internally (windowed decoding), so no
-manual chunking is needed for typical meeting lengths; `stt_chunk_minutes` is a
-reserved knob for splitting very long files in a future pass.
+manual chunking is needed for typical meeting lengths.
 """
 
 from ..pipeline.stt_repetition import drop_repetition_loops
