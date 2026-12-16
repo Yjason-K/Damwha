@@ -10,21 +10,13 @@ function httpContext(method: string, path: string): ExecutionContext {
 }
 
 describe('DemoReadOnlyGuard', () => {
-  const original = process.env.DEMO_READ_ONLY;
-  afterEach(() => {
-    if (original === undefined) delete process.env.DEMO_READ_ONLY;
-    else process.env.DEMO_READ_ONLY = original;
-  });
-
   it('is a no-op when DEMO_READ_ONLY is not set', () => {
-    delete process.env.DEMO_READ_ONLY;
-    const guard = new DemoReadOnlyGuard();
+    const guard = new DemoReadOnlyGuard(false);
     expect(guard.canActivate(httpContext('DELETE', '/api/meetings/mtg_1'))).toBe(true);
   });
 
   describe('with DEMO_READ_ONLY=true', () => {
-    beforeEach(() => { process.env.DEMO_READ_ONLY = 'true'; });
-    const guard = () => new DemoReadOnlyGuard();
+    const guard = () => new DemoReadOnlyGuard(true);
 
     it.each(['GET', 'HEAD', 'OPTIONS'])('allows %s', (method) => {
       expect(guard().canActivate(httpContext(method, '/api/meetings'))).toBe(true);

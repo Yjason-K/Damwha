@@ -21,7 +21,8 @@ import { SharesModule } from './shares/shares.module';
 import { IntegrationsModule } from './integrations/integrations.module';
 import { HealthController } from './health/health.controller';
 import { HttpLoggingInterceptor } from './common/http-logging.interceptor';
-import { DemoReadOnlyGuard } from './common/demo-read-only.guard';
+import { DEMO_READ_ONLY, DemoReadOnlyGuard } from './common/demo-read-only.guard';
+import { loadEnv } from './config/env';
 import { DiskFullFilter } from './storage/disk-full.filter';
 
 @Module({
@@ -50,6 +51,7 @@ import { DiskFullFilter } from './storage/disk-full.filter';
   providers: [
     { provide: APP_INTERCEPTOR, useClass: HttpLoggingInterceptor },
     // 공개 데모 읽기 전용(설계 §3.6). DEMO_READ_ONLY 미설정이면 no-op.
+    { provide: DEMO_READ_ONLY, useFactory: () => loadEnv().DEMO_READ_ONLY === 'true' },
     { provide: APP_GUARD, useClass: DemoReadOnlyGuard },
     // 업로드 중 ENOSPC를 507로 바꾼다(Electron Phase 6a 스펙 §8.2). 이 앱의 유일한
     { provide: APP_FILTER, useClass: DiskFullFilter },
