@@ -43,7 +43,7 @@ function isSingleRecordingViolation(e: unknown): boolean {
  * 이미 기록한 liveness(markInput)·실패 마킹(capture_error)이 함께 롤백된다. 값으로 들고
  * 나와 commit 이후에 HTTP 상태로 바꾼다.
  *
- * 재동기화가 가능한 409는 expected_offset을 반드시 싣는다. 024 이전 세션처럼 재동기화할
+ * 재동기화가 가능한 409는 expected_offset을 반드시 싣는다. 024 이전 세션(#215)처럼 재동기화할
  * 경계 자체가 없는 종단 409만 offset 없는 모양이고, FE는 그것을 종단으로 다룬다.
  */
 type LiveConflict =
@@ -51,7 +51,7 @@ type LiveConflict =
   | { code: 'io_error'; message: string };
 
 /**
- * 024 이전에 만들어져 지금도 살아 있는 세션. 확정 경계가 없으니 재동기화할 곳도 없다
+ * 024 이전에 만들어져 지금도 살아 있는 세션(#215). 확정 경계가 없으니 재동기화할 곳도 없다
  * (설계 §3.2 — 파일 길이 fallback을 쓰지 않는다).
  */
 const LEGACY_SESSION_CONFLICT = {
@@ -110,7 +110,7 @@ export class LiveService {
    * 이 세션의 확정 경계. 없으면 null — 호출자가 LEGACY_SESSION_CONFLICT를 **값으로**
    * 반환한다(여기서 던지면 같은 TX의 capture_error가 롤백된다, 설계 §3.3).
    *
-   * NULL은 024 이전에 만들어져 지금도 살아 있는 세션뿐이다. 파일 길이로 역산하지 않는다 —
+   * NULL은 024 이전에 만들어져 지금도 살아 있는 세션뿐이다(#215). 파일 길이로 역산하지 않는다 —
    * 그러면 크래시가 남긴 미확정 꼬리를 정본으로 인정하게 되고, 이 컬럼을 도입한 이유가
    * 통째로 사라진다 (설계 §3.2). 배포 절차가 활성 녹음을 비우도록 요구하는 이유이기도 하다.
    */
@@ -280,7 +280,8 @@ export class LiveService {
    * sealed, stop_requested_at을 같이 커밋한다. 그래서 갈래가 둘뿐이다.
    * - 요청 offset === 확정 경계: 꼬리를 쓰고 봉인한다. 파일에 미확정 꼬리가 붙어 있어도
    *   recover가 먼저 잘라내므로, "이미 파일에 있으니 쓰지 않는다"는 특례가 필요 없다.
-   * - 그 외: `missing_chunk` 409. FE는 그 경계에서 빈 stop을 재시도한다 (설계 §7).
+   * - 그 외: `missing_chunk` 409. FE는 서버 경계가 앞서 있을 때만 그 경계에서 빈 stop을 재시도하고,
+   *   아니면 업로드 실패로 끝낸다 (설계 §7).
    *
    * sealed_bytes가 이미 있으면(이 job에 대한 재요청) 멱등 처리한다 — meeting.status/
    * current_job_id는 보지 않는다. API가 이미 finalize해 meeting이 'recording'을 벗어나고
@@ -315,8 +316,8 @@ export class LiveService {
         if (!job) throw new ConflictException('meeting is not recording');
 
         // 봉인 판정보다 먼저 쓴다. 아래 어느 경로로 나가든(정상·멱등 재시도·오프셋 불일치)
-        // 이 사실은 남아야 한다 — 그래서 이 뒤의 모든 409는 던지지 않고 값으로 나간다
-        // (설계 §3.3). 이 순서라야 이미 봉인된 job에 대한 재시도가 실어 온 X-Capture-Error도
+        // 이 사실은 남아야 한다 — 그래서 이 뒤의 409는 아래 cancel 경로 하나만 빼고 던지지 않고
+        // 값으로 나간다 (설계 §3.3). 이 순서라야 이미 봉인된 job에 대한 재시도가 실어 온 X-Capture-Error도
         // 기록된다: ACK를 잃은 stop 재시도가 바로 그 헤더가 도착하는 경로다.
         if (captureError) await this.live.setCaptureError(c, id, captureError);
 
@@ -383,10 +384,10 @@ export class LiveService {
         }
         if (job.status !== 'running') {
           // 이 job을 마무리할 워커가 없다. queued면 한 번도 claim되지 않았고, failed면
-          // reaper가 그 워커를 잃었다고 판정했다(설계 §2.11 — 워커를 잃어도 녹음은 살아
-          // 있다). 어느 쪽이든 디스크엔 온전한 녹음이 있으므로 API가 마무리한다.
-          // finalizeByApi가 자기 가드로 거절했으면 그 사실대로 답한다 — 봉인은 이미 커밋됐고
-          // 남은 마무리는 다음 스윕이 본다.
+          // reaper가 그 워커를 잃었다고 판정했거나 워커가 미리보기 실패로 스스로 내렸다(설계
+          // §2.11 — 워커를 잃어도 녹음은 살아 있다). 어느 쪽이든 디스크엔 온전한 녹음이 있으므로
+          // API가 마무리한다. finalizeByApi가 자기 가드로 거절했으면 그 사실대로 답한다 — 봉인은
+          // 이 TX와 함께 커밋되고 남은 마무리는 다음 스윕이 본다.
           const finalized = await this.finalizeByApi(c, job, meeting, end);
           return {
             ok: {
@@ -425,7 +426,7 @@ export class LiveService {
    * API가 finalize하는 경로. 워커의 finalize_live_session과 같은 일을 하되 가드가 정반대다:
    * 워커는 자기가 **들고 있는**(running AND locked_by) 봉인된 job만, API는 **아무도 들고
    * 있지 않은** job만 마무리한다 — 명시적으로 queued(한 번도 claim되지 않음) 또는
-   * failed(reaper가 그 워커를 잃었다고 판정)다 (설계 §4.1). worker_id를 API가 가장하지
+   * failed(reaper가 그 워커를 잃었다고 판정했거나 워커가 미리보기 실패로 스스로 내림)다 (설계 §4.1). worker_id를 API가 가장하지
    * 않으므로 running을 훔칠 길은 없고, done을 다시 finalize하지도 않는다.
    *
    * 호출자가 이미 job → meeting을 잠갔지만 그 행 사본은 잠근 시점의 것이다 — stop은 그
@@ -435,11 +436,10 @@ export class LiveService {
    *
    * duration의 근거는 **잠금 아래 읽은 sealed_bytes**다 (설계 §4.1의 `floor(sealed_bytes / 32)`).
    * 호출자가 넘긴 `sealedBytes`는 그 값과 같은지 확인하는 데만 쓰고, 다르면 마무리하지 않는다 —
-   * 스위퍼는 아직 파일 크기에서 봉인 길이를 유도하므로(live-orphan.service.ts), 그 값이 확정
-   * 경계와 어긋나는 순간 미확정 꼬리가 정본 길이가 된다. 검증한 값으로 쓰지 않으면 이 가드가
+   * 넘겨받은 값이 확정 경계와 어긋나면 미확정 꼬리가 정본 길이가 된다. 검증한 값으로 쓰지 않으면 이 가드가
    * 지키려던 바로 그 숫자만 검증을 비껴간다.
    *
-   * capture_error는 건드리지 않는다. 마무리하지 못하면 false — 남은 세션은 다음 스윕이 본다.
+   * 마무리하지 못하면 false — 남은 세션은 다음 스윕이 본다.
    */
   async finalizeByApi(
     c: Queryable, job: JobRow, meeting: MeetingRow, sealedBytes: number,
@@ -451,7 +451,7 @@ export class LiveService {
     if (current.status !== 'recording' || current.current_job_id !== fresh.id) return false;
     // 봉인이 finalize의 선행 조건이다 (설계 §3.4) — 미봉인 세션은 아직 끝 길이가 없다.
     // committed_bytes가 있으면 봉인과 같아야 한다: 024의 CHECK가 이미 강제하지만, 그
-    // 불변식이 duration의 근거이므로 여기서도 확인한다. 024 이전 세션(NULL)은 확정 경계
+    // 불변식이 duration의 근거이므로 여기서도 확인한다. 024 이전 세션(NULL, #215)은 확정 경계
     // 자체가 없으므로 봉인 길이만 보고 마무리한다 — 안 그러면 회의가 recording에 갇힌다.
     if (fresh.sealed_bytes === null) return false;
     const sealed = this.bigint(fresh.sealed_bytes, 'sealed_bytes');
@@ -459,8 +459,8 @@ export class LiveService {
     if (committed !== null && committed !== sealed) return false;
     if (sealed !== sealedBytes) return false;
     if (fresh.status === 'failed') {
-      // reaper가 워커를 잃었다고 판정한 job이다. 아래 jobs.complete가 그 error를 덮어
-      // 지우므로, "이 녹음은 라이브 미리보기 없이 얻어졌다"를 capture_error로 옮긴다
+      // 워커를 잃었거나 미리보기가 실패한 job이다. 마무리하면 job은 done이 되므로,
+      // "이 녹음은 라이브 미리보기 없이 얻어졌다"를 회의의 capture_error로 남긴다
       // (설계 §7 "녹음은 계속. 미리보기만 없고"). 이미 브라우저가 더 구체적인 사유를
       // 보냈으면 덮지 않는다.
       await this.live.setCaptureErrorIfUnset(c, meeting.id, {
@@ -562,7 +562,7 @@ export class LiveService {
     if (!head) throw new NotFoundException('meeting not found');
     const items = await this.live.findUtterances(this.db.pool, id, afterSeq);
     // stop_requested_at은 회의가 'recording'을 벗어나기 전의 마무리 구간을 FE가 알아보는
-    // 유일한 신호다. stop은 봉인만 하고 마무리는 워커가 하므로(이 파일의 stop()), 그 사이
+    // 유일한 신호다. 워커가 들고 있는 세션은 stop이 봉인만 하고 마무리는 워커가 하므로(이 파일의 stop()), 그 사이
     // meeting.status는 여전히 'recording'이고 배너는 이 필드 없이는 "녹음 중"과 구별할 수
     // 없다. 응답 필드라 새로고침·다른 탭에서도 같은 판단이 선다.
     return {

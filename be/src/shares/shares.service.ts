@@ -153,7 +153,7 @@ export class SharesService {
       if (!snap) throw new GoneException({ statusCode: 410, code: 'MEETING_DELETED', message: 'the meeting was deleted' });
       const key = generateShareKey();
       const payload = buildPayload(snap, scope, { now: new Date(), uiLanguage: req.ui_language });
-      // 교체 — 기존 active의 원격 id·삭제 토큰을 업로드 요청에 싣는다. 서버가 같은 요청에서 지우므로 응답이 오면
+      // 교체 — 기존 active의 원격 id·삭제 토큰을 업로드 요청에 싣는다. 서버가 같은 요청에서 지우므로 `replaced: true`가 오면
       // 기존 링크는 이미 막혀 있다(spec selfhost-v2 §2.4).
       const current = await this.repo.findActive(this.db.pool, meetingId);
       const replace = current?.remote_id && current.delete_token ? { id: current.remote_id, token: current.delete_token } : undefined;
@@ -231,7 +231,7 @@ export class SharesService {
     return { shares: rows.map((r: ListedShareRow) => ({ ...this.toView(r), meeting_title: r.meeting_title })) };
   }
 
-  /** 철회를 한 번씩 시도한다. 회의 삭제(Task 11)가 결과를 화면에 알리려고 기다린다. */
+  /** 철회를 한 번씩 시도한다. 회의 삭제(revokeForDelete)가 결과를 화면에 알리려고 기다린다. */
   async revokeRows(rows: ShareRow[]): Promise<RevokeSummary> {
     if (rows.length === 0) return { share_revoke: 'none', share_expires_at: null };
     const after = await Promise.all(rows.map((r) => this.tryRevoke(r)));
@@ -265,7 +265,7 @@ export class SharesService {
     });
   }
 
-  /** 만료 정리 → 오래된 creating을 철회 대기로 → 때가 된 철회 재시도 (Task 11의 스위퍼가 부른다). */
+  /** 만료 정리 → 오래된 creating을 철회 대기로 → 때가 된 철회 재시도 (shares.sweeper.ts가 부른다). */
   async sweep(): Promise<void> {
     try {
       await this.repo.expireDue(this.db.pool);

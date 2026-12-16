@@ -3,7 +3,7 @@ import type { SummarySegment } from '../summary/summary.types';
 
 export type LensKind = 'action' | 'decision' | 'promise';
 
-/** 공유 한 번에 담을 회의의 한 시점. 내부 id는 화자 식별용 speaker_key 말고는 들고 나가지 않는다. */
+/** 공유 한 번에 담을 회의의 한 시점. 내부 id는 페이로드로 옮길 때 ref로 바뀐다(share-payload.ts). */
 export interface MeetingSnapshot {
   meeting: { title: string | null; recorded_at: Date; duration_ms: number | null; processing_version: number };
   summary: { status: string; topics: string[]; segments: SummarySegment[] } | null;
@@ -16,7 +16,7 @@ export interface MeetingSnapshot {
     assignee_name: string | null;
     /**
      * primary 근거 발화. 마이그레이션 013 이후 예전 버전 발화일 수 있다. `shared` = 이 발화가 공유본의 발화 기록에
-     * 실제로 들어가는가(현재 버전 · status='ok' · 본문 있음) — 아니면 뷰어가 스크롤할 대상이 없다(Codex 계획 리뷰 #8).
+     * 실제로 들어가는가(현재 버전 · status='ok' · 본문 있음) — 아니면 뷰어가 스크롤할 대상이 없다.
      */
     primary: { start_ms: number; processing_version: number; shared: boolean } | null;
   }[];

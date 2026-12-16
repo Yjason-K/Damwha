@@ -5,7 +5,7 @@ import { z } from 'zod';
  * 원자적 merge로 갱신한다 — API가 읽고-고쳐-쓰면 서로를 지운다.
  *
  * 원본은 `be/worker/damwha_worker/db/core.py`의 `merge_model_readiness`이고, 같은 값을 앱 상태 창도
- * 읽는다(`desktop/src/services/model-readiness.ts` — 그쪽은 번들 psql로 직접 읽는다). 두 리더가
+ * 읽는다(desktop `main.ts`가 번들 psql로 읽고 `services/model-readiness.ts`가 해석한다). 두 리더가
  * **같은 이름**을 쓰도록 여기서도 snake_case를 camelCase로 편다.
  *
  * 워커가 나중에 필드를 더 붙여도 API가 깨지지 않도록 strict가 아니다 — `worker_capabilities`와 같은
@@ -17,9 +17,8 @@ const StateSchema = z.enum(['downloading', 'ready', 'failed']);
 const ErrorKindSchema = z.enum(['PERMANENT', 'TRANSIENT']);
 
 /**
- * 한 모델(HF repo id)의 준비 상태. 빠진 필드는 기본값으로 채운다 — worker는 항목을 **부분만**
- * merge할 수 있고(진행 갱신은 bytes와 state만 싣는다), 없는 필드 때문에 행 전체를 버리면 화면이
- * 받는 중인 모델을 못 본다.
+ * 한 모델(HF repo id)의 준비 상태. 빠진 필드는 기본값으로 채운다 — worker는 항목 전체를 채워 쓰지만
+ * 손으로 넣은 행·옛 행은 필드가 빠질 수 있고, 그 때문에 행 전체를 버리면 화면이 받는 중인 모델을 못 본다.
  */
 const EntrySchema = z.object({
   state: StateSchema,

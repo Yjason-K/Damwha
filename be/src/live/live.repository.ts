@@ -98,13 +98,14 @@ export class LiveRepository {
   }
 
   /**
-   * (a) 봉인 전 — 버려진 producer. 두 번째 갈래가 필수다: 브라우저가 /meetings/live 성공
-   *     뒤 첫 POST 전에 죽으면 last_input_at이 NULL이라 첫 갈래에 영원히 안 걸린다.
+   * (a) 봉인 전 — 버려진 producer. 두 번째 갈래(last_input_at IS NULL)는 start가 같은 TX에서
+   *     last_input_at을 쓰게 되기 전에 만들어진 옛 행 방어다(#215).
    *
    * (b) 봉인 후 — 마무리할 워커가 없다. 봉인은 됐는데 회의가 아직 'recording'이고 job이
    *     더는 running이 아니면, 그 job을 끝낼 워커는 존재하지 않는다. 이 상태는 워커가
-   *     claim한 뒤 죽고(그래서 stop/스위퍼가 봉인만 하고 워커에게 맡겼는데) reaper가
-   *     뒤늦게 그 job을 failed로 내린 뒤에 생긴다. 여기서 안 집으면 회의가 'recording'에
+   *     claim한 뒤 죽어(그래서 stop/스위퍼가 봉인만 하고 워커에게 맡겼는데) reaper가
+   *     뒤늦게 그 job을 failed로 내렸거나, 워커가 미리보기 실패·종료로 스스로 failed를
+   *     쓴(fail_live_preview) 뒤에 생긴다. 여기서 안 집으면 회의가 'recording'에
    *     영원히 갇히고 부분 유일 인덱스가 다음 녹음까지 막는다.
    *
    *     워커 생존 판정을 여기서 새로 하지 않고 job.status에 맡기는 것이 핵심이다 —
