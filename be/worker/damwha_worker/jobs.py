@@ -72,6 +72,7 @@ class JobContext:
 
 @contextmanager
 def abort_hook(register_abort, on_lost):
+    """본문이 끝나면 훅을 해제해 정상 완료 직후 beat 경합을 막는다."""
     if register_abort is None or on_lost is None:
         yield
         return
@@ -377,7 +378,7 @@ def default_live_source(payload, storage, state_box):
     meeting_single_recording_idx가 다음 녹음을 전부 막는다. 시작조차 못 하는 편이
     네 시간 뒤에 알게 되는 것보다 낫다.
 
-    MicSource와 그 테스트는 나중에 시스템 오디오 캡처가 들어올 때의 참조로 남긴다 (#219).
+    MicSource와 그 테스트를 남길지는 #219에서 정한다.
     """
     if payload.source == "browser":
         from .audio.tail_source import TailSource

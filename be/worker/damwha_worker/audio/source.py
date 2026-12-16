@@ -79,7 +79,7 @@ def _import_sounddevice():
 
 class MicSource:
     """워커는 이걸 쓰지 않는다 — `jobs.default_live_source`는 "browser"면 TailSource를 고르고
-    "mic"은 거절한다. 테스트만 부른다 (#219).
+    "mic"은 거절한다. 테스트와 `scripts/smoke_live_session.py --mic`만 부른다 (#219).
 
     첫 실행에 macOS 마이크 권한 프롬프트가 터미널 앱 앞으로 뜬다. 거부·장치 없음·미설치는
     전부 PERMANENT audio_device_failed — 재시도로 달라질 게 없다.

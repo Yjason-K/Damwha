@@ -11,7 +11,7 @@ Host는 DNS rebinding을 막는다. loopback 셋에 더해 **설정된 bind 호�
 loopback 밖에 띄우는 구성이 아직 있고, 그 클라이언트는 그 이름을 Host로 보낸다.
 와일드카드 bind(0.0.0.0, ::)는 이름이 아니므로 더하지 않는다.
 
-llm_entry는 mlx 서버를 띄우기 전에(`llm_guard`), embed_service는 모델을 올리기 전에 쓴다.
+llm_entry는 mlx 서버를 띄우기 전에(`llm_guard`) 건다. embed_service는 미들웨어로 요청마다 검사한다.
 """
 
 from __future__ import annotations

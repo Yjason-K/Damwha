@@ -54,6 +54,7 @@ def _summary_system_prompt(output_language: SummaryLanguage, with_tags: bool) ->
 
 
 def _pick_tags(returned: Any, candidates: list[str]) -> list[str]:
+    """모델이 고른 이름을 후보 표기로 되돌린다. 후보 밖·중복·비문자열은 버리고 상한에서 자른다."""
     if not isinstance(returned, list):
         return []
     by_key = {c.strip().lower(): c for c in candidates}

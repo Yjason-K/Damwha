@@ -115,7 +115,8 @@ def managed_llm_server(
     monotonic=time.monotonic,
     sleep=time.sleep,
 ):
-    """LLM 서버가 떠 있는 채로 본문을 실행한다. 워커가 띄울 때는 `model`로 띄우고, 이미 떠 있는
+    """`lens_llm_managed`가 꺼져 있으면 본문만 실행한다. 켜져 있으면 LLM 서버가 떠 있는 채로
+    본문을 실행한다. 워커가 띄울 때는 `model`로 띄우고, 이미 떠 있는
     서버는 서빙 중인 모델을 확인하지 않고 재사용한다.
 
     yield 값은 워커가 띄운 프로세스이고, 띄우지 않았으면(비활성 또는 외부 서버 재사용)

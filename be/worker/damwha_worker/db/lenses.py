@@ -1,5 +1,5 @@
 """실패는 job과 `lens_extraction_run`에 함께 기록하고 회의는 건드리지 않는다 — 회의를
-failed로 만드는 `fail_process_meeting`·`fail_enroll`과 다른 점이다.
+failed로 만드는 `fail_process_meeting`, 화자를 failed로 만드는 `fail_enroll`과 다른 점이다.
 """
 
 from psycopg.types.json import Jsonb
