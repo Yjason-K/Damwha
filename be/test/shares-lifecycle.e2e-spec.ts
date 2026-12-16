@@ -74,6 +74,16 @@ describe('공유 수명 주기', () => {
     expect(await row()).toMatchObject({ meeting_id: null, status: 'revoke_pending' });
   });
 
+  it('회의 삭제 — 이미 만료된 revoke_pending은 살아 있는 링크로 세지 않는다', async () => {
+    const { meetingId } = await seedSharedMeeting(db.pool);
+    await share(meetingId);
+    fake.mode = 'drop';
+    await request(srv()).delete(`/meetings/${meetingId}/share`).expect(202);
+    await db.pool.query(`UPDATE meeting_share SET expires_at = now() - interval '1 minute' WHERE meeting_id=$1`, [meetingId]);
+    const res = await request(srv()).delete(`/meetings/${meetingId}`).expect(200);
+    expect(res.body).toEqual({ share_revoke: 'none', share_expires_at: null });
+  });
+
   it('다시 연결되면 스위퍼가 철회를 끝낸다 (간격이 지난 행만)', async () => {
     const { meetingId } = await seedSharedMeeting(db.pool);
     await share(meetingId);

@@ -103,12 +103,15 @@ export class SharesRepository {
 
   /**
    * 회의 삭제용: active를 철회 대기로 내리고, 이미 철회 대기인 행도 함께 돌려준다. 삭제 응답이 "링크가 아직 살아
-   * 있을 수 있다"를 알리려면 오프라인에서 먼저 중지한 공유도 세어야 한다(#210). 공유 교체·중지는 active만 본다.
+   * 있을 수 있다"를 알리려면 오프라인에서 먼저 중지한 공유도 세어야 한다(#210).
+   * 이미 만료된 철회 대기는 서버가 내린 링크라 세지 않는다(스위퍼가 expired로 닫는다). 공유 교체·중지는 active만 본다.
    */
   async markRevokePendingForDelete(exec: Exec, meetingId: string): Promise<ShareRow[]> {
     const { rows } = await exec.query<ShareRow>(
       `UPDATE meeting_share SET status='revoke_pending', share_key=NULL
-        WHERE meeting_id=$1 AND status IN ('active','revoke_pending') RETURNING *`,
+        WHERE meeting_id=$1
+          AND (status='active' OR (status='revoke_pending' AND (expires_at IS NULL OR expires_at > now())))
+        RETURNING *`,
       [meetingId],
     );
     return rows;
