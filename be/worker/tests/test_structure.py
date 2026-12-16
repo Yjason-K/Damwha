@@ -129,8 +129,10 @@ def test_claim_order_matches_the_api():
     def order(sql: str) -> str:
         return " ".join(sql.split())
 
-    worker = extract_one(_code(WORKER_PKG / "db" / "queue.py"), r"(ORDER BY \(type = [^\n]*)")
-    api = extract_one(_ts("be/src/jobs/jobs.repository.ts"), r"(ORDER BY \(type = [^\n]*)")
+    # ORDER BY부터 FOR UPDATE 앞까지 — 다음 줄로 이어진 정렬 항도 비교에 들어간다.
+    pattern = r"(?s)(ORDER BY \(type = .*?)\s+FOR UPDATE"
+    worker = extract_one(_code(WORKER_PKG / "db" / "queue.py"), pattern)
+    api = extract_one(_ts("be/src/jobs/jobs.repository.ts"), pattern)
     assert order(worker) == order(api)
 
 
@@ -194,8 +196,13 @@ def _calling_functions(path, name: str) -> set[str]:
 def test_only_the_supervisor_reaps_its_own_orphans():
     # 자식이 없을 때만 옳다 — 호출은 supervisor의 _reap_own_orphans 한 곳에 모인다.
     assert _files_matching(r"(?<!def )\breap_own_orphans\(") == {"__main__.py"}
-    assert _calling_functions(WORKER_PKG / "__main__.py", "reap_own_orphans") == {
-        "_reap_own_orphans"
+    main = WORKER_PKG / "__main__.py"
+    assert _calling_functions(main, "reap_own_orphans") == {"_reap_own_orphans"}
+    # 래퍼도 supervisor 경로(run_supervisor)와 크래시 회수에서만 부른다 — 자식이 부르면
+    # 살아 있는 자기 job을 되돌린다.
+    assert _calling_functions(main, "_reap_own_orphans") == {
+        "run_supervisor",
+        "_reap_crashed_child",
     }
 
 
@@ -220,9 +227,9 @@ def test_wiring_has_no_module_level_imports():
     tree = ast.parse((WORKER_PKG / "wiring.py").read_text(encoding="utf-8"))
 
     def module_level(nodes):
-        # 함수·클래스 본문은 import 때 돌지 않는다. try·if·with 본문은 돈다.
+        # 함수 본문은 import 때 돌지 않는다. 클래스·try·if·with 본문은 돈다.
         for n in nodes:
-            if isinstance(n, ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef):
+            if isinstance(n, ast.FunctionDef | ast.AsyncFunctionDef):
                 continue
             yield n
             for field in ("body", "orelse", "finalbody", "handlers"):
