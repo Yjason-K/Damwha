@@ -9,7 +9,7 @@ export class SettingsRepository {
     const r = await pool.query('SELECT value FROM app_setting WHERE key=$1', [key]);
     return r.rows[0]?.value ?? null;
   }
-  async putValue(pool: Pool, key: string, value: unknown): Promise<void> {
+  async putValue(pool: Pool, key: typeof PROCESSING_KEY, value: unknown): Promise<void> {
     await pool.query(
       `INSERT INTO app_setting(key, value) VALUES($1, $2)
        ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now()`,

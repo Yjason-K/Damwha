@@ -12,8 +12,7 @@ import { activeModelJob, conflict, jobRefs, lockModelKey, parseModelKey } from '
 
 /**
  * `GET /models`의 읽기 (모델 다운로드 관리 스펙 §5.1)와 (D2) 받기·삭제·취소 (§5.2·§5.3). `app_setting.model_inventory`·
- * `model_readiness`·처리 설정을 **읽기만** 한다 — 이 모듈에 app_setting 쓰기가 생기면 worker
- * 단일 writer 계약이 깨진다. job 테이블의 insert/update는 이 모듈이 쓰는 유일한 쓰기다.
+ * `model_readiness`·처리 설정을 읽는다. job 테이블의 insert/update가 이 모듈의 유일한 쓰기다.
  */
 @Injectable()
 export class ModelsService {
