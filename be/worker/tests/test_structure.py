@@ -1,0 +1,228 @@
+"""소스를 읽어 지키는 규칙 — 다른 런타임과의 대조, 호출처, import 위치 (#187).
+
+worker 쪽 값은 import해서 쓰고, 상대(be·contracts·fe)는 소스에서 리터럴을 읽는다. 상대
+리터럴을 못 찾거나 둘 이상 찾으면 실패한다 — 이름이 바뀌었을 때 대조가 조용히 사라지지 않게.
+"""
+
+from __future__ import annotations
+
+import ast
+import re
+import typing
+
+from damwha_worker import contracts
+from damwha_worker.audio import tail_source, wav_writer
+from damwha_worker.config import Settings
+from damwha_worker.db import core
+from damwha_worker.models import base
+from damwha_worker.pipeline import live_session, model_jobs
+from tests.source_helpers import (
+    WORKER_PKG,
+    extract_one,
+    py_files,
+    read,
+    strip_py_comments,
+    strip_ts_comments,
+)
+
+JOB_SCHEMA_TS = "be/src/contracts/job-payload.schema.ts"
+CONTRACTS_TS = "packages/contracts/src/index.ts"
+
+# job type → 그 type의 payload를 검증하는 TS schema 이름.
+JOB_TS_SCHEMA = {
+    "process_meeting": "ProcessMeetingPayloadSchema",
+    "live_session": "LiveSessionPayloadSchema",
+    "extract_lenses": "ExtractLensesPayloadSchema",
+    "summarize_meeting": "SummarizeMeetingPayloadSchema",
+    "enroll_speaker": "EnrollSpeakerPayloadSchema",
+    "index_meeting": "IndexMeetingPayloadSchema",
+    "download_model": "ModelJobPayloadSchema",
+    "delete_model": "ModelJobPayloadSchema",
+}
+
+
+def _ts(rel: str) -> str:
+    return strip_ts_comments(read(rel))
+
+
+def _ts_block(src: str, name: str) -> str:
+    """`const NAME =`부터 다음 최상위 `const`/`export` 앞까지."""
+    m = re.search(
+        rf"^(?:export )?const {name}\b.*?(?=^(?:export |const |function |type )|\Z)",
+        src,
+        re.S | re.M,
+    )
+    assert m, f"{name} not found"
+    return m.group(0)
+
+
+def _ts_versions(src: str, name: str) -> set[int]:
+    block = _ts_block(src, name)
+    union = re.search(r"discriminatedUnion\(\s*'schema_version',\s*\[(.*?)\]", block, re.S)
+    if union:
+        members = re.findall(r"\w+", union.group(1))
+        assert members, f"{name}: empty union"
+        return set().union(*(_ts_versions(src, m) for m in members))
+    return {int(extract_one(block, r"schema_version: z\.literal\((\d+)\)"))}
+
+
+def _ts_list(src: str, name: str) -> tuple[str, ...]:
+    body = extract_one(src, rf"(?s)export const {name} = \[(.*?)\] as const;")
+    return tuple(re.findall(r"'([^']+)'", body))
+
+
+def _code(path) -> str:
+    return strip_py_comments(path.read_text(encoding="utf-8"))
+
+
+def _files_matching(pattern: str) -> set[str]:
+    rx = re.compile(pattern)
+    return {p.relative_to(WORKER_PKG).as_posix() for p in py_files() if rx.search(_code(p))}
+
+
+# ── 다른 런타임과의 대조 ─────────────────────────────────────────────
+
+
+def test_supported_schema_versions_match_the_api_payload_schemas():
+    src = _ts(JOB_SCHEMA_TS)
+    assert set(JOB_TS_SCHEMA) == set(contracts.SUPPORTED_SCHEMA_VERSIONS)
+    for job_type, schema in JOB_TS_SCHEMA.items():
+        assert _ts_versions(src, schema) == set(contracts.SUPPORTED_SCHEMA_VERSIONS[job_type]), (
+            job_type
+        )
+
+
+def test_vocabularies_match_packages_contracts():
+    src = _ts(CONTRACTS_TS)
+    assert typing.get_args(contracts.SummaryLanguage) == _ts_list(src, "SUMMARY_LANGUAGES")
+    assert typing.get_args(contracts.ModelRole) == _ts_list(src, "MODEL_ROLES")
+    assert typing.get_args(contracts.Device) == _ts_list(src, "DEVICES")
+    assert model_jobs._DELETABLE == _ts_list(src, "DELETABLE_ROLES")
+    assert base.AUTO_LANGUAGE in _ts_list(src, "STT_LANGUAGES")
+
+
+def test_capabilities_report_carries_every_key_the_api_requires(monkeypatch):
+    from damwha_worker import capabilities
+
+    monkeypatch.setattr(capabilities.sys, "platform", "darwin")
+    monkeypatch.setattr(capabilities.platform, "machine", lambda: "arm64")
+    monkeypatch.setattr(capabilities, "_memory_bytes", lambda: 16 * 1024**3)
+    monkeypatch.setattr(capabilities, "_sysctl", lambda name: "Apple M2")
+    monkeypatch.setattr(capabilities, "probe_mps", lambda: True)
+    src = _ts("be/src/system/capabilities.ts")
+    body = extract_one(src, r"(?s)WorkerCapabilitiesSchema = z\.object\(\{(.*?)\}\);")
+    required = set(re.findall(r"^\s*(\w+):", body, re.M))
+    assert required, "no keys parsed"
+    reported = set(capabilities.detect("w-test"))
+    assert required <= reported
+
+
+def test_claim_order_matches_the_api():
+    def order(sql: str) -> str:
+        return " ".join(sql.split())
+
+    worker = extract_one(_code(WORKER_PKG / "db" / "queue.py"), r"(ORDER BY \(type = [^\n]*)")
+    api = extract_one(_ts("be/src/jobs/jobs.repository.ts"), r"(ORDER BY \(type = [^\n]*)")
+    assert order(worker) == order(api)
+
+
+def test_live_wav_constants_match_the_api():
+    audio = _ts("be/src/storage/live-audio.service.ts")
+    live = _ts("be/src/live/live.service.ts")
+    assert (
+        tail_source.HEADER_LEN
+        == wav_writer.HEADER_LEN
+        == int(extract_one(audio, r"export const HEADER_LEN = (\d+);"))
+    )
+    assert wav_writer.STREAMING_SIZE == int(
+        extract_one(audio, r"export const STREAMING_SIZE = (0x[0-9a-fA-F]+);"), 16
+    )
+    assert (
+        tail_source.BYTES_PER_MS
+        == live_session.BYTES_PER_MS
+        == int(extract_one(live, r"const BYTES_PER_MS = (\d+);"))
+    )
+
+
+def test_shared_app_setting_keys_match_the_api():
+    pairs = [
+        (core.WORKER_CAPABILITIES_KEY, "be/src/system/capabilities.ts", "WORKER_CAPABILITIES_KEY"),
+        (core.MODEL_READINESS_KEY, "be/src/system/model-readiness.ts", "MODEL_READINESS_KEY"),
+        (core.MODEL_INVENTORY_KEY, "be/src/models/model-inventory.ts", "MODEL_INVENTORY_KEY"),
+    ]
+    for value, rel, name in pairs:
+        assert value == extract_one(_ts(rel), rf"export const {name} = '([^']+)';"), name
+
+
+def test_live_banner_stale_threshold_is_three_heartbeats():
+    banner = _ts("fe/src/features/meeting/ui/live-banner.tsx")
+    stale_ms = int(extract_one(banner, r"const STALE_MS = ([\d_]+);").replace("_", ""))
+    interval = Settings.model_fields["heartbeat_interval_seconds"].default
+    assert stale_ms == interval * 3 * 1000
+
+
+# ── 호출처 하나 ─────────────────────────────────────────────────────
+
+
+def test_only_the_inventory_thread_writes_model_inventory():
+    assert _files_matching(r"(?<!def )\bwrite_model_inventory\(") == {"inventory.py"}
+
+
+def test_only_the_supervisor_reaps_its_own_orphans():
+    assert _files_matching(r"(?<!def )\breap_own_orphans\(") == {"__main__.py"}
+
+
+def test_committed_bytes_sql_lives_in_db_live():
+    found = set()
+    for p in py_files():
+        for node in ast.walk(ast.parse(p.read_text(encoding="utf-8"))):
+            if (
+                isinstance(node, ast.Constant)
+                and isinstance(node.value, str)
+                and "committed_bytes" in node.value
+                and re.search(r"\b(SELECT|UPDATE|INSERT|WHERE)\b", node.value)
+            ):
+                found.add(p.relative_to(WORKER_PKG).as_posix())
+    assert found == {"db/live.py"}
+
+
+# ── import 위치 ─────────────────────────────────────────────────────
+
+
+def test_wiring_has_no_module_level_imports():
+    tree = ast.parse((WORKER_PKG / "wiring.py").read_text(encoding="utf-8"))
+    top = [
+        n
+        for n in tree.body
+        if isinstance(n, ast.Import | ast.ImportFrom)
+        and not (isinstance(n, ast.ImportFrom) and n.module == "__future__")
+    ]
+    assert top == []
+
+
+def test_audio_package_does_not_import_numpy_or_soundfile():
+    for p in (WORKER_PKG / "audio").glob("*.py"):
+        for node in ast.walk(ast.parse(p.read_text(encoding="utf-8"))):
+            names = []
+            if isinstance(node, ast.Import):
+                names = [a.name for a in node.names]
+            elif isinstance(node, ast.ImportFrom) and node.module:
+                names = [node.module]
+            for name in names:
+                assert name.split(".")[0] not in {"numpy", "soundfile"}, f"{p.name}: {name}"
+
+
+# ── live 세션 ───────────────────────────────────────────────────────
+
+
+def test_every_live_session_error_is_permanent():
+    tree = ast.parse((WORKER_PKG / "pipeline" / "live_session.py").read_text(encoding="utf-8"))
+    calls = [
+        n
+        for n in ast.walk(tree)
+        if isinstance(n, ast.Call) and isinstance(n.func, ast.Name) and n.func.id == "WorkerError"
+    ]
+    assert calls
+    for call in calls:
+        args = [*call.args, *(k.value for k in call.keywords)]
+        assert any(ast.unparse(a) == "ErrorKind.PERMANENT" for a in args), ast.unparse(call)
