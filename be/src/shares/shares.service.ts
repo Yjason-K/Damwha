@@ -183,6 +183,7 @@ export class SharesService {
         }
         const old = await this.repo.markActiveRevokePending(c, meetingId);
         const toRevoke: ShareRow[] = [];
+        // 서버가 몰랐던 행(다른 주소 등)은 철회 대기열에 남긴다.
         for (const row of old) {
           if (up.replaced && row.remote_id === replace?.id) await this.repo.markRevoked(c, row.id);
           else toRevoke.push(row);
