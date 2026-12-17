@@ -186,14 +186,19 @@ def test_fe_demo_stage_progress_matches_process_meeting():
     timeline = extract_one(sim, r"export const STAGE_TIMELINE[^=]*= \[([\s\S]*?)\n\];")
     fe = {m[1]: int(m[2]) for m in re.finditer(r'\["(\w+)", [\d_]+, (\d+)\]', timeline)}
     worker_src = strip_py_comments(read("be/worker/damwha_worker/pipeline/process_meeting.py"))
-    entered = {
-        m[1]: int(m[2])
-        for m in re.finditer(r'enter_stage\(conn, job_id, worker_id, "(\w+)", (\d+), shutdown_event\)', worker_src)
-    }
+    enter = r'enter_stage\(conn, job_id, worker_id, "(\w+)", (\d+), shutdown_event\)'
+    entered = {m[1]: int(m[2]) for m in re.finditer(enter, worker_src)}
     stages = ["vad", "diarize", "identify", "stt", "align", "persist"]
     assert {s: fe[s] for s in stages} == {s: entered[s] for s in stages}
-    stt_block = extract_one(worker_src, r'(enter_stage\(conn, job_id, worker_id, "stt"[\s\S]*?)enter_stage\(conn, job_id, worker_id, "align"')
-    span = (int(extract_one(stt_block, r"progress_from=(\d+),")), int(extract_one(stt_block, r"progress_to=(\d+),")))
+    stt_block = extract_one(
+        worker_src,
+        r'(enter_stage\(conn, job_id, worker_id, "stt"[\s\S]*?)'
+        r'enter_stage\(conn, job_id, worker_id, "align"',
+    )
+    span = (
+        int(extract_one(stt_block, r"progress_from=(\d+),")),
+        int(extract_one(stt_block, r"progress_to=(\d+),")),
+    )
     # 데모는 stt를 다음 항목(align)의 값까지 보간한다(upload-simulation.ts stageAt)
     assert span == (fe["stt"], fe["align"])
 

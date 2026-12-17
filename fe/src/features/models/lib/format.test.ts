@@ -4,7 +4,6 @@ import { formatBytes } from "./format";
 // JS toFixed와 Python .1f가 그 자리에서 다르게 반올림한다(fe C 이슈).
 import casesJson from "./format-bytes.cases.json?raw";
 
-
 test("1000 기준, 소수 한 자리 — worker disk.py format_bytes와 같은 규칙", () => {
   expect(formatBytes(999)).toBe("999 B");
   expect(formatBytes(1000)).toBe("1.0 KB");
