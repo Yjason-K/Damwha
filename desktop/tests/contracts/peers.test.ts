@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { srcFiles } from "../structure/source";
 import { FINISH_TIMEOUT_MS } from "../../src/app/detection-host";
 import { APP_WORKER_PREFIX } from "../../src/config/config";
 import { VITE_ORIGIN } from "../../src/dev/vite-origin";
@@ -151,7 +152,13 @@ describe("be·fe·cli·빌드 설정과 맞춰야 하는 값", () => {
 function interfaceFields(code: string, name: string): Map<string, string> {
   const body = extractOne(code, new RegExp(`export interface ${name} \\{([\\s\\S]*?)\\n\\}`), name);
   const out = new Map<string, string>();
-  for (const m of body.matchAll(/^\s*(\w+\??):\s*([^;]+);/gm)) out.set(m[1], m[2].replace(/\s+/g, " ").trim());
+  // 본문의 줄은 모두 `name: type;` 한 줄 필드여야 한다 — readonly·따옴표 키·여러 줄 타입이 섞이면
+  // 그 필드만 조용히 빠지지 않게 멈춘다.
+  for (const line of body.split("\n").filter((l) => l.trim() !== "")) {
+    const m = /^\s*(\w+\??):\s*([^;]+);\s*$/.exec(line);
+    if (!m) throw new Error(`${name}: 읽지 못한 줄 — ${line.trim()}`);
+    out.set(m[1], m[2].replace(/\s+/g, " ").trim());
+  }
   if (out.size === 0) throw new Error(`${name}: 필드를 못 읽었다`);
   return out;
 }
@@ -180,12 +187,21 @@ describe("fe 렌더러와 맞춰야 하는 이름·모양", () => {
 
   // desktop이 문자열로 부르는 메서드는 fe가 window.__damwha_desktop에 걸어 둔 것이어야 한다 — 이름이 갈리면 조용히 건너뛴다.
   it("desktop이 부르는 __damwha_desktop 메서드는 fe가 노출한다", () => {
-    const callers = [
+    // 이 이름을 코드(주석 밖)에 쓰는 desktop 파일 전부를 읽는다 — 새 파일이 부르기 시작해도 빠지지 않게.
+    const files = srcFiles()
+      .map((rel) => `desktop/src/${rel}`)
+      .filter((rel) => readPeerCode(rel).includes("__damwha_desktop"));
+    expect(files).toEqual([
       "desktop/src/app/detection-host.ts",
-      "desktop/src/windows/recording-bridge.ts",
       "desktop/src/windows/language-bridge.ts",
-    ].map(readPeerCode).join("\n");
-    const called = new Set([...callers.matchAll(/__damwha_desktop(?:\?)?\.(\w+)/g)].map((m) => m[1]));
+      "desktop/src/windows/recording-bridge.ts",
+    ]);
+    const callers = files.map(readPeerCode).join("\n");
+    // 모든 언급이 `.name`/`?.name` 꼴이어야 한다 — 대괄호 호출은 이름을 못 읽는다.
+    const mentions = [...callers.matchAll(/__damwha_desktop/g)].length;
+    const calls = [...callers.matchAll(/__damwha_desktop(?:\?)?\.(\w+)/g)];
+    expect(calls.length).toBe(mentions);
+    const called = new Set(calls.map((m) => m[1]));
     expect(called.size).toBeGreaterThanOrEqual(8);
     const feBridge = readPeerCode("fe/src/features/meeting/lib/desktop-bridge.ts");
     const literal = extractOne(feBridge, /w\.__damwha_desktop = \{([\s\S]*?)\n {2}\};/, "installDesktopBridge 객체");
