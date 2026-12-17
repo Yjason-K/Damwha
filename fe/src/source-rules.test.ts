@@ -1,5 +1,6 @@
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
+import ts from "typescript";
 import { describe, expect, it } from "vitest";
 import { NAMESPACES } from "@/shared/i18n/create-i18n";
 import { en } from "@/shared/i18n/locales/en";
@@ -25,6 +26,57 @@ const code = (rel: string) =>
     .replace(/\/\*[\s\S]*?\*\//g, "")
     .replace(/^\s*\/\/.*$/gm, "");
 
+/**
+ * 이름이 `names`인 프로퍼티에 값을 쓰는 자리를 TypeScript AST로 모은다: `x.name = …`·`x["name"] = …`,
+ * 객체 리터럴의 `name: …`·`{ name }`, 클래스 필드 선언. 읽기와 타입 선언은 세지 않는다.
+ * 각 자리는 `<이름>@<가장 가까운 함수·메서드·필드·변수 이름>`으로 돌려준다.
+ */
+function propertyWrites(rel: string, names: string[]): string[] {
+  const sf = ts.createSourceFile(rel, read(rel), ts.ScriptTarget.Latest, true);
+  const want = new Set(names);
+  const owner = (node: ts.Node): string => {
+    for (let n = node.parent; n; n = n.parent) {
+      if (
+        (ts.isMethodDeclaration(n) ||
+          ts.isFunctionDeclaration(n) ||
+          ts.isPropertyDeclaration(n) ||
+          ts.isVariableDeclaration(n)) &&
+        n.name &&
+        ts.isIdentifier(n.name)
+      )
+        return n.name.text;
+    }
+    return "(top)";
+  };
+  const keyOf = (n: ts.Node): string | null =>
+    ts.isIdentifier(n) || ts.isStringLiteral(n) ? n.text : null;
+  const out: string[] = [];
+  const visit = (n: ts.Node) => {
+    let name: string | null = null;
+    if (
+      ts.isBinaryExpression(n) &&
+      n.operatorToken.kind >= ts.SyntaxKind.FirstAssignment &&
+      n.operatorToken.kind <= ts.SyntaxKind.LastAssignment
+    ) {
+      const l = n.left;
+      if (ts.isPropertyAccessExpression(l)) name = l.name.text;
+      else if (ts.isElementAccessExpression(l))
+        name = keyOf(l.argumentExpression);
+    } else if (ts.isPropertyAssignment(n) || ts.isPropertyDeclaration(n)) {
+      name = keyOf(n.name);
+    } else if (ts.isShorthandPropertyAssignment(n)) {
+      name = n.name.text;
+    }
+    if (name !== null && want.has(name)) {
+      // 클래스 필드는 자기 이름이 owner가 되지 않게 부모에서 찾는다
+      out.push(`${name}@${ts.isPropertyDeclaration(n) ? "(field)" : owner(n)}`);
+    }
+    ts.forEachChild(n, visit);
+  };
+  visit(sf);
+  return out;
+}
+
 function one(text: string, re: RegExp, what: string): string {
   const all = [
     ...text.matchAll(new RegExp(re.source, `${re.flags.replace("g", "")}g`)),
@@ -38,46 +90,37 @@ describe("라이브 녹음 레코더", () => {
   const recorder = code("src/features/meeting/lib/live-recorder.ts");
 
   it("status.sealed·sealedByServer는 생성자 초기값과 setSealed에서만 정한다", () => {
-    // 대입·대괄호·Object.assign 어느 쪽으로도 다른 곳에서 쓰지 않는다
-    expect(recorder).not.toMatch(/\.sealed(ByServer)?\s*=[^=]/);
-    expect(recorder).not.toMatch(/\[\s*["'`]sealed/);
-    expect(recorder).not.toMatch(/Object\.assign\(/);
-    // 키로 쓰이는 자리: 타입 선언·setSealed 인자·생성자 초기값·setSealed 본문 — 그 밖의
-    // `{ ...this.status, sealed: … }`가 생기면 개수가 는다
-    expect([...recorder.matchAll(/\bsealed\s*(?::|,\s*$)/gm)]).toHaveLength(4);
-    expect([...recorder.matchAll(/\bsealedByServer\b/g)]).toHaveLength(3);
-    const init = one(
-      recorder,
-      /\n {2}status: RecorderStatus = \{([\s\S]*?)\n {2}\};/,
-      "status 초기값",
-    );
+    expect(
+      propertyWrites("src/features/meeting/lib/live-recorder.ts", [
+        "sealed",
+        "sealedByServer",
+      ]),
+    ).toEqual([
+      "sealed@status",
+      "sealedByServer@status",
+      "sealed@setSealed",
+      "sealedByServer@setSealed",
+    ]);
+    // 파생 관계: 서버가 닫았는가 = 사유가 있는가
     const setter = one(
       recorder,
       /\n {2}private setSealed\([^)]*\) \{([\s\S]*?)\n {2}\}/,
       "setSealed",
     );
-    expect(init).toMatch(/^\s+sealed: null,$/m);
-    expect(init).toMatch(/^\s+sealedByServer: false,$/m);
-    // 파생 관계: 서버가 닫았는가 = 사유가 있는가
-    expect(setter).toMatch(/^\s+sealed,$/m);
     expect(setter).toMatch(/^\s+sealedByServer: sealed !== null,$/m);
   });
 
   it("레코더의 onStatus 슬롯은 live-session이 한 번만 세운다", () => {
     const files = walk(join(FE, "src")).map((f) => f.slice(FE.length + 1));
     expect(files.length).toBeGreaterThan(100);
-    const hits = files.flatMap((f) =>
-      [
-        ...code(f).matchAll(
-          /\.onStatus\s*=[^=]|\[\s*["'`]onStatus["'`]\s*\]|\bonStatus\s*:/g,
-        ),
-      ].map((m) => `${f} ${m[0].trim()}`),
+    const writes = files.flatMap((f) =>
+      propertyWrites(f, ["onStatus"]).map((w) => `${f} ${w}`),
     );
-    // 레코더 클래스의 필드 선언과 live-session의 대입 하나. 객체 리터럴·Object.assign으로
-    // 덮는 `onStatus:`도 여기 걸린다.
-    expect(hits).toEqual([
-      "src/features/meeting/lib/live-recorder.ts onStatus:",
-      "src/features/meeting/lib/live-session.ts .onStatus =",
+    // 레코더 클래스의 필드 선언과 prepareLiveRecorder의 대입 하나. 객체 리터럴·Object.assign·
+    // 대괄호로 덮는 것도 여기 걸린다.
+    expect(writes).toEqual([
+      "src/features/meeting/lib/live-recorder.ts onStatus@(field)",
+      "src/features/meeting/lib/live-session.ts onStatus@prepareLiveRecorder",
     ]);
   });
 
@@ -139,6 +182,14 @@ describe("앱 마크", () => {
     expect(one(jsx, /viewBox="([^"]+)"/, "tsx viewBox")).toBe(
       one(ico, /viewBox="([^"]+)"/, "svg viewBox"),
     );
+    // favicon의 루트 <svg>에는 그림을 바꾸는 속성(transform·fill 등)이 없다 — 비교에서 빼는 대신 여기서 묶는다
+    const root = one(ico, /<svg\b([^>]*)>/, "favicon <svg>");
+    expect([...root.matchAll(/([\w-]+)=/g)].map((m) => m[1]).sort()).toEqual([
+      "aria-label",
+      "role",
+      "viewBox",
+      "xmlns",
+    ]);
     const a = shapes(jsx);
     expect(a.filter(([t]) => t === "rect/")).toHaveLength(6);
     expect(a).toEqual(shapes(ico));

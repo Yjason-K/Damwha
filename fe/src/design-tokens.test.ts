@@ -65,13 +65,17 @@ describe("디자인 토큰", () => {
     expect([...dark].filter((t) => !root.has(t))).toEqual([]);
   });
 
-  it("토큰 블록은 :root와 .dark 하나씩이다 — 아래 검사들이 첫 블록만 읽는다", () => {
-    const css = readFileSync(join(SRC, "index.css"), "utf8");
-    const selectors = [...css.matchAll(/^([^@\s/*][^{\n]*)\{/gm)].map((m) =>
-      m[1].trim(),
+  it("변수를 정의하는 블록은 :root·.dark·@theme 넷뿐이다 — 아래 검사들이 첫 블록만 읽는다", () => {
+    const css = readFileSync(join(SRC, "index.css"), "utf8").replace(
+      /\/\*[\s\S]*?\*\//g,
+      "",
     );
-    expect(selectors.filter((s) => /\bdark\b/.test(s))).toEqual([".dark"]);
-    expect(selectors.filter((s) => /:root/.test(s))).toEqual([":root"]);
+    // 가장 안쪽 블록마다(@media 안에 들어 있어도) 사용자 정의 속성을 정의하면 그 선택자를 모은다.
+    // `.dark .caption { font-weight: … }`처럼 변수를 안 건드리는 규칙은 걸리지 않는다.
+    const definers = [...css.matchAll(/([^{};]+)\{([^{}]*)\}/g)]
+      .filter((m) => /^\s*--[\w-]+\s*:/m.test(m[2]))
+      .map((m) => m[1].trim());
+    expect(definers).toEqual([":root", ".dark", "@theme inline", "@theme"]);
   });
 
   it(".dark는 :root 뒤에 온다 — 명시도가 같아 순서가 이긴다", () => {
