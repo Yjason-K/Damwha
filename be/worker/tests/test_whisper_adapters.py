@@ -413,3 +413,22 @@ def test_stt_filter_log_counts_repetition_words(caplog):
     with caplog.at_level(logging.INFO, logger="damwha_worker"):
         log_stt_filters([], 223)
     assert "stt dropped 223 repetition-loop word(s)" in caplog.text
+
+
+def test_faster_whisper_runs_int8_on_cpu(monkeypatch):
+    # gpu STT는 mlx-whisper가 맡는다 — faster-whisper는 cpu(int8) 경로 하나뿐이다.
+    # test_offline_load.py는 huggingface_hub이 없는 CI venv에서 통째로 skip되므로 여기 둔다.
+    seen = []
+    fake_fw = types.ModuleType("faster_whisper")
+
+    class WhisperModel:
+        def __init__(self, size, device=None, compute_type=None, local_files_only=False):
+            seen.append((device, compute_type))
+
+    fake_fw.WhisperModel = WhisperModel
+    monkeypatch.setitem(sys.modules, "faster_whisper", fake_fw)
+    from damwha_worker.models.whisper_faster import FasterWhisper
+
+    FasterWhisper("large-v3-turbo")
+
+    assert seen == [("cpu", "int8")]
