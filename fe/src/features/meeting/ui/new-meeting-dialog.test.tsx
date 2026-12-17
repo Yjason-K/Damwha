@@ -21,6 +21,7 @@ afterEach(() => {
 });
 
 const WIRE_MEETING = makeWireMeeting({
+  title: null,
   original_filename: "a.m4a",
   status: "uploaded",
   current_job_id: "job_1",

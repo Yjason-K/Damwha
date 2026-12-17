@@ -16,7 +16,7 @@ export function makeWireMeeting(over: Partial<WireMeeting> = {}): WireMeeting {
     original_filename: null,
     audio_key: "meetings/m1/original.m4a",
     normalized_key: null,
-    recorded_at: null,
+    recorded_at: "2026-06-21T09:00:00.000Z",
     duration_ms: null,
     status: "done",
     is_favorite: false,
@@ -25,7 +25,7 @@ export function makeWireMeeting(over: Partial<WireMeeting> = {}): WireMeeting {
     error: null,
     capture_error: null,
     created_at: "2026-06-21T09:00:00.000Z",
-    folder_id: "fld_default",
+    folder_id: "fld_1",
     ...over,
   };
 }

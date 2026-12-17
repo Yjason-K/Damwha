@@ -183,7 +183,24 @@ test("접으면 화자 레인을 한 줄로 합치고 구간마다 화자 색을
   ]);
 });
 
-test("한 트랙이라도 길이가 있으면 오버레이는 길이 열을 두고, 레인은 자기 길이로 정한다(#240)", () => {
+/** 레인 각각과 두 오버레이(seek·재생 헤드)의 격자 열을 요소별로 꺼낸다. */
+function gridsOf(container: HTMLElement) {
+  const cols = (el: Element | null | undefined) =>
+    (el as HTMLElement | null)?.style.gridTemplateColumns ?? "MISSING";
+  const root = container.firstElementChild!;
+  return {
+    lanes: [...root.firstElementChild!.children].map(cols),
+    scrub: cols(
+      container.querySelector('[data-slot="timeline-scrub"]')?.parentElement,
+    ),
+    pin: cols(
+      container.querySelector('[data-slot="timeline-pin"]')?.parentElement
+        ?.parentElement,
+    ),
+  };
+}
+
+test("한 트랙이라도 길이가 있으면 오버레이는 길이 열을 두고, 레인은 자기 길이로 정한다(이슈 240)", () => {
   const { container } = render(
     <SpeakerTimeline
       tracks={[
@@ -195,27 +212,23 @@ test("한 트랙이라도 길이가 있으면 오버레이는 길이 열을 두�
       labelWidth={96}
     />,
   );
-  const grids = [...container.querySelectorAll<HTMLElement>("[style]")]
-    .map((el) => el.style.gridTemplateColumns)
-    .filter(Boolean);
   // 길이 없는 레인만 2열이라 오버레이(3열)와 레인 열이 어긋난다 — 지금 동작 그대로 고정
-  expect(grids.filter((g) => g === "96px 1fr")).toHaveLength(1);
-  expect(
-    grids.filter((g) => g === "96px 1fr 44px").length,
-  ).toBeGreaterThanOrEqual(2);
-  expect(grids.every((g) => g === "96px 1fr" || g === "96px 1fr 44px")).toBe(
-    true,
-  );
+  expect(gridsOf(container)).toEqual({
+    lanes: ["96px 1fr 44px", "96px 1fr"],
+    scrub: "96px 1fr 44px",
+    pin: "96px 1fr 44px",
+  });
 });
 
 test("길이가 없는 트랙만 있으면 길이 열이 없다", () => {
   const { container } = render(
     <SpeakerTimeline tracks={TRACKS} playhead={0.1} onSeek={() => {}} />,
   );
-  const grids = [...container.querySelectorAll<HTMLElement>("[style]")]
-    .map((el) => el.style.gridTemplateColumns)
-    .filter(Boolean);
-  expect(new Set(grids)).toEqual(new Set(["112px 1fr"]));
+  expect(gridsOf(container)).toEqual({
+    lanes: TRACKS.map(() => "112px 1fr"),
+    scrub: "112px 1fr",
+    pin: "112px 1fr",
+  });
 });
 
 test("SpeakerTrack은 자기 길이로 열을 정한다", () => {

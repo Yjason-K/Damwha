@@ -1,6 +1,7 @@
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
+import type { MeetingStatusResponse } from "./types";
 import { afterEach, expect, test, vi } from "vitest";
 
 import { apiClient } from "@/shared/api/client";
@@ -143,7 +144,16 @@ test.each([
                 error: null,
                 summary: null,
                 search_index: null,
-              },
+                retry: null,
+                stages: {
+                  process:
+                    status === "done" || status === "failed"
+                      ? status
+                      : "running",
+                  summary: "pending",
+                  lens: "pending",
+                },
+              } satisfies MeetingStatusResponse,
             }) as never);
       const { wrapper } = setup();
       const list = renderHook(() => useMeetings(), { wrapper });

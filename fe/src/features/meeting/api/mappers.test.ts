@@ -230,7 +230,7 @@ describe("toMeetingSummary", () => {
 
   it("목록 행의 태그·참석자·폴더를 옮긴다 — 변경 응답(RETURNING *)에는 없어 기본값이 된다", () => {
     const row = toMeetingSummary({
-      ...makeMeeting(),
+      ...makeMeeting({ folder_id: "fld_7" }),
       tags: [{ id: "tag_1", name: "출시" }],
       participants: [{ id: "spk_1", name: "김영재", provisional: false }],
       participant_count: 1,
@@ -239,14 +239,14 @@ describe("toMeetingSummary", () => {
       tags: [{ id: "tag_1", name: "출시" }],
       participants: [{ id: "spk_1", name: "김영재", provisional: false }],
       participantCount: 1,
-      folderId: "fld_1",
+      folderId: "fld_7",
     });
-    const changed = toMeetingSummary(makeMeeting());
+    const changed = toMeetingSummary(makeMeeting({ folder_id: "fld_3" }));
     expect(changed).toMatchObject({
       tags: [],
       participants: [],
       participantCount: 0,
-      folderId: "fld_1",
+      folderId: "fld_3",
     });
   });
 
@@ -969,7 +969,7 @@ describe("toMeetingDetail — captureError", () => {
     });
   });
 
-  it("capture_error가 없으면 null이다", () => {
+  it("capture_error가 null이면 null이다", () => {
     const detail = toMeetingDetail(makeDetail());
     expect(detail.captureError).toBeNull();
   });

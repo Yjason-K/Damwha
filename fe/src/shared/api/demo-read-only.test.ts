@@ -48,7 +48,11 @@ test.each([
 ])("POST %s → 읽기로 통과 %s (접두·쿼리 벗기기 경계)", async (url, passes) => {
   const { client, adapter } = clientWithSpyAdapter();
   installDemoReadOnly(client, vi.fn());
-  await client.post(url, {}).catch(() => {});
+  const result = await client.post(url, {}).then(
+    () => "sent",
+    (e: unknown) => (isDemoBlocked(e) ? "blocked" : e),
+  );
+  expect(result).toBe(passes ? "sent" : "blocked");
   expect(adapter).toHaveBeenCalledTimes(passes ? 1 : 0);
 });
 
@@ -81,7 +85,10 @@ test("연속 거절은 토스트를 스로틀한다 — 메모 자동저장(800m
     const { client } = clientWithSpyAdapter();
     const notify = vi.fn();
     installDemoReadOnly(client, notify);
-    const put = () => client.put("/meetings/mtg_1/note", { body_md: "x" }).catch(() => undefined);
+    const put = () =>
+      client
+        .put("/meetings/mtg_1/note", { body_md: "x" })
+        .catch(() => undefined);
     await put();
     await put();
     await put();
