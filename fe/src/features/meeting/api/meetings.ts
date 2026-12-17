@@ -208,10 +208,6 @@ export function useDeleteMeeting() {
       queryClient.setQueryData<MeetingSummary[]>(["meetings"], (old) =>
         old?.filter((m) => m.id !== vars.id),
       );
-      // 삭제된 회의의 상세/상태/렌즈/메모/라이브 캐시를 제거해 렌더 잔존과 404
-      // 폴링 루프를 막고, 목록은 무효화해 다시 가져온다. 이 회의가 통째로
-      // 사라졌을 때 지울 캐시 집합은 useStopLive의 discarded 분기와 같아야
-      // 하므로 removeMeetingCaches를 함께 쓴다.
       removeMeetingCaches(queryClient, vars.id);
       queryClient.invalidateQueries({ queryKey: ["meetings"] });
       // 공유 목록의 회의 제목이 "삭제된 회의"로 바뀌고 상태가 철회 대기일 수 있다.
@@ -243,8 +239,6 @@ export function useReprocessMeeting() {
       queryClient.invalidateQueries({ queryKey: ["meeting", vars.id] });
       queryClient.invalidateQueries({ queryKey: ["meetings"] });
       queryClient.invalidateQueries({ queryKey: ["meeting-status", vars.id] });
-      // 재처리는 이전 처리 버전의 렌즈 항목을 무효화한다 — 새 결과가 나올
-      // 때까지 이전 버전의 항목이 패널에 남지 않도록 함께 무효화한다.
       queryClient.invalidateQueries({
         queryKey: ["meeting-lenses", vars.id],
       });
@@ -378,10 +372,8 @@ export function useGenerateSummary() {
 }
 
 /**
- * 요약 상태 동기화 — 상세 응답은 회의가 done이면 더 폴링되지 않는데, 요약 잡은
- * 그 뒤에 돈다. 가벼운 상태 엔드포인트가 알려준 summary.status가 상세 캐시의
- * 값과 어긋나면 상세를 한 번만 다시 가져온다. 갱신 후 두 값이 같아지므로
- * 반복 무효화로 이어지지 않는다.
+ * 상세 응답은 회의가 done이면 더 폴링되지 않는데, 요약 잡은 그 뒤에 돈다 — 그래서
+ * 상태 엔드포인트의 summary.status로 상세를 다시 가져온다.
  *
  * 회의별 렌즈(액션 아이템/결정)도 요약과 같은 처리-후 작업 묶음의 산출물이라
  * 별도 상태 신호가 없다 — 요약 상태가 바뀌는 시점에 함께 무효화해 얹혀간다.

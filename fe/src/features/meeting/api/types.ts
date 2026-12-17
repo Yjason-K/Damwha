@@ -40,8 +40,6 @@ export type JsonError = {
  * 두 곳에서 온다: 브라우저가 stop의 `X-Capture-Error`로 실어 보내는 캡처 실패
  * (`RecorderFailure`와 같은 집합 + 서버가 모르는 값을 접어 넣는 `capture_failed`)와,
  * 서버가 스스로 붙이는 사유(`producer_abandoned`·`capture_gap`·`preview_worker_lost`).
- * `be/src/live/live.service.ts`의 `CAPTURE_FAILURES`와 어긋나면 서버가 쓴 값을 화면이
- * 못 읽는 죽은 컬럼이 되므로, `ui/live-banner.tsx`의 문구 표가 이 유니온을 강제한다.
  */
 export type CaptureErrorCode =
   | "device_ended"

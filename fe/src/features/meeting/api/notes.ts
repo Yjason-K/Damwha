@@ -46,8 +46,6 @@ type NoteSaveQueue = {
   latest: SaveNoteVars;
 };
 
-// 화면을 나갔다 돌아와도 같은 회의의 쓰기는 추월하지 않는다.
-// QueryClient별로 격리하고 마지막 저장이 끝나면 회의 큐를 지운다.
 const saveQueues = new WeakMap<QueryClient, Map<string, NoteSaveQueue>>();
 
 // 창 닫기·앱 종료는 렌더러를 React cleanup 없이 파괴한다(이슈 133). 그래서 데스크톱 bridge가
@@ -136,8 +134,7 @@ export function useSaveMeetingNote() {
       return { queue };
     },
     onError: (_err, vars, context) => {
-      // 이전 실패는 최신 초안을 건드리지 않는다. 마지막 실패만 서버 확인값으로
-      // 되돌린다(직전 낙관적 값은 그 저장도 실패했을 수 있어 기준으로 쓰지 않는다).
+      // 직전 낙관적 값은 그 저장도 실패했을 수 있어 되돌릴 기준으로 쓰지 않는다.
       if (!context || context.queue.latest !== vars) return;
       queryClient.setQueryData(
         noteQueryKey(vars.meetingId),
@@ -150,10 +147,6 @@ export function useSaveMeetingNote() {
   });
 }
 
-/**
- * 로컬 draft + debounce 자동저장. 언마운트와 회의 전환 시 flush하지 않으면
- * 마지막 타이핑이 debounce 창 안에서 사라진다.
- */
 export function useAutosaveNote(meetingId: string | undefined) {
   const query = useMeetingNote(meetingId);
   const mutation = useSaveMeetingNote();
@@ -161,8 +154,6 @@ export function useAutosaveNote(meetingId: string | undefined) {
 
   const timer = React.useRef<ReturnType<typeof setTimeout> | null>(null);
   const pending = React.useRef<string | null>(null);
-  // pending이 어느 회의로 타이핑된 텍스트인지 — flush가 언제 실행되든
-  // (debounce, 언마운트, 회의 전환) 그 텍스트가 속한 회의로만 보낸다.
   const pendingMeetingId = React.useRef<string | undefined>(undefined);
   const lastSent = React.useRef<string | null>(null);
   const { mutate, mutateAsync, reset } = mutation;
@@ -214,10 +205,8 @@ export function useAutosaveNote(meetingId: string | undefined) {
     mutate({ meetingId: targetMeetingId, bodyMd: value });
   }, [mutate, meetingId]);
 
-  // 회의가 바뀌면 이전 회의의 draft가 새 회의로 새어 들어가면 안 된다.
-  // setState는 effect가 아니라 렌더 중에 조정한다 — React가 권장하는 형태이고
-  // (react-hooks/set-state-in-effect), 아래 effect의 flush는 ref만 읽으므로
-  // 이 조정에 영향받지 않는다.
+  // 회의가 바뀌면 이전 회의의 draft가 새 회의로 새어 들어가면 안 된다. 아래 effect의
+  // flush는 ref만 읽으므로 이 렌더 중 조정에 영향받지 않는다.
   const [prevMeetingId, setPrevMeetingId] = React.useState(meetingId);
   if (prevMeetingId !== meetingId) {
     setPrevMeetingId(meetingId);
