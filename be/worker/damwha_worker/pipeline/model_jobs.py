@@ -84,7 +84,8 @@ def run_delete_model(conn, job, payload, *, worker_id, lens_models, summary_fall
             errors.ErrorKind.PERMANENT,
         )
     enter_stage(conn, job_id, worker_id, "delete_model", 0)
-    # API가 넣을 때 검사했어도 그 사이 새 job이 들어올 수 있다.
+    # API가 넣을 때 검사했어도 그 사이 새 job이 들어올 수 있다. 판정은 API와 같은 SQL 함수
+    # `model_job_refs`(마이그레이션 027)다.
     users = db.model_job_refs(conn, payload.role, payload.name, payload.backend,
                               lens_models, summary_fallback, job_id)
     if users:

@@ -120,7 +120,7 @@ def _absorb_fragments(
     resolve: ResolveFragment,
     on_run=None,
 ) -> list[tuple[Word, DiarSegment]]:
-    """옮기면 run 경계가 바뀌므로 처음부터 다시 훑는다. 옮길 때마다 run이 하나씩 줄어
+    """옮기면 run 경계가 바뀌므로 처음부터 다시 훑는다. 옮길 때마다 run이 하나 이상 줄어
     반드시 끝난다."""
     changed = True
     while changed:

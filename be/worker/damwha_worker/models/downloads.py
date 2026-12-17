@@ -251,8 +251,9 @@ def report_download(conn, key: str, writer: str):
     - 정상 종료: 바이트가 오갔으면 `ready`. 캐시 적중이면 아무것도 안 쓴다(R-9b).
     - 예외: `failed` + `error`(`<code>: <message>`) + `error_kind`(`errors.classify_download`)를
       쓰고 **다시 던진다.** 허브에 없는 파일을 물은 404는 실패로 적지 않는다.
-    - `KeyboardInterrupt`·`SystemExit`는 적지 않는다 — 죽는 중인 프로세스이고, 읽는 쪽(desktop
-      `STALL_MS`, be `MODEL_STALL_MS`)이 120초 넘게 멈춘 `downloading`을 "중단됨"으로 본다.
+    - `KeyboardInterrupt`·`SystemExit`는 적지 않는다 — 죽는 중인 프로세스이고, 120초 넘게 멈춘
+      `downloading`은 desktop(`STALL_MS`)이 "중단됨"으로, be(`MODEL_STALL_MS`)가 받는 중이 아닌
+      것으로 본다.
     """
     report = _Report(conn, key, writer)
     try:
@@ -455,7 +456,8 @@ def load_cache_first(key: str, load):
 
     캐시로 적재에 성공하면 그 key를 `ready`로 적는다 (R-9d, `_mark_ready`).
 
-    **예외 하나: 직전 시도가 감시에 버려진 다운로드면 캐시를 아예 안 물어본다.** 무진행으로
+    **예외 하나: 직전 시도가 감시에 버려진 다운로드면 캐시를 아예 안 물어본다.** 판정은 오류
+    접두사라 감시 중단이 아닌 다운로드 실패에도 걸린다 (#230). 무진행으로
     끊긴 다운로드는 hub 캐시에 `refs/main`과 snapshot 디렉터리를 남기고 가중치만
     `.incomplete`로 남기는데, `local_files_only=True`는 파일 목록을 검사하지 않아 **성공한다**.
     그 뒤 로더가 없는 가중치를 읽다 터지고, 그 예외는 캐시 미스가 아니므로 위 규칙대로 그대로

@@ -41,6 +41,7 @@ class MlxWhisper:
         *,
         on_progress: ProgressFn | None = None,
     ) -> list[Word]:
+        # clip_timestamps=[]는 '전체 오디오'로 해석되므로 빈 리스트는 여기서 끝낸다.
         if speech_spans is not None and not speech_spans:
             return []
 

@@ -69,7 +69,7 @@ def merge_clusters(
         segments = _relabel(segments, drop, keep)
         centroids = centroids_by_label(segments, embeddings)
 
-    kept: set[str] = set()
+    kept: set[str] = set()  # 바닥 미달로 남기기로 한 라벨 — 뒤에 병합이 있어도 재검토 안 함
     while True:
         ms = _speech_ms(segments)
         labels = [k for k, v in centroids.items() if v is not None]
