@@ -791,6 +791,7 @@ function MeetingView({ meetingId, speed, onSpeed }: MeetingViewProps) {
         <div className="flex min-h-0 flex-1">{renderCenter()}</div>
       </div>
 
+      {/* 화자 레인이 없으면 점프할 대상이 없는 빈 눈금자만 남는다. */}
       {meeting && meeting.tracks.length > 0 && totalSeconds > 0 ? (
         <PlayerBar
           className="col-span-2"
