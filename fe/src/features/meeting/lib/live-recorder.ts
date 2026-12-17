@@ -200,7 +200,6 @@ export type RecorderPhase =
 export interface RecorderStatus {
   backlogMs: number;
   failed: RecorderFailure | null;
-  /** 서버가 봉인해 캡처가 끝났다. 봉인된 상태를 조회해 수렴시킬 근거다. */
   sealed: ServerSeal | null;
   /**
    * `sealed !== null`을 그대로 옮긴 값 — 사유는 필요 없고 "서버가 닫았는가"만 묻는 화면을
@@ -214,7 +213,6 @@ export interface RecorderStatus {
    * 확인 안내의 근거다 (system-audio-health.ts).
    */
   systemAudioSilent: boolean;
-  /** 입력 장치가 사라져 기본 입력으로 옮겨 간 횟수. 사용자에게 알리는 근거다. */
   micSwitches: number;
   /**
    * `stop()`이 (성공이든 실패든) 끝났다. `phase: "stopped"`는 실패·봉인으로도 오므로 서버 stop을
@@ -234,7 +232,6 @@ export interface PostResult {
   code?: ServerSeal;
 }
 
-/** 값 하나를 밖에서 settle하는 슬롯. Worklet ACK를 기다리는 데 쓴다. */
 function ackSlot() {
   let resolve!: () => void;
   const promise = new Promise<void>((r) => {
@@ -322,7 +319,6 @@ export class LiveRecorder {
   private stopping: Promise<void> | null = null;
   /** stop 응답을 잃어도 같은 경계와 꼬리로 다시 보낸다. */
   private stopTail: Uint8Array | null = null;
-  /** 자원 반납은 한 번만 돈다. 정상 종료·실패 종료가 같은 이 경로를 쓴다. */
   private releasing: Promise<void> | null = null;
 
   constructor(
@@ -345,7 +341,6 @@ export class LiveRecorder {
       ) => Promise<PostResult>;
       retryDelayMs?: number;
       bufferLimitMs?: number;
-      /** 시스템 오디오 정체·무음 판정의 시계. 테스트가 준다. */
       now?: () => number;
     },
   ) {}
@@ -353,8 +348,6 @@ export class LiveRecorder {
   private now(): number {
     return this.deps.now ? this.deps.now() : performance.now();
   }
-
-  // ── 준비 ────────────────────────────────────────────────────────────────
 
   /**
    * 마이크·AudioContext·Worklet을 회의 **없이** 먼저 확보한다 (설계 §6).
@@ -700,8 +693,6 @@ export class LiveRecorder {
     this.onStatus(this.status);
   }
 
-  // ── 업로드 ──────────────────────────────────────────────────────────────
-
   enqueue(chunk: Uint8Array, elapsedMs = 0) {
     // 실패·서버 봉인 후에는 더 받지 않는다 — 업로드 루프는 이미 멈췄으니 계속 받으면
     // stop()이 잘라내야 할 구멍만 커진다(설계 §2.9와 같은 원칙, review finding 2).
@@ -728,7 +719,6 @@ export class LiveRecorder {
     }
   }
 
-  /** 큐가 빌 때까지 (또는 실패까지) 기다린다. 테스트와 stop이 쓴다. */
   async drain(): Promise<void> {
     while (this.pump) await this.pump;
   }
@@ -776,7 +766,6 @@ export class LiveRecorder {
         }
       } catch (e) {
         if (e instanceof LiveUploadRejected) {
-          // 재동기화할 곳이 없는 거절 — 같은 청크를 다시 보내도 같은 답이다.
           this.fail("upload_failed");
           return;
         }
@@ -843,8 +832,6 @@ export class LiveRecorder {
     };
     this.onStatus(this.status);
   }
-
-  // ── 종료 ────────────────────────────────────────────────────────────────
 
   /**
    * 종료: flush → ACK → 자원 반납 → drain → stop 자투리 (설계 §7).

@@ -30,7 +30,6 @@ export type LiveCapture = {
 type ActiveCapture = LiveCapture & {
   /** 준비만 된 캡처는 아직 회의가 없다 — 회의는 준비가 끝난 뒤에야 만들어진다 (설계 §6). */
   meetingId: string | null;
-  /** 회의 상세 화면이 마운트돼 있을 때만 존재 — 배너의 실시간 상태(backlogMs/failed) 구독. */
   pageListener: ((status: RecorderStatus) => void) | null;
   /** 실패를 딱 한 번만 토스트한다 — onStatus는 상태가 바뀔 때마다 계속 불린다. */
   toasted: boolean;
@@ -87,7 +86,6 @@ export interface RecordingSnapshot {
   systemAudioLost: boolean;
   /** 시스템 오디오 바이트가 끊겼다(이슈 107 DCS-6). 다시 오면 거짓으로 돌아간다. */
   systemAudioStalled: boolean;
-  /** 입력 장치가 사라져 기본 입력으로 옮겨 갔다. */
   micSwitched: boolean;
   end: RecordingEnd | null;
 }
@@ -444,7 +442,6 @@ export async function stopLiveCapture(capture: LiveCapture): Promise<void> {
   await capture.recorder.stop();
 }
 
-/** 이 회의 id의 활성 레코더. 다른 회의거나 없으면 undefined. */
 export function getLiveRecorder(meetingId: string): LiveCapture | undefined {
   return active?.meetingId === meetingId ? active : undefined;
 }
