@@ -2,6 +2,7 @@ import * as React from "react";
 
 import { cn } from "@/shared/lib/utils";
 import { SpeakerTrack } from "@/shared/ui/speaker-track";
+import { SPEAKER_GRID_GAP, speakerGridCols } from "./speaker-grid";
 
 /**
  * SpeakerTimeline — ported from Timbre `meeting/SpeakerTimeline`. Stacks one
@@ -60,7 +61,7 @@ function SpeakerTimeline({
   // 드래그 미리보기 fraction — null이면 드래그 중 아님.
   const [drag, setDrag] = React.useState<number | null>(null);
   const hasDuration = tracks.some((t) => t.duration != null);
-  const cols = hasDuration ? `${labelWidth}px 1fr 44px` : `${labelWidth}px 1fr`;
+  const cols = speakerGridCols(labelWidth, hasDuration);
   const pin = drag ?? playhead;
 
   const fractionAt = (e: React.PointerEvent<HTMLDivElement>) => {
@@ -73,7 +74,7 @@ function SpeakerTimeline({
       {collapsed ? (
         <div
           data-slot="timeline-merged"
-          className="grid items-center gap-3 py-1"
+          className={cn("grid items-center py-1", SPEAKER_GRID_GAP)}
           style={{ gridTemplateColumns: cols }}
         >
           <span className="truncate text-sm font-medium text-[color:var(--text-muted)]">
@@ -122,7 +123,10 @@ function SpeakerTimeline({
       {onSeek && (
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute inset-0 z-[2] grid gap-3"
+          className={cn(
+            "pointer-events-none absolute inset-0 z-[2] grid",
+            SPEAKER_GRID_GAP,
+          )}
           style={{ gridTemplateColumns: cols }}
         >
           <div />
@@ -162,7 +166,10 @@ function SpeakerTimeline({
       {pin != null && (
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute inset-0 z-[3] grid gap-3"
+          className={cn(
+            "pointer-events-none absolute inset-0 z-[3] grid",
+            SPEAKER_GRID_GAP,
+          )}
           style={{ gridTemplateColumns: cols }}
         >
           <div />

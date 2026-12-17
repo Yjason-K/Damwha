@@ -1,6 +1,7 @@
 import * as React from "react";
 
 import { cn } from "@/shared/lib/utils";
+import { SPEAKER_GRID_GAP, speakerGridCols } from "./speaker-grid";
 
 /**
  * SpeakerTrack — ported from Timbre `meeting/SpeakerTrack`. One speaker's
@@ -48,8 +49,7 @@ function SpeakerTrack({
   ...rest
 }: SpeakerTrackProps) {
   const k = ((Number(speaker) - 1) % 8) + 1;
-  const cols =
-    duration != null ? `${labelWidth}px 1fr 44px` : `${labelWidth}px 1fr`;
+  const cols = speakerGridCols(labelWidth, duration != null);
   const handleSeek: React.MouseEventHandler<HTMLDivElement> = (e) => {
     if (!onSeek) return;
     const r = e.currentTarget.getBoundingClientRect();
@@ -58,7 +58,7 @@ function SpeakerTrack({
 
   return (
     <div
-      className={cn("grid items-center gap-3 py-1", className)}
+      className={cn("grid items-center py-1", SPEAKER_GRID_GAP, className)}
       style={
         {
           "--_solid": `var(--spk-${k}-solid)`,

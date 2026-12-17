@@ -2,6 +2,7 @@ import { cleanup, fireEvent, render } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 
 import { SpeakerTimeline } from "@/shared/ui/speaker-timeline";
+import { SpeakerTrack } from "@/shared/ui/speaker-track";
 
 /**
  * 드래그 seek 테스트 — 오버레이 레인 셀(data-slot="timeline-scrub")의 rect를
@@ -180,4 +181,50 @@ test("접으면 화자 레인을 한 줄로 합치고 구간마다 화자 색을
     "var(--spk-3-solid)",
     "var(--spk-1-solid)",
   ]);
+});
+
+test("한 트랙이라도 길이가 있으면 오버레이는 길이 열을 두고, 레인은 자기 길이로 정한다(#240)", () => {
+  const { container } = render(
+    <SpeakerTimeline
+      tracks={[
+        { ...TRACKS[0], duration: "1:00" },
+        { ...TRACKS[1], duration: undefined },
+      ]}
+      playhead={0.1}
+      onSeek={() => {}}
+      labelWidth={96}
+    />,
+  );
+  const grids = [...container.querySelectorAll<HTMLElement>("[style]")]
+    .map((el) => el.style.gridTemplateColumns)
+    .filter(Boolean);
+  // 길이 없는 레인만 2열이라 오버레이(3열)와 레인 열이 어긋난다 — 지금 동작 그대로 고정
+  expect(grids.filter((g) => g === "96px 1fr")).toHaveLength(1);
+  expect(
+    grids.filter((g) => g === "96px 1fr 44px").length,
+  ).toBeGreaterThanOrEqual(2);
+  expect(grids.every((g) => g === "96px 1fr" || g === "96px 1fr 44px")).toBe(
+    true,
+  );
+});
+
+test("길이가 없는 트랙만 있으면 길이 열이 없다", () => {
+  const { container } = render(
+    <SpeakerTimeline tracks={TRACKS} playhead={0.1} onSeek={() => {}} />,
+  );
+  const grids = [...container.querySelectorAll<HTMLElement>("[style]")]
+    .map((el) => el.style.gridTemplateColumns)
+    .filter(Boolean);
+  expect(new Set(grids)).toEqual(new Set(["112px 1fr"]));
+});
+
+test("SpeakerTrack은 자기 길이로 열을 정한다", () => {
+  const a = render(<SpeakerTrack speaker={1} name="a" duration="1:00" />);
+  expect(
+    (a.container.firstElementChild as HTMLElement).style.gridTemplateColumns,
+  ).toBe("112px 1fr 44px");
+  const b = render(<SpeakerTrack speaker={1} name="b" />);
+  expect(
+    (b.container.firstElementChild as HTMLElement).style.gridTemplateColumns,
+  ).toBe("112px 1fr");
 });
