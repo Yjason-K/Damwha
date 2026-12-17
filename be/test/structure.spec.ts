@@ -1,5 +1,5 @@
 import { SHARE_DURATION_DAYS } from '@damwha/contracts';
-import { CHUNK_BYTES } from '../src/live/live.service';
+import { CHUNK_BYTES, MAX_PCM_BYTES } from '../src/live/live.service';
 import { APP_WORKER_PREFIX } from '../src/jobs/worker-identity';
 import { MEETING_STATUSES } from '../src/meetings/meeting-stages';
 import { readdirSync } from 'fs';
@@ -115,6 +115,82 @@ describe('fe와 같은 값', () => {
     const fields = (s: string) => [...s.matchAll(/u\.(\w+)/g)].map((m) => m[1]);
     expect(fields(fe)).toEqual(['speaker_id', 'diar_label']);
     expect(fields(be)).toEqual(fields(fe));
+  });
+});
+
+describe('fe와 같은 상한·규칙', () => {
+  const num = (rel: string, re: RegExp) => Number(extractOne(code(rel), re));
+
+  it('화자 수 상한은 be 스키마와 같다', () => {
+    expect(num('fe/src/features/meeting/lib/speaker-bounds.ts', /export const SPEAKER_BOUND_MAX = (\d+);/))
+      .toBe(num('be/src/meetings/speaker-bounds.ts', /const bound = z\.number\(\)\.int\(\)\.min\(1\)\.max\((\d+)\);/));
+  });
+
+  it('태그 상한·이름 길이는 TagsService와 같다', () => {
+    const fe = 'fe/src/features/meeting/ui/meeting-tags.tsx';
+    const be = 'be/src/tags/tags.service.ts';
+    expect(num(fe, /const MAX_TAGS = (\d+);/)).toBe(num(be, /const MAX_TAGS_PER_MEETING = (\d+);/));
+    expect(num(fe, /const MAX_NAME_LENGTH = (\d+);/)).toBe(num(be, /const MAX_NAME_LENGTH = (\d+);/));
+  });
+
+  it('폴더 이름 길이는 FoldersService와 같다', () => {
+    expect(num('fe/src/features/meeting/ui/folder-dialogs.tsx', /const MAX_NAME_LENGTH = (\d+);/))
+      .toBe(num('be/src/folders/folders.service.ts', /const MAX_NAME_LENGTH = (\d+);/));
+  });
+
+  it('녹음 상한: fe MAX_CAPTURE_MS × 32바이트/ms는 be MAX_PCM_BYTES다', () => {
+    const expr = extractOne(code('fe/src/features/meeting/lib/live-recorder.ts'), /export const MAX_CAPTURE_MS = ([\d_ *]+);/);
+    const ms = expr.split('*').map((t) => Number(t.trim().replace(/_/g, ''))).reduce((a, b) => a * b, 1);
+    expect(ms * 32).toBe(MAX_PCM_BYTES);
+  });
+
+  it('데모 읽기 POST는 서버 가드와 같은 경로만 통과시킨다', () => {
+    const fe = code('fe/src/shared/api/demo-read-only.ts');
+    const feRe = new RegExp(extractOne(fe, /const READ_POSTS = \/(.+)\/;/));
+    // fe가 판정 전에 벗기는 접두 — 아래 fePath가 흉내 내는 식이 그대로 있어야 한다
+    extractOne(fe, /(\.replace\(\/\^https\?:\\\/\\\/\[\^\/\]\+\/, ""\)\.replace\(\/\^\\\/api\/, ""\)\.split\("\?"\)\[0\])/);
+    const beRe = new RegExp(extractOne(code('be/src/common/demo-read-only.guard.ts'), /READ_POSTS = \/(.+)\/;/));
+    const fePath = (url: string) => url.replace(/^https?:\/\/[^/]+/, '').replace(/^\/api/, '').split('?')[0];
+    // (fe axios URL, 서버가 받는 경로)
+    const pairs: Array<[string, string]> = [
+      ['search', '/search'], ['/search', '/search'], ['search/', '/search/'], ['/api/search', '/api/search'],
+      ['search?q=1', '/search'], ['search//', '/search//'], ['searchx', '/searchx'], ['meetings', '/meetings'],
+    ];
+    for (const [url, path] of pairs) expect([url, feRe.test(fePath(url))]).toEqual([url, beRe.test(path)]);
+  });
+
+  it('프리셋 카드 메타는 be PRESETS와 같다', () => {
+    const q = (s: string) => s.replace(/"/g, "'");
+    const block = (src: string, name: string) => extractOne(src, new RegExp(`\\n {2}${name}: \\{([\\s\\S]*?)\\n {2}\\},`));
+    const fields = (b: string) => ({
+      whisper: extractOne(q(b), /whisper_model: '([^']+)'/),
+      devices: extractOne(q(b), /devices: (\{ diarization: '\w+', stt: '\w+' \})/),
+      summary: extractOne(q(b), /summary_model: '([^']+)'/),
+    });
+    const fe = extractOne(code('fe/src/features/settings/lib/presets.ts'), /export const PRESET_META: Record<[\s\S]*?> = \{([\s\S]*?\n)\};/);
+    const be = extractOne(code('be/src/settings/presets.ts'), /const PRESETS: Record<[\s\S]*?> = \{([\s\S]*?\n)\};/);
+    for (const name of ['light', 'standard', 'quality']) {
+      expect([name, fields(block(fe, name))]).toEqual([name, fields(block(be, name))]);
+    }
+    expect(extractOne(code('fe/src/features/settings/lib/presets.ts'), /export const PRESET_META_REVISION = "([^"]+)";/))
+      .toBe(extractOne(code('be/src/settings/presets.ts'), /export const PRESET_REVISION = '([^']+)';/));
+    // 카드 desc의 램 구간은 서버 추천 경계(16·48)와 같다
+    const bounds = [...code('be/src/system/capabilities.ts').matchAll(/memoryGb < (\d+)/g)].map((m) => Number(m[1]));
+    expect(bounds).toHaveLength(2);
+    const gb = (name: string) => [...extractOne(block(fe, name), /desc: "([^"]+)"/).matchAll(/(\d+)/g)].map((m) => Number(m[1]));
+    expect([gb('light'), gb('standard'), gb('quality')]).toEqual([[bounds[0]], bounds, [bounds[1]]]);
+  });
+
+  it('GET /models 와이어 타입은 be ModelsView와 같은 모양이다', () => {
+    const fe = code('fe/src/features/models/api/types.ts');
+    const be = code('be/src/models/models-view.ts');
+    const decl = (src: string, name: string) => q2(/^[A-Z][a-z]+ed$|^InUse$/.test(name)
+      ? extractOne(src, new RegExp(`export type ${name} = ([^;]+);`))
+      : extractOne(src, new RegExp(`export interface ${name} \\{([\\s\\S]*?)\\n\\}`)));
+    const q2 = (s: string) => s.replace(/"/g, "'").replace(/\s+/g, ' ').trim();
+    for (const name of ['InUse', 'Installed', 'ModelJobRef', 'ModelRow', 'ModelsView']) {
+      expect([name, decl(fe, name)]).toEqual([name, decl(be, name)]);
+    }
   });
 });
 
