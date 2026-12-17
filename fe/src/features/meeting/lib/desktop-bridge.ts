@@ -98,13 +98,14 @@ async function runDetectedStart(
 }
 
 /**
- * main → 렌더러 한 방향이다. 렌더러가 먼저 부를 수 있는 채널은 생기지 않으므로 Phase 1의
- * "렌더러에서 main을 부를 경로를 새로 만들지 않는다"는 계약이 그대로 산다 (스펙 §6.11).
+ * main → 렌더러 한 방향이다. 렌더러가 먼저 부를 수 있는 채널은 생기지 않으므로 Electron Phase 1의
+ * "렌더러에서 main을 부를 경로를 새로 만들지 않는다"는 계약이 그대로 산다
+ * (`docs/superpowers/specs/2026-09-12-electron-phase-2-service-orchestration-design.md` §6.11).
  * 웹 배포에서는 아무도 부르지 않아 무해하고, fe는 이 객체 없이도 그대로 동작한다.
  */
 export function installDesktopBridge(w: Window = window): void {
-  // 두 번 설치하지 않는다 — HMR이나 StrictMode의 이중 마운트에서 훅이 갈리면
-  // main이 낡은 레지스트리를 보는 쪽을 잡을 수 있다.
+  // 두 번 설치하지 않는다. 설치는 `main.tsx` 최상위에서 한 번이고, HMR로 다시 불려도
+  // 처음 걸린 객체를 그대로 둔다.
   if (w.__damwha_desktop !== undefined) return;
   w.__damwha_desktop = {
     isRecording: () => hasLiveCapture() || isLiveStarting(),

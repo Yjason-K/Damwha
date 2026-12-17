@@ -1,11 +1,9 @@
 /**
- * 회의 도메인 모델 타입 — FE 프리즈드 인터페이스.
+ * 회의 도메인 모델 타입.
  *
  * API 매핑 레이어(`../api/mappers.ts`)가 산출하고 UI(`../ui/**`, `pages/**`)가
  * 소비하는 도메인 형태의 단일 출처. 와이어(서버 JSON) 타입은 `../api/types.ts`에
  * 별도로 두고, 여기서는 매핑 이후의 UI 친화 형태만 정의한다.
- *
- * 이 파일은 W1–W4가 코드를 작성하는 고정 계약이다 — 시그니처를 바꾸지 말 것.
  */
 
 import type { JsonError, SummaryStatus } from "../api/types";
@@ -47,8 +45,8 @@ export type UtteranceSource = {
 
 /**
  * 발화 카드 — 연속된 같은 화자의 ok 발화가 하나의 블록으로 병합된 표시 단위.
- * silence는 매퍼에서 걸러지므로 status는 ok/transcribe_failed만 오고,
- * transcribe_failed는 병합되지 않는다(sources 1개).
+ * 매퍼가 silence와 transcribe_failed를 걸러 status는 늘 `ok`다 —
+ * `transcribe_failed`는 닿지 않는 분기다(이슈 240).
  */
 export type UtteranceEntry = {
   id: string;
@@ -115,7 +113,7 @@ export type MeetingSummary = {
   fav: boolean;
   status: MeetingStatus;
   tags: MeetingTag[];
-  /** 회의가 들어 있는 폴더. 응답에 없으면(옛 픽스처) null. */
+  /** 회의가 들어 있는 폴더. */
   folderId: string | null;
   /** 회의 시작 시각(ISO). 정렬·날짜 라벨 기준. */
   startIso: string;

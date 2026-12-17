@@ -1,7 +1,7 @@
 export const SR = 16000;
 export const FRAME_SAMPLES = 512;
 export const FRAME_BYTES = FRAME_SAMPLES * 2;
-/** 고정 크기라야 서버가 파일 크기만으로 다음 오프셋을 안다. */
+/** 서버는 이 크기가 아닌 청크를 400으로 거절한다. 다음 오프셋은 파일 길이가 아니라 `job.committed_bytes`가 정한다. */
 export const CHUNK_SAMPLES = 16384;
 export const CHUNK_BYTES = CHUNK_SAMPLES * 2;
 
