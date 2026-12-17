@@ -184,12 +184,19 @@ def test_fe_demo_stage_progress_matches_process_meeting():
     """
     sim = _ts("fe/src/features/demo/model/upload-simulation.ts")
     timeline = extract_one(sim, r"export const STAGE_TIMELINE[^=]*= \[([\s\S]*?)\n\];")
-    fe = {m[1]: int(m[2]) for m in re.finditer(r'\["(\w+)", [\d_]+, (\d+)\]', timeline)}
+    rows = [
+        (m[1], int(m[2].replace("_", "")), int(m[3]))
+        for m in re.finditer(r'\["(\w+)", ([\d_]+), (\d+)\]', timeline)
+    ]
+    # 시각은 단조 증가 — 단계 순서가 바뀌면 보간 끝점이 틀린다
+    assert [t for _, t, _ in rows] == sorted({t for _, t, _ in rows})
+    fe = {s: p for s, _, p in rows}
     worker_src = strip_py_comments(read("be/worker/damwha_worker/pipeline/process_meeting.py"))
     enter = r'enter_stage\(conn, job_id, worker_id, "(\w+)", (\d+), shutdown_event\)'
-    entered = {m[1]: int(m[2]) for m in re.finditer(enter, worker_src)}
+    entered = [(m[1], int(m[2])) for m in re.finditer(enter, worker_src)]
     stages = ["vad", "diarize", "identify", "stt", "align", "persist"]
-    assert {s: fe[s] for s in stages} == {s: entered[s] for s in stages}
+    # 데모 timeline의 순서·값이 워커가 단계에 들어가는 순서·값과 같다(queued·embed 제외)
+    assert [(s, p) for s, _, p in rows if s in stages] == entered
     stt_block = extract_one(
         worker_src,
         r'(enter_stage\(conn, job_id, worker_id, "stt"[\s\S]*?)'
