@@ -24,6 +24,7 @@ import type {
   SummaryStatus,
   WireMeeting,
   WireMeetingDetail,
+  WireMeetingListRow,
 } from "./types";
 
 export { meetingAudioUrl } from "./mappers";
@@ -36,7 +37,7 @@ export function useMeetings(): UseQueryResult<MeetingSummary[]> {
   return useQuery({
     queryKey: ["meetings"],
     queryFn: async () => {
-      const { data } = await apiClient.get<WireMeeting[]>("/meetings");
+      const { data } = await apiClient.get<WireMeetingListRow[]>("/meetings");
       return data.map(toMeetingSummary);
     },
     refetchInterval: (query) =>

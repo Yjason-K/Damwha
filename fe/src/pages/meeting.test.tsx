@@ -25,6 +25,7 @@ import type {
   SearchResponse,
   WireMeeting,
   WireMeetingDetail,
+  WireMeetingListRow,
   WireSpeaker,
   WireUtterance,
 } from "@/features/meeting/api/types";
@@ -42,23 +43,10 @@ import type { ModelReadiness } from "@/features/settings/api/types";
  */
 
 /* ── 와이어 픽스처 ─────────────────────────────────────────────────── */
-const fx = vi.hoisted(() => {
-  const meeting = (o: Partial<WireMeeting>): WireMeeting => ({
-    id: "m1",
-    title: "회의",
-    original_filename: null,
-    audio_key: "meetings/m1/original.m4a",
-    normalized_key: null,
-    recorded_at: null,
-    duration_ms: null,
-    status: "done",
-    is_favorite: false,
-    current_job_id: null,
-    processing_version: 1,
-    error: null,
-    created_at: "2026-06-21T09:00:00.000Z",
-    ...o,
-  });
+const fx = await vi.hoisted(async () => {
+  const { makeWireMeeting, makeWireMeetingListRow } =
+    await import("@/features/meeting/api/wire-fixtures");
+  const meeting = (o: Partial<WireMeeting>): WireMeeting => makeWireMeeting(o);
 
   const utt = (o: Partial<WireUtterance>): WireUtterance => ({
     id: "u0",
@@ -121,10 +109,14 @@ const fx = vi.hoisted(() => {
     status: "done",
   });
 
-  const meetingsList: WireMeeting[] = [m1, m2, m3, mErr, m4];
+  const meetingsList: WireMeetingListRow[] = [m1, m2, m3, mErr, m4].map((m) =>
+    makeWireMeetingListRow(m),
+  );
 
   const m1Detail: WireMeetingDetail = {
     ...m1,
+    tags: [],
+    tag_suggestions: [],
     summary: null,
     utterances: [
       utt({
@@ -221,6 +213,8 @@ const fx = vi.hoisted(() => {
 
   const m2Detail: WireMeetingDetail = {
     ...m2,
+    tags: [],
+    tag_suggestions: [],
     summary: null,
     utterances: [
       utt({
@@ -286,6 +280,8 @@ const fx = vi.hoisted(() => {
 
   const m3Detail: WireMeetingDetail = {
     ...m3,
+    tags: [],
+    tag_suggestions: [],
     summary: null,
     utterances: [],
     clusters: [],
@@ -293,6 +289,8 @@ const fx = vi.hoisted(() => {
 
   const m4Detail: WireMeetingDetail = {
     ...m4,
+    tags: [],
+    tag_suggestions: [],
     summary: {
       status: "done",
       topics: ["로드맵 정리", "예산 검토"],
@@ -387,6 +385,7 @@ const fx = vi.hoisted(() => {
       current_job_id: null,
       enrollment_error: null,
       created_at: "2026-06-01T00:00:00.000Z",
+      is_me: false,
     },
     {
       id: "sp_2",
@@ -395,6 +394,7 @@ const fx = vi.hoisted(() => {
       current_job_id: null,
       enrollment_error: null,
       created_at: "2026-06-01T00:00:00.000Z",
+      is_me: false,
     },
   ];
 

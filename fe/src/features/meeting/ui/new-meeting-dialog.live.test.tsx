@@ -19,6 +19,7 @@ import {
 } from "../lib/live-session";
 import { SR } from "../lib/pcm-convert";
 import type { WorkletCommand, WorkletEvent } from "../lib/pcm-worklet-protocol";
+import { makeWireMeeting } from "../api/wire-fixtures";
 import { NewMeetingDialog } from "./new-meeting-dialog";
 import { defaultLiveTitle } from "../lib/default-live-title";
 
@@ -40,21 +41,16 @@ afterEach(async () => {
   Reflect.deleteProperty(navigator, "permissions");
 });
 
-const WIRE = {
+const WIRE = makeWireMeeting({
   id: "m7",
   title: "녹음",
-  original_filename: null,
   audio_key: "meetings/m7/original.wav",
-  normalized_key: null,
   recorded_at: "2026-09-05T10:00:00.000Z",
-  duration_ms: null,
   status: "recording",
-  is_favorite: false,
   current_job_id: "job_1",
   processing_version: 0,
-  error: null,
   created_at: "2026-09-05T10:00:00.000Z",
-};
+});
 
 /** 즉시 settle하지 않는 Promise — 아직 답하지 않은 권한 프롬프트를 흉내낸다. */
 function deferred<T>() {

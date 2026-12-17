@@ -11,6 +11,8 @@ import { afterEach, expect, test, vi } from "vitest";
 
 import { apiClient } from "@/shared/api/client";
 
+import type { WireSpeaker } from "../api/types";
+import { makeWireSpeaker } from "../api/wire-fixtures";
 import { ResolveDialog } from "./resolve-dialog";
 import type { ClusterInfo, Meeting } from "../model/types";
 
@@ -19,7 +21,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-type WireSpeaker = { id: string; name: string; enrollment_status: string };
+type SpeakerSeed = Pick<WireSpeaker, "id" | "name" | "enrollment_status">;
 
 function cluster(over: Partial<ClusterInfo> = {}): ClusterInfo {
   return {
@@ -36,7 +38,7 @@ function cluster(over: Partial<ClusterInfo> = {}): ClusterInfo {
   };
 }
 
-function setup(speakers: WireSpeaker[], clusters: ClusterInfo[]) {
+function setup(speakers: SpeakerSeed[], clusters: ClusterInfo[]) {
   const post = vi.fn().mockResolvedValue({
     data: {
       speaker_id: "spk_1",
@@ -44,7 +46,9 @@ function setup(speakers: WireSpeaker[], clusters: ClusterInfo[]) {
       merged_speaker_deleted: false,
     },
   });
-  vi.spyOn(apiClient, "get").mockResolvedValue({ data: speakers } as never);
+  vi.spyOn(apiClient, "get").mockResolvedValue({
+    data: speakers.map((s) => makeWireSpeaker(s)),
+  } as never);
   vi.spyOn(apiClient, "post").mockImplementation(post as never);
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(

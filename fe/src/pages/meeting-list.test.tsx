@@ -10,7 +10,11 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router";
 import { afterEach, expect, test, vi } from "vitest";
 
-import type { WireMeeting, WireSpeaker } from "@/features/meeting/api/types";
+import type {
+  WireMeetingListRow,
+  WireSpeaker,
+} from "@/features/meeting/api/types";
+import { makeWireMeetingListRow } from "@/features/meeting/api/wire-fixtures";
 
 const fx = vi.hoisted(() => ({
   meetings: [] as unknown[],
@@ -72,25 +76,20 @@ afterEach(() => {
   fx.lensUrls = [];
 });
 
-function row(id: string, overrides: Partial<WireMeeting> = {}): WireMeeting {
-  return {
+function row(
+  id: string,
+  overrides: Partial<WireMeetingListRow> = {},
+): WireMeetingListRow {
+  return makeWireMeetingListRow({
     id,
     title: `회의 ${id}`,
-    original_filename: null,
     audio_key: "k",
-    normalized_key: null,
     recorded_at: "2026-09-01T10:00:00.000Z",
     duration_ms: 600_000,
-    status: "done",
-    is_favorite: false,
-    current_job_id: null,
-    processing_version: 1,
-    error: null,
     created_at: "2026-09-01T10:00:00.000Z",
-    tags: [],
     folder_id: "fld_1",
     ...overrides,
-  };
+  });
 }
 
 const speaker = (id: string, isMe: boolean): WireSpeaker => ({

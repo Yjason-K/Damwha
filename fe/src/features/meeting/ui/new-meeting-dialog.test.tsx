@@ -11,6 +11,7 @@ import { afterEach, expect, test, vi } from "vitest";
 
 import { apiClient, ApiError } from "@/shared/api/client";
 import { Toaster } from "@/shared/ui/toaster";
+import { makeWireMeeting } from "../api/wire-fixtures";
 import { NewMeetingDialog } from "./new-meeting-dialog";
 
 afterEach(() => {
@@ -19,21 +20,13 @@ afterEach(() => {
   localStorage.clear();
 });
 
-const WIRE_MEETING = {
-  id: "m1",
-  title: null,
+const WIRE_MEETING = makeWireMeeting({
   original_filename: "a.m4a",
-  audio_key: "meetings/m1/original.m4a",
-  normalized_key: null,
-  recorded_at: null,
-  duration_ms: null,
   status: "uploaded",
-  is_favorite: false,
   current_job_id: "job_1",
   processing_version: 0,
-  error: null,
   created_at: new Date().toISOString(),
-};
+});
 
 /** 파일 하나 고른 상태의 다이얼로그를 띄우고 post 스파이를 돌려준다. */
 function renderWithFile() {

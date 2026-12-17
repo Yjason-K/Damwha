@@ -10,7 +10,12 @@ import type {
   SpeakerRef,
   UtteranceEntry,
 } from "../model/types";
-import type { WireMeeting, WireMeetingDetail, WireUtterance } from "./types";
+import type {
+  WireMeeting,
+  WireMeetingDetail,
+  WireMeetingListFields,
+  WireUtterance,
+} from "./types";
 
 const WEEKDAYS = ["일", "월", "화", "수", "목", "금", "토"] as const;
 
@@ -71,7 +76,13 @@ const durOf = (durationMs: number | null) =>
   durationMs == null ? "00:00" : formatClock(durationMs);
 
 /** GET /meetings 행 → 좌측 네비 요약 카드. */
-export function toMeetingSummary(wire: WireMeeting): MeetingSummary {
+/**
+ * 목록 행이면 목록 필드가 있고, 변경 응답(`RETURNING *`)이면 없다 — 없을 때의 기본값은 변경
+ * 응답 경로를 위한 것이다.
+ */
+export function toMeetingSummary(
+  wire: WireMeeting & Partial<WireMeetingListFields>,
+): MeetingSummary {
   const startIso = wire.recorded_at ?? wire.created_at;
   const start = new Date(startIso);
   return {
@@ -84,7 +95,7 @@ export function toMeetingSummary(wire: WireMeeting): MeetingSummary {
     fav: wire.is_favorite,
     status: wire.status,
     tags: wire.tags ?? [],
-    folderId: wire.folder_id ?? null,
+    folderId: wire.folder_id,
     startIso,
     durationMs: wire.duration_ms,
     participantCount: wire.participant_count ?? 0,
@@ -270,9 +281,9 @@ export function toMeetingDetail(wire: WireMeetingDetail): Meeting {
     attendees,
     unverified,
     fav: wire.is_favorite,
-    tags: wire.tags ?? [],
-    folderId: wire.folder_id ?? null,
-    tagSuggestions: wire.tag_suggestions ?? [],
+    tags: wire.tags,
+    folderId: wire.folder_id,
+    tagSuggestions: wire.tag_suggestions,
     tracks,
     utterances: utteranceEntries,
     topics: wire.summary?.topics ?? [],
@@ -288,7 +299,7 @@ export function toMeetingDetail(wire: WireMeetingDetail): Meeting {
     status: wire.status,
     recordedAtIso: wire.recorded_at ?? wire.created_at,
     error: wire.error ?? null,
-    captureError: wire.capture_error ?? null,
+    captureError: wire.capture_error,
     audioUrl: meetingAudioUrl(wire.id),
     totalSeconds: duration == null ? 0 : Math.floor(duration / 1000),
     speakers,

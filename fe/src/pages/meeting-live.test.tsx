@@ -19,6 +19,7 @@ import type {
   WireMeetingDetail,
   WireUtterance,
 } from "@/features/meeting/api/types";
+import { makeWireMeeting } from "@/features/meeting/api/wire-fixtures";
 import {
   beginLiveCapture,
   clearLiveCapture,
@@ -47,22 +48,17 @@ vi.mock("@/features/meeting/ui/live-transcript", async (importOriginal) => {
   };
 });
 
-const meeting = (o: Partial<WireMeeting>): WireMeeting => ({
-  id: "m1",
-  title: "지금 회의",
-  original_filename: null,
-  audio_key: "meetings/m1/original.wav",
-  normalized_key: null,
-  recorded_at: "2026-09-05T10:00:00.000Z",
-  duration_ms: null,
-  status: "recording",
-  is_favorite: false,
-  current_job_id: "job_1",
-  processing_version: 0,
-  error: null,
-  created_at: "2026-09-05T10:00:00.000Z",
-  ...o,
-});
+const meeting = (o: Partial<WireMeeting>): WireMeeting =>
+  makeWireMeeting({
+    title: "지금 회의",
+    audio_key: "meetings/m1/original.wav",
+    recorded_at: "2026-09-05T10:00:00.000Z",
+    status: "recording",
+    current_job_id: "job_1",
+    processing_version: 0,
+    created_at: "2026-09-05T10:00:00.000Z",
+    ...o,
+  });
 
 const utt = (o: Partial<WireUtterance>): WireUtterance => ({
   id: "u0",
@@ -132,6 +128,8 @@ function getResponse(url: string) {
   if (url === "/meetings/m1") {
     const detail: WireMeetingDetail = {
       ...current,
+      tags: [],
+      tag_suggestions: [],
       utterances: currentUtterances,
       clusters: [],
       summary: null,
