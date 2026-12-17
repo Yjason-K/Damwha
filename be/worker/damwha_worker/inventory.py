@@ -47,7 +47,6 @@ def build_inventory(
         repo: {"size_bytes": r.size_bytes, "complete": r.complete}
         for repo, r in sorted(scanned.items())
     }
-    # 앱 번들이 온전하면 캐시 결과를 덮는다 (스펙 2026-09-30 §3.2). 캐시의 옛 사본은 무시된다.
     if bundle.bundle_complete(diarization_model_dir):
         repos[specs.DIARIZATION_MODEL] = {
             "size_bytes": bundle.bundle_size(diarization_model_dir),

@@ -1,9 +1,3 @@
-"""process_meeting 결과 영속화와 실패 마킹.
-
-`persist_process_meeting`이 이 패키지에서 가장 큰 함수다 — utterance·meeting_cluster·
-voiceprint를 한 트랜잭션에 쓰고, job 가드와 meeting 가드를 둘 다 적용한다.
-"""
-
 from psycopg.types.json import Jsonb
 
 from .core import _Abort, _vec
@@ -55,7 +49,6 @@ def persist_process_meeting(
         raise ValueError("output_language is required when enqueuing follow-up jobs")
     try:
         with conn.transaction():
-            # (1) job ownership
             owned = conn.execute(
                 "SELECT 1 FROM job WHERE id=%s AND locked_by=%s AND status='running' FOR UPDATE",
                 (job_id, worker_id),
@@ -63,7 +56,6 @@ def persist_process_meeting(
             if owned is None:
                 raise _Abort
 
-            # (2) meeting guard
             cur = conn.execute(
                 """
                 UPDATE meeting SET status='done', error=NULL,
@@ -99,8 +91,8 @@ def persist_process_meeting(
             # diar_label→speaker record, the entry point for a user correction, and
             # where a near-miss suggestion is parked. A label identify already bound
             # keeps that speaker; an unbound one mints a provisional speaker plus a
-            # voiceprint carrying its provenance. Without an embedding model there is
-            # no voiceprint to insert, so such a label stays unresolved.
+            # voiceprint carrying its provenance. Without a centroid or an embedding
+            # model there is no voiceprint to insert, so such a label stays unresolved.
             label_to_new_speaker: dict[str, str] = {}
             for c in clusters:
                 centroid = c["centroid"]
@@ -108,8 +100,6 @@ def persist_process_meeting(
                 suggested = c.get("suggested_speaker_id")
                 similarity = c.get("suggested_similarity")
                 if bound is not None or centroid is None or embedding_model is None:
-                    # Bound outright, or not comparable at all — either way nothing is
-                    # minted here, and a binding leaves no near-miss to record.
                     conn.execute(
                         """
                         INSERT INTO meeting_cluster(meeting_id, diar_label, centroid,
@@ -191,11 +181,12 @@ def persist_process_meeting(
                         job_id,
                     ),
                 )
-            # GC provisional speakers orphaned by this (re)process: no utterance/cluster
-            # references them. auto_cluster voiceprints cascade-delete with the speaker.
-            # First run: no-op. Reprocess: removes the prior run's unconfirmed provisionals.
-            # 'ready' (confirmed) speakers are never deleted. Runs AFTER the new rows are
-            # inserted, so this run's just-created provisionals are referenced and kept.
+            # GC provisional speakers no utterance/cluster references. auto_cluster
+            # voiceprints cascade-delete with the speaker. The DELETE is not scoped to this
+            # meeting, and prior versions' utterances are kept (above), so a provisional
+            # they still point to survives a reprocess. 'ready' (confirmed) speakers are
+            # never deleted. Runs AFTER the new rows are inserted, so this run's
+            # just-created provisionals are referenced and kept.
             # A pending suggestion counts as a reference: deleting its target would
             # silently void a merge the user has not answered yet (and the FK's
             # ON DELETE SET NULL would strand the score behind a null id).
@@ -208,7 +199,6 @@ def persist_process_meeting(
                   AND NOT EXISTS (SELECT 1 FROM meeting_cluster WHERE suggested_speaker_id = s.id)
                 """
             )
-            # 라이브 미리보기 행은 정본이 들어오는 이 순간 역할이 끝난다 (설계 §2.4).
             conn.execute("DELETE FROM live_utterance WHERE meeting_id=%s", (meeting_id,))
             conn.execute(
                 "UPDATE job SET status='done', progress=100, updated_at=now() WHERE id=%s",

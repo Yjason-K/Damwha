@@ -6,7 +6,6 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_vali
 
 log = logging.getLogger("damwha_worker")
 
-# job type별 허용 버전 — enroll/index는 v1 불변 (spec §4)
 SUPPORTED_SCHEMA_VERSIONS: dict[str, frozenset[int]] = {
     "process_meeting": frozenset({1, 2, 3, 4, 5, 6}),
     "enroll_speaker": frozenset({1}),
@@ -30,8 +29,7 @@ NonEmptyString = Annotated[str, StringConstraints(strip_whitespace=True, min_len
 WhisperModel = Literal["tiny", "base", "small", "medium", "large-v3", "large-v3-turbo"]
 Device = Literal["cpu", "gpu"]
 
-# 요약·렌즈 출력 언어 (다국어 스펙 §5). transcript = 녹취 언어 따름 —
-# 옛 버전 job은 이 값으로 읽는다.
+# 요약·렌즈 출력 언어 (다국어 스펙 §5). transcript = 녹취 언어 따름.
 SummaryLanguage = Literal["transcript", "ko", "en"]
 
 
@@ -55,7 +53,7 @@ class Devices(BaseModel):
     stt: Device
 
 
-class ModelsV1(BaseModel):  # 기존 Models 이름 변경
+class ModelsV1(BaseModel):
     whisper_model: Literal["large-v3-turbo", "large-v3"]
     device: Literal["mps", "cpu", "cuda"]
     language: str
@@ -94,15 +92,12 @@ class ModelsWireV3(BaseModel):
 
 
 class ModelsConfig(BaseModel):
-    """내부 정규 표현 — 파이프라인/registry는 이 모양만 다룬다.
-
-    이름이 Models가 아닌 이유: pipeline/process_meeting.py의 Models는 로드된 ML
+    """이름이 Models가 아닌 이유: pipeline/process_meeting.py의 Models는 로드된 ML
     어댑터(VAD/Diarizer/Embedder/Transcriber) 묶음이고 registry.py가 그걸 import한다.
 
     summary_model이 nullable인 이유는 preset/preset_revision과 같다: v1/v2에서
     변환된 payload에는 값이 없다. v3 유래는 항상 채워진다. Literal이 아니라 str인
-    이유는 워커가 API의 큐레이션 목록을 알 필요가 없기 때문 — 목록 검증은 API 경계
-    (그리고 워커 env 폴백 값은 목록 밖일 수 있다).
+    이유: 목록 검증은 API 경계에서 하고, 워커 env 폴백 값은 목록 밖일 수 있다.
 
     summary_language는 v6부터 — 그 전 버전 유래는 transcript(당시의 실제 동작)다."""
 
@@ -163,8 +158,6 @@ def _v4_models_to_internal(m: ModelsWireV4) -> ModelsConfig:
 
 
 class Identify(BaseModel):
-    """v1–v3 wire shape — one threshold, which binds a cluster to a speaker."""
-
     threshold: float
 
 
@@ -173,9 +166,8 @@ class IdentifyWireV4(BaseModel):
 
     Required on the wire for the same reason v3 made summary_model required: the
     thresholds *are* the identification behaviour, so re-running a recorded job
-    must not silently pick up a different worker default. `suggest_threshold` must
-    not exceed `threshold` — above it the band is unreachable, since a binding
-    match is checked first.
+    must not silently pick up a different worker default. Above `threshold` the
+    band is unreachable, since a binding match is checked first.
     """
 
     model_config = ConfigDict(extra="forbid")
@@ -201,8 +193,6 @@ class IdentifyConfig(BaseModel):
 
 
 class ProcessMeetingPayloadV1(BaseModel):
-    """v1 wire 형태 — schema_version은 정확히 1 (누락 시 1)."""
-
     schema_version: Literal[1] = 1
     meeting_id: MeetingId
     audio_key: str
@@ -233,8 +223,6 @@ class ProcessMeetingPayloadWireV3(BaseModel):
 
 
 class ProcessMeetingPayloadWireV4(BaseModel):
-    """wire v4 = v3 models + the two-tier identify band."""
-
     schema_version: Literal[4]
     meeting_id: MeetingId
     audio_key: str
@@ -258,15 +246,11 @@ class FollowupsWireV5(BaseModel):
 
 
 class FollowupsConfig(BaseModel):
-    """내부 정규 표현. v1~v4 유래는 둘 다 True로 채워진다."""
-
     lens: bool = True
     summary: bool = True
 
 
 class ProcessMeetingPayloadWireV5(BaseModel):
-    """wire v5 = v4 + 후속 job(렌즈/요약) 스위치."""
-
     schema_version: Literal[5]
     meeting_id: MeetingId
     audio_key: str
@@ -278,8 +262,6 @@ class ProcessMeetingPayloadWireV5(BaseModel):
 
 
 class ProcessMeetingPayloadWireV6(BaseModel):
-    """wire v6 = v5 + models.summary_language."""
-
     schema_version: Literal[6]
     meeting_id: MeetingId
     audio_key: str
@@ -291,14 +273,11 @@ class ProcessMeetingPayloadWireV6(BaseModel):
 
 
 class ProcessMeetingPayload(BaseModel):
-    """내부 표현 — 항상 정규화된 ModelsConfig. v1/v2/v3는 parse에서 즉시 변환되고
+    """내부 표현 — 항상 정규화된 ModelsConfig. v1~v6은 parse에서 즉시 변환되고
     원본 버전을 보존한다.
-
-    schema_version의 입력 검증 제약은 이 필드가 아니라 parse_payload의
-    job type별 dispatch(SUPPORTED_SCHEMA_VERSIONS)가 담당한다.
     """
 
-    # 기본값 2는 죽은 값이다 — parse 경로(v1/v2/v3)가 항상 실제 버전을 명시적으로
+    # 기본값 2는 죽은 값이다 — parse 경로(v1~v6)가 항상 실제 버전을 명시적으로
     # 채우므로 이 기본값이 쓰이는 일은 없다. v2가 내부 표준이라는 뜻은 아니다.
     schema_version: int = 2
     meeting_id: MeetingId
@@ -321,7 +300,7 @@ class SearchEmbedding(BaseModel):
     model: str
     # Mirrors the zod contract (IndexMeetingPayloadSchema) and the 005 DB CHECK:
     # reject a mis-dimensioned index job at the contract boundary (categorized
-    # PERMANENT failure) rather than letting it die on the DB constraint.
+    # PERMANENT failure, #227) rather than letting it die on the DB constraint.
     dimension: Literal[1024]
 
 
@@ -333,7 +312,6 @@ class IndexMeetingPayload(BaseModel):
 
 
 def _output_language_matches_version(data):
-    """v1은 output_language를 모르고 v2는 필수다 (zod의 v1|v2 판별 합집합과 같은 판정)."""
     if isinstance(data, dict):
         version = data.get("schema_version")
         has = "output_language" in data
@@ -423,11 +401,6 @@ class SummaryResponse(BaseModel):
 
 
 class LiveSessionPayloadWire(BaseModel):
-    """wire v1(process v5)·v2(process v6).
-
-    process는 API가 완전히 해석한 process_meeting payload 그대로다.
-    """
-
     model_config = ConfigDict(extra="forbid")
 
     schema_version: Literal[1, 2]
@@ -469,8 +442,7 @@ ModelRole = Literal["stt", "summary", "diarization", "speaker_embedding", "searc
 class ModelJobPayload(BaseModel):
     """download_model·delete_model payload v1 (모델 다운로드 관리 스펙 §4.4).
 
-    식별자는 논리 키(role·name·backend)다. backend는 전사에만 있고 그 밖에서는 없어야 한다 —
-    zod(`ModelJobPayloadSchema`)와 같은 판정.
+    식별자는 논리 키(role·name·backend)다.
     """
 
     model_config = ConfigDict(extra="forbid")
@@ -483,10 +455,8 @@ class ModelJobPayload(BaseModel):
     @model_validator(mode="before")
     @classmethod
     def _reject_explicit_null_backend(cls, data):
-        # backend는 없거나(전사가 아닌 역할) 실제 값이어야(전사) 한다 — 명시적
-        # null은 둘 중 어느 쪽도 아니므로 거부한다. zod(`ModelJobPayloadSchema`)는
-        # backend를 `.optional()`(undefined만 허용, null 불허)로 선언해 같은 판정을
-        # 이미 낸다; 여기서는 필드가 nullable Literal이라 별도로 막아야 한다.
+        # zod(`ModelJobPayloadSchema`)는 backend를 `.optional()`(undefined만 허용, null
+        # 불허)로 선언한다. 여기서는 필드가 nullable Literal이라 명시적 null을 따로 막아야 한다.
         if isinstance(data, dict) and "backend" in data and data["backend"] is None:
             raise ValueError("backend must be absent, not null")
         return data
@@ -591,7 +561,6 @@ def _parse_process_meeting(data: dict) -> ProcessMeetingPayload:
 
 
 def parse_models(payload: dict) -> ModelsConfig:
-    """registry용: process_meeting payload dict → 정규화된 내부 ModelsConfig."""
     return _parse_process_meeting(payload).models
 
 

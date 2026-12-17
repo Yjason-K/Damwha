@@ -37,12 +37,12 @@ class ShutdownRequested(Exception):
     """Graceful shutdown 제어 흐름 예외 — 실패 분류(classify) 대상이 아니다."""
 
 
-# Permanent codes
+# 오디오·payload·라이브 코드. FFMPEG_TIMEOUT만 TRANSIENT이고 나머지는 PERMANENT로 쓰인다.
 CORRUPT_AUDIO = "corrupt_audio"
 # ffmpeg 실패의 원인별 코드 (#104 WK-9). 예전에는 0이 아닌 종료가 전부 corrupt_audio였다.
-SOURCE_MISSING = "source_missing"  # 원본 오디오 파일이 없다
-NO_AUDIO_TRACK = "no_audio_track"  # 오디오 트랙이 없는 파일(영상 등)
-FFMPEG_MISSING = "ffmpeg_missing"  # ffmpeg·ffprobe를 실행할 수 없다 — 설치·설정 문제
+SOURCE_MISSING = "source_missing"
+NO_AUDIO_TRACK = "no_audio_track"
+FFMPEG_MISSING = "ffmpeg_missing"
 # ffmpeg가 상한 안에 끝나지 않았다. TRANSIENT — 같은 파일이 다시 멈춘다는 근거가 없고, 재시도
 # 상한이 job을 무한히 쥐지 않게 막는다.
 FFMPEG_TIMEOUT = "ffmpeg_timeout"
@@ -52,9 +52,9 @@ UNSUPPORTED_PAYLOAD_VERSION = "unsupported_payload_version"
 SAMPLE_TOO_SHORT = "sample_too_short"
 GPU_UNAVAILABLE = "gpu_unavailable"
 # 라이브 세션 (설계 §8). 둘 다 PERMANENT — 끊긴 녹음은 이어 붙일 수 없다.
-AUDIO_DEVICE_FAILED = "audio_device_failed"  # 마이크를 못 열었다 (권한·장치 없음·미설치)
-LIVE_STT_FAILED = "live_stt_failed"  # 클립 연속 실패 상한 초과
-# Mostly-transient codes (model_load_failed은 import류일 때 PERMANENT — classify 참조)
+AUDIO_DEVICE_FAILED = "audio_device_failed"
+LIVE_STT_FAILED = "live_stt_failed"
+# Mostly-transient codes
 MODEL_LOAD_FAILED = "model_load_failed"
 OOM = "oom"
 IO_ERROR = "io_error"
@@ -66,22 +66,22 @@ LLM_INVALID_RESPONSE = "llm_invalid_response"
 LLM_SERVER_START_FAILED = "llm_server_start_failed"
 # HF 모델 다운로드 (스펙 §6.10 1층·§8). 401과 403은 둘 다 재시도해도 안 되는 PERMANENT지만 안내가
 # 다르다 — 401은 토큰 재입력, 403은 그 모델의 사용 조건 수락. 코드가 둘을 가른다.
-HF_TOKEN_INVALID = "hf_token_invalid"  # 401: 토큰이 없거나 무효
-HF_GATE_NOT_ACCEPTED = "hf_gate_not_accepted"  # 403: 게이트 모델의 조건 미수락
-MODEL_DOWNLOAD_FAILED = "model_download_failed"  # 그 밖 — 네트워크·타임아웃·오프라인 캐시 미스·5xx
+HF_TOKEN_INVALID = "hf_token_invalid"
+HF_GATE_NOT_ACCEPTED = "hf_gate_not_accepted"
+MODEL_DOWNLOAD_FAILED = "model_download_failed"
 
 # 앱에 실린 화자 분리 모델 폴더가 불완전하다 (스펙 2026-09-30 §3.1).
 # 설치가 깨진 것이라 재시도로 안 풀린다.
 DIARIZATION_BUNDLE_MISSING = "diarization_bundle_missing"
 
 # 디스크 부족. PERMANENT인 이유: 디스크가 그대로인 채 재시도해 봐야 같은 자리에서 진다.
-# Phase 5가 만든 백오프 5회를 여기에 태우지 않는다 (Phase 6a 스펙 §8.1).
+# 재시도 백오프(기본 max_attempts 5)를 여기에 태우지 않는다 (Phase 6a 스펙 §8.1).
 DISK_FULL = "DISK_FULL"
 
 # 모델 받기·삭제 job (모델 다운로드 관리 스펙 §7). 넷 다 PERMANENT로 쓰인다 — 다시 해도 같다.
-DOWNLOAD_CANCELLED = "download_cancelled"  # 사용자가 받기를 취소했다 (화면에 오류로 보이지 않는다)
-MODEL_IN_USE = "model_in_use"  # 지우려는 모델을 queued/running job이 쓴다
-MODEL_NOT_DELETABLE = "model_not_deletable"  # 고정 역할 — 받기만 된다
+DOWNLOAD_CANCELLED = "download_cancelled"  # 화면에 오류로 보이지 않는다
+MODEL_IN_USE = "model_in_use"
+MODEL_NOT_DELETABLE = "model_not_deletable"
 # 캐시 디렉터리 삭제 중 OSError(권한 등) — 재시도해도 같은 자리에서 진다.
 MODEL_DELETE_FAILED = "model_delete_failed"
 
@@ -118,7 +118,6 @@ def http_status(exc: BaseException) -> int | None:
 
 
 def is_download_error(exc: BaseException) -> bool:
-    """사슬 어딘가에 huggingface_hub가 던진 예외가 있으면 다운로드 실패다."""
     return any(
         any(cls.__module__.startswith("huggingface_hub") for cls in type(e).__mro__)
         for e in _chain(exc)
@@ -138,7 +137,7 @@ def classify_download(exc: BaseException) -> ErrorKind:
 
 
 def download_error(exc: BaseException) -> WorkerError:
-    """다운로드 실패를 WorkerError로. `classify`와 `model_readiness` 항목이 같은 판정을 쓴다."""
+    """`classify`와 `model_readiness` 항목이 같은 판정을 쓴다."""
     status = http_status(exc)
     kind = classify_download(exc)
     if status == 401:

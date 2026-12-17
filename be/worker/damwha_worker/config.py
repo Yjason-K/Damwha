@@ -15,18 +15,19 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 #
 # 값의 근거:
 # - etag 15초: 라이브러리 기본값 10과 **달라야** hub가 호출자의 `etag_timeout`을 이 값으로 덮는다
-#   (`file_download.py:959-961`). 먹통 네트워크에서 파일당 이 시간을 내므로 짧을수록 좋지만,
-#   느린 회선의 HEAD 왕복에는 10초가 빠듯하다.
+#   (`file_download.py`의 `HF_HUB_ETAG_TIMEOUT != DEFAULT_ETAG_TIMEOUT` 분기). 먹통 네트워크에서
+#   파일당 이 시간을 내므로 짧을수록 좋지만, 느린 회선의 HEAD 왕복에는 10초가 빠듯하다.
 # - download 30초: 스트리밍 중 **바이트 사이** 간격의 상한이다(전체 다운로드 시간이 아니다).
 #   hub는 여기서 1초 뒤 한 번만 재개하므로 최악이 30+1+30≈61초 — 아래 무진행 90초 안에 들어와
 #   HTTP 경로는 감시가 발화하기 전에 스스로 끝난다.
 # - request/connect 30·10초: `repo_info`처럼 per-call 방어가 없는 호출의 유일한 상한.
 #   `snapshot_download`는 `httpx.TimeoutException`을 잡아 **캐시로 폴백**하므로
-#   (`_snapshot_download.py:249`) 이 상한이 먹통 네트워크의 무한 대기를 캐시 적재로 바꾼다.
+#   (`except (httpx.ConnectError, httpx.TimeoutException, ...)` 분기) 이 상한이 먹통
+#   네트워크의 무한 대기를 캐시 적재로 바꾼다.
 # - xet 30·10·60초: hf_xet는 자기 기본값(read 300초·connect 60초·retry 360초)을 로그로 찍지만
 #   2026-09-18 실측에서 끊긴 전송이 600초를 예외 없이 멈춰 있었다 — 그 값들을 지키지 않는다.
 #   그래서 이 셋은 **개선일 뿐 보증이 아니고**, 보증은 무진행 감시가 한다.
-# - 무진행 90초: 감독자(Task 10)의 무진행 판정 120초보다 **짧다**. 워커가 언제나 자기 다운로드를
+# - 무진행 90초: 앱 감독자의 무진행 판정 120초보다 **짧다**. 워커가 언제나 자기 다운로드를
 #   먼저 끝내므로 둘이 같은 다운로드를 두 번 죽이지 않는다 (30초 여유).
 HF_ETAG_TIMEOUT_SECONDS = 15
 HF_DOWNLOAD_TIMEOUT_SECONDS = 30
@@ -37,10 +38,10 @@ HF_STALL_SECONDS = 90.0
 
 # 준비 유예를 멈춰 주는 무진행 상한 (스펙 §6.9 — "무진행 120초면 실패로 본다").
 #
-# **감시가 아니라 판정이다.** 위 `HF_STALL_SECONDS`는 다운로드를 **끝내는** 감시이고(Task 9b),
-# 이것은 기다리는 쪽이 "저쪽이 아직 받고 있나"를 묻는 기준이다. 쓰는 곳이 둘 — `llm_server`의
-# `_wait_ready`(같은 파일), 그리고 앱 감독자의 `desktop/src/services/model-readiness.ts`의
-# `STALL_MS`(같은 120초). 두 곳에 각각 두는 까닭은 §6.9의 "두 곳에서 따로"에 있다.
+# **감시가 아니라 판정이다.** 위 `HF_STALL_SECONDS`는 다운로드를 **끝내는** 감시이고,
+# 이것은 기다리는 쪽이 "저쪽이 아직 받고 있나"를 묻는 기준이다. 워커에서 쓰는 곳은
+# `llm_server.py`의 `_wait_ready`이고, 앱 감독자의 `desktop/src/services/model-readiness.ts`
+# `STALL_MS`도 같은 120초다. 두 곳에 각각 두는 까닭은 §6.9의 "두 곳에서 따로"에 있다.
 #
 # 90 < 120이 계약이다: 멈춘 다운로드는 **워커 자신의 감시가 먼저** TRANSIENT로 끝내고, 그 30초
 # 여유 안에 job이 큐로 돌아가 자식이 끝난다. 이 판정이 더 짧으면 같은 다운로드를 양쪽이 두 번
@@ -75,7 +76,9 @@ class Settings(BaseSettings):
     heartbeat_interval_seconds: float = 30.0
     reaper_stale_minutes: float = 30.0
     reaper_interval_seconds: float = 300.0
-    # 라이브 세션 상한. 넘으면 stop이 온 것과 똑같이 finalize한다 (설계 §4).
+    # 라이브 세션 상한. 넘으면 캡처를 멈춘다 — 봉인(sealed_bytes)이 0보다 크면 stop과 같이
+    # finalize하고, 0이면 audio_device_failed, 없으면 미리보기만 io_error로 실패한다
+    # (설계 §4, `pipeline/live_session.py`).
     live_max_minutes: float = 240.0
     model_cache_dir: str | None = None
     search_embedding_model: str = "BAAI/bge-m3"
@@ -86,10 +89,9 @@ class Settings(BaseSettings):
     # 렌즈 프롬프트의 "Meeting date"를 렌더하는 존. recorded_at은 timestamptz라
     # 존을 고정하지 않으면 오전 이른 회의가 UTC로 전날이 되어 due_at이 하루씩 밀린다.
     meeting_timezone: str = "Asia/Seoul"
-    # 필수 — 기본값을 두지 않는다. 기본값이 있으면 "주소를 안 넣었다"와 "그 주소에
-    # 서버가 없다"가 구별되지 않고, lens_llm_managed 경로는 이 URL의 host:port에
-    # 서버를 bind하므로 포트가 명시돼 있어야 한다. 설정 누락은 기동 시점에
-    # ValidationError로 드러나는 편이 낫다.
+    # 기본값이 있으면 "주소를 안 넣었다"와 "그 주소에 서버가 없다"가 구별되지 않고,
+    # lens_llm_managed 경로는 이 URL의 host:port에 서버를 bind하므로 포트가 명시돼 있어야
+    # 한다. 설정 누락은 기동 시점에 ValidationError로 드러나는 편이 낫다.
     lens_llm_base_url: str
     lens_llm_model: str = "mlx-community/Qwen3.5-4B-8bit"
     summary_llm_model: str = "mlx-community/Qwen3.5-4B-8bit"
@@ -110,7 +112,6 @@ class Settings(BaseSettings):
     # 첫 실행은 HF 다운로드를 포함한다 — 27B는 수십 GB라 넉넉히 잡는다.
     lens_llm_server_start_timeout_seconds: float = 600.0
     lens_llm_server_stop_timeout_seconds: float = 20.0
-    # HF 상한 (스펙 §6.6-b). 근거는 이 파일 머리의 상수 주석에 있다.
     hf_etag_timeout_seconds: int = HF_ETAG_TIMEOUT_SECONDS
     hf_download_timeout_seconds: int = HF_DOWNLOAD_TIMEOUT_SECONDS
     hf_request_timeout_seconds: int = HF_REQUEST_TIMEOUT_SECONDS

@@ -6,16 +6,13 @@ request로 부르고 답을 읽을 수 있었다.
 
 **클래스를 바꾸지 않고 원래 클래스 객체의 메서드를 제자리에서 바꾼다.**
 `_run_http_server(..., handler_class=APIHandler)`가 정의 시점에 원래 클래스를 기본 인자로
-잡았고 `run()`은 그 인자를 넘기지 않는다(mlx_lm 0.31.3 server.py:1702,1735). 모듈 속성을
+잡았고 `run()`은 그 인자를 넘기지 않는다(mlx_lm 0.31.3 `server.py`). 모듈 속성을
 하위 클래스로 바꾸면 실제 서버는 가드 없이 뜬다. 같은 객체의 메서드를 바꾸면 기본 인자도
 같은 객체다.
 
 `_set_cors_headers`는 아무 헤더도 쓰지 않게 덮는다 — Origin이 맞지 않아도
-`Allow-Methods: *`·`Allow-Headers: *`를 쓴다(server.py:1075-1084). 이 메서드가
+`Allow-Methods: *`·`Allow-Headers: *`를 쓴다(`APIHandler._set_cors_headers`). 이 메서드가
 `cli_args.allowed_origins`의 유일한 소비자라, 이걸 덮으면 그 인자는 효과가 없다.
-
-모양이 기대와 다르면(mlx_lm이 바뀌어 APIHandler·_set_cors_headers·do_*가 없음) RuntimeError —
-조용히 가드 없이 뜨지 않는다.
 """
 
 from __future__ import annotations

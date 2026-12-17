@@ -1,9 +1,8 @@
-"""오디오 프레임 소스 — 마이크(sounddevice)와 파일(테스트·smoke).
-
-프레임은 16 kHz 모노 int16 LE 512샘플(32 ms) = 1024바이트의 `bytes`다. numpy를 쓰지
+"""프레임은 16 kHz 모노 int16 LE 512샘플(32 ms) = 1024바이트의 `bytes`다. numpy를 쓰지
 않는 이유는 결정적 테스트가 models extra 없이 돌아야 하기 때문이고, 512샘플인 이유는
-silero VADIterator가 16 kHz에서 그 크기만 받기 때문이다. `AudioSource`는 시스템 오디오
-구현체를 나중에 붙일 자리다 (설계 §2.1).
+silero VADIterator가 16 kHz에서 그 크기만 받기 때문이다. 라이브에서 워커가 쓰는 구현체는
+TailSource 하나다 — 시스템 오디오도 데스크톱 헬퍼가 잡아 fe가 마이크와 섞어 올리므로
+(`fe/src/features/meeting/lib/pcm-mix.ts`) API가 쓰는 같은 파일로 온다.
 """
 
 import logging
@@ -21,13 +20,13 @@ log = logging.getLogger("damwha_worker")
 SR = 16000
 FRAME_SAMPLES = 512
 FRAME_BYTES = FRAME_SAMPLES * 2
-FRAME_MS = FRAME_SAMPLES * 1000 // SR  # 32
+FRAME_MS = FRAME_SAMPLES * 1000 // SR
 
 
 class AudioSource(Protocol):
     #: yield한 마지막 프레임의 끝 시각(ms). 아직 하나도 안 냈으면 0. Capture._run이 매
     #: 프레임마다 읽으므로(pipeline/live_session.py), 구현이 이를 빠뜨리면 런타임에서만
-    #: 터진다 — TailSource·GrowingFileSource(테스트 fake)와 계약이 같아야 한다.
+    #: 터진다.
     position_ms: int
 
     def frames(self) -> Iterator[bytes]:
@@ -38,8 +37,6 @@ class AudioSource(Protocol):
 
 
 class FileSource:
-    """WAV 파일을 프레임으로 흘린다. realtime=True면 프레임당 32 ms 대기(smoke용)."""
-
     def __init__(self, path: str, *, realtime: bool = False, sleep=time.sleep) -> None:
         self._path = path
         self._realtime = realtime
@@ -57,7 +54,7 @@ class FileSource:
             while not self._stopped.is_set():
                 pcm = w.readframes(FRAME_SAMPLES)
                 if len(pcm) < FRAME_BYTES:
-                    return  # 마지막 자투리는 버린다
+                    return
                 if self._realtime:
                     self._sleep(FRAME_MS / 1000)
                 self.position_ms += FRAME_MS
@@ -81,13 +78,8 @@ def _import_sounddevice():
 
 
 class MicSource:
-    """기본 입력 장치를 연다. 콜백은 큐에 넣기만 하고, frames()가 그 큐를 비운다.
-
-    `payload.source`가 "browser"면 워커는 이걸 쓰지 않는다 — __main__.py의
-    `default_live_source`가 그 경우 TailSource를 고른다. MicSource는 시스템 오디오
-    구현체가 들어올 자리의 참조 구현으로 남아 있다: AudioSource 프로토콜이 TailSource
-    말고 다른 구현도 지탱한다는 증거이자, 그 구현이 실제로 존재하는 유일한 자리다. 지우지
-    않는다 (설계 §2.1).
+    """워커는 이걸 쓰지 않는다 — `jobs.default_live_source`는 "browser"면 TailSource를 고르고
+    "mic"은 거절한다. 테스트와 `scripts/smoke_live_session.py --mic`만 부른다 (#219).
 
     첫 실행에 macOS 마이크 권한 프롬프트가 터미널 앱 앞으로 뜬다. 거부·장치 없음·미설치는
     전부 PERMANENT audio_device_failed — 재시도로 달라질 게 없다.
