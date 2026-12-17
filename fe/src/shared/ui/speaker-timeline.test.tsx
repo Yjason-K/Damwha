@@ -154,7 +154,7 @@ test("0 지점을 누르면 핀이 0%로 가고, 이어 끌면 따라가고, 놓
 
 test("접으면 화자 레인을 한 줄로 합치고 구간마다 화자 색을 칠한다", () => {
   const { container, queryByText, getByText } = render(
-    <SpeakerTimeline tracks={TRACKS} playhead={null} collapsed />,
+    <SpeakerTimeline tracks={TRACKS} collapsed />,
   );
   expect(getByText("화자 2명")).toBeInTheDocument();
   expect(queryByText("김영재")).toBeNull();

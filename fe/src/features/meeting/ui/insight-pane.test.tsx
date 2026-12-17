@@ -103,9 +103,11 @@ describe("InsightPane", () => {
         ],
       }),
     });
-    const [summary, topics, people] = ["단락별 요약", "주요 주제", "참석자"].map(
-      (t) => screen.getByText(t),
-    );
+    const [summary, topics, people] = [
+      "단락별 요약",
+      "주요 주제",
+      "참석자",
+    ].map((t) => screen.getByText(t));
     const before = (a: Element, b: Element) =>
       (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
     expect(before(summary, topics)).toBe(true);

@@ -17,7 +17,7 @@ function setup() {
   return click;
 }
 
-const optionU = (target: EventTarget = window) =>
+const optionU = (target: Element | Window = window) =>
   fireEvent.keyDown(target, { code: "KeyU", altKey: true });
 
 test("⌥U는 파일 선택 창을 연다", () => {
