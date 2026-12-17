@@ -1,5 +1,4 @@
-"""VAD start에서 pre-roll(직전 200 ms)을 붙여 열고, end에서 닫는다. 끝이 안 와도 상한
-(15 s)에서 강제로 자르고 다음 세그먼트를 빈틈 없이 이어 연다. 최종 패스의
+"""최종 패스의
 prepare_stt_spans와 같은 취지의 앞 패딩·최소 길이 규칙이다. 뒤 패딩은 silero의
 min_silence_duration_ms(끝 이벤트가 그만큼 늦게 온다)가 담당한다.
 """

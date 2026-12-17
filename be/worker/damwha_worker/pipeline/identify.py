@@ -3,9 +3,8 @@ from dataclasses import dataclass
 
 from ..models.base import DiarSegment
 
-# A speaker is a candidate for identification once its enrollment has settled:
-# 'ready' (a human enrolled or confirmed it) or 'provisional' (the pipeline minted
-# it from a previous meeting's cluster). Provisional used to be excluded, which
+# 'provisional' speakers are minted by the pipeline from a previous meeting's cluster.
+# Provisional used to be excluded, which
 # made cross-meeting identity impossible on a fresh install — every install starts
 # with zero 'ready' speakers, so the candidate set was always empty and the same
 # person re-appeared as a new speaker in every meeting. 'pending'/'failed' stay out:
@@ -47,8 +46,8 @@ def centroids_by_label(
     norm from .723 to .691, with no cluster losing its centroid (a minimum-length
     filter reached the same separation but stranded 3 of 7 labels with none).
 
-    None(너무 짧은 클립)은 평균에서 제외한다. 유효 임베딩이 하나도 없는
-    라벨도 dict에 남긴다(값 None) — persist의 cluster 보존 경로가 라벨을 쓴다.
+    유효 임베딩이 하나도 없는 라벨도 dict에 남긴다(값 None) — persist의 cluster 보존
+    경로가 라벨을 쓴다.
     """
     groups: dict[str, list[tuple[float, list[float]]]] = {}
     for seg, emb in zip(segments, embeddings, strict=True):
@@ -61,7 +60,7 @@ def centroids_by_label(
             out[label] = None
             continue
         total = sum(w for w, _ in items)
-        if total <= 0:  # degenerate zero-length segments — fall back to a plain mean
+        if total <= 0:
             items = [(1.0, v) for _, v in items]
             total = float(len(items))
         dim = len(items[0][1])
@@ -104,15 +103,10 @@ def identify_embedding(conn, embedding, model, dimension, threshold) -> tuple[st
 def identify_clusters(
     conn, centroids, model, dimension, threshold, suggest_threshold=None
 ) -> dict[str, ClusterMatch]:
-    """`threshold` binds; `suggest_threshold` (when the payload carries one — v1–v3
-    do not) only records a candidate. Ordering by distance means the row we score
-    is the nearest voiceprint, so a closer speaker always wins over a merely
-    above-threshold one.
-    """
     out: dict[str, ClusterMatch] = {}
     for label, centroid in centroids.items():
         if centroid is None:
-            out[label] = ClusterMatch()  # 임베딩 불가 라벨 — DB 조회 없이 미식별
+            out[label] = ClusterMatch()
             continue
         hit = _nearest_voiceprint(conn, centroid, model, dimension)
         if hit is None:

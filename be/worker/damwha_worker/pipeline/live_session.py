@@ -62,12 +62,6 @@ class LiveModels:
 
 
 class Capture:
-    """capture thread: 소스의 프레임을 (위치, pcm)으로 유계 큐에 넣는다.
-
-    큐가 차면 put에서 막힌다. 그것이 TailSource에 backpressure를 주는 유일한 장치다.
-    소스가 끝나거나 죽으면 None을 넣어 소비자를 깨운다.
-    """
-
     def __init__(self, source, q: "queue.Queue", *, stop_poll_seconds: float) -> None:
         self._source = source
         self._q = q
@@ -83,7 +77,6 @@ class Capture:
         self._thread.join(timeout)
 
     def _put(self, item) -> bool:
-        """stop을 인지하는 blocking put. 소비자가 영영 안 먹어도 종료할 수 있어야 한다."""
         while not self._stopped.is_set():
             try:
                 self._q.put(item, timeout=self._poll)

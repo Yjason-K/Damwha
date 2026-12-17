@@ -57,8 +57,7 @@ def run_process_meeting(
     normalize_fn = normalize_fn or ffmpeg.normalize
     probe_fn = probe_fn or ffmpeg.probe
     if shutdown_event is not None and shutdown_event.is_set():
-        # normalize(ffmpeg)는 stage enum 밖이지만 긴 파일에서 수 분 걸릴 수 있다 —
-        # mark_processing 전에 확인해 아무 부작용 없이 반납한다.
+        # normalize(ffmpeg)는 stage enum 밖이지만 긴 파일에서 수 분 걸릴 수 있다.
         raise ShutdownRequested("shutdown requested before normalize")
     job_id = job["id"]
     meeting_id = payload.meeting_id
@@ -70,7 +69,6 @@ def run_process_meeting(
         log.info("%s process_meeting lost ownership at mark_processing", ctx)
         return "lost"
 
-    # 1) normalize + probe (정규화는 'vad' stage 이전 — stage enum에 normalize 없음)
     src = storage.resolve(payload.audio_key)
     norm_key = storage.normalized_key(meeting_id)
     norm_path = storage.resolve(norm_key)

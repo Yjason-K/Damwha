@@ -4,11 +4,10 @@
 bge_embed)가 저장소·리비전을 여기서 읽고, inventory 스캔(`cache_scan`)이 `required`로 "받음"을
 판정한다.
 
-**가볍게 둔다.** worker 부모(inventory 스레드)와 모델 extra가 없는 테스트 가상환경이 이 모듈을
-import한다 — `huggingface_hub`·`faster_whisper`·torch·mlx를 import하지 않는다. faster-whisper의
-크기→저장소 표는 베끼지 않고(turbo가 `mobiuslabsgmbh/…`인 예외를 손으로 옮기면 조용히 갈린다)
-라이브러리 **소스를 ast로 읽는다.** `faster_whisper`를 import하면 `__init__`이 transcribe를 거쳐
-ctranslate2·av·torch를 끌어온다(부모 RSS +248 MB, 2026-09-25 리뷰 실측).
+faster-whisper의 크기→저장소 표는 베끼지 않고(turbo가 `mobiuslabsgmbh/…`인 예외를 손으로
+옮기면 조용히 갈린다) 라이브러리 **소스를 ast로 읽는다.** `faster_whisper`를 import하면
+`__init__`이 transcribe를 거쳐 ctranslate2·av·torch를 끌어온다
+(부모 RSS +248 MB, 2026-09-25 리뷰 실측).
 
 목록(`WHISPER_MODELS`·`SUMMARY_MODELS`)의 원본은 `packages/contracts`다. worker는 TS를 import할 수
 없어 사본을 두고, `tests/test_model_specs.py`가 그 파일을 읽어 대조한다.
@@ -222,7 +221,6 @@ def _summary_specs() -> list[ModelSpec]:
             repo_id=repo,
             revision=None,
             allow_patterns=MLX_LM_ALLOW,
-            # 가중치 shard는 인덱스의 weight_map으로 전부 요구한다(cache_scan).
             required=("config.json", "tokenizer.json", "model.safetensors.index.json"),
             approx_bytes=_SUMMARY_APPROX[repo],
         )

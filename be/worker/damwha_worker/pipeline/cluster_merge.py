@@ -1,16 +1,11 @@
 """pyannote가 같은 사람을 여러 라벨로 쪼개는 일이 흔하다 (실측: 41분 회의에서
 12 클러스터, 그중 한 쌍의 centroid cosine이 0.92). identify는 DB voiceprint와만
 대조하고 클러스터끼리는 비교하지 않으므로, embed 직후·identify 직전에 여기서
-두 가지를 접는다:
-
-1. centroid cosine이 `cos_threshold` 이상인 쌍 — 가장 가까운 쌍부터 greedy 병합.
-   병합 후 centroid를 다시 계산하므로 연쇄 병합이 가능하다.
-2. 총 발화가 `min_speech_ms` 미만인 클러스터 — 노이즈 세그먼트가 발급한 유령
-   화자. 최근접 클러스터와의 cosine이 `tiny_cos_floor` 이상이면 흡수한다. 바닥을
-   두는 이유: 한마디만 한 진짜 참석자를 남에게 붙이면 안 된다.
+거의 같은 목소리의 클러스터와 노이즈 세그먼트가 발급한 유령 화자를 접는다. 유령 흡수에
+바닥(`tiny_cos_floor`)을 두는 이유: 한마디만 한 진짜 참석자를 남에게 붙이면 안 된다.
 
 임베딩이 없는(centroid None) 라벨은 손대지 않는다 — persist가 그 라벨을 centroid
-없이 보존하는 경로가 따로 있다. 생존 라벨은 발화 시간이 더 긴 쪽.
+없이 보존하는 경로가 따로 있다.
 """
 
 import math

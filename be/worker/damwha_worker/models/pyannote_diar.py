@@ -68,10 +68,7 @@ class SharedChunkFrames:
 
 
 def share_chunk_frames(pipeline) -> None:
-    """파이프라인의 임베딩 모델을 `SharedChunkFrames`로 감싼다.
-
-    프레임/풀링이 갈라져 있지 않은 임베딩 모델(ONNX·speechbrain 등)이면 건드리지 않는다.
-    """
+    """파이프라인의 임베딩 모델을 `SharedChunkFrames`로 감싼다."""
     embedding = getattr(pipeline, "_embedding", None)
     model = getattr(embedding, "model_", None)
     if hasattr(model, "forward_frames") and hasattr(model, "forward_embedding"):
@@ -144,8 +141,6 @@ class PyannoteDiarizer:
         # (ffmpeg 9에서 dlopen 실패). in-memory 파형 dict은 그 디코더를 건너뛴다 —
         # pyannote가 경고문에서 직접 안내하는 우회로다. 파형은 (channel, time).
         wav, sr = load_mono_tensor(wav_path)
-        # 화자 수 상/하한은 payload의 diarization.min/max_speakers. None이면 kwargs에서
-        # 아예 빼서 pipeline 기본값(자동 추정)을 그대로 쓴다.
         bounds = {
             k: v
             for k, v in (("min_speakers", min_speakers), ("max_speakers", max_speakers))

@@ -19,7 +19,7 @@ _UNITS = ("B", "KB", "MB", "GB", "TB")
 
 
 def free_bytes(path: str) -> int:
-    """`path`가 앉은 볼륨의 남은 바이트. 경로가 아직 없으면 있는 상위로 올라간다."""
+    """`path`가 앉은 볼륨의 남은 바이트."""
     probe = path
     while not os.path.exists(probe):
         parent = os.path.dirname(probe)

@@ -42,8 +42,6 @@ class MlxWhisper:
         on_progress: ProgressFn | None = None,
     ) -> list[Word]:
         if speech_spans is not None and not speech_spans:
-            # 빈 리스트 = '발화 없음' — clip_timestamps=[]가 '전체 오디오'로 해석되는
-            # 것을 방어. None만 전체 파일 전사를 의미한다.
             return []
 
         import os

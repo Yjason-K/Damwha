@@ -75,7 +75,6 @@ class FasterWhisper:
         on_progress: ProgressFn | None = None,
     ) -> list[Word]:
         if speech_spans is not None and not speech_spans:
-            # 빈 리스트 = '발화 없음' — whisper_mlx.py와 동일 방어. None만 전체 파일 전사.
             return []
 
         extra: dict = {}

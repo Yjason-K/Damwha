@@ -5,8 +5,7 @@ from typing import Protocol
 
 log = logging.getLogger("damwha_worker")
 
-# 전사 진행 보고: (처리된 오디오 ms, 처리할 총 오디오 ms). clip/segment 하나가 끝날
-# 때마다 호출된다. speech_spans 없이(전체 파일) 호출되면 총량을 모르므로 보고하지 않는다.
+# 전사 진행 보고: (처리된 오디오 ms, 처리할 총 오디오 ms).
 ProgressFn = Callable[[int, int], None]
 
 # payload의 language 카탈로그 중 유일하게 코드가 아닌 값 (@damwha/contracts STT_LANGUAGES).
@@ -49,8 +48,6 @@ class DiarSegment:
 
 @dataclass
 class Word:
-    """Whisper word text, including its original whitespace and punctuation boundaries."""
-
     text: str
     start_ms: int
     end_ms: int

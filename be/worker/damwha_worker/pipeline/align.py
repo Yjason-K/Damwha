@@ -3,33 +3,28 @@ from dataclasses import dataclass
 from ..models.base import DiarSegment, SpeechSpan, Word
 from .speaker_arbiter import Arbitrate, ResolveFragment
 
-# 무단어 diar 세그먼트가 이 길이 미만이면 row를 만들지 않는다. 화자 겹침에서 나오는
-# sub-second 파편은 전사 불가능한 diarization 아티팩트라 transcribe_failed/silence
-# 노이즈 row만 쌓는다. 단어가 붙은 세그먼트는 길이와 무관하게 항상 유지된다.
+# 화자 겹침에서 나오는 sub-second 무단어 파편은 전사 불가능한 diarization 아티팩트라
+# transcribe_failed/silence 노이즈 row만 쌓는다.
 MIN_WORDLESS_SEGMENT_MS = 1000
 
-# 백채널 스무딩: 같은 화자 run 사이에 낀 다른 화자의 word run이 이 길이 미만이고,
-# 그 run의 세그먼트가 주변 화자 세그먼트와 시간 겹침이 있으면 주변 화자로 재귀속한다.
-# "맞지"/웃음 같은 호응이 겹침 구간에서 본 화자의 단어를 탈취해 발언을 쪼개는 것 방지.
-# 겹침 없는 짧은 발언(진짜 턴 교대)은 대상이 아니다.
+# 백채널 스무딩: "맞지"/웃음 같은 호응이 겹침 구간에서 본 화자의 단어를 탈취해 발언을
+# 쪼개는 것 방지.
 BACKCHANNEL_MAX_RUN_MS = 2000
 
 # 임베딩 판정자(arbitrate)가 있으면 후보 폭을 이 길이까지 넓힌다 — 시간 휴리스틱과
 # 달리 오디오가 실제 누구 목소리인지 확인하므로, 더 긴 오귀속 run도 안전하게 다룬다.
 ARBITRATE_MAX_RUN_MS = 5000
 
-# 같은 화자의 연속 ok 발언 사이 무음이 이 길이 미만이면 하나로 합친다. pyannote는
-# 숨 고르는 pause마다 세그먼트를 끊어 한 턴이 utt 십수 개로 쪼개진다(실측: 턴당
-# 21개). 사이에 다른 화자 row나 non-ok row가 끼면 합치지 않는다.
+# pyannote는 숨 고르는 pause마다 세그먼트를 끊어 한 턴이 utt 십수 개로 쪼개진다(실측:
+# 턴당 21개).
 MERGE_GAP_MS = 1500
 
 # on_progress 비율 배분: 스무딩(임베딩 판정자가 대부분의 시간)이 앞 80%, 조각 흡수가 뒤 20%.
 _SMOOTH_SHARE = 0.8
 
-# 조각 흡수: 스무딩 뒤에도 남은 run 중 단어가 이 수 이하이거나 이 길이 미만인 것은
-# 앞·뒤 화자 중 목소리가 더 가까운 쪽으로 붙인다. 겹침 구간에서 화자가 단어 하나씩
-# 번갈아 바뀌어 "말씀하시는데"/"경고예요" 같은 한 단어 발언이 쏟아지는 것 방지
-# (실측: 두 단어 이하 발언 25% → 13.5%, 화자 귀속 정확도는 +0.5%p).
+# 조각 흡수: 겹침 구간에서 화자가 단어 하나씩 번갈아 바뀌어 "말씀하시는데"/"경고예요"
+# 같은 한 단어 발언이 쏟아지는 것 방지 (실측: 두 단어 이하 발언 25% → 13.5%, 화자 귀속
+# 정확도는 +0.5%p).
 FRAGMENT_MAX_WORDS = 2
 FRAGMENT_MIN_MS = 1000
 
@@ -79,9 +74,6 @@ def _smooth_backchannels(
     arbitrate: Arbitrate | None = None,
     on_run=None,
 ) -> list[tuple[Word, DiarSegment]]:
-    """arbitrate가 주어지면 임베딩 판정이 흡수/보존을 결정하고(후보 폭도
-    ARBITRATE_MAX_RUN_MS로 확대), None(판정 불가)일 때만 기존 겹침 휴리스틱으로 폴백한다.
-    """
     max_run_ms = ARBITRATE_MAX_RUN_MS if arbitrate is not None else BACKCHANNEL_MAX_RUN_MS
     changed = True
     while changed:
@@ -127,12 +119,8 @@ def _absorb_fragments(
     resolve: ResolveFragment,
     on_run=None,
 ) -> list[tuple[Word, DiarSegment]]:
-    """짧은 run(조각)을 resolve가 고른 이웃 화자로 옮긴다.
-
-    resolve는 조각을 가질 화자 라벨을 돌려준다 — 조각 자신의 라벨이면 그대로 두고, 후보 중
-    하나면 그 화자로 옮기며, None(판정 불가)이면 시간상 더 가까운 이웃에게 붙인다. 옮기면
-    run 경계가 바뀌므로 처음부터 다시 훑는다. 옮길 때마다 run이 하나씩 줄어 반드시 끝난다.
-    """
+    """옮기면 run 경계가 바뀌므로 처음부터 다시 훑는다. 옮길 때마다 run이 하나씩 줄어
+    반드시 끝난다."""
     changed = True
     while changed:
         changed = False
@@ -250,7 +238,6 @@ def build_utterances(
     raw.sort(key=lambda u: u.start_ms)
     merged = _merge_adjacent_same_speaker(raw)
     for idx, u in enumerate(merged):
-        # Keep segment boundaries intact until merging is finished.
         if u.text is not None:
             u.text = u.text.strip()
         u.order_index = idx

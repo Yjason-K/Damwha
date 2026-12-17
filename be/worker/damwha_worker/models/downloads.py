@@ -27,8 +27,7 @@
 **R-9b.** `downloading`은 **바이트가 실제로 오가기 시작할 때만** 쓴다. 캐시 적중은 바를
 만들지 않거나(hf_hub_download) 만들어도 갱신이 없으므로(snapshot_download) 행을 남기지 않는다 —
 P4-C9의 "두 번째 실행에 새 downloading 0건". 바가 파일 수에도 쓰이므로(`thread_map`, unit `it`)
-`unit == "B"`일 때만 바이트로 센다. 진행 쓰기는 초당 1회 이하, 첫 바이트와 끝(ready/failed)은
-즉시 쓴다.
+`unit == "B"`일 때만 바이트로 센다.
 
 **연결.** 훅은 프로세스마다 연결 하나를 **처음 쓸 때** 연다(`_HookConnection`). 캐시가 찬
 프로세스는 끝까지 열지 않는다. 주소는 env `DATABASE_URL`(앱이 주입, `llm_entry`는 `--once`

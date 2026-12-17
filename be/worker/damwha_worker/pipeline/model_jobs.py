@@ -18,8 +18,6 @@ from .stage import enter_stage
 
 log = logging.getLogger("damwha_worker")
 
-#: 삭제 가능한 역할 (스펙 §7.3) — 고정 역할(diarization·speaker_embedding·search_embedding)은
-#: 받기만 된다.
 _DELETABLE = ("stt", "summary")
 
 
@@ -32,7 +30,7 @@ def _snapshot(**kwargs):
 def _download_kwargs(payload, hf_token):
     spec = specs.spec_for(payload.role, payload.name, payload.backend)
     if spec is None:
-        # 명세 없는 모델(env가 고정·렌즈 모델을 표 밖 저장소로 바꾼 경우): 이름이 곧 저장소다.
+        # 명세 없는 모델: env가 고정·렌즈 모델을 표 밖 저장소로 바꾼 경우.
         return {"repo_id": payload.name, "token": hf_token}
     kw = {"repo_id": spec.repo_id, "revision": spec.revision, "token": hf_token}
     if spec.allow_patterns is not None:
@@ -43,7 +41,7 @@ def _download_kwargs(payload, hf_token):
 def run_download_model(conn, job, payload, *, worker_id, hf_token, diarization_model_dir=None,
                        snapshot=None) -> str:
     job_id = job["id"]
-    # 재queue된 job에 이미 취소가 찍혀 있을 수 있다 — 받기 전에 본다 (스펙 §7.1).
+    # 재queue된 job에 이미 취소가 찍혀 있을 수 있다 (스펙 §7.1).
     if db.stop_requested(conn, job_id):
         raise downloads.DownloadCancelled(payload.name)
     enter_stage(conn, job_id, worker_id, "download_model", 0)
@@ -85,8 +83,7 @@ def run_delete_model(conn, job, payload, *, worker_id, lens_models, summary_fall
             errors.ErrorKind.PERMANENT,
         )
     enter_stage(conn, job_id, worker_id, "delete_model", 0)
-    # API가 넣을 때 검사했어도 그 사이 새 job이 들어올 수 있다 — 지우기 직전에 같은
-    # 함수로 다시 본다.
+    # API가 넣을 때 검사했어도 그 사이 새 job이 들어올 수 있다.
     users = db.model_job_refs(conn, payload.role, payload.name, payload.backend,
                               lens_models, summary_fallback, job_id)
     if users:
@@ -97,7 +94,7 @@ def run_delete_model(conn, job, payload, *, worker_id, lens_models, summary_fall
     repo = spec.repo_id if spec is not None else payload.name
     root = cache_root or cache_scan.hub_cache_dir()
     path = os.path.join(root, cache_scan.repo_folder(repo))
-    if os.path.isdir(path):  # 없으면 성공이다 — 결과(없음)가 같다
+    if os.path.isdir(path):
         try:
             shutil.rmtree(path)
         except OSError as exc:
