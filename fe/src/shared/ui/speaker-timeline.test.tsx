@@ -139,3 +139,29 @@ test("onSeek이 없으면 오버레이를 렌더하지 않는다", () => {
   );
   expect(container.querySelector('[data-slot="timeline-scrub"]')).toBeNull();
 });
+
+test("0 지점을 누르면 핀이 0%로 가고, 이어 끌면 따라가고, 놓으면 seek한다", () => {
+  const { cell, pin, onSeek, onScrub } = setup();
+  firePointer(cell, "pointerdown", 0);
+  expect(onScrub).toHaveBeenLastCalledWith(0);
+  expect(pin().style.left).toBe("0%");
+  firePointer(cell, "pointermove", 40);
+  expect(pin().style.left).toBe("40%");
+  firePointer(cell, "pointerup", 40);
+  expect(onSeek).toHaveBeenCalledTimes(1);
+  expect(onSeek).toHaveBeenLastCalledWith(0.4);
+});
+
+test("접으면 화자 레인을 한 줄로 합치고 구간마다 화자 색을 칠한다", () => {
+  const { container, queryByText, getByText } = render(
+    <SpeakerTimeline tracks={TRACKS} playhead={null} collapsed />,
+  );
+  expect(getByText("화자 2명")).toBeInTheDocument();
+  expect(queryByText("김영재")).toBeNull();
+  const merged = container.querySelector('[data-slot="timeline-merged"]')!;
+  const bars = [...merged.querySelectorAll<HTMLElement>("[style]")];
+  expect(bars.map((b) => b.style.background)).toEqual([
+    "var(--spk-1-solid)",
+    "var(--spk-2-solid)",
+  ]);
+});

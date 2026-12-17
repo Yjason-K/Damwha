@@ -138,6 +138,19 @@ test("화자 목록을 렌더한다", async () => {
   ).toBeInTheDocument();
 });
 
+test("아바타 색은 섹션이 아니라 전체 목록 순서로 정한다", async () => {
+  renderPage();
+  await screen.findByText("이수민");
+  const tintOf = (name: string) =>
+    screen.getByRole("img", { name }).style.getPropertyValue("--_solid");
+  // 이수민·박도윤은 확인 필요 섹션의 1·2번째지만 전체 목록에서는 2·3번째다.
+  expect(["김영재", "이수민", "박도윤"].map(tintOf)).toEqual([
+    "var(--spk-1-solid)",
+    "var(--spk-2-solid)",
+    "var(--spk-3-solid)",
+  ]);
+});
+
 test("화자 등록 버튼으로 등록 다이얼로그를 연다", async () => {
   renderPage();
   await screen.findByText("김영재");
