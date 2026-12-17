@@ -147,8 +147,9 @@ describe('fe와 같은 상한·규칙', () => {
   it('데모 읽기 POST는 서버 가드와 같은 경로만 통과시킨다', () => {
     const fe = code('fe/src/shared/api/demo-read-only.ts');
     const feRe = new RegExp(extractOne(fe, /const READ_POSTS = \/(.+)\/;/));
-    // fe가 판정 전에 벗기는 접두 — 아래 fePath가 흉내 내는 식이 그대로 있어야 한다
-    extractOne(fe, /(\.replace\(\/\^https\?:\\\/\\\/\[\^\/\]\+\/, ""\)\.replace\(\/\^\\\/api\/, ""\)\.split\("\?"\)\[0\])/);
+    // fe가 판정 전에 벗기는 접두(stripApiPrefix) — 아래 fePath가 흉내 내는 식이 그대로 있어야 한다
+    const strip = extractOne(fe, /export function stripApiPrefix\(url: string\): string \{([\s\S]*?)\n\}/).replace(/\s+/g, '');
+    expect(strip).toBe('returnurl.replace(/^https?:\\/\\/[^/]+/,"").replace(/^\\/api/,"").split("?")[0];');
     const beRe = new RegExp(extractOne(code('be/src/common/demo-read-only.guard.ts'), /READ_POSTS = \/(.+)\/;/));
     const fePath = (url: string) => url.replace(/^https?:\/\/[^/]+/, '').replace(/^\/api/, '').split('?')[0];
     // (fe axios URL, 서버가 받는 경로)
