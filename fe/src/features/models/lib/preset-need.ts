@@ -1,3 +1,4 @@
+import { sttBackendFor } from "@damwha/contracts";
 import type {
   Device,
   SummaryModel,
@@ -23,7 +24,7 @@ export function presetDownloadNeed(
     summary_model: SummaryModel;
   },
 ): { bytes: number; exceedsFree: boolean } | null {
-  const backend = preset.devices.stt === "gpu" ? "mlx" : "faster";
+  const backend = sttBackendFor(preset.devices.stt);
   const rows = [
     view.models.find(
       (m) =>

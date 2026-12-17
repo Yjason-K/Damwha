@@ -3,6 +3,7 @@ import {
   ModelRole,
   SUMMARY_MODELS,
   SttBackend,
+  sttBackendFor,
   WHISPER_MODELS,
 } from '@damwha/contracts';
 import { ProcessingConfig } from '../settings/presets';
@@ -82,11 +83,9 @@ export function isDownloadingNow(e: ModelReadinessEntry, now: number): boolean {
   return !Number.isNaN(t) && now - t <= MODEL_STALL_MS;
 }
 
-const backendOf = (stt: 'cpu' | 'gpu'): SttBackend => (stt === 'gpu' ? 'mlx' : 'faster');
-
 export function buildModelsView(input: ModelsViewInput): ModelsView {
   const { config, fixed, inventory, readiness, now, modelJobs, modelRefs } = input;
-  const current = backendOf(config.devices.stt);
+  const current = sttBackendFor(config.devices.stt);
   const lensModels = [...new Set([input.lensModel, inventory?.workerLlm.lensModel].filter((x): x is string => !!x))];
   const readinessByKey = new Map(readiness.entries.map((e) => [e.key, e]));
   const jobByKey = new Map(modelJobs.map((j) => [modelKey(j.role, j.name, j.backend), j]));

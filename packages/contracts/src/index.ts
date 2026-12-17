@@ -80,6 +80,10 @@ export const DELETABLE_ROLES = ['stt', 'summary'] as const;
 export const STT_BACKENDS = ['mlx', 'faster'] as const;
 export type SttBackend = (typeof STT_BACKENDS)[number];
 
+export function sttBackendFor(stt: Device): SttBackend {
+  return stt === 'gpu' ? 'mlx' : 'faster';
+}
+
 /**
  * 화면 언어 (다국어 스펙 2026-09-26 §3.1). FE와 desktop이 같은 규칙으로 기기 언어에서 고른다.
  * desktop은 런타임 의존성이 없어 `desktop/src/i18n/locale.ts`에 사본을 두고, 그쪽 테스트가

@@ -1,4 +1,4 @@
-import type { ModelRole, SttBackend } from "@damwha/contracts";
+import { sttBackendFor, type ModelRole, type SttBackend } from "@damwha/contracts";
 import { modelShortLabel } from "@/features/settings/lib/presets";
 import type { ModelRow, ModelsView } from "../api/types";
 import { formatBytes } from "./format";
@@ -150,7 +150,7 @@ export function summaryLines(view: ModelsView, pick?: ModelPick): SummaryLine[] 
   const lines: SummaryLine[] = [];
   let stt: ModelRow | undefined;
   if (pick) {
-    const backend = pick.devices.stt === "gpu" ? "mlx" : "faster";
+    const backend = sttBackendFor(pick.devices.stt);
     stt =
       view.models.find((m) => m.role === "stt" && m.name === pick.whisper_model && m.backend === backend) ??
       missingRow(view, { role: "stt", name: pick.whisper_model, backend });

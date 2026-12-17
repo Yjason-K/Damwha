@@ -71,7 +71,7 @@ The shell (`AppShell`, `app/app-shell.tsx`) owns the nav rail `<nav>` (sized by 
 
 - `api/mappers.ts`'s `toMeetingDetail` maps the `summary` embedded in `GET /meetings/:id` into `topics`/`segments`/`summaryStatus`. `useGenerateSummary` takes an optional `summary_model` body (omitted ⇒ server uses the global setting; never persisted); a 409 means a different model is already summarizing and has its own toast. `useSyncSummaryStatus` reconciles the polled `/status` summary into the detail cache.
 - Per-meeting lenses (`useMeetingLenses`, `GET /meetings/:id/lenses`) and notes (`useAutosaveNote`, `["meeting-note", id]`) use **their own query keys** — autosave touching `["meeting", id]` would re-render the whole transcript pane every 800ms.
-- `InsightPane` stays presentational; the regeneration model-select state lives in `src/pages/meeting.tsx`. Lens section titles use `LENS_META` from `model/data.ts`.
+- `InsightPane` stays presentational; the regeneration model-select state lives in `src/pages/meeting.tsx`. Lens section titles use `LENS_META` from `features/lens/model/meta.ts` (the one copy).
 
 - **실시간 녹음(`recording` 상태).** `api/live.ts`의 `useStartLive`/`useStopLive`/`useLiveUtterances`가
   `POST /meetings/live`, `POST /meetings/:id/live/stop`, `GET /meetings/:id/live?after=<seq>`를 쓴다.
