@@ -33,7 +33,8 @@ P4-C9의 "두 번째 실행에 새 downloading 0건". 바가 파일 수에도 �
 프로세스는 끝까지 열지 않는다. 주소는 env `DATABASE_URL`(앱이 주입, `llm_entry`는 `--once`
 자식에게서 물려받음), 없으면 `Settings`(웹 흐름의 `.env`)다. 여는 데 실패하면 30초 동안 다시
 시도하지 않는다. **어떤 DB 오류도 다운로드를 깨지 않는다** — 로그만 남기고 계속한다.
-`DAMWHA_SHARED_STATE=off`면 연결 자체를 열지 않는다 (#228).
+`DAMWHA_SHARED_STATE=off`면 연결 자체를 열지 않아야 하지만, 지금은 쓰기만 막고 읽기
+(`_last_attempt_was_abandoned`)는 연결을 연다 (#228).
 
 **key와 writer.** key는 호출의 `repo_id`(스펙 §6.9 "실제로 건드린 모델만"). writer는 설치 때 받은
 값 — worker 쪽 프로세스는 WORKER_ID, embed는 `"embed"`(R-9a). supervisor는 모델을 받지 않으므로
@@ -282,6 +283,8 @@ def _open_connection():
 
 
 class _HookConnection:
+    """처음 쓸 때 여는 연결. 실패하면 한동안 다시 열지 않는다(다운로드 스레드를 붙잡지 않게)."""
+
     def __init__(self) -> None:
         self._lock = threading.Lock()
         self._conn = None
@@ -419,7 +422,8 @@ def _last_attempt_was_abandoned(key: str) -> bool:
     (§6.6-b가 막는 바로 그것).
 
     못 읽으면 False다 — 못 읽는 것이 캐시 우선을 포기하는 사유가 되면 안 된다. 훅이 없는
-    프로세스(테스트·스크립트)와 `DAMWHA_SHARED_STATE=off`도 같은 길로 떨어진다 (#228).
+    프로세스(테스트·스크립트)도 같은 길로 떨어진다. `DAMWHA_SHARED_STATE=off`는 그래야 하지만
+    지금은 writer가 설치돼 있어 그대로 읽는다 (#228).
     """
     if _STATE.writer is None:
         return False
@@ -557,7 +561,8 @@ def _run_watched(original, args, kwargs, report, key: str):
     막힌 호출 자체는 끊을 수 없다 — xet은 GIL을 놓은 채 Rust 안에서 멈추므로 파이썬 예외도
     시그널도 닿지 않는다(2026-09-18 실측: 끊긴 xet 전송이 600초를 예외 없이 멈춰 있었다).
     그래서 **호출자를 풀어 주고 스레드는 버린다.** 버려진 스레드는 daemon이라 인터프리터 종료를
-    막지 않는다. `--once` 자식은 job을 큐로 돌려보내고 `_hard_exit`로 끝나고, embed는 기동 때
+    막지 않는다. `--once` 자식은 job을 TRANSIENT로 끝내고(재시도는 handler 정책과 남은
+    횟수가 정한다) `_hard_exit`로 끝나고, embed는 기동 때
     적재가 실패해 죽어 감독자가 다시 띄운다. llm_entry는 모델을 `mlx_lm.server`의 요청 스레드에서
     지연 적재하므로 이 예외가 프로세스를 끝내지 않는다.
 

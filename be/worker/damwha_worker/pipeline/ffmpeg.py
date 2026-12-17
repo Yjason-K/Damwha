@@ -138,8 +138,8 @@ def normalize(src_path: str, dst_path: str, runner: Runner = _run) -> None:
     try:
         # 라이브 녹음이 크래시로 남긴 스트리밍 헤더(0xFFFFFFFF)를 실제 길이로 고친다.
         # ffmpeg는 그 값도 EOF까지 읽지만, 원본을 그대로 재생하는 API와 다른 리더까지 정확한
-        # 헤더를 보게 한다. 모든 원본에 부르므로 data 크기를 파일보다 크게 적은 업로드 WAV도
-        # 고쳐진다. 그 밖의 파일은 건드리지 않는다.
+        # 헤더를 보게 한다. 모든 원본에 부르므로 같은 44바이트 배치(data가 36 오프셋)에 data 크기를
+        # 파일보다 크게 적은 업로드 WAV도 고쳐진다. 그 밖의 파일은 건드리지 않는다.
         repair_streaming_header(src_path)
     except FileNotFoundError as e:
         # 확인과 복구 사이에 원본이 사라졌다.

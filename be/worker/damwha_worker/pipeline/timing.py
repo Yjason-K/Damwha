@@ -12,7 +12,10 @@ _DEFAULT_TICK_SECONDS = 15.0
 
 @contextmanager
 def timed_stage(stage: str, ctx: str, *, tick_seconds: float | None = _DEFAULT_TICK_SECONDS):
-    """state["detail"]에는 카운트/ID만 넣는다 — 발화 텍스트·화자 PII·절대경로 금지(프라이버시)."""
+    """state["detail"]에는 카운트/ID만 넣는다 — 발화 텍스트·화자 PII·절대경로 금지(프라이버시).
+
+    tick_seconds=None이면 tick 없이 완료 로그만 남긴다.
+    """
     state = {"detail": ""}
     t0 = time.perf_counter()
     done = threading.Event()

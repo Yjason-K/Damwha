@@ -240,7 +240,8 @@ def run_live_session(
                 # 소스가 건너뛰었으면 세그먼터의 절대 위치를 다시 심는다. 이 프레임의 끝이
                 # pos_ms이므로 시작은 pos_ms - FRAME_MS다 (설계 §6.1). 첫 프레임은 next_pos_ms가
                 # 아직 없으므로(None) 건너뛰기로 취급하지 않는다 — 그렇지 않으면 세션마다 첫
-                # 프레임에서 스퓨리어스 skip_to(0)이 걸린다 (#226).
+                # 프레임에서 스퓨리어스 skip_to(0)이 걸린다. 소스가 첫 프레임 전에 이미 건너뛰었으면
+                # 그 오프셋을 놓쳐 미리보기 시각이 앞당겨진다 (#226).
                 if next_pos_ms is not None and pos_ms != next_pos_ms:
                     segmenter.skip_to(pos_ms - FRAME_MS)
                 next_pos_ms = pos_ms + FRAME_MS

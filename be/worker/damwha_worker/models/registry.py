@@ -1,5 +1,6 @@
-"""This module is imported only inside the builder functions of `wiring.py` (the real worker),
-never by the test suite — so the heavy/gated model imports stay out of CI.
+"""Inside the worker package this module is imported only inside function bodies (the
+builders in `wiring.py`, `embed_service`'s lazy text embedder); the smoke scripts import it
+directly. The test suite never imports it — so the heavy/gated model imports stay out of CI.
 
 Model selection is the PAYLOAD's responsibility (reproducibility): the diarization
 model, embedding model, whisper model, and per-stage devices all come from the
