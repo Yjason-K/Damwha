@@ -54,6 +54,32 @@ test("요약을 미뤄도 처리가 끝나면 렌즈를 다시 읽고 queued →
   expect(get).toHaveBeenCalledTimes(3);
 });
 
+test.each(["queued", "running"] as const)(
+  "추출이 %s인 동안 5초마다 다시 읽고 done에서 멈춘다",
+  async (inFlight) => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const get = vi
+      .spyOn(apiClient, "get")
+      .mockResolvedValueOnce(reply(inFlight))
+      .mockResolvedValue(reply("done"));
+
+    const { result } = renderHook(() => useMeetingLenses("m1", "done"), {
+      wrapper: makeWrapper(),
+    });
+    await waitFor(() =>
+      expect(result.current.data?.extractionStatus).toBe(inFlight),
+    );
+
+    await vi.advanceTimersByTimeAsync(5100);
+    await waitFor(() =>
+      expect(result.current.data?.extractionStatus).toBe("done"),
+    );
+    // done이면 폴링을 멈춘다.
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(get).toHaveBeenCalledTimes(2);
+  },
+);
+
 test("처음부터 done인 회의는 한 번만 읽는다", async () => {
   const get = vi.spyOn(apiClient, "get").mockResolvedValue(reply(null));
   const { result } = renderHook(() => useMeetingLenses("m1", "done"), {

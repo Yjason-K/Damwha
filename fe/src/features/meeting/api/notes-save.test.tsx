@@ -241,3 +241,109 @@ test("#75 한 회의의 느린 저장은 다른 회의의 저장을 막지 않�
     });
   }
 });
+
+test("#75 저장 큐는 QueryClient마다 따로 — 다른 클라이언트의 느린 저장을 기다리지 않는다", async () => {
+  const qcA = new QueryClient();
+  const qcB = new QueryClient();
+  const startedA = deferred();
+  const releaseA = deferred();
+  const sent: string[] = [];
+  vi.spyOn(apiClient, "put").mockImplementation(async (_url, body) => {
+    const text: unknown =
+      typeof body === "object" && body !== null && "body_md" in body
+        ? body.body_md
+        : undefined;
+    if (typeof text !== "string") throw new Error("invalid note body");
+    sent.push(text);
+    if (text === "A의 초안") {
+      startedA.resolve();
+      await releaseA.promise;
+    }
+    return {
+      data: {
+        note: { body_md: text, updated_at: "2026-11-04T00:00:00.000Z" },
+      },
+    };
+  });
+  const a = renderHook(() => useSaveMeetingNote(), {
+    wrapper: ({ children }: { children: ReactNode }) => (
+      <QueryClientProvider client={qcA}>{children}</QueryClientProvider>
+    ),
+  });
+  const b = renderHook(() => useSaveMeetingNote(), {
+    wrapper: ({ children }: { children: ReactNode }) => (
+      <QueryClientProvider client={qcB}>{children}</QueryClientProvider>
+    ),
+  });
+  let slow = Promise.resolve<unknown>(null);
+  await act(async () => {
+    slow = a.result.current.mutateAsync({
+      meetingId: "mtg_1",
+      bodyMd: "A의 초안",
+    });
+    await startedA.promise;
+  });
+  try {
+    await act(async () => {
+      await b.result.current.mutateAsync({
+        meetingId: "mtg_1",
+        bodyMd: "B의 초안",
+      });
+    });
+    expect(sent).toEqual(["A의 초안", "B의 초안"]);
+  } finally {
+    await act(async () => {
+      releaseA.resolve();
+      await slow;
+    });
+    qcA.clear();
+    qcB.clear();
+  }
+});
+
+test("#75 끝난 저장의 큐는 버린다 — 다음 실패는 그 사이 갱신된 서버값으로 되돌린다", async () => {
+  const qc = new QueryClient();
+  const key = noteQueryKey("mtg_1");
+  qc.setQueryData(key, {
+    body_md: "서버 원본",
+    updated_at: "2026-11-04T00:00:00.000Z",
+  });
+  function localWrapper({ children }: { children: ReactNode }) {
+    return <QueryClientProvider client={qc}>{children}</QueryClientProvider>;
+  }
+  vi.spyOn(apiClient, "put").mockImplementation(async (_url, body) => {
+    const text: unknown =
+      typeof body === "object" && body !== null && "body_md" in body
+        ? body.body_md
+        : undefined;
+    if (text === "실패할 초안") throw new Error("save failed");
+    return {
+      data: {
+        note: { body_md: text, updated_at: "2026-11-04T00:00:01.000Z" },
+      },
+    };
+  });
+  const { result } = renderHook(() => useSaveMeetingNote(), {
+    wrapper: localWrapper,
+  });
+  await act(async () => {
+    await result.current.mutateAsync({
+      meetingId: "mtg_1",
+      bodyMd: "첫 저장",
+    });
+  });
+  // 다른 창의 편집을 다시 읽어 온 것처럼 서버값이 바뀐다.
+  const refreshed = {
+    body_md: "다시 읽은 서버값",
+    updated_at: "2026-11-04T00:00:02.000Z",
+  };
+  qc.setQueryData(key, refreshed);
+  await act(async () => {
+    await result.current
+      .mutateAsync({ meetingId: "mtg_1", bodyMd: "실패할 초안" })
+      .catch(() => undefined);
+  });
+
+  expect(qc.getQueryData(key)).toEqual(refreshed);
+  qc.clear();
+});
