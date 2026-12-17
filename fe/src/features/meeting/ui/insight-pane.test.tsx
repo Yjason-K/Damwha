@@ -370,6 +370,12 @@ describe("InsightPane", () => {
     expect(screen.getByRole("status")).toHaveTextContent(
       "할 일과 결정을 찾고 있어요",
     );
+    // 잡이 아직 없어 취소는 409다 — 서버 상태가 queued/running일 때만 취소를 준다.
+    expect(
+      within(screen.getByRole("status")).queryByRole("button", {
+        name: "취소",
+      }),
+    ).toBeNull();
   });
 
   it("추출이 끝난 회의는 0건이어도 렌즈 안내를 띄우지 않는다", () => {

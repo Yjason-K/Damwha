@@ -1159,6 +1159,19 @@ test("전사가 아직 없는 처리 중 회의에서는 플레이바를 그리�
   expect(screen.getByText(/50%/)).toBeInTheDocument();
 });
 
+test("재처리에 실패해도 이전 전사가 남아 있으면 플레이바를 그린다", async () => {
+  fx.setDetailOverride("m1", {
+    ...fx.detailOf("m1"),
+    status: "failed",
+    error: { code: "stt_failed", stage: "stt", message: "boom" },
+  });
+  renderShell("/meetings/m1");
+  expect(
+    await screen.findByText(/오늘은 홈 구조부터 정하죠/),
+  ).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "재생" })).toBeInTheDocument();
+});
+
 test("처리 중 모델을 받고 있으면 배너가 그 사실을 말한다 (P4-C6)", async () => {
   // 첫 처리는 모델을 받느라 한참 멈춘 것처럼 보인다. 이유를 말하지 않으면 사람이 취소를 누른다.
   fx.setModelReadiness({
