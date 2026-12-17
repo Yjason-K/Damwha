@@ -161,11 +161,12 @@ test("회의가 바뀌면 편집 중이었어도 읽기모드로 돌아온다", 
     </QueryClientProvider>,
   );
 
-  await waitFor(() =>
-    expect(
-      screen.queryByRole("textbox", { name: "메모 본문" }),
-    ).not.toBeInTheDocument(),
-  );
+  expect(
+    await screen.findByRole("button", { name: "편집" }),
+  ).toBeInTheDocument();
+  expect(
+    screen.queryByRole("textbox", { name: "메모 본문" }),
+  ).not.toBeInTheDocument();
 });
 
 test("저장이 실패하면 편집기 안에 다시 시도 버튼이 뜬다", async () => {

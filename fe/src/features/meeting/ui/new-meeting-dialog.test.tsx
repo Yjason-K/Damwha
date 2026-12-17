@@ -30,14 +30,14 @@ const WIRE_MEETING = makeWireMeeting({
 });
 
 /** 파일 하나 고른 상태의 다이얼로그를 띄우고 post 스파이를 돌려준다. */
-function renderWithFile() {
+function renderWithFile(onOpenChange: (open: boolean) => void = () => {}) {
   const post = vi
     .spyOn(apiClient, "post")
     .mockResolvedValue({ data: WIRE_MEETING } as never);
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <QueryClientProvider client={qc}>
-      <NewMeetingDialog open onOpenChange={() => {}} onCreated={() => {}} />
+      <NewMeetingDialog open onOpenChange={onOpenChange} onCreated={() => {}} />
     </QueryClientProvider>,
   );
   const fileInput = document.querySelector(
@@ -210,7 +210,8 @@ test("새로 마운트해도 마지막 탭을 기억한다", () => {
 });
 
 test("요청 중에는 탭 전환과 닫기를 막아 중복 실행을 방지한다", async () => {
-  const post = renderWithFile();
+  const onOpenChange = vi.fn();
+  const post = renderWithFile(onOpenChange);
   post.mockImplementation(() => new Promise(() => {}));
   fireEvent.click(screen.getByRole("button", { name: "업로드 시작" }));
   await waitFor(() =>
@@ -218,6 +219,8 @@ test("요청 중에는 탭 전환과 닫기를 막아 중복 실행을 방지한
   );
   expect(screen.getByRole("button", { name: "취소" })).toBeDisabled();
   expect(screen.getByRole("button", { name: "업로드 시작" })).toBeDisabled();
+  fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
+  expect(onOpenChange).not.toHaveBeenCalled();
 });
 
 test("같은 모달을 닫고 다시 열면 입력은 비우고 선택한 탭은 유지한다", () => {
