@@ -1949,6 +1949,20 @@ test("Space는 재생을 토글하고 ←/→는 10초씩 옮긴다 — 입력�
     fireEvent.keyDown(find, { key: "ArrowRight" });
     expect(screen.getByRole("button", { name: "재생" })).toBeInTheDocument();
     expect(audio.currentTime).toBeCloseTo(0, 0);
+
+    // 모달이 열려 있으면 Space·화살표는 모달 몫이다.
+    const dialog = document.createElement("div");
+    dialog.setAttribute("role", "dialog");
+    dialog.setAttribute("data-state", "open");
+    document.body.appendChild(dialog);
+    try {
+      fireEvent.keyDown(document.body, { key: " " });
+      fireEvent.keyDown(document.body, { key: "ArrowRight" });
+      expect(screen.getByRole("button", { name: "재생" })).toBeInTheDocument();
+      expect(audio.currentTime).toBeCloseTo(0, 0);
+    } finally {
+      dialog.remove();
+    }
   } finally {
     play.mockRestore();
     pause.mockRestore();
