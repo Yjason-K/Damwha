@@ -344,8 +344,27 @@ test("게이트를 통과하기 전에는 녹음 시작을 누를 수 없다", a
   await waitFor(() => expect(button).toBeEnabled());
 });
 
+test("게이트 전 폼 제출(Enter)은 회의를 만들지 않고, 통과 뒤 제출은 한 번 만든다", async () => {
+  const prompt = deferred<MediaStream>();
+  const mic = stubCapture({ probePrompt: prompt.promise });
+  const { post, onStarted } = renderDialog();
+  const form = screen.getByLabelText("제목 (선택)").closest("form")!;
+
+  fireEvent.submit(form);
+  // 준비(마이크 열기)도 시작하지 않는다 — 회의 생성은 그 뒤라 지금 세면 늘 0이다.
+  await new Promise((r) => setTimeout(r, 0));
+  expect(mic.capture).toHaveLength(0);
+  expect(startCalls(post)).toHaveLength(0);
+
+  prompt.resolve(mic.stream);
+  await passGate();
+  fireEvent.submit(form);
+  await waitFor(() => expect(onStarted).toHaveBeenCalledWith("m7"));
+  expect(startCalls(post)).toHaveLength(1);
+});
+
 test("게이트의 권한 프롬프트를 거부하면 안내하고 녹음 시작을 막는다", async () => {
-  stubCapture({
+  const mic = stubCapture({
     probeRejects: new DOMException("denied", "NotAllowedError"),
   });
   const { post } = renderDialog();
@@ -353,6 +372,10 @@ test("게이트의 권한 프롬프트를 거부하면 안내하고 녹음 시�
   expect(await screen.findByText(/마이크 권한이 꺼져/)).toBeInTheDocument();
   expect(screen.queryByLabelText("마이크")).toBeNull();
   expect(screen.getByRole("button", { name: "녹음 시작" })).toBeDisabled();
+  // 버튼은 막혀 있어도 폼 제출(Enter)은 들어온다 — 그것도 캡처를 열지 않는다.
+  fireEvent.submit(screen.getByLabelText("제목 (선택)").closest("form")!);
+  await new Promise((r) => setTimeout(r, 0));
+  expect(mic.capture).toHaveLength(0);
   expect(startCalls(post)).toHaveLength(0);
 });
 
@@ -649,7 +672,9 @@ test("시작 요청이 도는 동안 버튼을 다시 눌러도 회의를 두 �
  * 데스크톱 앱의 시스템 오디오 스킴을 흉내낸다. 브라우저에는 그 스킴이 없어 fetch가 거부된다 —
  * `desktop: false`가 그 상태다.
  */
-function stubSystemAudio(options: { desktop?: boolean; pcmStatus?: number } = {}) {
+function stubSystemAudio(
+  options: { desktop?: boolean; pcmStatus?: number } = {},
+) {
   const fetchMock = vi.fn(async (url: string) => {
     if (options.desktop === false) throw new TypeError("unknown scheme");
     if (url.endsWith("/status"))
@@ -678,7 +703,9 @@ test("데스크톱에서는 옵션이 켜진 채로 보이고, 시스템 오디�
   const sys = stubSystemAudio();
   const { onStarted } = renderDialog();
   await passGate();
-  const toggle = await screen.findByRole("switch", { name: "시스템 오디오도 녹음" });
+  const toggle = await screen.findByRole("switch", {
+    name: "시스템 오디오도 녹음",
+  });
   expect(toggle).toBeChecked();
   click("녹음 시작");
   await waitFor(() => expect(onStarted).toHaveBeenCalledWith("m7"));
@@ -690,7 +717,9 @@ test("옵션을 끄면 시스템 오디오를 열지 않고, 그 선택을 기�
   const sys = stubSystemAudio();
   const { onStarted } = renderDialog();
   await passGate();
-  fireEvent.click(await screen.findByRole("switch", { name: "시스템 오디오도 녹음" }));
+  fireEvent.click(
+    await screen.findByRole("switch", { name: "시스템 오디오도 녹음" }),
+  );
   click("녹음 시작");
   await waitFor(() => expect(onStarted).toHaveBeenCalledWith("m7"));
   expect(sys.pcmCalls()).toHaveLength(0);
@@ -704,7 +733,9 @@ test("시스템 오디오를 열지 못하면 회의를 만들지 않고 마이�
   await passGate();
   await screen.findByRole("switch", { name: "시스템 오디오도 녹음" });
   click("녹음 시작");
-  expect(await screen.findByText("시스템 오디오를 열지 못했어요")).toBeInTheDocument();
+  expect(
+    await screen.findByText("시스템 오디오를 열지 못했어요"),
+  ).toBeInTheDocument();
   expect(startCalls(post)).toHaveLength(0);
   expect(mic.stopTrack).toHaveBeenCalled();
 });

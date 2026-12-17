@@ -18,8 +18,7 @@ const isAudio = (file: File) => file.type.startsWith("audio/");
 
 /**
  * 회의 목록 위의 녹음 파일 드롭존. 파일을 놓거나 고르면 바로 올리지 않고 `onFile`로
- * 넘긴다 — 새 회의 모달이 그 파일을 채운 채 열려 옵션을 고른 뒤 올린다. `⌥U`는 파일
- * 선택 창을 연다(입력 중이거나 모달이 열려 있으면 가로채지 않는다).
+ * 넘긴다 — 새 회의 모달이 그 파일을 채운 채 열려 옵션을 고른 뒤 올린다.
  */
 export function MeetingDropzone({
   compact,

@@ -139,3 +139,45 @@ test("onSeek이 없으면 오버레이를 렌더하지 않는다", () => {
   );
   expect(container.querySelector('[data-slot="timeline-scrub"]')).toBeNull();
 });
+
+test("0 지점을 누르면 핀이 0%로 가고, 이어 끌면 따라가고, 놓으면 seek한다", () => {
+  const { cell, pin, onSeek, onScrub } = setup();
+  firePointer(cell, "pointerdown", 0);
+  expect(onScrub).toHaveBeenLastCalledWith(0);
+  expect(pin().style.left).toBe("0%");
+  firePointer(cell, "pointermove", 40);
+  expect(pin().style.left).toBe("40%");
+  firePointer(cell, "pointerup", 40);
+  expect(onSeek).toHaveBeenCalledTimes(1);
+  expect(onSeek).toHaveBeenLastCalledWith(0.4);
+});
+
+test("0 지점에서 눌렀다 그대로 놓아도 0으로 seek하고 미리보기를 거둔다", () => {
+  const { cell, onSeek, onScrub } = setup();
+  firePointer(cell, "pointerdown", 0);
+  firePointer(cell, "pointerup", 0);
+  expect(onSeek).toHaveBeenCalledTimes(1);
+  expect(onSeek).toHaveBeenLastCalledWith(0);
+  expect(onScrub).toHaveBeenLastCalledWith(null);
+});
+
+test("접으면 화자 레인을 한 줄로 합치고 구간마다 화자 색을 칠한다", () => {
+  // 화자 번호가 표시 순서와 다르다 — 색은 순서가 아니라 화자를 따라간다
+  const { container, queryByText, getByText } = render(
+    <SpeakerTimeline
+      tracks={[
+        { spk: 3, name: "김영재", segments: [{ start: 0, end: 0.5 }] },
+        { spk: 1, name: "화자 1", segments: [{ start: 0.5, end: 1 }] },
+      ]}
+      collapsed
+    />,
+  );
+  expect(getByText("화자 2명")).toBeInTheDocument();
+  expect(queryByText("김영재")).toBeNull();
+  const merged = container.querySelector('[data-slot="timeline-merged"]')!;
+  const bars = [...merged.querySelectorAll<HTMLElement>("[style]")];
+  expect(bars.map((b) => b.style.background)).toEqual([
+    "var(--spk-3-solid)",
+    "var(--spk-1-solid)",
+  ]);
+});

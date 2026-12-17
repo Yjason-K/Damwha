@@ -1,4 +1,5 @@
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -600,6 +601,7 @@ const fx = vi.hoisted(() => {
       });
     const m = url.match(/^\/meetings\/([^/]+)$/);
     if (m) {
+      if (m[1] === "m_hang") return new Promise(() => {});
       if (m[1] === "m_err" || deletedIds.has(m[1]))
         return Promise.reject(new Error(`detail fetch failed: ${m[1]}`));
       return Promise.resolve({ data: detailOf(m[1]) });
@@ -1033,6 +1035,17 @@ test("회의를 삭제하면 전체 목록으로 가고 삭제된 회의는 목�
   fx.releaseListFetches();
 });
 
+test("상세가 아직 안 왔으면 가운데에 불러오는 중을 그린다", async () => {
+  renderShell("/meetings/m_hang");
+  // 왼쪽 탐색 목록에도 같은 문구가 있다 — 탐색 밖의 것만 본다
+  const center = () =>
+    screen
+      .queryAllByText("회의를 불러오는 중…")
+      .filter((el) => !el.closest("nav"));
+  await waitFor(() => expect(center()).toHaveLength(1));
+  expect(center()[0].closest("[aria-busy='true']")).not.toBeNull();
+});
+
 test("없는 회의 id로 진입하면 상세 오류 상태를 렌더하고 레일은 살아 있다", async () => {
   renderShell("/meetings/m_err");
   expect(
@@ -1043,6 +1056,53 @@ test("없는 회의 id로 진입하면 상세 오류 상태를 렌더하고 레�
   expect(
     screen.getByRole("navigation", { name: "주 탐색" }),
   ).toBeInTheDocument();
+});
+
+test("없는 회의 id는 최근 본 회의에 오르지 않고, 열린 회의만 오른다", async () => {
+  localStorage.setItem(RECENT_MEETINGS_KEY, JSON.stringify(["m2"]));
+  renderShell("/meetings/m_err");
+  await screen.findByText(
+    "회의를 불러오지 못했어요. 잠시 후 다시 시도해 주세요.",
+  );
+  expect(recentMeetings.getSnapshot()).toEqual(["m2"]);
+  cleanup();
+  renderShell("/meetings/m1");
+  await screen.findByRole("heading", {
+    level: 1,
+    name: "기획회의 — UI 개선안",
+  });
+  expect(recentMeetings.getSnapshot()).toEqual(["m1", "m2"]);
+});
+
+test("배경 재조회가 실패해도 보이던 전사를 오류 화면으로 덮지 않는다", async () => {
+  const { client } = renderShell("/meetings/m1");
+  expect(
+    await screen.findByText(/오늘은 홈 구조부터 정하죠/),
+  ).toBeInTheDocument();
+  const get = vi.mocked(apiClient.get);
+  get.mockImplementation((url: string) =>
+    url === "/meetings/m1"
+      ? Promise.reject(new Error("background refetch failed"))
+      : fx.getResponse(url),
+  );
+  try {
+    await act(async () => {
+      await client.refetchQueries({ queryKey: ["meeting", "m1"] });
+    });
+    await waitFor(() =>
+      expect(client.getQueryState(["meeting", "m1"])?.status).toBe("error"),
+    );
+    // 관찰자 알림이 렌더까지 반영된 뒤에 본다
+    await act(async () => {});
+    expect(screen.getByText(/오늘은 홈 구조부터 정하죠/)).toBeInTheDocument();
+    expect(
+      screen.queryByText(
+        "회의를 불러오지 못했어요. 잠시 후 다시 시도해 주세요.",
+      ),
+    ).toBeNull();
+  } finally {
+    get.mockImplementation((url: string) => fx.getResponse(url));
+  }
 });
 
 test("처리 설정 라우트도 셸 안에서 열리고 레일에 활성 표시가 남는다", async () => {
@@ -1114,6 +1174,31 @@ test("전사가 아직 없는 처리 중 회의에서는 플레이바를 그리�
   expect(screen.queryByRole("button", { name: "재생" })).toBeNull();
   // 재시도 대기가 아닌 정상 진행 중에는 진행률이 그대로 보여야 한다.
   expect(screen.getByText(/50%/)).toBeInTheDocument();
+});
+
+test("재처리에 실패해도 이전 전사가 남아 있으면 플레이바를 그린다", async () => {
+  fx.setDetailOverride("m1", {
+    ...fx.detailOf("m1"),
+    status: "failed",
+    error: { code: "stt_failed", stage: "stt", message: "boom" },
+  });
+  renderShell("/meetings/m1");
+  expect(
+    await screen.findByText(/오늘은 홈 구조부터 정하죠/),
+  ).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "재생" })).toBeInTheDocument();
+});
+
+test("전사 없이 실패한 회의는 길이를 알아도 플레이바를 그리지 않는다", async () => {
+  fx.setDetailOverride("m3", {
+    ...fx.detailOf("m3"),
+    status: "failed",
+    current_job_id: null,
+    error: { code: "stt_failed", stage: "stt", message: "boom" },
+  });
+  renderShell("/meetings/m3");
+  await screen.findByText(/처리에 실패했어요/);
+  expect(screen.queryByRole("button", { name: "재생" })).toBeNull();
 });
 
 test("처리 중 모델을 받고 있으면 배너가 그 사실을 말한다 (P4-C6)", async () => {
@@ -1235,6 +1320,43 @@ test("재시도 대기 중이면 배너가 회차와 남은 시간을 말한다"
 
   expect(await screen.findByText(/재시도 대기/)).toBeInTheDocument();
   expect(screen.getByText(/2\/5회차/)).toBeInTheDocument();
+});
+
+test("재시도 대기를 거쳐 같은 단계로 돌아오면 경과 시간을 처음부터 센다", async () => {
+  fx.setStatus({ stage: "diarize", progress: 35 });
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  try {
+    renderShell("/meetings/m3");
+    await screen.findByText(/화자 분리 · 35%/);
+    await vi.advanceTimersByTimeAsync(62_000);
+    expect(
+      await screen.findByText(/화자 분리 · 35% · 1분째/),
+    ).toBeInTheDocument();
+
+    fx.setStatus({
+      stage: "diarize",
+      progress: 35,
+      retry: {
+        failures: 1,
+        interruptions: 0,
+        max_attempts: 5,
+        next_attempt_at: new Date(Date.now() + 180_000).toISOString(),
+        error: null,
+      },
+    });
+    await vi.advanceTimersByTimeAsync(2_100);
+    expect(await screen.findByText(/재시도 대기/)).toBeInTheDocument();
+    // 대기가 1분을 넘겨도 그 시간이 돌아온 단계의 경과에 섞이지 않는다
+    await vi.advanceTimersByTimeAsync(62_000);
+    expect(screen.getByText(/재시도 대기/)).toBeInTheDocument();
+
+    fx.setStatus({ stage: "diarize", progress: 35, retry: null });
+    await vi.advanceTimersByTimeAsync(2_100);
+    expect(await screen.findByText(/화자 분리 · 35%/)).toBeInTheDocument();
+    expect(screen.queryByText(/분째/)).toBeNull();
+  } finally {
+    vi.useRealTimers();
+  }
 });
 
 test("재시도 대기 배너가 마지막 오류 코드를 함께 말한다", async () => {
@@ -1859,6 +1981,21 @@ test("Space는 재생을 토글하고 ←/→는 10초씩 옮긴다 — 입력�
     fireEvent.keyDown(find, { key: "ArrowRight" });
     expect(screen.getByRole("button", { name: "재생" })).toBeInTheDocument();
     expect(audio.currentTime).toBeCloseTo(0, 0);
+
+    // 모달이 열려 있으면 Space·화살표는 모달 몫이다.
+    const dialog = document.createElement("div");
+    dialog.setAttribute("role", "dialog");
+    dialog.setAttribute("data-state", "open");
+    document.body.appendChild(dialog);
+    try {
+      // 상태만이 아니라 이벤트도 모달 몫으로 남긴다(preventDefault 하지 않는다)
+      for (const key of [" ", "ArrowRight", "ArrowLeft"])
+        expect(fireEvent.keyDown(document.body, { key }), key).toBe(true);
+      expect(screen.getByRole("button", { name: "재생" })).toBeInTheDocument();
+      expect(audio.currentTime).toBeCloseTo(0, 0);
+    } finally {
+      dialog.remove();
+    }
   } finally {
     play.mockRestore();
     pause.mockRestore();

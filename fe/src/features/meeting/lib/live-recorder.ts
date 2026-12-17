@@ -834,11 +834,6 @@ export class LiveRecorder {
     this.setSealed(code);
   }
 
-  /**
-   * `status.sealed`를 바꾸는 **유일한** 자리. `sealedByServer`를 여기서만 파생시켜 둘이
-   * 어긋날 수 없게 한다 — 두 필드를 호출 지점마다 따로 세우면 언젠가 한쪽만 갱신된다.
-   * (초기값은 생성자의 리터럴 `sealed: null` / `sealedByServer: false`로 같은 관계다.)
-   */
   private setSealed(sealed: ServerSeal | null) {
     this.status = {
       ...this.status,

@@ -5,7 +5,7 @@ import { ApiError } from "@/shared/api/client";
 export const DEMO_READ_ONLY_CODE = "DEMO_READ_ONLY";
 
 const SAFE_METHODS = new Set(["get", "head", "options"]);
-// 검색은 읽기인데 본문이 커서 POST다 — 서버 가드(be DemoReadOnlyGuard)와 같은 예외.
+// 검색은 읽기인데 본문이 커서 POST다.
 const READ_POSTS = /^\/?search\/?$/;
 
 function isRead(config: InternalAxiosRequestConfig): boolean {

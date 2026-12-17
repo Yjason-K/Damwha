@@ -1,5 +1,13 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 
 import { apiClient } from "@/shared/api/client";
@@ -497,26 +505,98 @@ test("사용자가 최근에 스크롤했으면 따라가지 않다가 유예가
 
 test("공유 중인 회의를 지우면 확인 창이 링크도 중지된다고 말하고, 오프라인이면 만료일 안내 토스트", async () => {
   const ACTIVE = {
-    id: "shr_1", meeting_id: "m1", status: "active", url: "u", expires_at: "2026-10-15T06:00:00.000Z",
-    scope: {}, duration_days: 7, created_at: "x",
+    id: "shr_1",
+    meeting_id: "m1",
+    status: "active",
+    url: "u",
+    expires_at: "2026-10-15T06:00:00.000Z",
+    scope: {},
+    duration_days: 7,
+    created_at: "x",
   };
-  vi.mocked(apiClient.get).mockImplementation(async (url: string) =>
-    (url.endsWith("/share") ? { data: { share: ACTIVE } } : { data: [] }) as never,
+  vi.mocked(apiClient.get).mockImplementation(
+    async (url: string) =>
+      (url.endsWith("/share")
+        ? { data: { share: ACTIVE } }
+        : { data: [] }) as never,
   );
   vi.mocked(apiClient.delete).mockResolvedValueOnce({
-    data: { share_revoke: "pending", share_expires_at: "2026-10-15T06:00:00.000Z" },
+    data: {
+      share_revoke: "pending",
+      share_expires_at: "2026-10-15T06:00:00.000Z",
+    },
   } as never);
   try {
     renderPane();
     render(<Toaster />);
     openMore();
     fireEvent.click(screen.getByRole("menuitem", { name: "삭제" }));
-    expect(await screen.findByText(/이 회의의 공유 링크도 중지돼요\./)).toBeInTheDocument();
-    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "삭제" }));
     expect(
-      await screen.findByText(/인터넷에 연결되어 있지 않아요\. 공유 링크는 다음에 연결될 때 중지되고, 늦어도 .*15일.*에는 막혀요\./),
+      await screen.findByText(/이 회의의 공유 링크도 중지돼요\./),
+    ).toBeInTheDocument();
+    fireEvent.click(
+      within(screen.getByRole("dialog")).getByRole("button", { name: "삭제" }),
+    );
+    expect(
+      await screen.findByText(
+        /인터넷에 연결되어 있지 않아요\. 공유 링크는 다음에 연결될 때 중지되고, 늦어도 .*15일.*에는 막혀요\./,
+      ),
     ).toBeInTheDocument();
   } finally {
-    vi.mocked(apiClient.get).mockImplementation(async () => ({ data: [] }) as never);
+    vi.mocked(apiClient.get).mockImplementation(
+      async () => ({ data: [] }) as never,
+    );
+  }
+});
+
+function renderWithActive(activeId: string, meetingId = "mtg_1") {
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+  });
+  const ui = (id: string, mid: string) => (
+    <QueryClientProvider client={client}>
+      <TranscriptPane
+        meeting={meeting({ id: mid, utterances: LOTUS })}
+        activeId={id}
+        onJump={vi.fn()}
+        onDeleted={vi.fn()}
+      />
+    </QueryClientProvider>
+  );
+  const result = render(ui(activeId, meetingId));
+  return {
+    ...result,
+    jump: (id: string, mid = meetingId) => result.rerender(ui(id, mid)),
+  };
+}
+
+const block = (container: HTMLElement, uid: string) =>
+  container.querySelector<HTMLElement>(`[data-uid="${uid}"]`)!;
+
+test("같은 회의 안에서 점프하면 대상 발화로 포커스를 옮긴다", async () => {
+  const { container, jump } = renderWithActive("u1");
+  jump("u2");
+  await waitFor(() =>
+    expect(document.activeElement).toBe(block(container, "u2")),
+  );
+});
+
+test("첫 렌더와 회의 전환에서는 포커스를 옮기지 않는다", () => {
+  vi.useFakeTimers();
+  const sentinel = document.createElement("button");
+  document.body.appendChild(sentinel);
+  try {
+    sentinel.focus();
+    const { container, jump } = renderWithActive("u1");
+    expect(block(container, "u1")).not.toBeNull();
+    act(() => vi.runAllTimers()); // 예약된 포커스가 있으면 지금 다 돈다
+    expect(document.activeElement).toBe(sentinel);
+    jump("u2", "mtg_2");
+    expect(block(container, "u2")).not.toBeNull();
+    act(() => vi.runAllTimers()); // 예약된 포커스가 있으면 지금 다 돈다
+    expect(document.activeElement).toBe(sentinel);
+  } finally {
+    vi.useRealTimers();
+    sentinel.remove();
   }
 });

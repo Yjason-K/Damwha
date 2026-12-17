@@ -12,13 +12,9 @@ import type {
 } from "../api/types";
 
 /**
- * 프리셋 카드 표시용 메타 — 값의 진실원은 BE(`be/src/settings/presets.ts`,
- * PRESET_REVISION 2026-08-12.3). 여기 값은 카드 요약 표시 전용이며, 저장 시엔
- * 프리셋 이름만 보내고 서버가 resolve한다. BE 프리셋 변경 시 함께 갱신할 것.
- *
- * `desc`의 램 구간은 서버의 추천 규칙(`be/src/system/capabilities.ts` — 16GB 미만 light,
- * 48GB 미만 standard, 그 이상 quality)과 같게 둔다. 예전 문구("64GB+")는 추천 규칙과 달라
- * 48GB Mac에 "고품질 · 권장"과 "64GB+ 램에 알맞아요"가 함께 떴다.
+ * 프리셋 카드 표시용 메타. 카드 요약 표시 전용이며, 저장 시엔 프리셋 이름만 보내고
+ * 서버가 resolve한다. 예전 `desc` 문구("64GB+")는 서버 추천 규칙과 달라 48GB Mac에
+ * "고품질 · 권장"과 "64GB+ 램에 알맞아요"가 함께 떴다.
  */
 export const PRESET_META: Record<
   PresetName,
@@ -141,7 +137,7 @@ export function sttLanguageOptions(
 
 /** 디바이스 요약 문자열 — 카드/고급 요약에 사용. */
 /**
- * 프리셋 카드의 장치 안내 — GPU가 아닌 단계만 적는다. 세 프리셋 모두 화자 분리는 GPU라, 매 카드에
+ * 프리셋 카드의 장치 안내 — GPU가 아닌 단계만 적는다. 매 카드에
  * "화자 분리 GPU · 전사 GPU"를 되풀이하면 다른 점(가볍게의 CPU 전사)이 묻히고 카드만 줄바꿈된다.
  */
 export function cpuStagesNote(devices: {

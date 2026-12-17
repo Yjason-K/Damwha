@@ -479,7 +479,6 @@ function LensState({
           <p className="text-sm text-[color:var(--text-muted)]">
             할 일과 결정을 찾고 있어요
           </p>
-          {/* extracting만 true면(응답 전) 아직 잡이 없어 취소가 409다 — 서버 상태에서만 */}
           {(status === "queued" || status === "running") && (
             <button
               type="button"

@@ -79,7 +79,6 @@ export function liveSessionVersion(): number {
 /** 세션의 종결 결과 — 회의 하나가 어떻게 끝났는가. 서버 ACK의 증거는 `stopOutcome`뿐이다. */
 export type RecordingEnd = "acked" | "discarded" | "sealed" | "failed";
 
-/** desktop/src/app/meeting-detection.ts의 `RecordingSnapshot`과 필드가 같아야 한다. */
 export interface RecordingSnapshot {
   phase: "idle" | "starting" | "recording" | "stopping" | "ended";
   meetingId: string | null;
@@ -268,9 +267,8 @@ export async function prepareLiveRecorder(
     systemAudioSilentToasted: false,
     micSwitchesToasted: 0,
   };
-  // 이 onStatus 슬롯은 여기서 딱 한 번만 세우고 절대 덮어쓰지 않는다 — 실패를 토스트로
-  // 알리는 유일한 통로이고, 레코더는 회의 상세 화면보다 오래 산다(다른 페이지로
-  // 이동해도 녹음은 계속된다). 배너가 필요로 하는 실시간 상태는 pageListener로 따로
+  // 이 슬롯은 실패를 토스트로 알리는 유일한 통로이고, 레코더는 회의 상세 화면보다 오래 산다(다른
+  // 페이지로 이동해도 녹음은 계속된다). 배너가 필요로 하는 실시간 상태는 pageListener로 따로
   // 전달한다 — subscribeLiveStatus만 그 필드를 건드린다.
   recorder.onStatus = (status) => {
     if (status.failed && !entry.toasted) {

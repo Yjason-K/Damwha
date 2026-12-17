@@ -206,8 +206,6 @@ export function useAutosaveNote(meetingId: string | undefined) {
       clearTimeout(timer.current);
       timer.current = null;
     }
-    // 저장 실패 후 사용자가 다시 입력했다면 pending(더 최신)을 우선한다.
-    // 그대로 lastSent만 재전송하면 실패 이후 편집분이 사라진다.
     const value = pending.current ?? lastSent.current;
     const targetMeetingId = pendingMeetingId.current ?? meetingId;
     pending.current = null;

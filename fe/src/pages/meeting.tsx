@@ -127,8 +127,7 @@ function ProcessingBanner({
   // 다운로드 문구가 이긴다. 그쪽은 stageLabel과 **독립된 span**이라(아래 downloading 분기),
   // 여기서 막지 않으면 "재시도 대기"와 "모델을 받는 중"이 같이 뜬다.
   const showRetry = downloading.length === 0 && retryMs !== null && retryMs > 0;
-  // 훅은 아래 failed 분기보다 앞에 있어야 한다. 재시도 대기는 따로 센다 — 같은 stage로 돌아와도
-  // 대기 시간이 그 단계의 경과에 섞이지 않게.
+  // 훅은 아래 failed 분기보다 앞에 있어야 한다.
   const stageElapsedMs = useStageElapsed(
     status === undefined
       ? "loading"
@@ -366,7 +365,6 @@ function MeetingView({ meetingId, speed, onSpeed }: MeetingViewProps) {
     refetch: refetchMeeting,
   } = useMeeting(meetingId);
 
-  // 상세를 받은 회의만 최근 본 회의에 올린다 — 없는 id로 들어온 404는 남기지 않는다.
   const loadedId = meeting?.id;
   React.useEffect(() => {
     if (loadedId) recentMeetings.visit(loadedId);
@@ -623,8 +621,7 @@ function MeetingView({ meetingId, speed, onSpeed }: MeetingViewProps) {
 
   // 재생 단축키: Space 재생/정지, ←/→ 10초 이동. 플레이바가 떠 있을 때만 받는다.
   // 입력란·버튼 같은 조작 요소에 포커스가 있으면 양보한다 — 버튼 위 Space는
-  // 그 버튼을 누르므로 여기서 또 토글하면 두 번 뒤집힌다. 모달이 열려 있어도
-  // 가로채지 않는다(N·⌘F와 같은 규칙).
+  // 그 버튼을 누르므로 여기서 또 토글하면 두 번 뒤집힌다.
   const playerReady = Boolean(
     meeting && meeting.tracks.length > 0 && totalSeconds > 0,
   );
@@ -665,8 +662,6 @@ function MeetingView({ meetingId, speed, onSpeed }: MeetingViewProps) {
   };
 
   const renderCenter = () => {
-    // 렌더 가능한 상세가 있으면 최우선으로 그린다 — 배경 재조회 실패가 렌더 가능한
-    // 전사를 에러 화면으로 덮지 않도록. 그 다음이 에러, 마지막이 로딩.
     if (!meeting) {
       if (meetingError) {
         return (
@@ -796,10 +791,7 @@ function MeetingView({ meetingId, speed, onSpeed }: MeetingViewProps) {
         <div className="flex min-h-0 flex-1">{renderCenter()}</div>
       </div>
 
-      {/* 타임라인에 그릴 화자 레인이 없으면(업로드/처리 중, 전사 없는 실패)
-          플레이바를 숨긴다 — 점프할 대상이 없는 빈 눈금자만 남기 때문이다.
-          status가 아니라 tracks로 판정해야 재처리 실패로 status는 failed지만
-          이전 전사가 남아 있는 회의에서 재생이 사라지지 않는다. */}
+      {/* 화자 레인이 없으면 점프할 대상이 없는 빈 눈금자만 남는다. */}
       {meeting && meeting.tracks.length > 0 && totalSeconds > 0 ? (
         <PlayerBar
           className="col-span-2"

@@ -10,9 +10,8 @@ import { SpeakerTrack } from "@/shared/ui/speaker-track";
  * each SpeakerTrack its own `playhead` (which renders a broken-up pin per
  * attendee).
  *
- * `collapsed`면 레인을 한 줄로 합친다 — 구간 색은 화자 색 그대로라 누가
- * 말했는지는 남고, 높이는 화자 수와 무관해진다. 레인마다 한 줄이면 5명에
- * 이미 전사 영역을 눈에 띄게 잠식했다(UX 리뷰 2026-09-28).
+ * `collapsed`면 레인을 한 줄로 합쳐 높이가 화자 수와 무관해진다. 레인마다
+ * 한 줄이면 5명에 이미 전사 영역을 눈에 띄게 잠식했다(UX 리뷰 2026-09-28).
  */
 
 type TimelineSegment = { start: number; end: number; soft?: boolean };
@@ -58,8 +57,7 @@ function SpeakerTimeline({
   style,
   ...rest
 }: SpeakerTimelineProps) {
-  // 드래그 미리보기 fraction — null이면 드래그 중 아님. 0도 유효값이므로
-  // 판별은 ??/== null로만 한다.
+  // 드래그 미리보기 fraction — null이면 드래그 중 아님.
   const [drag, setDrag] = React.useState<number | null>(null);
   const hasDuration = tracks.some((t) => t.duration != null);
   const cols = hasDuration ? `${labelWidth}px 1fr 44px` : `${labelWidth}px 1fr`;

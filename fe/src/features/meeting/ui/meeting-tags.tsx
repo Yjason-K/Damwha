@@ -11,7 +11,7 @@ import { useSetMeetingTags, useTags } from "../api/tags";
 import type { MeetingTag } from "../model/types";
 import { Icon } from "./icons";
 
-// 서버(TagsService)와 같은 상한 — 넘기면 400이므로 화면에서 먼저 막는다.
+// 넘기면 서버가 400을 내므로 화면에서 먼저 막는다.
 const MAX_TAGS = 20;
 const MAX_NAME_LENGTH = 30;
 const MAX_SUGGESTIONS = 8;

@@ -1,8 +1,7 @@
 import type { ModelRole, SttBackend } from "@damwha/contracts";
 
 /**
- * `GET /models` 와이어 타입 — be `src/models/models-view.ts`의 `ModelsView`와 같은 모양
- * (모델 다운로드 관리 스펙 §5.1).
+ * `GET /models` 와이어 타입 (모델 다운로드 관리 스펙 §5.1).
  */
 export type InUse = "stt" | "summary" | "lens" | "fixed";
 export type Installed = "yes" | "no" | "partial" | "unknown";
