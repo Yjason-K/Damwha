@@ -70,11 +70,10 @@ export async function flushPendingNotes(): Promise<void> {
  * 시점의(새 회의) meetingId를 closure로 물고 있어 이전 회의의 텍스트가
  * 엉뚱한 회의로 저장돼 버린다.
  *
- * 캐시 갱신은 onSuccess가 아니라 onMutate에서 낙관적으로 한다. onSuccess로
- * 하면 두 저장이 겹칠 때 나중에 응답이 온 쪽이 무조건 이기는데, 그게 항상
- * "더 최신 입력"이라는 보장이 없다(느린 네트워크에서 이전 요청이 나중에
- * 끝날 수 있다). onMutate는 mutate() 호출 순서대로 실행되므로, 가장 최근에
- * 제출한 텍스트가 항상 마지막으로 캐시를 덮어써 순서가 뒤집히지 않는다.
+ * 캐시 갱신은 onSuccess가 아니라 onMutate에서 낙관적으로 한다. 같은 회의의 저장은
+ * 큐로 차례대로 나가지만, 앞 요청의 응답으로 캐시를 갱신하면 그 뒤에 이미 제출돼
+ * 대기 중인 더 최신 초안을 덮는다. onMutate는 mutate() 호출 순서대로 실행되므로
+ * 가장 최근에 제출한 텍스트가 늘 마지막으로 캐시에 남는다.
  * 응답 본문 자체도 캐시에 되받아쓰지 않는다 — 타이핑 중 서버 응답이 본문을
  * 덮으면 커서가 튄다.
  */
@@ -168,7 +167,8 @@ export function useAutosaveNote(meetingId: string | undefined) {
     const value = pending.current;
     const targetMeetingId = pendingMeetingId.current;
     pending.current = null;
-    if (value === null || targetMeetingId === undefined) return Promise.resolve();
+    if (value === null || targetMeetingId === undefined)
+      return Promise.resolve();
     lastSent.current = value;
     return mutateAsync({ meetingId: targetMeetingId, bodyMd: value }).then(
       () => undefined,

@@ -75,6 +75,7 @@ export async function startLiveRecording(args: {
           args.signal,
         );
       } catch (error) {
+        // 기다리기를 그만둬도 서버는 회의를 만들 수 있다. 늦게 만들어진 주인 없는 녹음이 다음 시작을 막지 않게 정리한다.
         void creating.then(
           (late) => discardMeeting(capture, late.id),
           () => undefined,

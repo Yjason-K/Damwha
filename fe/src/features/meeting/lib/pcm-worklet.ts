@@ -3,7 +3,7 @@
  * 오디오 스레드에서 도는 프로세서. 여기서 하는 일을 최소로 유지한다 — 이 콜백이 늦으면 오디오가 끊긴다. 청크 묶기와
  * 업로드는 메인 스레드가 한다.
  *
- * `?worker&url`로 로드되지만(설계 §8) worker 빌드가 import를 번들하므로, 상수·타입은
+ * `?worker&url`로 로드되지만(docs/superpowers/specs/2026-09-07-live-recording-capture-hardening-design.md §8) worker 빌드가 import를 번들하므로, 상수·타입은
  * pcm-convert.ts / pcm-worklet-protocol.ts를 그대로 import해 복제하지 않는다.
  */
 import { FrameAccumulator } from "./pcm-convert";
@@ -63,7 +63,7 @@ class PcmProcessor extends AudioWorkletProcessor {
   process(inputs: Float32Array[][]): boolean {
     const input = inputs[0];
     if (!input || input.length === 0) return true;
-    // 무음이라도 유효한 입력이다 — begin 전에도 ready는 보낸다 (설계 §6).
+    // 무음이라도 유효한 입력이다 — begin 전에도 ready는 보낸다 (capture-hardening 설계 §6의 3번).
     if (!this.readySent) {
       this.readySent = true;
       this.port.postMessage({ type: "ready" } satisfies WorkletEvent);

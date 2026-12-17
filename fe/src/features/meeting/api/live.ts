@@ -1,3 +1,6 @@
+// "live-recording 설계"는 docs/superpowers/specs/2026-09-05-live-recording-design.md,
+// "browser-capture 설계"는 docs/superpowers/specs/2026-09-05-live-recording-browser-capture-design.md,
+// "capture-hardening 설계"는 docs/superpowers/specs/2026-09-07-live-recording-capture-hardening-design.md.
 import {
   useMutation,
   useQuery,
@@ -32,7 +35,7 @@ import type {
 } from "./types";
 
 /**
- * 라이브 세션 데이터 레이어 (설계 §7.1). 상세 캐시(["meeting", id])와 분리한 이유는
+ * 라이브 세션 데이터 레이어 (live-recording 설계 §7.1). 상세 캐시(["meeting", id])와 분리한 이유는
  * 메모와 같다 — 1초마다 상세를 갈아 끼우면 그 캐시를 구독하는 화면 전체가 리렌더된다.
  */
 
@@ -131,7 +134,7 @@ export function useStartLive() {
 const LIVE_BINARY_HEADERS = { "Content-Type": "application/octet-stream" };
 
 /**
- * 한 요청의 상한 (설계 §7). 응답 없는 소켓 하나가 in-flight 슬롯을 영원히 물고 있으면
+ * 한 요청의 상한 (capture-hardening 설계 §7). 응답 없는 소켓 하나가 in-flight 슬롯을 영원히 물고 있으면
  * 큐는 60초 상한까지 부풀고, 정상 stop의 drain은 끝날 수가 없다 — 각 시도를 잘라 내야
  * 재전송 루프가 돈다. axios는 signal이 abort되면 요청을 취소하고 reject하므로,
  * 레코더 입장에선 여느 네트워크 실패와 같은 모양(같은 청크 재전송)이 된다.
@@ -195,7 +198,7 @@ export async function postLiveChunk(
 
 /**
  * stop도 서버의 확정 경계로 판정된다: ACK 유실로 서버 경계가 우리보다 앞서 있으면
- * 409 missing_chunk가 그 경계를 싣고 오고, 레코더는 거기서 빈 stop을 재시도한다 (설계 §7).
+ * 409 missing_chunk가 그 경계를 싣고 오고, 레코더는 거기서 빈 stop을 재시도한다 (capture-hardening 설계 §7).
  * 옛 구현처럼 409를 그냥 던지면 그 경계가 사라져 세션이 영영 봉인되지 못한다.
  *
  * outcome을 onStopped로 따로 넘기는 것은 LiveRecorder가 그 값을 보지 않아서다 —
@@ -232,7 +235,7 @@ export async function postLiveStop(
 
 /**
  * 녹음 종료. 실제 POST는 이 훅이 만들지 않는다 — 종료는 브라우저 레코더가 워크릿을
- * 멈추고 버퍼를 비운 뒤 꼬리를 실어 보내야 하므로(설계 §5.4), 호출자가 그 절차
+ * 멈추고 버퍼를 비운 뒤 꼬리를 실어 보내야 하므로(browser-capture 설계 §5.4), 호출자가 그 절차
  * 전체(보통 LiveRecorder.stop())를 stop으로 넘긴다.
  */
 export function useStopLive() {

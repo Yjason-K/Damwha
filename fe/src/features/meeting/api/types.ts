@@ -344,7 +344,7 @@ export type WireApiError = {
   error?: string;
 };
 
-/** GET /meetings/:id/live 의 라이브 발화 1행. 화자는 전부 추정이다(설계 §2.8). */
+/** GET /meetings/:id/live 의 라이브 발화 1행. 화자는 전부 추정이다(docs/superpowers/specs/2026-09-05-live-recording-design.md §2.8). */
 export type WireLiveUtterance = {
   id: string;
   seq: number;

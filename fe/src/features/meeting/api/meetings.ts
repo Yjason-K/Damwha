@@ -238,6 +238,7 @@ export function useReprocessMeeting() {
       queryClient.invalidateQueries({ queryKey: ["meeting", vars.id] });
       queryClient.invalidateQueries({ queryKey: ["meetings"] });
       queryClient.invalidateQueries({ queryKey: ["meeting-status", vars.id] });
+      // 재처리로 처리 버전이 바뀌면 이전 버전의 렌즈가 패널에 남아서는 안 된다.
       queryClient.invalidateQueries({
         queryKey: ["meeting-lenses", vars.id],
       });
