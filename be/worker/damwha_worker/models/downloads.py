@@ -27,14 +27,14 @@
 **R-9b.** `downloading`은 **바이트가 실제로 오가기 시작할 때만** 쓴다. 캐시 적중은 바를
 만들지 않거나(hf_hub_download) 만들어도 갱신이 없으므로(snapshot_download) 행을 남기지 않는다 —
 P4-C9의 "두 번째 실행에 새 downloading 0건". 바가 파일 수에도 쓰이므로(`thread_map`, unit `it`)
-`unit == "B"`일 때만 바이트로 센다. 진행 쓰기는 초당 1회 이하, 첫 바이트와 끝(ready/failed)은
-즉시 쓴다.
+`unit == "B"`일 때만 바이트로 센다.
 
 **연결.** 훅은 프로세스마다 연결 하나를 **처음 쓸 때** 연다(`_HookConnection`). 캐시가 찬
 프로세스는 끝까지 열지 않는다. 주소는 env `DATABASE_URL`(앱이 주입, `llm_entry`는 `--once`
 자식에게서 물려받음), 없으면 `Settings`(웹 흐름의 `.env`)다. 여는 데 실패하면 30초 동안 다시
 시도하지 않는다. **어떤 DB 오류도 다운로드를 깨지 않는다** — 로그만 남기고 계속한다.
-`DAMWHA_SHARED_STATE=off`면 연결 자체를 열지 않는다 (#228).
+`DAMWHA_SHARED_STATE=off`면 연결 자체를 열지 않아야 하지만, 지금은 쓰기만 막고 읽기
+(`_last_attempt_was_abandoned`)는 연결을 연다 (#228).
 
 **key와 writer.** key는 호출의 `repo_id`(스펙 §6.9 "실제로 건드린 모델만"). writer는 설치 때 받은
 값 — worker 쪽 프로세스는 WORKER_ID, embed는 `"embed"`(R-9a). supervisor는 모델을 받지 않으므로
@@ -94,7 +94,7 @@ HF_LIMIT_ENV_KEYS = (
 )
 
 # 캐시 미스의 이름들. hub는 `local_files_only=True`에 캐시가 없으면 `LocalEntryNotFoundError`를
-# 던지고(`file_download.py:1795-1799`), `HF_HUB_OFFLINE`이 켜져 있으면 `OfflineModeIsEnabled`가
+# 던지고(`file_download.py`), `HF_HUB_OFFLINE`이 켜져 있으면 `OfflineModeIsEnabled`가
 # 사슬에 남는다. **이 둘만** 온라인 폴백의 조건이다 — 다른 실패를 삼켜 네트워크 재시도로 감추면
 # 깨진 캐시나 잘못된 설정이 매번 다운로드로 둔갑한다.
 _CACHE_MISS_NAMES = ("LocalEntryNotFoundError", "OfflineModeIsEnabled")
@@ -111,8 +111,6 @@ def _is_benign(exc: BaseException) -> bool:
 
 
 class _Report:
-    """한 다운로드 호출의 진행. DB 오류는 여기서 삼킨다."""
-
     def __init__(self, conn, key: str, writer: str) -> None:
         self._conn = conn
         self.key = key
@@ -128,7 +126,7 @@ class _Report:
         # 무진행 감시의 유일한 판정 근거. 호출이 시작된 순간부터 센다 — 바이트가 **한 번도**
         # 오지 않는 멈춤(메타데이터 단계의 먹통 네트워크)도 같은 규칙으로 잡히게.
         self.last_progress = _clock()
-        self.benign_if = None  # 호출별 추가 판정 (감싼 함수가 채운다)
+        self.benign_if = None
 
     @property
     def transferred(self) -> bool:
@@ -156,7 +154,6 @@ class _Report:
             self.last_progress = _clock()
 
     def progress(self, n: int, total: int | None = None) -> None:
-        """바이트 `n`이 더 왔다(음수면 되감기). 첫 바이트는 즉시, 이후는 초당 1회 이하로 쓴다."""
         with self._lock:
             if self._abandoned:
                 return
@@ -175,12 +172,13 @@ class _Report:
             self._write({"state": "downloading"})
 
     def finish(self) -> None:
-        """바이트가 오간 호출만 `ready`를 쓴다 (R-9b, R-9c-e).
+        """바이트가 오간 호출만 `ready`를 쓴다 (R-9b).
 
         캐시 적중은 아무것도 안 쓴다. 이 프로세스가 앞서 같은 key를 `failed`로 적었더라도
         마찬가지다 — 0바이트 적중은 "그 모델이 이제 멀쩡하다"의 증거가 아니라 "이 파일 하나가
         캐시에 있다"일 뿐이고, 그것으로 `ready`를 쓰면 곧 실패할 job과 화면이 어긋난다.
-        남은 `failed`는 그 key를 **실제로 다시 받는** 다음 다운로드가 덮는다.
+        남은 `failed`는 그 key를 **실제로 다시 받는** 다음 다운로드나, 모델 하나를 통째로 적재한
+        자리(`_mark_ready`·`mark_ready`, inventory의 번들 확인)가 덮는다.
         """
         with self._lock:
             if not self.transferred:
@@ -250,11 +248,12 @@ class _Report:
 def report_download(conn, key: str, writer: str):
     """`key` 다운로드 하나를 `model_readiness`에 싣는다. 보고자를 내준다(`.progress(n, total)`).
 
-    - 정상 종료: 바이트가 오갔으면 `ready`. 캐시 적중이면 아무것도 안 쓴다(R-9b·R-9c-e).
+    - 정상 종료: 바이트가 오갔으면 `ready`. 캐시 적중이면 아무것도 안 쓴다(R-9b).
     - 예외: `failed` + `error`(`<code>: <message>`) + `error_kind`(`errors.classify_download`)를
       쓰고 **다시 던진다.** 허브에 없는 파일을 물은 404는 실패로 적지 않는다.
-    - `KeyboardInterrupt`·`SystemExit`는 적지 않는다 — 죽는 중인 프로세스이고, 읽는 쪽이
-      5분 넘게 멈춘 `downloading`을 "중단됨"으로 본다.
+    - `KeyboardInterrupt`·`SystemExit`는 적지 않는다 — 죽는 중인 프로세스이고, 120초 넘게 멈춘
+      `downloading`은 desktop(`STALL_MS`)이 "중단됨"으로, be(`MODEL_STALL_MS`)가 받는 중이 아닌
+      것으로 본다.
     """
     report = _Report(conn, key, writer)
     try:
@@ -330,8 +329,9 @@ class _State:
         self.client_factory = None
         self.env_before: dict[str, str | None] | None = None
         self.hub_timeouts_before: tuple[int, int] | None = None
-        # 0이면 감시가 꺼진다 — `apply_hf_limits`가 아직 안 돌았다는 뜻이고, 그때는 상한도
-        # 안 섰으므로 감시만 혼자 도는 것이 오히려 이상하다.
+        # 0이면 감시가 꺼진다. `apply_hf_limits`가 아직 안 돌았으면 0이다 — 그때는 상한도
+        # 안 섰으므로 감시만 혼자 도는 것이 오히려 이상하다. 설정 `hf_stall_seconds`가 0이어도
+        # 꺼진다.
         self.stall_seconds = 0.0
 
 
@@ -344,8 +344,6 @@ _CACHE_FIRST = threading.local()
 
 
 class _Attempt:
-    """한 번의 캐시 우선 시도. 훅이 여기에 캐시 미스를 적어 둔다."""
-
     __slots__ = ("misses",)
 
     def __init__(self) -> None:
@@ -357,7 +355,6 @@ def _current_attempt() -> _Attempt | None:
 
 
 def cache_first_active() -> bool:
-    """지금 이 스레드가 캐시 우선 시도 안에 있는가. 로더가 자기 인자로 못 넘길 때의 판정용."""
     return _current_attempt() is not None
 
 
@@ -426,7 +423,8 @@ def _last_attempt_was_abandoned(key: str) -> bool:
     (§6.6-b가 막는 바로 그것).
 
     못 읽으면 False다 — 못 읽는 것이 캐시 우선을 포기하는 사유가 되면 안 된다. 훅이 없는
-    프로세스(테스트·스크립트)와 `DAMWHA_SHARED_STATE=off`도 같은 길로 떨어진다.
+    프로세스(테스트·스크립트)도 같은 길로 떨어진다. `DAMWHA_SHARED_STATE=off`는 그래야 하지만
+    지금은 writer가 설치돼 있어 그대로 읽는다 (#228).
     """
     if _STATE.writer is None:
         return False
@@ -439,6 +437,7 @@ def _last_attempt_was_abandoned(key: str) -> bool:
         return False
     if not isinstance(entry, dict) or entry.get("state") != "failed":
         return False
+    # 이 접두사는 감시 중단이 아닌 다운로드 실패(`errors.download_error`)에도 붙는다 (#230).
     return str(entry.get("error") or "").startswith(f"{errors.MODEL_DOWNLOAD_FAILED}:")
 
 
@@ -450,13 +449,15 @@ def load_cache_first(key: str, load):
     mlx)는 무시해도 된다: 이 컨텍스트 동안 훅이 **모든 hub 호출에** `local_files_only=True`를 끼워
     넣는다.
 
-    온라인으로 내려가는 조건은 **캐시 미스 하나뿐이다**(`is_cache_miss`). 그 밖의 예외는 그대로
+    온라인으로 내려가는 조건은 **캐시 미스 하나뿐이다**(`is_cache_miss`, 또는 안쪽 hub 호출이
+    적어 둔 `attempt.misses`). 그 밖의 예외는 그대로
     올려 보낸다 — 삼켜서 네트워크 재시도로 감추면 오프라인에서 1.1초에 끝날 일이 매번 다운로드가
     되고, 진짜 원인(깨진 캐시·잘못된 리비전)이 영영 안 보인다.
 
     캐시로 적재에 성공하면 그 key를 `ready`로 적는다 (R-9d, `_mark_ready`).
 
-    **예외 하나: 직전 시도가 감시에 버려진 다운로드면 캐시를 아예 안 물어본다.** 무진행으로
+    **예외 하나: 직전 시도가 감시에 버려진 다운로드면 캐시를 아예 안 물어본다.** 판정은 오류
+    접두사라 감시 중단이 아닌 다운로드 실패에도 걸린다 (#230). 무진행으로
     끊긴 다운로드는 hub 캐시에 `refs/main`과 snapshot 디렉터리를 남기고 가중치만
     `.incomplete`로 남기는데, `local_files_only=True`는 파일 목록을 검사하지 않아 **성공한다**.
     그 뒤 로더가 없는 가중치를 읽다 터지고, 그 예외는 캐시 미스가 아니므로 위 규칙대로 그대로
@@ -485,16 +486,17 @@ def load_cache_first(key: str, load):
 def _mark_ready(key: str) -> None:
     """캐시만으로 적재에 성공한 모델을 `ready`로 적는다 (R-9d).
 
-    Task 9의 훅은 **바이트가 실제로 오간** 다운로드에만 `ready`를 쓴다(R-9b) — 파일 하나의 캐시
-    적중은 "그 모델이 멀쩡하다"의 증거가 아니기 때문이다. 그 결과 옛 `failed` 항목이 이제는 캐시로
-    잘 뜨는 모델에 그대로 붙어 있고, 화면(Task 11)이 거짓 실패를 보인다. **모델 하나가 통째로
-    적재된 이 자리**는 그 증거가 되는 유일한 지점이라 여기서만 적는다.
+    훅은 **바이트가 실제로 오간** 다운로드에만 `ready`를 쓴다(R-9b) — 파일 하나의 캐시 적중은
+    "그 모델이 멀쩡하다"의 증거가 아니기 때문이다. 그 결과 옛 `failed` 항목이 이제는 캐시로 잘
+    뜨는 모델에 그대로 붙어 있고, 화면이 거짓 실패를 보인다. **모델 하나가 통째로 적재된 자리**가
+    그 증거라 거기서 적는다 — 캐시 우선 적재(여기)와 앱 번들(`mark_ready`). inventory의 번들
+    확인은 같은 쓰기를 직접 한다.
 
     바이트 수는 0이다 — 이번 적재가 옮긴 바이트가 정말로 없다 (§6.9는 모르는 구간을 0으로 둔다).
     """
     writer = _STATE.writer
     if writer is None:
-        return  # 훅이 없는 프로세스(테스트·스크립트)는 보고할 곳도 없다
+        return
     try:
         core.merge_model_readiness(_STATE.conn, key, {"state": "ready"}, writer)
     except Exception:  # noqa: BLE001 — 보고 실패가 적재를 깨지 않는다
@@ -561,8 +563,10 @@ def _run_watched(original, args, kwargs, report, key: str):
     막힌 호출 자체는 끊을 수 없다 — xet은 GIL을 놓은 채 Rust 안에서 멈추므로 파이썬 예외도
     시그널도 닿지 않는다(2026-09-18 실측: 끊긴 xet 전송이 600초를 예외 없이 멈춰 있었다).
     그래서 **호출자를 풀어 주고 스레드는 버린다.** 버려진 스레드는 daemon이라 인터프리터 종료를
-    막지 않고, 세 소비자 모두 이 예외 직후에 프로세스가 끝난다(`--once` 자식은 job을 큐로
-    돌려보내고, embed·llm_entry는 적재 실패로 죽어 감독자가 다시 띄운다).
+    막지 않는다. `--once` 자식은 job을 TRANSIENT로 끝내고(재시도는 handler 정책과 남은
+    횟수가 정한다) `_hard_exit`로 끝나고, embed는 기동 때
+    적재가 실패해 죽어 감독자가 다시 띄운다. llm_entry는 모델을 `mlx_lm.server`의 요청 스레드에서
+    지연 적재하므로 이 예외가 프로세스를 끝내지 않는다.
 
     **이미 끝난 다운로드를 죽이지 않는다.** `wait()`가 False를 돌려준 뒤 판정까지의 사이에 스레드가
     끝날 수 있으므로 `done.is_set()`을 함께 본다 — 그것 없이는 성공한 `box["value"]`를 버리고
@@ -610,11 +614,11 @@ def _run_watched(original, args, kwargs, report, key: str):
 
 # 여유 계수. 받는 동안 두 벌이 겹치지는 않는다 — 1.20.1은 같은 `blobs/` 안의 임시 파일에 받아
 # rename한다(`_download_to_tmp_and_move`). 계수는 크기를 모르는 sibling과 같은 볼륨의 다른
-# 쓰기에 대한 완충이다.
+# 쓰기에 대한 완충이다 (#230).
 _DISK_MARGIN = 1.2
 
 # `snapshot_download`가 안쪽 파일마다 `hf_hub_download`에 넘기는 진행 클래스 (1.20.1
-# `_snapshot_download.py:403`). 호출마다 새로 만드는 지역 클래스라 객체로는 못 비교하고
+# `_snapshot_download.snapshot_download`). 호출마다 새로 만드는 지역 클래스라 객체로는 못 비교하고
 # 이름으로 본다.
 _SNAPSHOT_INNER_TQDM = (
     "huggingface_hub._snapshot_download",
@@ -623,7 +627,7 @@ _SNAPSHOT_INNER_TQDM = (
 
 
 def _is_snapshot_inner(kwargs: dict) -> bool:
-    """`snapshot_download`가 안쪽 파일마다 부른 `hf_hub_download`인가 (최종 리뷰 I1-c).
+    """`snapshot_download`가 안쪽 파일마다 부른 `hf_hub_download`인가.
 
     바깥 호출이 받을 전체를 이미 한 번 쟀다. 안쪽에서 다시 재면 파일마다 메타데이터 요청이 더
     나가고, 채우는 중인 여유를 요구량과 다시 비교해 경계 여유에서 **다운로드 중간에** 막는다.
@@ -641,7 +645,7 @@ def _is_snapshot_inner(kwargs: dict) -> bool:
 def _needed_bytes(repo_id: str, args: tuple, kwargs: dict) -> int | None:
     """이 호출이 **새로 받을** 바이트 × 여유 계수. 못 얻으면 None — 추정으로 막지 않는다.
 
-    세 가지로 좁힌다 (최종 리뷰 I1). 저장소 전체를 세던 옛 계산은 bge-m3에 "필요한 용량
+    세 가지로 좁힌다. 저장소 전체를 세던 옛 계산은 bge-m3에 "필요한 용량
     5.5 GB"를 냈다 — embed가 실제로 받는 스냅샷은 11개 파일 2,293,250,249 B(2.3 GB, `du`로는
     2.1 GiB)다.
 
@@ -723,11 +727,9 @@ def _wrap(original):
                     attempt.misses += 1
                 raise
 
-        # (attempt 블록 뒤, `writer = _STATE.writer` 앞)
-        #
-        # **여기가 맞는 자리다**: 아래 우회 분기(tqdm_class·writer None·repo_id 비문자열)가
-        # _run_watched를 건너뛰므로 거기 두면 다운로드의 일부만 덮는다. 진행 보고와 달리
-        # 디스크는 모든 경로가 똑같이 쓴다.
+        # **여기가 맞는 자리다**: 아래 우회 분기(tqdm_class·writer None)가 _run_watched를
+        # 건너뛰므로 거기 두면 다운로드의 일부만 덮는다. 진행 보고와 달리 디스크는 모든 경로가
+        # 똑같이 쓴다. repo_id가 문자열이 아니면 둘 다 건너뛴다.
         #
         # local_files_only·dry_run은 받지 않으므로 건너뛴다. snapshot의 안쪽 파일은 바깥 호출이
         # 이미 쟀다(`_is_snapshot_inner`).
@@ -792,11 +794,11 @@ def apply_hf_limits(limits=None) -> None:
 
     네 층에 각각 준다.
     - `HF_HUB_ETAG_TIMEOUT` — 메타데이터 HEAD. 라이브러리 기본값과 다른 값이어야 hub가
-      호출자의 `etag_timeout`까지 이 값으로 덮는다 (`file_download.py:959-961`).
+      호출자의 `etag_timeout`까지 이 값으로 덮는다 (`file_download.py`).
     - `HF_HUB_DOWNLOAD_TIMEOUT` — 스트리밍 중 바이트 사이 간격.
     - **공유 httpx 클라이언트** — `timeout=None`이 기본이라 `repo_info`처럼 per-call 방어가 없는
       호출이 영원히 멈춘다. `set_client_factory`는 hub의 공개 API다. 클라이언트 기본값만으로는
-      부족하다: `HfApi.model_info`가 `timeout=None`을 **명시해** 넘겨(`hf_api.py:3311`) 그 기본값을
+      부족하다: `HfApi.model_info`가 `timeout=None`을 **명시해** 넘겨(`hf_api.py`) 그 기본값을
       끈다. 그래서 팩토리가 내주는 클라이언트는 명시된 `None`을 우리 값으로 되돌린다
       (`_BoundedClient`). 2026-09-18 실측: 이것 없이는 먹통 엔드포인트에서 `snapshot_download`가
       300초를 넘겨도 끝나지 않는다.
@@ -882,7 +884,7 @@ def _apply_hub_limits(limits) -> None:
 def install_hf_progress_hook(writer: str) -> None:
     """이 프로세스의 HF 다운로드를 `writer` 이름으로 보고한다. 무거운 import **전에** 부른다.
 
-    멱등이다(세 진입점이 각자 부른다). **어떤 이유로도 던지지 않는다** (R-9c-b): huggingface_hub가
+    멱등이다(세 진입점이 각자 부른다). **어떤 이유로도 던지지 않는다**: huggingface_hub가
     없거나(models extra 없음), 그 내부 구조가 바뀌어 붙일 자리가 사라져도 경고만 남기고 **원본을
     되돌린 채** 돌아온다. 진행 보고는 편의 기능이지 기동 조건이 아니다 — 여기서 던지면 job을 집기도
     전의 `--once` 자식과 gate 서비스인 embed가 죽는다. 그래서 호출부에는 try가 없다.
@@ -927,13 +929,11 @@ def _install(writer: str) -> None:
         _STATE.base_tqdm = hub_tqdm
     originals, wrappers = _STATE.originals, _STATE.wrappers
 
-    # 갈래 1 — 원본 자리. 이후에 import되는 소비자는 여기서 묶는다.
     _bind(vars(file_download), "hf_hub_download", wrappers["hf_hub_download"])
     _bind(vars(_snapshot_download), "snapshot_download", wrappers["snapshot_download"])
     for name in _NAMES:
         _bind(vars(huggingface_hub), name, wrappers[name])
 
-    # 갈래 2 — 이미 import된 소비자. 원본과 같은 객체를 묶은 이름만 바꾼다.
     rebound = 0
     for mod in list(sys.modules.values()):
         ns = _namespace(mod)
@@ -947,7 +947,6 @@ def _install(writer: str) -> None:
 
 
 def _restore(mark: int = 0) -> None:
-    """`_STATE.patched[mark:]`가 바꾼 이름을 역순으로 되돌린다."""
     while len(_STATE.patched) > mark:
         ns, name, previous = _STATE.patched.pop()
         if previous is _MISSING:
@@ -965,7 +964,6 @@ def _forget() -> None:
 
 
 def _restore_limits() -> None:
-    """`apply_hf_limits`가 고친 **전역 상태**를 되돌린다 — env 다섯, hub 상수 둘, hub 팩토리."""
     if _STATE.env_before is not None:
         for name, previous in _STATE.env_before.items():
             if previous is None:

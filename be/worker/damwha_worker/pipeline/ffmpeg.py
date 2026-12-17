@@ -25,6 +25,7 @@ Runner = Callable[[list[str], float], subprocess.CompletedProcess]
 # 벽시계 상한 (#104 WK-9). 없으면 멈춘 ffmpeg를 heartbeat가 계속 살려 job을 영원히 쥔다.
 # normalize는 디코드 + FLAC 인코드라 10시간 회의도 실시간의 몇 배로 끝난다 — 느린 기계·디스크에서도
 # 정상 파일을 실패시키지 않도록 넉넉히 둔다. 넘으면 TRANSIENT(재시도 상한이 있다).
+# 진행 감시와 절대 상한을 나눌지는 #230.
 NORMALIZE_TIMEOUT_SECONDS = 6 * 3600
 PROBE_TIMEOUT_SECONDS = 300
 # job.error·meeting.error에 남기는 메시지 상한. stderr는 끝의 몇 줄만 — 앞은 대개 잡음이다.
@@ -44,7 +45,6 @@ def _bin(name: str) -> str:
 
 
 def _message(prefix: str, stderr: bytes | str | None) -> str:
-    """사람이 읽을 메시지 — stderr 끝 몇 줄을 디코드해 붙이고 전체를 상한으로 자른다 (repr 아님)."""
     text = stderr.decode("utf-8", errors="replace") if isinstance(stderr, bytes) else stderr or ""
     tail = " | ".join([ln.strip() for ln in text.splitlines() if ln.strip()][-_STDERR_TAIL_LINES:])
     if not tail:
@@ -57,7 +57,6 @@ def _message(prefix: str, stderr: bytes | str | None) -> str:
 
 
 def _invoke(runner: Runner, cmd: list[str], timeout: float) -> subprocess.CompletedProcess:
-    """프로세스 실행 자체의 실패를 분류한다. 실행 뒤의 종료 코드는 부르는 쪽이 본다."""
     try:
         return runner(cmd, timeout)
     except (FileNotFoundError, PermissionError) as e:
@@ -139,7 +138,8 @@ def normalize(src_path: str, dst_path: str, runner: Runner = _run) -> None:
     try:
         # 라이브 녹음이 크래시로 남긴 스트리밍 헤더(0xFFFFFFFF)를 실제 길이로 고친다.
         # ffmpeg는 그 값도 EOF까지 읽지만, 원본을 그대로 재생하는 API와 다른 리더까지 정확한
-        # 헤더를 보게 한다. 다른 파일에는 no-op.
+        # 헤더를 보게 한다. 모든 원본에 부르므로 같은 44바이트 배치(data가 36 오프셋)에 data 크기를
+        # 파일보다 크게 적은 업로드 WAV도 고쳐진다. 그 밖의 파일은 건드리지 않는다.
         repair_streaming_header(src_path)
     except FileNotFoundError as e:
         # 확인과 복구 사이에 원본이 사라졌다.
@@ -162,8 +162,8 @@ def normalize(src_path: str, dst_path: str, runner: Runner = _run) -> None:
     os.close(fd)
     try:
         # FLAC 16 kHz mono s16: 무손실이라 PCM은 기존 WAV와 비트 단위로 동일하고
-        # 디스크는 약 50% 줄어든다. libsndfile 네이티브 지원이라 ecapa_embed의
-        # soundfile.read()가 그대로 동작한다.
+        # 디스크는 약 50% 줄어든다. libsndfile 네이티브 지원이라 임베딩 로더
+        # (`models/audio_io.py` load_mono의 soundfile.read())가 그대로 읽는다.
         # -sample_fmt s16 필수 — 디코더가 float를 내주면 FLAC 인코더가 24비트를
         # 고르고(측정: 39.3MB vs s16 19.6MB), 그러면 s16 WAV 대비 1%밖에 안 줄어든다.
         # -f 명시 필수 — temp_path가 .tmp 접미사라 확장자 추론이 안 된다.

@@ -1,9 +1,6 @@
-"""mlx-whisper transcription adapter (Apple Silicon).
-
-Implements the `Transcriber` protocol. mlx-whisper runs on the Apple GPU via MLX
-(not torch), so the pipeline `device` is irrelevant here. Returns word-level
-timestamps. mlx-whisper handles long audio internally (windowed decoding), so no
-manual chunking is needed for typical meeting lengths.
+"""mlx-whisper runs on the Apple GPU via MLX (not torch), so the pipeline `device` is irrelevant
+here. mlx-whisper handles long audio internally (windowed decoding), so no manual chunking is
+needed for typical meeting lengths.
 """
 
 from ..pipeline.stt_repetition import drop_repetition_loops
@@ -44,9 +41,8 @@ class MlxWhisper:
         *,
         on_progress: ProgressFn | None = None,
     ) -> list[Word]:
+        # clip_timestamps=[]는 '전체 오디오'로 해석되므로 빈 리스트는 여기서 끝낸다.
         if speech_spans is not None and not speech_spans:
-            # 빈 리스트 = '발화 없음' — clip_timestamps=[]가 '전체 오디오'로 해석되는
-            # 것을 방어. None만 전체 파일 전사를 의미한다.
             return []
 
         import os
@@ -63,7 +59,7 @@ class MlxWhisper:
 
         # job 내부 GPU 피크 억제: MLX active 메모리 상한(물리 메모리의 절반).
         # subprocess 격리는 job '간' 누적만 막고, 단독 process_meeting의 내부 피크는
-        # 이 상한으로 방어한다. mlx 0.31 top-level API — 정확 심볼은 로컬 smoke에서 확인.
+        # 이 상한으로 방어한다.
         _phys = os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES")
         mx.set_memory_limit(int(_phys * 0.5))
 
@@ -126,7 +122,6 @@ class MlxWhisper:
                     for w in segment.get("words", [])
                     if w["word"].strip()
                 ]
-                # 짧은 소음 clip의 자막 맺음말 환각 — stt_stock_phrases 모듈 주석 참고
                 kept = drop_stock_hallucination(seg_words)
                 if seg_words and not kept:
                     stock_dropped.append("".join(w.text for w in seg_words).strip())

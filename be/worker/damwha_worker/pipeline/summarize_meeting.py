@@ -9,9 +9,7 @@ from .timing import timed_stage
 
 
 def _resolve_segments(segments, rows) -> list[dict]:
-    """LLM이 지목한 경계 utterance를 DB 행에 맞춰 **바로잡고** 시간을 채운다.
-
-    LLM은 id만 신뢰 대상이다 — start_ms/end_ms는 여기서 DB 값으로 파생시켜
+    """LLM은 id만 신뢰 대상이다 — start_ms/end_ms는 여기서 DB 값으로 파생시켜
     모델이 타임스탬프를 지어내는 실패 모드를 원천 차단한다.
 
     경계가 어긋나면 한때 PERMANENT로 거절했다. mtg_16이 그 판단을 뒤집었다:
@@ -39,7 +37,7 @@ def _resolve_segments(segments, rows) -> list[dict]:
                 ErrorKind.PERMANENT,
             )
         first, last = order[start["id"]], order[end["id"]]
-        if first > last:  # 시작과 끝을 바꿔 적었다
+        if first > last:
             first, last = last, first
         spans.append((first, last, segment))
     # 나열 순서가 틀린 것과 구간이 겹치는 것은 다른 문제다. 정렬로 앞의 것을 먼저
@@ -56,7 +54,7 @@ def _resolve_segments(segments, rows) -> list[dict]:
                 resolved[-1]["bullets"].extend(segment.bullets)
             continue
         if first <= previous_end:
-            first = previous_end + 1  # 겹친 만큼 시작을 민다
+            first = previous_end + 1
         previous_end = last
         start, end = rows[first], rows[last]
         resolved.append(
@@ -72,14 +70,11 @@ def _resolve_segments(segments, rows) -> list[dict]:
     return resolved
 
 
-# 프롬프트에 싣는 후보 상한 — 많이 쓰인 순으로 자른다.
 MAX_TAG_CANDIDATES = 100
 
 
 def _tag_candidates(conn, meeting_id: str) -> list[str]:
-    """다른 회의에 쓰이고 있고 이 회의에는 아직 없는 태그.
-
-    읽는 시점의 스냅샷이다 — LLM이 도는 동안 사용자가 태그를 붙이거나 지워도 괜찮다.
+    """읽는 시점의 스냅샷이다 — LLM이 도는 동안 사용자가 태그를 붙이거나 지워도 괜찮다.
     API가 추천을 보여줄 때 지금 있는 태그·지금 붙은 태그와 다시 맞춘다.
     """
     rows = conn.execute(

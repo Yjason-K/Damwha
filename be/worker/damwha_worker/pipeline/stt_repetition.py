@@ -1,6 +1,4 @@
-"""Whisper 반복 루프 제거 (pure).
-
-Whisper 디코더는 짧은 clip에서 같은 토큰을 상한까지 뱉는 축퇴(degenerate) 상태에
+"""Whisper 디코더는 짧은 clip에서 같은 토큰을 상한까지 뱉는 축퇴(degenerate) 상태에
 빠질 수 있고, **그 출력이 두 안전망을 모두 통과한다.** `transcribe.py`에서:
 
   - `compression_ratio_threshold`가 "too repetitive"로 fallback을 걸지만,

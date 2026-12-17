@@ -1,6 +1,4 @@
-"""Silero VAD adapter — speech-region detection.
-
-Implements the `VAD` protocol. Heavy import (`silero_vad`/torch) is done lazily
+"""Heavy import (`silero_vad`/torch) is done lazily
 in __init__ so the module can be imported without the `models` extra installed.
 """
 
@@ -24,7 +22,6 @@ class SileroVAD:
         # 파형을 넘긴다 — read_audio가 하던 mono 접기/리샘플은 불필요.
         wav, _ = load_mono_tensor(wav_path)
         stamps = get_speech_timestamps(wav, self._model, sampling_rate=_SR)
-        # stamps are sample indices at _SR → convert to ms
         return [
             SpeechSpan(int(s["start"] / _SR * 1000), int(s["end"] / _SR * 1000)) for s in stamps
         ]

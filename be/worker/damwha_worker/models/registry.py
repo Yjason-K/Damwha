@@ -1,7 +1,6 @@
-"""Assemble the four real model adapters from a job payload + worker settings.
-
-`build_models` is imported only inside `__main__.main()` (the real worker), never
-by the test suite — so the heavy/gated model imports stay out of CI.
+"""Inside the worker package this module is imported only inside function bodies (the
+builders in `wiring.py`, `embed_service`'s lazy text embedder); the smoke scripts import it
+directly. The test suite never imports it — so the heavy/gated model imports stay out of CI.
 
 Model selection is the PAYLOAD's responsibility (reproducibility): the diarization
 model, embedding model, whisper model, and per-stage devices all come from the
@@ -20,7 +19,7 @@ from .silero_vad import SileroVAD
 
 
 def build_models(payload: dict, settings: Settings) -> Models:
-    m = parse_models(payload)  # v1/v2/v3 정규화 (contracts)
+    m = parse_models(payload)
 
     if m.devices.stt == "gpu":
         from .whisper_mlx import MlxWhisper  # ImportError → classify가 PERMANENT
@@ -57,7 +56,7 @@ def build_text_embedder(settings: Settings):
 
 
 def build_live_models(payload: dict, settings: Settings):
-    """live_session payload → 세션 자식이 상주시킬 세 모델. pyannote는 안 뜬다 (설계 §5.1)."""
+    """live_session payload → 세션 자식이 상주시킬 세 모델. pyannote는 안 뜬다 (설계 §2.2·§5.1)."""
     from ..pipeline.live_session import LiveModels
     from .silero_vad import StreamingSileroVAD
 

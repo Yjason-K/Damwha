@@ -1,6 +1,4 @@
-"""pyannote.audio 4.x diarization adapter.
-
-Implements the `Diarizer` protocol. pyannote/speaker-diarization-community-1 is gated on the hub.
+"""pyannote/speaker-diarization-community-1 is gated on the hub.
 The desktop app ships it in `Resources/models/` and points `DIARIZATION_MODEL_DIR` at it
 (스펙 2026-09-30 §3.1) — that path needs no token and makes no hub call. Without it (terminal
 `pnpm worker`) the model comes from the hub with `HF_TOKEN`, as before.
@@ -70,10 +68,7 @@ class SharedChunkFrames:
 
 
 def share_chunk_frames(pipeline) -> None:
-    """파이프라인의 임베딩 모델을 `SharedChunkFrames`로 감싼다.
-
-    프레임/풀링이 갈라져 있지 않은 임베딩 모델(ONNX·speechbrain 등)이면 건드리지 않는다.
-    """
+    """파이프라인의 임베딩 모델을 `SharedChunkFrames`로 감싼다."""
     embedding = getattr(pipeline, "_embedding", None)
     model = getattr(embedding, "model_", None)
     if hasattr(model, "forward_frames") and hasattr(model, "forward_embedding"):
@@ -126,13 +121,13 @@ class PyannoteDiarizer:
                     f"failed to load gated diarization model {model!r} — "
                     "check HF_TOKEN and that the model license is accepted on HuggingFace"
                 )
-        # device는 registry의 torch_device()가 이미 검증한 'mps'|'cpu' — 폴백 없음 (spec §6)
+        # device는 registry가 torch_device()로 이미 검증한 'mps'|'cpu' — 폴백 없음 (spec §6)
         self._pipeline = pipeline.to(torch.device(device))
         share_chunk_frames(self._pipeline)
 
     @classmethod
     def from_pipeline(cls, pipeline) -> "PyannoteDiarizer":
-        """이미 로드된 pipeline 객체를 감싼다 (테스트용 — 게이트 모델 없이 호출 계약 검증)."""
+        """테스트용 — 게이트 모델 없이 호출 계약을 검증한다."""
         self = cls.__new__(cls)
         self._pipeline = pipeline
         return self
@@ -146,8 +141,6 @@ class PyannoteDiarizer:
         # (ffmpeg 9에서 dlopen 실패). in-memory 파형 dict은 그 디코더를 건너뛴다 —
         # pyannote가 경고문에서 직접 안내하는 우회로다. 파형은 (channel, time).
         wav, sr = load_mono_tensor(wav_path)
-        # 화자 수 상/하한은 payload의 diarization.min/max_speakers. None이면 kwargs에서
-        # 아예 빼서 pipeline 기본값(자동 추정)을 그대로 쓴다.
         bounds = {
             k: v
             for k, v in (("min_speakers", min_speakers), ("max_speakers", max_speakers))

@@ -7,8 +7,8 @@ over- from under-segmentation.
            coverage = one person spread across several labels (over-segmentation).
 
 DER alone cannot tell the two apart; both show up as "confusion".
-Everything here is pure (no DB, no audio) so it stays testable without models —
-`scripts/eval_diarization.py` is the CLI that feeds it.
+Everything here is pure (no DB, no audio), but it imports `pyannote.core`, so it needs the
+`models` extra — the tests skip without it. `scripts/eval_diarization.py` is the CLI that feeds it.
 """
 
 from typing import TextIO
@@ -19,7 +19,6 @@ from ..models.base import DiarSegment
 
 
 def parse_rttm(fp: TextIO) -> list[DiarSegment]:
-    """RTTM (NIST) → DiarSegment list. Only SPEAKER lines; start/dur are seconds."""
     out: list[DiarSegment] = []
     for line in fp:
         parts = line.split()
@@ -40,7 +39,6 @@ def segments_to_annotation(segments: list[DiarSegment], uri: str = "eval") -> An
 
 
 def score(ref: Annotation, hyp: Annotation, collar_ms: int = 250) -> dict[str, float | int]:
-    """DER breakdown + purity/coverage + speaker counts. Times in seconds."""
     from pyannote.metrics.diarization import (
         DiarizationCoverage,
         DiarizationErrorRate,
