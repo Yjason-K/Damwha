@@ -22,7 +22,7 @@ import type {
   Meeting,
   SummarySegmentView,
 } from "../model/types";
-import { LENS_META } from "../model/data";
+import { LENS_META } from "@/features/lens/model/meta";
 import { Icon } from "./icons";
 import { NotePane } from "./note-pane";
 
