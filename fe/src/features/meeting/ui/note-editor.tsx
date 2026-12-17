@@ -41,19 +41,14 @@ const SAVE_LABEL: Record<SaveState, string> = {
 };
 
 export type NoteEditorProps = {
-  /** 현재 본문(마크다운 원문). */
   body: string;
-  /** 본문이 바뀔 때. 툴바·단축키도 이 콜백으로 새 본문을 넘긴다. */
   onChange: (next: string) => void;
   isLoading?: boolean;
   isError?: boolean;
-  /** 저장 상태 표시줄. 생략하면 아무것도 그리지 않는다(`idle`과 같다). */
   saveState?: SaveState;
   /** 편집을 끝낼 때 — 대기 중인 저장을 밀어내는 쪽이 붙인다. */
   onDone?: () => void;
-  /** 저장 실패 후 재시도. */
   onRetrySave?: () => void;
-  /** 조회 실패 후 다시 불러오기. */
   onReload?: () => void;
 };
 

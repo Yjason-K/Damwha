@@ -59,7 +59,6 @@ import { Icon } from "./icons";
 import { isSpeakerBoundsValid } from "../lib/speaker-bounds";
 import { SpeakerCountField } from "./speaker-count-field";
 
-/** 파일 업로드와 실시간 녹음이 공통 설정을 공유하는 회의 생성 모달. */
 type MeetingSource = "file" | "live";
 const SOURCE_KEY = "damwha:new-meeting-source";
 
@@ -97,7 +96,6 @@ const CAPTURE_GATE_MESSAGE: Record<CaptureBlock, string> = {
  */
 const DEFAULT_DEVICE = "__default__";
 
-/** 후속 처리 실행 시점 — defer 플래그의 UI 표현. */
 type FollowupTiming = "auto" | "later";
 
 function timingOptions(task: string) {
@@ -115,7 +113,6 @@ function timingOptions(task: string) {
   ];
 }
 
-/** 후속 작업 한 줄 — 이름·설명과 실행 시점 세그먼트. */
 function FollowupRow({
   task,
   description,
@@ -149,7 +146,6 @@ function FollowupRow({
   );
 }
 
-/** 바이트 → "12.3 MB" 표시 문자열. */
 function formatBytes(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
   const kb = bytes / 1024;
@@ -157,7 +153,6 @@ function formatBytes(bytes: number): string {
   return `${(kb / 1024).toFixed(1)} MB`;
 }
 
-/** 날짜 + "HH:MM"(비면 자정)을 로컬 시각 기준 ISO 문자열로 합친다. */
 function combineToISO(date: Date, time: string): string {
   const [h, m] = time ? time.split(":").map(Number) : [0, 0];
   return new Date(
@@ -172,7 +167,6 @@ function combineToISO(date: Date, time: string): string {
 type NewMeetingDialogProps = {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  /** 업로드 또는 녹음 시작 성공 시 새 회의로 이동한다. */
   onCreated: (id: string) => void;
   /** 폴더 선택의 초깃값 — 좌측에서 보고 있던 폴더. 없으면 기본 폴더. */
   defaultFolderId?: string;
@@ -278,7 +272,6 @@ export function NewMeetingDialog({
     const run = ++gateRunRef.current;
     setGateChecking(true);
     const result = await requestCaptureDevices();
-    // 그 사이 다이얼로그가 닫혔거나(resetForm이 0으로 되돌린다) 다시 확인을 눌렀다.
     if (run !== gateRunRef.current) return;
     setGate(
       result.ok ? { devices: result.devices } : { reason: result.reason },
@@ -327,7 +320,7 @@ export function NewMeetingDialog({
     }
   };
   const queryClient = useQueryClient();
-  const demoTour = env.demoTour; // null이면 실제 업로드 경로
+  const demoTour = env.demoTour;
 
   const resetForm = () => {
     setFile(null);

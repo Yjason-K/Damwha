@@ -8,7 +8,6 @@ import { toast } from "@/shared/ui/use-toast";
 import { Icon } from "./icons";
 
 type MeetingDropzoneProps = {
-  /** 회의가 이미 있으면 한 줄짜리로 줄인다. 비어 있으면 빈 상태를 대신한다. */
   compact: boolean;
   onFile: (file: File) => void;
   onRecord: () => void;

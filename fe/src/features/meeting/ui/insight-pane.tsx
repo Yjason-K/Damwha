@@ -141,7 +141,6 @@ function Attendees({ meeting }: { meeting: Meeting }) {
   );
 }
 
-/** 렌즈 항목 본문. 근거 발화가 있으면 누르면 그 발화로 점프한다. */
 function EntryText({
   entry,
   onJump,
@@ -622,7 +621,6 @@ type InsightPaneProps = {
   tab: string;
   onTab: (tab: string) => void;
   onToggle: (id: string, done: boolean) => void;
-  /** "결정 아님"(할 일·약속도) — 항목을 치운다. */
   onDismiss: (id: string) => void;
   onOpenLens: (lens: LensKind) => void;
   onJumpSegment: (utteranceId: string) => void;

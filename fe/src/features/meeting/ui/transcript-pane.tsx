@@ -74,10 +74,6 @@ function TrashMini() {
   );
 }
 
-/**
- * 발화 텍스트를 매칭 경계로 쪼개 <mark>로 감싼다. 매칭이 없으면 문자열을
- * 그대로 돌려준다(대부분의 발화가 이 경로).
- */
 function renderFindText(
   text: string,
   matches: FindMatch[],
@@ -303,13 +299,11 @@ function DeleteDialog({
   );
 }
 
-/** 사용자가 직접 스크롤한 뒤 재생 따라가기를 쉬는 시간. */
 const FOLLOW_GRACE_MS = 4_000;
 
 type TranscriptPaneProps = {
   meeting: Meeting;
   activeId: string;
-  /** 지금 재생 중인 블록 id — 좌측 bar 표시 + 재생 중이면 따라 스크롤. */
   playingId?: string | null;
   playing?: boolean;
   onJump: (uid: string) => void;
@@ -495,7 +489,6 @@ export function TranscriptPane({
 
   return (
     <main className="flex min-w-0 flex-1 flex-col overflow-hidden bg-[var(--surface-card)]">
-      {/* header: title + actions, meta, attendees */}
       <div className="shrink-0 px-7 py-3.5">
         <div className="mb-[11px] flex items-center gap-2">
           <h1 className="min-w-0 truncate text-h1 font-semibold tracking-[-0.02em] text-foreground">
@@ -580,7 +573,6 @@ export function TranscriptPane({
         </div>
       </div>
 
-      {/* scroll body */}
       <div
         ref={scrollRef}
         data-slot="transcript-scroll"

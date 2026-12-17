@@ -13,11 +13,8 @@ type FolderSectionProps = {
   /** 아직 못 받았거나 실패하면 undefined — 그때는 섹션 제목만 그린다. */
   folders: Folder[] | undefined;
   meetings: MeetingSummary[];
-  /** 선택한 폴더 id. null이면 선택 없음. */
   value: string | null;
-  /** 폴더 행을 눌렀거나 새 폴더를 만들었다 — 선택을 바꾸고 그 폴더 목록으로 간다. */
   onChange: (folderId: string) => void;
-  /** 머리 행 `전체 회의`를 강조할지(`/meetings`에 있을 때). */
   allActive: boolean;
   onSelectAll: () => void;
 };

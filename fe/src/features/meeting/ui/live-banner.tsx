@@ -8,7 +8,6 @@ import { BACKLOG_WARN_MS, type RecorderFailure } from "../lib/live-recorder";
 import { Icon } from "./icons";
 
 /**
- * LiveBanner — 녹음 중인 회의의 상단 배너. ProcessingBanner 자리에 선다.
  * 경과 시간은 워커가 첫 샘플 시각으로 찍은 recorded_at 기준이고, heartbeat(세션 job의
  * locked_at)가 STALE_MS 넘게 멈추면 "신호 끊김"으로 바뀐다 — reaper의 stale 창(30분)이
  * 닫히기 전까지 거짓 "녹음 중"을 보여주지 않기 위한 최소 장치다 (설계 §8).
@@ -74,9 +73,7 @@ type LiveBannerProps = {
    */
   finishing?: boolean;
   cancelling?: boolean;
-  /** 테스트용 시계. */
   now?: () => number;
-  /** LiveRecorder.status.backlogMs — 미전송 업로드 큐 길이(ms). */
   backlogMs?: number;
   /** LiveRecorder가 캡처를 멈췄으면 사유. 서버엔 이미 그때까지의 녹음이 있다. */
   failed?: RecorderFailure | null;
