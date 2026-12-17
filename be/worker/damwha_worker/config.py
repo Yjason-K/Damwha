@@ -76,8 +76,9 @@ class Settings(BaseSettings):
     heartbeat_interval_seconds: float = 30.0
     reaper_stale_minutes: float = 30.0
     reaper_interval_seconds: float = 300.0
-    # 라이브 세션 상한. 넘으면 캡처를 멈춘다 — 봉인(sealed_bytes)이 있으면 stop과 같이
-    # finalize하고, 없으면 미리보기만 io_error로 실패한다 (설계 §4, `pipeline/live_session.py`).
+    # 라이브 세션 상한. 넘으면 캡처를 멈춘다 — 봉인(sealed_bytes)이 0보다 크면 stop과 같이
+    # finalize하고, 0이면 audio_device_failed, 없으면 미리보기만 io_error로 실패한다
+    # (설계 §4, `pipeline/live_session.py`).
     live_max_minutes: float = 240.0
     model_cache_dir: str | None = None
     search_embedding_model: str = "BAAI/bge-m3"

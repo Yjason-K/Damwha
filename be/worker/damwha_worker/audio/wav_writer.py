@@ -129,7 +129,7 @@ class WriterThread(threading.Thread):
                 if pcm is None:
                     return
                 self._writer.append(pcm)
-        except BaseException as exc:  # noqa: BLE001 — 부르는 쪽이 error를 보고 실패시킨다
+        except BaseException as exc:  # noqa: BLE001 — error를 보고 실패시키는 건 부르는 쪽 몫
             self.error = exc
 
 

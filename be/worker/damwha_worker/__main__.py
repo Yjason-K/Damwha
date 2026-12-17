@@ -169,6 +169,9 @@ def _clean_stale_downloads(settings) -> None:
 def run_supervisor(
     settings, shutdown, *, connect_fn, spawn_fn, child_holder, monotonic=time.monotonic
 ) -> None:
+    """자식 exit code: 0=처리 완료(즉시 재peek), 3=no job(poll sleep),
+    그 외(2 포함)=크래시(capped backoff + WARNING).
+    """
     conn = _reconnect(connect_fn, shutdown)
     if conn is None:
         return
