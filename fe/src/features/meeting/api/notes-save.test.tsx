@@ -1,4 +1,4 @@
-import { act, renderHook } from "@testing-library/react";
+import { act, cleanup, renderHook } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { afterEach, expect, test, vi } from "vitest";
@@ -6,7 +6,11 @@ import { afterEach, expect, test, vi } from "vitest";
 import { apiClient } from "@/shared/api/client";
 import { noteQueryKey, useSaveMeetingNote } from "./notes";
 
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => {
+  // vitest globals가 꺼져 있어 Testing Library의 자동 cleanup이 돌지 않는다.
+  cleanup();
+  vi.restoreAllMocks();
+});
 
 function wrapper({ children }: { children: ReactNode }) {
   const qc = new QueryClient();

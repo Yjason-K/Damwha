@@ -89,6 +89,7 @@ describe("ChunkAccumulator", () => {
       ...acc.push(input.subarray(cut)),
     ];
     expect(chunks).toHaveLength(3);
+    // .buffer 전체를 읽는 것이 의도다 — axios는 ArrayBufferView 본문을 data.buffer로 보내므로 청크는 독립 버퍼여야 한다.
     chunks.forEach((chunk, c) => {
       expect(new Int16Array(chunk.buffer)).toEqual(
         new Int16Array(CHUNK_SAMPLES).fill(c + 1),

@@ -1,4 +1,4 @@
-import { renderHook, waitFor } from "@testing-library/react";
+import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { afterEach, expect, test, vi } from "vitest";
@@ -8,6 +8,8 @@ import type { MeetingStatus } from "@/features/meeting/model/types";
 import { useMeetingLenses } from "./lenses";
 
 afterEach(() => {
+  // vitest globals가 꺼져 있어 Testing Library의 자동 cleanup이 돌지 않는다.
+  cleanup();
   vi.useRealTimers();
   vi.restoreAllMocks();
 });
@@ -57,25 +59,35 @@ test("요약을 미뤄도 처리가 끝나면 렌즈를 다시 읽고 queued →
 test.each(["queued", "running"] as const)(
   "추출이 %s인 동안 5초마다 다시 읽고 done에서 멈춘다",
   async (inFlight) => {
-    vi.useFakeTimers({ shouldAdvanceTime: true });
+    // 시계를 손으로만 움직인다 — 간격이 5초인지 경계(4_999 / 5_000)에서 본다.
+    vi.useFakeTimers();
     const get = vi
       .spyOn(apiClient, "get")
       .mockResolvedValueOnce(reply(inFlight))
       .mockResolvedValue(reply("done"));
+    const advance = (ms: number) =>
+      act(async () => {
+        await vi.advanceTimersByTimeAsync(ms);
+      });
 
     const { result } = renderHook(() => useMeetingLenses("m1", "done"), {
       wrapper: makeWrapper(),
     });
-    await waitFor(() =>
-      expect(result.current.data?.extractionStatus).toBe(inFlight),
-    );
+    await advance(0);
+    expect(result.current.data?.extractionStatus).toBe(inFlight);
+    expect(get).toHaveBeenCalledTimes(1);
 
-    await vi.advanceTimersByTimeAsync(5100);
-    await waitFor(() =>
-      expect(result.current.data?.extractionStatus).toBe("done"),
-    );
+    await advance(4_999);
+    expect(get).toHaveBeenCalledTimes(1);
+    await advance(1);
+    expect(get).toHaveBeenCalledTimes(2);
+    // 타이머 안에서 건 setTimeout(0)은 fake-timers가 1ms 뒤로 미룬다 — 그 알림까지 흘려야
+    // 응답이 렌더에 닿는다. 다음 폴링(10_000)과는 한참 멀다.
+    await advance(1);
+    expect(result.current.data?.extractionStatus).toBe("done");
+
     // done이면 폴링을 멈춘다.
-    await vi.advanceTimersByTimeAsync(10_000);
+    await advance(20_000);
     expect(get).toHaveBeenCalledTimes(2);
   },
 );
