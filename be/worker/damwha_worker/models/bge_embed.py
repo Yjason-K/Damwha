@@ -1,5 +1,3 @@
-"""실 bge-m3 TextEmbedder. models extra에서만 import (테스트는 FakeTextEmbedder 사용)."""
-
 # 리비전 고정 (스펙 §6.6).
 # 2026-09-18 확인(HF API, 토큰 없음):
 # - `BAAI/bge-m3`의 main(`5617a9f…`)에는 `model.safetensors`가 없고 `pytorch_model.bin`만 있다.

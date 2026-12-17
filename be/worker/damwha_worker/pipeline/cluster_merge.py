@@ -1,6 +1,4 @@
-"""회의 내 클러스터 병합 — diarization 과분할 보정.
-
-pyannote가 같은 사람을 여러 라벨로 쪼개는 일이 흔하다 (실측: 41분 회의에서
+"""pyannote가 같은 사람을 여러 라벨로 쪼개는 일이 흔하다 (실측: 41분 회의에서
 12 클러스터, 그중 한 쌍의 centroid cosine이 0.92). identify는 DB voiceprint와만
 대조하고 클러스터끼리는 비교하지 않으므로, embed 직후·identify 직전에 여기서
 두 가지를 접는다:
@@ -61,7 +59,6 @@ def merge_clusters(
         ms = _speech_ms(segments)
         return (a, b) if ms.get(a, 0) >= ms.get(b, 0) else (b, a)
 
-    # 1) 유사도 병합 — 매 회 가장 가까운 쌍 하나만 접고 centroid 재계산
     while True:
         labels = [k for k, v in centroids.items() if v is not None]
         best: tuple[float, str, str] | None = None
@@ -76,8 +73,7 @@ def merge_clusters(
         segments = _relabel(segments, drop, keep)
         centroids = centroids_by_label(segments, embeddings)
 
-    # 2) 유령 클러스터 흡수 — 발화가 너무 짧은 라벨은 최근접 라벨로
-    kept: set[str] = set()  # 바닥 미달로 남기기로 한 라벨 — 재검토 안 함
+    kept: set[str] = set()
     while True:
         ms = _speech_ms(segments)
         labels = [k for k, v in centroids.items() if v is not None]

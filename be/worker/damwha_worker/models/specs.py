@@ -37,7 +37,6 @@ DIARIZATION_MODEL = "pyannote/speaker-diarization-community-1"
 SPEAKER_EMBEDDING_MODEL = "speechbrain/spkrec-ecapa-voxceleb"
 SEARCH_EMBEDDING_MODEL = "BAAI/bge-m3"
 
-# payload whisper_model → MLX로 변환된 HF 저장소 (mlx-community). 옛 `whisper_mlx._REPO`.
 MLX_WHISPER_REPOS: dict[str, str] = {
     "tiny": "mlx-community/whisper-tiny",
     "base": "mlx-community/whisper-base-mlx",

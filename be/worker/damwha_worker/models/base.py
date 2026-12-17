@@ -20,9 +20,7 @@ def whisper_language(language: str) -> str | None:
 
 
 def log_stt_filters(stock_dropped: list[str], repetition_dropped: int) -> None:
-    """두 어댑터가 STT 후처리로 버린 것을 같은 모양으로 남긴다. 버린 게 없으면 조용하다.
-
-    상투구 필터의 기준값(`stt_stock_phrases.MAX_CONFIDENCE`)은 회의 두 건으로 정했다 —
+    """상투구 필터의 기준값(`stt_stock_phrases.MAX_CONFIDENCE`)은 회의 두 건으로 정했다 —
     진짜 인사가 잘리는지 운영 로그로 볼 수 있어야 한다. 버린 텍스트는 정의상 상투구뿐이라
     회의 내용이 새지 않는다. 반복 루프는 수백 단어라 개수만 남긴다.
     """

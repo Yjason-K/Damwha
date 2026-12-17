@@ -1,6 +1,4 @@
-"""pyannote.audio 4.x diarization adapter.
-
-Implements the `Diarizer` protocol. pyannote/speaker-diarization-community-1 is gated on the hub.
+"""pyannote/speaker-diarization-community-1 is gated on the hub.
 The desktop app ships it in `Resources/models/` and points `DIARIZATION_MODEL_DIR` at it
 (스펙 2026-09-30 §3.1) — that path needs no token and makes no hub call. Without it (terminal
 `pnpm worker`) the model comes from the hub with `HF_TOKEN`, as before.
@@ -132,7 +130,7 @@ class PyannoteDiarizer:
 
     @classmethod
     def from_pipeline(cls, pipeline) -> "PyannoteDiarizer":
-        """이미 로드된 pipeline 객체를 감싼다 (테스트용 — 게이트 모델 없이 호출 계약 검증)."""
+        """테스트용 — 게이트 모델 없이 호출 계약을 검증한다."""
         self = cls.__new__(cls)
         self._pipeline = pipeline
         return self

@@ -1,6 +1,4 @@
-"""Assemble the four real model adapters from a job payload + worker settings.
-
-`build_models` is imported only inside `__main__.main()` (the real worker), never
+"""`build_models` is imported only inside `__main__.main()` (the real worker), never
 by the test suite — so the heavy/gated model imports stay out of CI.
 
 Model selection is the PAYLOAD's responsibility (reproducibility): the diarization
@@ -20,7 +18,7 @@ from .silero_vad import SileroVAD
 
 
 def build_models(payload: dict, settings: Settings) -> Models:
-    m = parse_models(payload)  # v1/v2/v3 정규화 (contracts)
+    m = parse_models(payload)
 
     if m.devices.stt == "gpu":
         from .whisper_mlx import MlxWhisper  # ImportError → classify가 PERMANENT

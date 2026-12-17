@@ -111,8 +111,6 @@ def _is_benign(exc: BaseException) -> bool:
 
 
 class _Report:
-    """한 다운로드 호출의 진행. DB 오류는 여기서 삼킨다."""
-
     def __init__(self, conn, key: str, writer: str) -> None:
         self._conn = conn
         self.key = key
@@ -128,7 +126,7 @@ class _Report:
         # 무진행 감시의 유일한 판정 근거. 호출이 시작된 순간부터 센다 — 바이트가 **한 번도**
         # 오지 않는 멈춤(메타데이터 단계의 먹통 네트워크)도 같은 규칙으로 잡히게.
         self.last_progress = _clock()
-        self.benign_if = None  # 호출별 추가 판정 (감싼 함수가 채운다)
+        self.benign_if = None
 
     @property
     def transferred(self) -> bool:
@@ -156,7 +154,6 @@ class _Report:
             self.last_progress = _clock()
 
     def progress(self, n: int, total: int | None = None) -> None:
-        """바이트 `n`이 더 왔다(음수면 되감기). 첫 바이트는 즉시, 이후는 초당 1회 이하로 쓴다."""
         with self._lock:
             if self._abandoned:
                 return
@@ -285,8 +282,6 @@ def _open_connection():
 
 
 class _HookConnection:
-    """처음 쓸 때 여는 연결. 실패하면 한동안 다시 열지 않는다(다운로드 스레드를 붙잡지 않게)."""
-
     def __init__(self) -> None:
         self._lock = threading.Lock()
         self._conn = None
@@ -344,8 +339,6 @@ _CACHE_FIRST = threading.local()
 
 
 class _Attempt:
-    """한 번의 캐시 우선 시도. 훅이 여기에 캐시 미스를 적어 둔다."""
-
     __slots__ = ("misses",)
 
     def __init__(self) -> None:
@@ -357,7 +350,6 @@ def _current_attempt() -> _Attempt | None:
 
 
 def cache_first_active() -> bool:
-    """지금 이 스레드가 캐시 우선 시도 안에 있는가. 로더가 자기 인자로 못 넘길 때의 판정용."""
     return _current_attempt() is not None
 
 
@@ -494,7 +486,7 @@ def _mark_ready(key: str) -> None:
     """
     writer = _STATE.writer
     if writer is None:
-        return  # 훅이 없는 프로세스(테스트·스크립트)는 보고할 곳도 없다
+        return
     try:
         core.merge_model_readiness(_STATE.conn, key, {"state": "ready"}, writer)
     except Exception:  # noqa: BLE001 — 보고 실패가 적재를 깨지 않는다
@@ -723,8 +715,6 @@ def _wrap(original):
                     attempt.misses += 1
                 raise
 
-        # (attempt 블록 뒤, `writer = _STATE.writer` 앞)
-        #
         # **여기가 맞는 자리다**: 아래 우회 분기(tqdm_class·writer None·repo_id 비문자열)가
         # _run_watched를 건너뛰므로 거기 두면 다운로드의 일부만 덮는다. 진행 보고와 달리
         # 디스크는 모든 경로가 똑같이 쓴다.
@@ -927,13 +917,11 @@ def _install(writer: str) -> None:
         _STATE.base_tqdm = hub_tqdm
     originals, wrappers = _STATE.originals, _STATE.wrappers
 
-    # 갈래 1 — 원본 자리. 이후에 import되는 소비자는 여기서 묶는다.
     _bind(vars(file_download), "hf_hub_download", wrappers["hf_hub_download"])
     _bind(vars(_snapshot_download), "snapshot_download", wrappers["snapshot_download"])
     for name in _NAMES:
         _bind(vars(huggingface_hub), name, wrappers[name])
 
-    # 갈래 2 — 이미 import된 소비자. 원본과 같은 객체를 묶은 이름만 바꾼다.
     rebound = 0
     for mod in list(sys.modules.values()):
         ns = _namespace(mod)
@@ -947,7 +935,6 @@ def _install(writer: str) -> None:
 
 
 def _restore(mark: int = 0) -> None:
-    """`_STATE.patched[mark:]`가 바꾼 이름을 역순으로 되돌린다."""
     while len(_STATE.patched) > mark:
         ns, name, previous = _STATE.patched.pop()
         if previous is _MISSING:
@@ -965,7 +952,6 @@ def _forget() -> None:
 
 
 def _restore_limits() -> None:
-    """`apply_hf_limits`가 고친 **전역 상태**를 되돌린다 — env 다섯, hub 상수 둘, hub 팩토리."""
     if _STATE.env_before is not None:
         for name, previous in _STATE.env_before.items():
             if previous is None:

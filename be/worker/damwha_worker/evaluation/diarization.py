@@ -19,7 +19,6 @@ from ..models.base import DiarSegment
 
 
 def parse_rttm(fp: TextIO) -> list[DiarSegment]:
-    """RTTM (NIST) → DiarSegment list. Only SPEAKER lines; start/dur are seconds."""
     out: list[DiarSegment] = []
     for line in fp:
         parts = line.split()
@@ -40,7 +39,6 @@ def segments_to_annotation(segments: list[DiarSegment], uri: str = "eval") -> An
 
 
 def score(ref: Annotation, hyp: Annotation, collar_ms: int = 250) -> dict[str, float | int]:
-    """DER breakdown + purity/coverage + speaker counts. Times in seconds."""
     from pyannote.metrics.diarization import (
         DiarizationCoverage,
         DiarizationErrorRate,

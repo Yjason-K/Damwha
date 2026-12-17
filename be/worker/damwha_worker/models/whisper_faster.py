@@ -1,6 +1,4 @@
-"""faster-whisper transcription adapter (CPU, int8).
-
-Implements the `Transcriber` protocol. Selected when the payload's `devices.stt`
+"""Selected when the payload's `devices.stt`
 is `cpu` (mlx-whisper handles `gpu`). Runs on CPU on Apple Silicon so the light
 preset's cpu STT stays available there.
 """
@@ -24,10 +22,6 @@ _MODEL = {
 
 
 def _repo_id(size: str) -> str:
-    """faster-whisper가 그 크기 이름으로 받는 HF 저장소 — `model_readiness`의 key다.
-
-    풀이는 `specs.faster_repo_id` 하나가 한다(소스에서 표를 읽음, 베끼지 않음).
-    """
     from .specs import faster_repo_id
 
     return faster_repo_id(size)
@@ -102,7 +96,7 @@ class FasterWhisper:
         total_ms = sum(s.end_ms - s.start_ms for s in speech_spans) if speech_spans else 0
         words: list[Word] = []
         stock_dropped: list[str] = []
-        for segment in segments:  # generator
+        for segment in segments:
             if on_progress is not None and speech_spans:
                 on_progress(_clipped_done_ms(speech_spans, int(segment.end * 1000)), total_ms)
             seg_words = [
@@ -115,7 +109,6 @@ class FasterWhisper:
                 for w in segment.words or []
                 if w.word.strip()
             ]
-            # mlx 경로와 같은 상투구 환각 제거 — stt_stock_phrases 모듈 주석 참고
             kept = drop_stock_hallucination(seg_words)
             if seg_words and not kept:
                 stock_dropped.append("".join(w.text for w in seg_words).strip())

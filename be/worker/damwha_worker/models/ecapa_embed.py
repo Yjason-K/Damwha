@@ -1,6 +1,4 @@
-"""SpeechBrain ECAPA-TDNN speaker-embedding adapter.
-
-Implements the `Embedder` protocol: one 192-d voiceprint vector per diar segment,
+"""Implements the `Embedder` protocol: one 192-d voiceprint vector per diar segment,
 or None when the clip is too short to embed reliably.
 The worker normalizes to 16 kHz mono, which is what ECAPA expects.
 """
@@ -59,7 +57,7 @@ class EcapaEmbedder:
             if too_short_for_embedding(clip.size, sr):
                 out.append(None)
                 continue
-            tensor = torch.from_numpy(clip).float().unsqueeze(0)  # [1, samples]
-            emb = self._encoder.encode_batch(tensor).squeeze().tolist()  # [192]
+            tensor = torch.from_numpy(clip).float().unsqueeze(0)
+            emb = self._encoder.encode_batch(tensor).squeeze().tolist()
             out.append(emb)
         return out

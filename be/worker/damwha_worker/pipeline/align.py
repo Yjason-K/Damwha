@@ -57,7 +57,6 @@ def _segment_for(word: Word, segments: list[DiarSegment]) -> DiarSegment:
         # 본 화자 발언 도중 끼어든 백채널이 본문을 가져가는 경우는
         # _smooth_backchannels(임베딩 판정)가 회수한다.
         return max(containing, key=lambda s: s.start_ms)
-    # 어느 세그먼트에도 안 들면 중점에 가장 가까운 세그먼트
     return min(segments, key=lambda s: min(abs(mid - s.start_ms), abs(mid - s.end_ms)))
 
 
@@ -66,7 +65,6 @@ def _overlaps(a_start, a_end, b_start, b_end) -> bool:
 
 
 def _label_runs(assignment: list[tuple[Word, DiarSegment]]) -> list[tuple[str, list[int]]]:
-    """시간순 assignment를 diar_label이 같은 연속 구간(run)으로 묶는다."""
     runs: list[tuple[str, list[int]]] = []
     for i, (_, seg) in enumerate(assignment):
         if runs and runs[-1][0] == seg.diar_label:
@@ -81,9 +79,7 @@ def _smooth_backchannels(
     arbitrate: Arbitrate | None = None,
     on_run=None,
 ) -> list[tuple[Word, DiarSegment]]:
-    """겹침 백채널 세그먼트에 탈취된 짧은 word run을 주변 화자로 재귀속한다.
-
-    arbitrate가 주어지면 임베딩 판정이 흡수/보존을 결정하고(후보 폭도
+    """arbitrate가 주어지면 임베딩 판정이 흡수/보존을 결정하고(후보 폭도
     ARBITRATE_MAX_RUN_MS로 확대), None(판정 불가)일 때만 기존 겹침 휴리스틱으로 폴백한다.
     """
     max_run_ms = ARBITRATE_MAX_RUN_MS if arbitrate is not None else BACKCHANNEL_MAX_RUN_MS
@@ -111,7 +107,6 @@ def _smooth_backchannels(
             if arbitrate is not None:
                 verdict = arbitrate(run_start, run_end, label, prev_label)
             if verdict is None:
-                # 겹침 휴리스틱: 2초 미만 + 이웃 세그먼트와 시간 겹침일 때만 흡수
                 run_segs = {id(assignment[i][1]): assignment[i][1] for i in idxs}
                 verdict = run_end - run_start < BACKCHANNEL_MAX_RUN_MS and any(
                     _overlaps(s.start_ms, s.end_ms, n.start_ms, n.end_ms)
@@ -123,7 +118,7 @@ def _smooth_backchannels(
             for i in idxs:
                 assignment[i] = (assignment[i][0], neighbor_prev)
             changed = True
-            break  # run 경계가 바뀌었으므로 재계산
+            break
     return assignment
 
 
@@ -189,7 +184,6 @@ def build_utterances(
     # 평가 스크립트처럼 align을 직접 부르는 쪽은 그 대체를 거치지 않는다.
     if not segments:
         return []
-    # 1) word를 세그먼트에 귀속 (시간순), 백채널 run은 주변 화자로 재귀속
     ordered = sorted(words, key=lambda w: w.start_ms)
     assignment = [(w, _segment_for(w, segments)) for w in ordered]
     seg_index = {id(s): i for i, s in enumerate(segments)}
@@ -218,7 +212,6 @@ def build_utterances(
     for i, seg in enumerate(segments):
         ws = sorted(by_seg[i], key=lambda w: w.start_ms)
         if ws:
-            # 같은 세그먼트(=같은 화자) word들을 하나의 발언으로 병합
             confs = [w.confidence for w in ws if w.confidence is not None]
             raw.append(
                 Utterance(
@@ -265,7 +258,6 @@ def build_utterances(
 
 
 def _merge_adjacent_same_speaker(utts: list[Utterance]) -> list[Utterance]:
-    """시간순 utts에서 같은 diar_label의 인접 ok 발언을 MERGE_GAP_MS 미만 간격이면 병합."""
     out: list[Utterance] = []
     counts: list[int] = []  # confidence 재평균용: 각 out 항목이 흡수한 conf 보유 utt 수
     for u in utts:

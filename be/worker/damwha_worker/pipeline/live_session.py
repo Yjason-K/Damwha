@@ -1,14 +1,4 @@
-"""라이브 세션 — API가 쓰는 WAV를 따라 읽어 미리보기를 만든다.
-
-[capture thread]  source.frames() ──▶ 유계 큐 (pos_ms, pcm)
-[main loop]       큐 ──▶ (위치 불연속이면 segmenter.skip_to)
-                      ──▶ LiveSegmenter ──segment──▶ temp wav
-                      ──▶ transcribe ──▶ text (비면 건너뜀)
-                      ──▶ embed ──▶ identify_embedding(suggest_threshold)
-                      ──▶ insert_live_utterance(seq++)
-                  매 1초: get_live_input_state, shutdown_event, 상한 시간
-
-워커는 이제 **reader**다. 파일은 API가 쓴다 (설계 §2.2). 그래서 원 설계 §2.9의 이중 큐와
+"""워커는 이제 **reader**다. 파일은 API가 쓴다 (설계 §2.2). 그래서 원 설계 §2.9의 이중 큐와
 writer 스레드가 통째로 없다 — "추론이 멈춰도 파일 쓰기는 디스크 속도로"는 캡처가 브라우저로
 간 순간 이미 성립한다. API의 append는 whisper와 아예 다른 프로세스다.
 
@@ -334,7 +324,6 @@ def run_live_session(
                 stage="capture",
             )
         if sealed == 0:
-            # 한 바이트도 안 왔다. 넘길 녹음이 없다.
             raise WorkerError(
                 AUDIO_DEVICE_FAILED,
                 "captured no audio — nothing to hand off",

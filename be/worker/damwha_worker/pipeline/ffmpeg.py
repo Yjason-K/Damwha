@@ -44,7 +44,6 @@ def _bin(name: str) -> str:
 
 
 def _message(prefix: str, stderr: bytes | str | None) -> str:
-    """사람이 읽을 메시지 — stderr 끝 몇 줄을 디코드해 붙이고 전체를 상한으로 자른다 (repr 아님)."""
     text = stderr.decode("utf-8", errors="replace") if isinstance(stderr, bytes) else stderr or ""
     tail = " | ".join([ln.strip() for ln in text.splitlines() if ln.strip()][-_STDERR_TAIL_LINES:])
     if not tail:
@@ -57,7 +56,6 @@ def _message(prefix: str, stderr: bytes | str | None) -> str:
 
 
 def _invoke(runner: Runner, cmd: list[str], timeout: float) -> subprocess.CompletedProcess:
-    """프로세스 실행 자체의 실패를 분류한다. 실행 뒤의 종료 코드는 부르는 쪽이 본다."""
     try:
         return runner(cmd, timeout)
     except (FileNotFoundError, PermissionError) as e:

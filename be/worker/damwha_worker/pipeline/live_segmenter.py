@@ -1,6 +1,4 @@
-"""프레임 스트림 → 발화 세그먼트 (pure).
-
-VAD start에서 pre-roll(직전 200 ms)을 붙여 열고, end에서 닫는다. 끝이 안 와도 상한
+"""VAD start에서 pre-roll(직전 200 ms)을 붙여 열고, end에서 닫는다. 끝이 안 와도 상한
 (15 s)에서 강제로 자르고 다음 세그먼트를 빈틈 없이 이어 연다. 최종 패스의
 prepare_stt_spans와 같은 취지의 앞 패딩·최소 길이 규칙이다. 뒤 패딩은 silero의
 min_silence_duration_ms(끝 이벤트가 그만큼 늦게 온다)가 담당한다.
@@ -36,8 +34,8 @@ class LiveSegmenter:
         self._vad = vad
         self._max = max_segment_ms
         self._min = min_segment_ms
-        self._pre_roll: deque[bytes] = deque(maxlen=-(-pre_roll_ms // FRAME_MS))  # ceil
-        self._pos_ms = 0  # 지금까지 push된 프레임의 끝 시각
+        self._pre_roll: deque[bytes] = deque(maxlen=-(-pre_roll_ms // FRAME_MS))
+        self._pos_ms = 0
         self._cur: list[bytes] | None = None
         self._cur_start_ms = 0
 
@@ -83,7 +81,6 @@ class LiveSegmenter:
             reset()
 
     def flush(self) -> Segment | None:
-        """종료 시 진행 중이던 발화를 닫는다."""
         if self._cur is None:
             return None
         return self._emit(keep_open=False)

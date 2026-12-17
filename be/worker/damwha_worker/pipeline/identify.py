@@ -39,9 +39,7 @@ def _normalize(v: list[float]) -> list[float]:
 def centroids_by_label(
     segments: list[DiarSegment], embeddings: list[list[float] | None]
 ) -> dict[str, list[float] | None]:
-    """Duration-weighted mean embedding per diarization label.
-
-    Weighting by segment length rather than counting every segment equally: a
+    """Weighting by segment length rather than counting every segment equally: a
     half-second backchannel carries little speaker identity but plenty of the
     model's own bias direction, so a plain mean lets a handful of them pull short
     clusters toward every other cluster. Measured on mtg_1, weighting drops the
@@ -77,7 +75,6 @@ def _vec(values: list[float]) -> str:
 
 
 def _nearest_voiceprint(conn, vector, model, dimension) -> tuple[str, float] | None:
-    """matchable 화자의 성문 중 코사인 최근접 (speaker_id, similarity)."""
     row = conn.execute(
         """
         SELECT v.speaker_id, 1 - (v.embedding <=> %s::vector) AS similarity
@@ -107,9 +104,7 @@ def identify_embedding(conn, embedding, model, dimension, threshold) -> tuple[st
 def identify_clusters(
     conn, centroids, model, dimension, threshold, suggest_threshold=None
 ) -> dict[str, ClusterMatch]:
-    """Bind each cluster to a known speaker, suggest one, or leave it unknown.
-
-    `threshold` binds; `suggest_threshold` (when the payload carries one — v1–v3
+    """`threshold` binds; `suggest_threshold` (when the payload carries one — v1–v3
     do not) only records a candidate. Ordering by distance means the row we score
     is the nearest voiceprint, so a closer speaker always wins over a merely
     above-threshold one.

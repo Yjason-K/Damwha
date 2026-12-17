@@ -1,9 +1,6 @@
-"""mlx-whisper transcription adapter (Apple Silicon).
-
-Implements the `Transcriber` protocol. mlx-whisper runs on the Apple GPU via MLX
-(not torch), so the pipeline `device` is irrelevant here. Returns word-level
-timestamps. mlx-whisper handles long audio internally (windowed decoding), so no
-manual chunking is needed for typical meeting lengths.
+"""mlx-whisper runs on the Apple GPU via MLX (not torch), so the pipeline `device` is irrelevant
+here. mlx-whisper handles long audio internally (windowed decoding), so no manual chunking is
+needed for typical meeting lengths.
 """
 
 from ..pipeline.stt_repetition import drop_repetition_loops
@@ -126,7 +123,6 @@ class MlxWhisper:
                     for w in segment.get("words", [])
                     if w["word"].strip()
                 ]
-                # 짧은 소음 clip의 자막 맺음말 환각 — stt_stock_phrases 모듈 주석 참고
                 kept = drop_stock_hallucination(seg_words)
                 if seg_words and not kept:
                     stock_dropped.append("".join(w.text for w in seg_words).strip())
