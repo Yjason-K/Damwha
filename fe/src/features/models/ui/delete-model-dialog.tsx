@@ -10,7 +10,7 @@ import {
 } from "@/shared/ui/dialog";
 import { useDeleteModel } from "../api/models";
 import type { ModelRow } from "../api/types";
-import { formatBytes } from "../lib/format";
+import { formatBytes } from "@/shared/lib/format-bytes";
 
 /** 모델 삭제 확인 (스펙 §6.4). 비워질 용량은 그 행의 sizeBytes다. */
 export function DeleteModelDialog({

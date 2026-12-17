@@ -1,7 +1,7 @@
 import { sttBackendFor, type ModelRole, type SttBackend } from "@damwha/contracts";
 import { modelShortLabel } from "@/features/settings/lib/presets";
 import type { ModelRow, ModelsView } from "../api/types";
-import { formatBytes } from "./format";
+import { formatBytes } from "@/shared/lib/format-bytes";
 
 /**
  * 모델 카드가 행을 읽는 규칙 (모델 다운로드 관리 스펙 §6). 순수 함수만 둔다.

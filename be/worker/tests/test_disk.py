@@ -43,7 +43,7 @@ def test_check_skips_when_path_is_missing(tmp_path):
 
 def test_format_bytes_matches_fe_cases():
     """fe `format.test.ts`와 같은 입력표 — 두 구현이 같은 출력을 낸다(반올림 경계는 표에 없다)."""
-    cases = json.loads(read("fe/src/features/models/lib/format-bytes.cases.json"))
+    cases = json.loads(read("fe/src/shared/lib/format-bytes.cases.json"))
     assert len(cases) > 5
     for n, want in cases:
         assert (n, format_bytes(n)) == (n, want)

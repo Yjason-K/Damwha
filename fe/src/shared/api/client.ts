@@ -4,6 +4,7 @@ import { env } from "@/shared/config/env";
 import { installDemoReadOnly } from "@/shared/api/demo-read-only";
 import { apiBase } from "@/shared/api/api-base";
 import { installDesktopApiBase } from "@/shared/api/desktop-api-base";
+import { formatBytes } from "@/shared/lib/format-bytes";
 import { toast } from "@/shared/ui/use-toast";
 
 /** 정규화된 API 에러 — 인터셉터가 모든 실패를 이 형태로 reject한다. */
@@ -33,24 +34,6 @@ export function isApiError(error: unknown): error is ApiError {
 }
 
 const DISK_FULL_STATUS = 507;
-const BYTE_UNITS = ["B", "KB", "MB", "GB", "TB"] as const;
-
-/**
- * 바이트 → 사람이 읽는 크기, **1000 기준**. worker의 `models/disk.py`의 `format_bytes`와 같은
- * 기준이어야 한다 — 다르면 같은 디스크가 데스크톱 상태 창과 이 업로드 오류에서 다른 숫자로
- * 보인다(Task 9 리뷰 포인트). 이 파일에 이미 있는 `formatBytes`(new-meeting-dialog.tsx, 고른
- * 파일 크기 표시용)는 1024 기준이라 여기서는 재사용하지 않는다 — 용도도 기준도 다르다.
- */
-function formatDiskBytes(n: number): string {
-  if (n < 1000) return `${n} B`;
-  let size = n;
-  for (const unit of BYTE_UNITS.slice(1)) {
-    size /= 1000;
-    if (size < 1000) return `${size.toFixed(1)} ${unit}`;
-  }
-  return `${size.toFixed(1)} ${BYTE_UNITS[BYTE_UNITS.length - 1]}`;
-}
-
 /**
  * 507 DISK_FULL 응답(`be/src/storage/disk-full.filter.ts`) → 화면 문구.
  * `desktop/src/diagnostics/causes.ts`의 `diskFull`이 정한 모양
@@ -64,8 +47,8 @@ function formatDiskBytes(n: number): string {
 function diskFullMessage(free: number, needed: number | null): string {
   const cause =
     needed == null
-      ? `디스크 공간이 부족해요 — 남은 용량 ${formatDiskBytes(free)}.`
-      : `디스크 공간이 부족해요 — 남은 용량 ${formatDiskBytes(free)}, 필요한 용량 ${formatDiskBytes(needed)}.`;
+      ? `디스크 공간이 부족해요 — 남은 용량 ${formatBytes(free)}.`
+      : `디스크 공간이 부족해요 — 남은 용량 ${formatBytes(free)}, 필요한 용량 ${formatBytes(needed)}.`;
   return `${cause} 다른 파일을 정리해 공간을 만든 뒤 다시 올려 주세요.`;
 }
 
@@ -116,7 +99,9 @@ apiClient.interceptors.response.use(
     // 서버가 붙인 기계용 code는 항상 싣는다 — 화면이 code로 문구를 고른다(모델 받기·삭제 409 등).
     const code = typeof data?.code === "string" ? data.code : undefined;
     const details =
-      data && typeof data === "object" ? (data as Record<string, unknown>) : undefined;
+      data && typeof data === "object"
+        ? (data as Record<string, unknown>)
+        : undefined;
     return Promise.reject(new ApiError(status, message, code, details));
   },
 );

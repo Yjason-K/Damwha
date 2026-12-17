@@ -4,7 +4,7 @@ import { Badge } from "@/shared/ui/badge";
 import { Card } from "@/shared/ui/card";
 import { useModels } from "../api/models";
 import type { ModelRow } from "../api/types";
-import { formatBytes } from "../lib/format";
+import { formatBytes } from "@/shared/lib/format-bytes";
 import {
   ROLE_TITLES,
   awaitingDownload,
