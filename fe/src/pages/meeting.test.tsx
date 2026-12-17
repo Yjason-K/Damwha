@@ -601,6 +601,7 @@ const fx = vi.hoisted(() => {
       });
     const m = url.match(/^\/meetings\/([^/]+)$/);
     if (m) {
+      if (m[1] === "m_hang") return new Promise(() => {});
       if (m[1] === "m_err" || deletedIds.has(m[1]))
         return Promise.reject(new Error(`detail fetch failed: ${m[1]}`));
       return Promise.resolve({ data: detailOf(m[1]) });
@@ -1032,6 +1033,17 @@ test("회의를 삭제하면 전체 목록으로 가고 삭제된 회의는 목�
   ).not.toBeInTheDocument();
 
   fx.releaseListFetches();
+});
+
+test("상세가 아직 안 왔으면 가운데에 불러오는 중을 그린다", async () => {
+  renderShell("/meetings/m_hang");
+  // 왼쪽 탐색 목록에도 같은 문구가 있다 — 탐색 밖의 것만 본다
+  const center = () =>
+    screen
+      .queryAllByText("회의를 불러오는 중…")
+      .filter((el) => !el.closest("nav"));
+  await waitFor(() => expect(center()).toHaveLength(1));
+  expect(center()[0].closest("[aria-busy='true']")).not.toBeNull();
 });
 
 test("없는 회의 id로 진입하면 상세 오류 상태를 렌더하고 레일은 살아 있다", async () => {

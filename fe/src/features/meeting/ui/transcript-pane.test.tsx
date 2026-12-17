@@ -1,5 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -580,20 +581,22 @@ test("같은 회의 안에서 점프하면 대상 발화로 포커스를 옮긴�
   );
 });
 
-test("첫 렌더와 회의 전환에서는 포커스를 옮기지 않는다", async () => {
+test("첫 렌더와 회의 전환에서는 포커스를 옮기지 않는다", () => {
+  vi.useFakeTimers();
   const sentinel = document.createElement("button");
   document.body.appendChild(sentinel);
   try {
     sentinel.focus();
     const { container, jump } = renderWithActive("u1");
     expect(block(container, "u1")).not.toBeNull();
-    await new Promise((r) => setTimeout(r, 50));
+    act(() => vi.runAllTimers()); // 예약된 포커스가 있으면 지금 다 돈다
     expect(document.activeElement).toBe(sentinel);
     jump("u2", "mtg_2");
     expect(block(container, "u2")).not.toBeNull();
-    await new Promise((r) => setTimeout(r, 50));
+    act(() => vi.runAllTimers()); // 예약된 포커스가 있으면 지금 다 돈다
     expect(document.activeElement).toBe(sentinel);
   } finally {
+    vi.useRealTimers();
     sentinel.remove();
   }
 });

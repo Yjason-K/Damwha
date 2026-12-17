@@ -31,9 +31,19 @@ test("⌥U는 드롭존의 파일 입력으로 선택 창을 연다", () => {
 
 test("입력 중이면 ⌥U를 가로채지 않는다", () => {
   const click = setup();
-  const input = document.createElement("input");
-  document.body.appendChild(input);
-  expect(optionU(input)).toBe(true); // 이벤트를 입력란에 남긴다
+  const editable = document.createElement("div");
+  editable.contentEditable = "true";
+  // jsdom은 isContentEditable을 구현하지 않는다
+  Object.defineProperty(editable, "isContentEditable", { value: true });
+  for (const el of [
+    document.createElement("input"),
+    document.createElement("textarea"),
+    document.createElement("select"),
+    editable,
+  ]) {
+    document.body.appendChild(el);
+    expect(optionU(el), el.tagName).toBe(true); // 이벤트를 입력란에 남긴다
+  }
   expect(click).not.toHaveBeenCalled();
 });
 
