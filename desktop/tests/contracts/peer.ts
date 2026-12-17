@@ -1,5 +1,6 @@
 import * as fs from "fs";
 import * as path from "path";
+import { stripComments } from "../structure/source";
 
 const REPO = path.join(__dirname, "..", "..", "..");
 
@@ -8,6 +9,11 @@ export function readPeer(repoRel: string): string {
   const file = path.join(REPO, repoRel);
   if (!fs.existsSync(file)) throw new Error(`계약 상대 파일이 없다: ${repoRel}`);
   return fs.readFileSync(file, "utf8");
+}
+
+/** `readPeer`에서 `//`·`/* *\/` 주석을 걷어낸 코드. 주석 안의 글자를 계약으로 읽지 않게 한다(문자열 리터럴은 남는다). */
+export function readPeerCode(repoRel: string): string {
+  return stripComments(readPeer(repoRel));
 }
 
 /**

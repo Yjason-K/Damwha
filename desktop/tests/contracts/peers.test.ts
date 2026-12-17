@@ -13,7 +13,7 @@ import { parseReleaseTag } from "../../src/update/release-check";
 import { releaseTagFor } from "../../scripts/lib/release-tag.mjs";
 import ts from "typescript";
 import { readSrc } from "../structure/source";
-import { extractOne, readPeer } from "./peer";
+import { extractOne, readPeer, readPeerCode } from "./peer";
 
 /**
  * main.ts createWindow의 `new BrowserWindow({…})`에 적힌 minWidth. 숫자 리터럴만 받는다 — 상수·식이면 소스로는
@@ -146,3 +146,60 @@ describe("be·fe·cli·빌드 설정과 맞춰야 하는 값", () => {
     expect(mainWindowMinWidth()).toBe(Number(fe));
   });
 });
+
+/** `interface NAME { … }`의 필드 → 타입(주석을 걷어낸 코드, 공백 정규화). `?`는 키 끝에 남긴다. */
+function interfaceFields(code: string, name: string): Map<string, string> {
+  const body = extractOne(code, new RegExp(`export interface ${name} \\{([\\s\\S]*?)\\n\\}`), name);
+  const out = new Map<string, string>();
+  for (const m of body.matchAll(/^\s*(\w+\??):\s*([^;]+);/gm)) out.set(m[1], m[2].replace(/\s+/g, " ").trim());
+  if (out.size === 0) throw new Error(`${name}: 필드를 못 읽었다`);
+  return out;
+}
+
+describe("fe 렌더러와 맞춰야 하는 이름·모양", () => {
+  it("readPeerCode는 주석만 걷어내고 문자열은 남긴다", () => {
+    expect(stripCommentsProbe()).toEqual({ keepsString: true, dropsComment: true });
+  });
+
+  // 데스크톱 카드가 fe 세션 스냅숏을 executeJavaScript로 받는다 — 필드가 갈리면 카드가 조용히 틀린다.
+  it("RecordingSnapshot 필드는 fe live-session과 같다(systemAudioStalled만 desktop에서 선택)", () => {
+    const feCode = readPeerCode("fe/src/features/meeting/lib/live-session.ts");
+    const endAlias = extractOne(feCode, /export type RecordingEnd = ([^;]+);/, "RecordingEnd").replace(/\s+/g, " ").trim();
+    const fe = interfaceFields(feCode, "RecordingSnapshot");
+    fe.set("end", fe.get("end")!.replace("RecordingEnd", endAlias));
+    const desktop = interfaceFields(readPeerCode("desktop/src/app/meeting-detection.ts"), "RecordingSnapshot");
+    // 옛 화면의 답에는 이 필드가 없다 — desktop만 선택으로 받는 것은 의도다(meeting-detection.test.ts의 옛 응답 케이스).
+    const OPTIONAL_ON_DESKTOP = ["systemAudioStalled"];
+    for (const k of OPTIONAL_ON_DESKTOP) {
+      expect(desktop.has(`${k}?`)).toBe(true);
+      desktop.set(k, desktop.get(`${k}?`)!);
+      desktop.delete(`${k}?`);
+    }
+    expect(Object.fromEntries([...desktop].sort())).toEqual(Object.fromEntries([...fe].sort()));
+  });
+
+  // desktop이 문자열로 부르는 메서드는 fe가 window.__damwha_desktop에 걸어 둔 것이어야 한다 — 이름이 갈리면 조용히 건너뛴다.
+  it("desktop이 부르는 __damwha_desktop 메서드는 fe가 노출한다", () => {
+    const callers = [
+      "desktop/src/app/detection-host.ts",
+      "desktop/src/windows/recording-bridge.ts",
+      "desktop/src/windows/language-bridge.ts",
+    ].map(readPeerCode).join("\n");
+    const called = new Set([...callers.matchAll(/__damwha_desktop(?:\?)?\.(\w+)/g)].map((m) => m[1]));
+    expect(called.size).toBeGreaterThanOrEqual(8);
+    const feBridge = readPeerCode("fe/src/features/meeting/lib/desktop-bridge.ts");
+    const literal = extractOne(feBridge, /w\.__damwha_desktop = \{([\s\S]*?)\n {2}\};/, "installDesktopBridge 객체");
+    const exposed = new Set([...literal.matchAll(/^ {4}(?:async )?(\w+)(?:\(|:)/gm)].map((m) => m[1]));
+    expect([...called].filter((n) => !exposed.has(n))).toEqual([]);
+    // 화면 언어 다리의 두 번째 단계(uiLanguage.next/show)도 fe 인터페이스에 있어야 한다.
+    const langCalls = new Set([...callers.matchAll(/uiLanguage(?:\?)?\.(\w+)/g)].map((m) => m[1]));
+    expect(langCalls.size).toBe(2);
+    const langIface = interfaceFields(readPeerCode("fe/src/shared/i18n/language-store.ts").replace(/^\s*(\w+)\(([^)]*)\):/gm, "$1: ($2) =>"), "UiLanguageBridge");
+    expect([...langCalls].filter((n) => !langIface.has(n))).toEqual([]);
+  });
+});
+
+function stripCommentsProbe() {
+  const out = readPeerCode("desktop/tests/contracts/peer.ts");
+  return { keepsString: out.includes("`계약 상대 파일이 없다: ${repoRel}`"), dropsComment: !out.includes("저장소 루트 기준 경로의 파일") };
+}
