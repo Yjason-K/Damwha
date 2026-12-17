@@ -3,7 +3,6 @@ import { useQuery, type UseQueryResult } from "@tanstack/react-query";
 import { apiClient } from "@/shared/api/client";
 import type { SearchResponse, SearchResult } from "./types";
 
-/** 검색 히트 — UI 소비 형태. */
 export type SearchHit = {
   utteranceId: string;
   meetingId: string;

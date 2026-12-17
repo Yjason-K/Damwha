@@ -195,7 +195,6 @@ export type WireSummary = {
   error: JsonError | null;
 };
 
-/** GET /meetings/:id — meeting row + utterances + clusters. */
 export type WireMeetingDetail = WireMeeting & {
   tags: WireTag[];
   utterances: WireUtterance[];
@@ -292,7 +291,6 @@ export type ResolveClusterRequest = {
   new_name?: string;
 };
 
-/** resolve 응답. */
 export type ResolveClusterResponse = {
   speaker_id: string;
   updated_utterances: number;
@@ -312,7 +310,6 @@ export type SearchRequest = {
   };
 };
 
-/** 검색 결과 1건 — camelCase, speaker는 중첩 객체. */
 export type SearchResult = {
   utteranceId: string;
   meetingId: string;
@@ -326,7 +323,6 @@ export type SearchResult = {
   score: number;
 };
 
-/** POST /search 응답. */
 export type SearchResponse = {
   mode: "hybrid" | "keyword" | "browse";
   semantic: boolean;
@@ -378,7 +374,6 @@ export type LiveStartRequest = {
   folder_id?: string;
 };
 
-/** POST /meetings/:id/live/stop 응답. */
 export type LiveStopResponse = {
   meeting_id: string;
   job_id: string;

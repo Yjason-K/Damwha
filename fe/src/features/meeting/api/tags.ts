@@ -25,7 +25,6 @@ export function useTags(): UseQueryResult<TagSummary[]> {
   });
 }
 
-/** 회의의 태그를 이름 목록으로 통째로 바꾼다 (PUT /meetings/:id/tags). */
 export function useSetMeetingTags() {
   const queryClient = useQueryClient();
   return useMutation({

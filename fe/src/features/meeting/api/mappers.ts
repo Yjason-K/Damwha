@@ -27,7 +27,6 @@ const MERGE_MAX_CHARS = 400;
 
 const pad2 = (n: number) => String(n).padStart(2, "0");
 
-/** ms → "MM:SS" (1시간 미만) / "H:MM:SS" (1시간 이상). */
 export function formatClock(ms: number): string {
   const total = Math.max(0, Math.floor(ms / 1000));
   const h = Math.floor(total / 3600);
@@ -36,17 +35,14 @@ export function formatClock(ms: number): string {
   return h > 0 ? `${h}:${pad2(m)}:${pad2(s)}` : `${pad2(m)}:${pad2(s)}`;
 }
 
-/** Date → "YYYY-MM-DD" (로컬 성분). */
 function localDate(d: Date): string {
   return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
 }
 
-/** Date → "MM/DD" (로컬 성분). */
 function localShortDate(d: Date): string {
   return `${pad2(d.getMonth() + 1)}/${pad2(d.getDate())}`;
 }
 
-/** Date → "HH:MM" (로컬 성분). */
 function localTime(d: Date): string {
   return `${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
 }
@@ -76,7 +72,6 @@ const titleOf = (title: string | null) => title ?? "제목 없는 회의";
 const durOf = (durationMs: number | null) =>
   durationMs == null ? "00:00" : formatClock(durationMs);
 
-/** GET /meetings 행 → 좌측 네비 요약 카드. */
 /**
  * 목록 행이면 목록 필드가 있고, 변경 응답(`RETURNING *`)이면 없다 — 없을 때의 기본값은 변경
  * 응답 경로를 위한 것이다.
@@ -149,21 +144,18 @@ export function toMeetingDetail(wire: WireMeetingDetail): Meeting {
   );
   const visibleUtterances = allUtterances.filter(isVisible);
 
-  // 1. 식별 키 → spk 번호 (등장 순).
   const spkOf = new Map<string, number>();
   for (const u of allUtterances) {
     const key = identityKey(u);
     if (!spkOf.has(key)) spkOf.set(key, spkOf.size + 1);
   }
 
-  // 2. spk → 대표 발화(화자 메타 조회용).
   const sampleBySpk = new Map<number, WireUtterance>();
   for (const u of allUtterances) {
     const spk = spkOf.get(identityKey(u))!;
     if (!sampleBySpk.has(spk)) sampleBySpk.set(spk, u);
   }
 
-  // 3. speakers 레코드.
   const speakers: Record<number, SpeakerRef> = {};
   for (const [spk, u] of sampleBySpk) {
     speakers[spk] = {

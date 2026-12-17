@@ -32,7 +32,6 @@ export { meetingAudioUrl } from "./mappers";
 const isActive = (status: MeetingStatus) =>
   status === "recording" || status === "uploaded" || status === "processing";
 
-/** 회의 목록. 처리 중인 회의가 있으면 3초 간격 폴링. */
 export function useMeetings(): UseQueryResult<MeetingSummary[]> {
   return useQuery({
     queryKey: ["meetings"],
@@ -45,7 +44,6 @@ export function useMeetings(): UseQueryResult<MeetingSummary[]> {
   });
 }
 
-/** 회의 상세(발화 포함). status가 done/failed가 아니면 2.5초 간격 폴링. */
 export function useMeeting(id: string | undefined): UseQueryResult<Meeting> {
   return useQuery({
     queryKey: ["meeting", id],
@@ -64,7 +62,6 @@ export function useMeeting(id: string | undefined): UseQueryResult<Meeting> {
   });
 }
 
-/** 회의 처리 상태(stage/progress). enabled로 폴링 여부 제어, 2초 간격. */
 export function useMeetingStatus(
   id: string | undefined,
   enabled: boolean,
@@ -114,7 +111,6 @@ export function useUploadMeeting() {
       speakers?: SpeakerBounds;
       deferLens?: boolean;
       deferSummary?: boolean;
-      /** 생략하면 서버가 기본 폴더에 넣는다. */
       folderId?: string;
     }) => {
       const form = new FormData();
@@ -138,7 +134,6 @@ export function useUploadMeeting() {
   });
 }
 
-/** 즐겨찾기 토글 — fav면 PUT, 아니면 DELETE. */
 export function useToggleFavorite() {
   const queryClient = useQueryClient();
   return useMutation({
@@ -156,7 +151,6 @@ export function useToggleFavorite() {
   });
 }
 
-/** 회의 제목 변경 (PATCH /meetings/:id). */
 export function useRenameMeeting() {
   const queryClient = useQueryClient();
   return useMutation({
@@ -174,7 +168,6 @@ export function useRenameMeeting() {
   });
 }
 
-/** 회의를 다른 폴더로 옮긴다 (PATCH /meetings/:id { folder_id }). */
 export function useMoveMeetingToFolder() {
   const queryClient = useQueryClient();
   return useMutation({
@@ -192,13 +185,11 @@ export function useMoveMeetingToFolder() {
   });
 }
 
-/** DELETE /meetings/:id 응답 — 그 회의의 공유 링크가 어떻게 처리됐는지. */
 export type DeleteMeetingResult = {
   share_revoke: "none" | "revoked" | "pending";
   share_expires_at: string | null;
 };
 
-/** 회의 삭제 (DELETE /meetings/:id). */
 export function useDeleteMeeting() {
   const queryClient = useQueryClient();
   return useMutation({
