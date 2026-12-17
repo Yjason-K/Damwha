@@ -29,8 +29,8 @@ const TourLaunchButton = React.lazy(() =>
 
 /**
  * LeftNav — browse-first rail: logo, ⌘K search, new-meeting CTA, nav,
- * folders, filter pills, meeting list, profile. Ported from the Damwha Design
- * System UI kit (`timbre_app/LeftNav.jsx`).
+ * folders, filter pills, tag pills, meeting list, tour button + theme menu.
+ * Ported from the Damwha Design System UI kit.
  */
 
 function NewMeetingItem({

@@ -53,9 +53,9 @@ import { ReprocessDialog } from "./reprocess-dialog";
 import { ResolveDialog } from "./resolve-dialog";
 
 /**
- * TranscriptPane — center pane: meta header, speaker-verify
- * banner, AI-suggestion banner, utterances, 찾기 바. Ported from the
- * Damwha Design System UI kit (`timbre_app/TranscriptPane.jsx`).
+ * TranscriptPane — center pane: meta header, speaker-verify banner,
+ * utterances (or the live preview), 찾기 바. Ported from the Damwha Design
+ * System UI kit.
  */
 
 function TrashMini() {
@@ -429,8 +429,8 @@ export function TranscriptPane({
     : "";
 
   // Utterance-jump: reveal the active utterance when it changes. Focus follows a
-  // same-meeting jump so keyboard/SR users land where the jump went. setTimeout
-  // lets Radix's dialog focus-return run first.
+  // same-meeting jump so keyboard/SR users land where the jump went. setTimeout은
+  // ⌘K 팔레트의 포커스 복귀와 경쟁하는 우회다(이슈 240).
   const prevRef = React.useRef<{ mid: string; uid: string } | null>(null);
   React.useEffect(() => {
     const el = scrollRef.current?.querySelector<HTMLElement>(

@@ -6,7 +6,7 @@ import remarkGfm from "remark-gfm";
 /**
  * sanitizer 없이 안전한 근거는 `rehype-raw`를 붙이지 않는 것이다.
  *
- * @tailwindcss/typography 대신 컴포넌트 매핑으로 Timbre semantic 토큰을 직접
+ * @tailwindcss/typography 대신 컴포넌트 매핑으로 semantic 토큰을 직접
  * 적용한다. 플러그인의 자체 색·간격 스케일이 토큰과 경쟁하는 상황을 피한다.
  *
  * `remark-breaks`: CommonMark는 단일 줄바꿈을 공백으로 접는데, 메모는

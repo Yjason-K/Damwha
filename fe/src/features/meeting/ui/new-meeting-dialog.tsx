@@ -248,8 +248,8 @@ export function NewMeetingDialog({
   const pending = upload.isPending || start.isPending;
   /**
    * 소스 탭을 잠그는 조건. 게이트 확인은 **넣지 않는다** — 그 대기에는 권한 프롬프트가
-   * 들어 있어 얼마든지 길어질 수 있고(설계 §6.4), 프롬프트를 띄운 채 사용자를 live
-   * 탭에 붙잡아 두면 파일 업로드로 돌아갈 길이 막힌다.
+   * 들어 있어 얼마든지 길어질 수 있고(capture-hardening 설계 §6의 4번), 프롬프트를
+   * 띄운 채 사용자를 live 탭에 붙잡아 두면 파일 업로드로 돌아갈 길이 막힌다.
    */
   const sourceLocked = pending || starting;
   /**
@@ -262,7 +262,7 @@ export function NewMeetingDialog({
 
   /**
    * 프롬프트에 시간 제한이 없는 것은 사람이 프롬프트를 읽는 시간을 실패로 세면 안
-   * 되기 때문이다(설계 §6.4).
+   * 되기 때문이다(capture-hardening 설계 §6의 4번).
    */
   const runGate = React.useCallback(async () => {
     const run = ++gateRunRef.current;
@@ -346,7 +346,8 @@ export function NewMeetingDialog({
   const handleOpenChange = (next: boolean) => {
     if (!next && pending) return;
     if (!next) {
-      // 늦게 도착한 스트림을 아무도 안 닫으면 녹음 표시등만 켜진 채 남는다 (설계 §6.4).
+      // 늦게 도착한 스트림을 아무도 안 닫으면 녹음 표시등만 켜진 채 남는다
+      // (capture-hardening 설계 §6의 4번).
       void cancelLivePreparation();
       resetForm();
       resetGate();

@@ -6,7 +6,8 @@ import type { LiveUtterance } from "../model/types";
 import { Icon } from "./icons";
 
 /**
- * 라이브 화자는 전부 추정이다. readOnly는 실패한 회의의 보존된 미리보기(설계 §7.2).
+ * 라이브 화자는 전부 추정이다. readOnly는 전사가 아직(uploaded/processing) 또는
+ * 끝내(failed) 없는 회의의 보존된 미리보기(설계 §7.2).
  */
 
 const FOLLOW_SLACK_PX = 40;

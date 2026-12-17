@@ -8,7 +8,7 @@ import { BACKLOG_WARN_MS, type RecorderFailure } from "../lib/live-recorder";
 import { Icon } from "./icons";
 
 /**
- * 경과 시간은 워커가 첫 샘플 시각으로 찍은 recorded_at 기준이고, heartbeat(세션 job의
+ * 경과 시간은 API가 첫 청크를 받을 때 찍은 recorded_at 기준이고, heartbeat(세션 job의
  * locked_at)가 STALE_MS 넘게 멈추면 "신호 끊김"으로 바뀐다 — reaper의 stale 창(30분)이
  * 닫히기 전까지 거짓 "녹음 중"을 보여주지 않기 위한 최소 장치다 (설계 §8).
  */
@@ -22,7 +22,8 @@ import { Icon } from "./icons";
  * 시계(Date.now)와 DB 시계의 오차가 얹혀, 건강한 녹음에서도 30초마다 빨간 "신호가
  * 끊겼어요"가 1초쯤 번쩍인다. 매번 늑대를 부르는 경고는 없느니만 못하다 — 이 배너는
  * 초록 상태를 믿게 하려고 있다. 3배면 박 하나를 통째로 놓쳐도(GC, 순간적인 DB 지연)
- * 조용하고, 진짜 죽음은 여전히 90~120초 안에 잡아 reaper의 30분보다 한참 빠르다.
+ * 조용하고, 진짜 죽음은 마지막 박동 뒤 90초(+폴링 지연)에 잡아 reaper의 30분보다 한참
+ * 빠르다.
  */
 const STALE_MS = 90_000;
 
@@ -49,13 +50,16 @@ function useTick(now: () => number, active: boolean): number {
 
 type LiveBannerProps = {
   recordedAtIso: string;
-  /** 세션 job의 stage. null이면 워커가 아직 claim하지 않았다. */
+  /**
+   * 세션 job의 stage. null이면 워커가 아직 캡처 단계를 찍지 않았다(claim 전이거나 직후).
+   */
   stage: string | null;
   heartbeatAt: string | null;
   onStop: () => void;
   /**
    * 워커가 죽은 상태의 유일한 탈출구 — POST /meetings/:id/cancel.
-   * stop은 job에 플래그만 찍으므로 읽어 줄 워커가 없으면 아무 일도 일어나지 않는다.
+   * running job에는 stop이 플래그만 찍으므로 그 job을 쥔 워커가 죽었으면 아무 일도
+   * 일어나지 않는다.
    */
   onCancel: () => void;
   /**
@@ -74,7 +78,7 @@ type LiveBannerProps = {
   cancelling?: boolean;
   now?: () => number;
   backlogMs?: number;
-  /** LiveRecorder가 캡처를 멈췄으면 사유. 서버엔 이미 그때까지의 녹음이 있다. */
+  /** LiveRecorder가 캡처를 멈췄으면 사유. */
   failed?: RecorderFailure | null;
 };
 
@@ -113,7 +117,7 @@ export function LiveBanner({
 
   // 레코더가 스스로 멈춘 경우(버퍼 폭주·장치 끊김) — 워커 heartbeat는 여전히 정상일 수
   // 있으므로 stale보다 먼저 본다. 서버엔 이미 그때까지의 녹음이 있으니 종료(stop)가
-  // 여전히 맞는 동작이다 — 큐를 비우고(이미 실패했으니 빈 큐) 꼬리를 봉인한다.
+  // 여전히 맞는 동작이다 — 큐를 비우고(이미 실패했으니 빈 큐) 꼬리를 봉인한다(이슈 236).
   if (failed) {
     return (
       <div
@@ -247,10 +251,7 @@ export function LiveBanner({
  * 성공한다. 사용자가 알아야 하는 건 실패 자체가 아니라 **녹음이 예상보다 짧을 수 있다**는
  * 것이다.
  *
- * 코드는 두 곳에서 온다 — 서버가 스스로 붙이는 것(producer_abandoned, capture_gap)과
- * 브라우저가 stop의 X-Capture-Error로 실어 보내는 것(device_ended, buffer_overflow,
- * upload_failed, capture_flush_failed, capture_failed). `live.service.ts`의
- * CAPTURE_FAILURES와 같은 집합이다.
+ * 코드가 어디서 오는지는 `api/types.ts`의 `CaptureErrorCode`에 적혀 있다.
  *
  * 선언 타입이 `Record<string, string>`인 것은 서버가 아직 모르는 코드를 보내도 조회가
  * 되어야 해서다.

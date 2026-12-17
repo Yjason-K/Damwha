@@ -16,8 +16,8 @@ import { Icon } from "./icons";
 
 /**
  * PlayerBar — full-width bottom bar: transport + time (aligned under the
- * nav rail), time ruler + speaker lanes, speed select. Ported from
- * `timbre_app/PlayerBar.jsx`.
+ * nav rail), time ruler + speaker lanes, speed select. Ported from the
+ * Damwha Design System UI kit.
  */
 
 const LABEL_W = 112;
