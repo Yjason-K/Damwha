@@ -94,13 +94,21 @@ describe("라이브 녹음 레코더", () => {
       propertyWrites("src/features/meeting/lib/live-recorder.ts", [
         "sealed",
         "sealedByServer",
-      ]),
+      ]).sort(),
     ).toEqual([
-      "sealed@status",
-      "sealedByServer@status",
       "sealed@setSealed",
+      "sealed@status",
       "sealedByServer@setSealed",
+      "sealedByServer@status",
     ]);
+    // 초기값: 사유 없음 = 서버가 닫지 않음
+    const init = one(
+      recorder,
+      /\n {2}status: RecorderStatus = \{([\s\S]*?)\n {2}\};/,
+      "status 초기값",
+    );
+    expect(init).toMatch(/^\s+sealed: null,$/m);
+    expect(init).toMatch(/^\s+sealedByServer: false,$/m);
     // 파생 관계: 서버가 닫았는가 = 사유가 있는가
     const setter = one(
       recorder,
@@ -113,9 +121,9 @@ describe("라이브 녹음 레코더", () => {
   it("레코더의 onStatus 슬롯은 live-session이 한 번만 세운다", () => {
     const files = walk(join(FE, "src")).map((f) => f.slice(FE.length + 1));
     expect(files.length).toBeGreaterThan(100);
-    const writes = files.flatMap((f) =>
-      propertyWrites(f, ["onStatus"]).map((w) => `${f} ${w}`),
-    );
+    const writes = files
+      .flatMap((f) => propertyWrites(f, ["onStatus"]).map((w) => `${f} ${w}`))
+      .sort(); // readdir 순서는 파일시스템마다 다르다
     // 레코더 클래스의 필드 선언과 prepareLiveRecorder의 대입 하나. 객체 리터럴·Object.assign·
     // 대괄호로 덮는 것도 여기 걸린다.
     expect(writes).toEqual([
@@ -182,13 +190,23 @@ describe("앱 마크", () => {
     expect(one(jsx, /viewBox="([^"]+)"/, "tsx viewBox")).toBe(
       one(ico, /viewBox="([^"]+)"/, "svg viewBox"),
     );
-    // favicon의 루트 <svg>에는 그림을 바꾸는 속성(transform·fill 등)이 없다 — 비교에서 빼는 대신 여기서 묶는다
-    const root = one(ico, /<svg\b([^>]*)>/, "favicon <svg>");
-    expect([...root.matchAll(/([\w-]+)=/g)].map((m) => m[1]).sort()).toEqual([
+    // 두 루트 <svg>에는 그림을 바꾸는 속성(transform·fill 등)이 없다 — 비교에서 빼는 대신 여기서 묶는다
+    const rootAttrs = (svg: string, what: string) =>
+      [...one(svg, /<svg\b([^>]*)>/, what).matchAll(/([\w-]+)=/g)]
+        .map((m) => m[1])
+        .sort();
+    expect(rootAttrs(ico, "favicon <svg>")).toEqual([
       "aria-label",
       "role",
       "viewBox",
       "xmlns",
+    ]);
+    expect(rootAttrs(jsx, "brand-mark <svg>")).toEqual([
+      "aria-hidden",
+      "className",
+      "height",
+      "viewBox",
+      "width",
     ]);
     const a = shapes(jsx);
     expect(a.filter(([t]) => t === "rect/")).toHaveLength(6);

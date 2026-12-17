@@ -13,7 +13,8 @@ import type {
 
 /**
  * 프리셋 카드 표시용 메타. 카드 요약 표시 전용이며, 저장 시엔 프리셋 이름만 보내고
- * 서버가 resolve한다.
+ * 서버가 resolve한다. 예전 `desc` 문구("64GB+")는 서버 추천 규칙과 달라 48GB Mac에
+ * "고품질 · 권장"과 "64GB+ 램에 알맞아요"가 함께 떴다.
  */
 export const PRESET_META: Record<
   PresetName,

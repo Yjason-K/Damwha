@@ -177,8 +177,14 @@ describe('fe와 같은 상한·규칙', () => {
     // 카드 desc의 램 구간은 서버 추천 경계(16·48)와 같다
     const bounds = [...code('be/src/system/capabilities.ts').matchAll(/memoryGb < (\d+)/g)].map((m) => Number(m[1]));
     expect(bounds).toHaveLength(2);
-    const gb = (name: string) => [...extractOne(block(fe, name), /desc: "([^"]+)"/).matchAll(/(\d+)/g)].map((m) => Number(m[1]));
-    expect([gb('light'), gb('standard'), gb('quality')]).toEqual([[bounds[0]], bounds, [bounds[1]]]);
+    // 숫자뿐 아니라 방향(미만·구간·이상)까지 본다 — 예전 "64GB+" 문구는 추천 규칙과 달라
+    // 48GB Mac에 "고품질 · 권장"과 "64GB+ 램에 알맞아요"가 함께 떴다.
+    const desc = (name: string) => extractOne(block(fe, name), /desc: "([^"]+)"/);
+    expect([desc('light'), desc('standard'), desc('quality')]).toEqual([
+      `${bounds[0]}GB 미만 램에 알맞아요`,
+      `${bounds[0]}–${bounds[1]}GB 램에 알맞아요`,
+      `${bounds[1]}GB 이상 램에 알맞아요`,
+    ]);
   });
 
   it('GET /models 와이어 타입은 be ModelsView와 같은 모양이다', () => {
