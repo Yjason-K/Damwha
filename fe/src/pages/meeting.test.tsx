@@ -1045,6 +1045,49 @@ test("없는 회의 id로 진입하면 상세 오류 상태를 렌더하고 레�
   ).toBeInTheDocument();
 });
 
+test("없는 회의 id는 최근 본 회의에 오르지 않고, 열린 회의만 오른다", async () => {
+  localStorage.setItem(RECENT_MEETINGS_KEY, JSON.stringify(["m2"]));
+  renderShell("/meetings/m_err");
+  await screen.findByText(
+    "회의를 불러오지 못했어요. 잠시 후 다시 시도해 주세요.",
+  );
+  expect(recentMeetings.getSnapshot()).toEqual(["m2"]);
+  cleanup();
+  renderShell("/meetings/m1");
+  await screen.findByRole("heading", {
+    level: 1,
+    name: "기획회의 — UI 개선안",
+  });
+  expect(recentMeetings.getSnapshot()).toEqual(["m1", "m2"]);
+});
+
+test("배경 재조회가 실패해도 보이던 전사를 오류 화면으로 덮지 않는다", async () => {
+  const { client } = renderShell("/meetings/m1");
+  expect(
+    await screen.findByText(/오늘은 홈 구조부터 정하죠/),
+  ).toBeInTheDocument();
+  const get = vi.mocked(apiClient.get);
+  get.mockImplementation((url: string) =>
+    url === "/meetings/m1"
+      ? Promise.reject(new Error("background refetch failed"))
+      : fx.getResponse(url),
+  );
+  try {
+    await client.refetchQueries({ queryKey: ["meeting", "m1"] });
+    await waitFor(() =>
+      expect(client.getQueryState(["meeting", "m1"])?.status).toBe("error"),
+    );
+    expect(screen.getByText(/오늘은 홈 구조부터 정하죠/)).toBeInTheDocument();
+    expect(
+      screen.queryByText(
+        "회의를 불러오지 못했어요. 잠시 후 다시 시도해 주세요.",
+      ),
+    ).toBeNull();
+  } finally {
+    get.mockImplementation((url: string) => fx.getResponse(url));
+  }
+});
+
 test("처리 설정 라우트도 셸 안에서 열리고 레일에 활성 표시가 남는다", async () => {
   renderShell("/settings");
   expect(
@@ -1235,6 +1278,40 @@ test("재시도 대기 중이면 배너가 회차와 남은 시간을 말한다"
 
   expect(await screen.findByText(/재시도 대기/)).toBeInTheDocument();
   expect(screen.getByText(/2\/5회차/)).toBeInTheDocument();
+});
+
+test("재시도 대기를 거쳐 같은 단계로 돌아오면 경과 시간을 처음부터 센다", async () => {
+  fx.setStatus({ stage: "diarize", progress: 35 });
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  try {
+    renderShell("/meetings/m3");
+    await screen.findByText(/화자 분리 · 35%/);
+    await vi.advanceTimersByTimeAsync(62_000);
+    expect(
+      await screen.findByText(/화자 분리 · 35% · 1분째/),
+    ).toBeInTheDocument();
+
+    fx.setStatus({
+      stage: "diarize",
+      progress: 35,
+      retry: {
+        failures: 1,
+        interruptions: 0,
+        max_attempts: 5,
+        next_attempt_at: new Date(Date.now() + 30_000).toISOString(),
+        error: null,
+      },
+    });
+    await vi.advanceTimersByTimeAsync(2_100);
+    expect(await screen.findByText(/재시도 대기/)).toBeInTheDocument();
+
+    fx.setStatus({ stage: "diarize", progress: 35, retry: null });
+    await vi.advanceTimersByTimeAsync(2_100);
+    expect(await screen.findByText(/화자 분리 · 35%/)).toBeInTheDocument();
+    expect(screen.queryByText(/분째/)).toBeNull();
+  } finally {
+    vi.useRealTimers();
+  }
 });
 
 test("재시도 대기 배너가 마지막 오류 코드를 함께 말한다", async () => {

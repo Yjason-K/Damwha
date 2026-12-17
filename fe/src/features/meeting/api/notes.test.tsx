@@ -237,6 +237,48 @@ test("저장이 실패하면 state가 error이고 retry가 다시 보낸다", as
   await waitFor(() => expect(put).toHaveBeenCalledTimes(2));
 });
 
+test("실패 뒤 다시 입력하고 재시도하면 최신 본문을 한 번만 보낸다", async () => {
+  vi.spyOn(apiClient, "get").mockResolvedValue({
+    data: { note: null },
+  } as never);
+  const put = vi
+    .spyOn(apiClient, "put")
+    .mockRejectedValueOnce(new Error("boom"))
+    .mockResolvedValue({
+      data: {
+        note: { body_md: "가나", updated_at: "2026-08-27T00:00:00.000Z" },
+      },
+    } as never);
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+
+  const { result, unmount } = renderHook(() => useAutosaveNote("mtg_1"), {
+    wrapper,
+  });
+  await waitFor(() => expect(result.current.isLoading).toBe(false));
+
+  act(() => result.current.change("가"));
+  await act(async () => {
+    vi.advanceTimersByTime(800);
+  });
+  await waitFor(() => expect(result.current.state).toBe("error"));
+
+  act(() => result.current.change("가나"));
+  act(() => result.current.retry());
+  await act(async () => {
+    vi.advanceTimersByTime(800);
+  });
+  await waitFor(() => expect(result.current.state).toBe("saved"));
+  expect(
+    put.mock.calls.map((c) => (c[1] as { body_md: string }).body_md),
+  ).toEqual(["가", "가나"]);
+  // 언마운트 flush가 재시도한 본문을 다시 보내지 않는다
+  unmount();
+  await act(async () => {
+    vi.advanceTimersByTime(800);
+  });
+  expect(put).toHaveBeenCalledTimes(2);
+});
+
 test("저장이 실패하면 캐시를 실패 전 값으로 되돌린다", async () => {
   const qc = new QueryClient({
     defaultOptions: { queries: { retry: false } },
