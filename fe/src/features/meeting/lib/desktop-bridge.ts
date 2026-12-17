@@ -78,6 +78,7 @@ async function runDetectedStart(
       signal: abort.signal,
       createMeeting: () => {
         creating = true;
+        // 감지 카드엔 사용자가 고른 처리 옵션이 없다. 제목만 보내 후속 처리는 서버 기본(자동)을 따른다.
         return postLiveStart({ title: defaultLiveTitle() });
       },
     });

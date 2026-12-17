@@ -420,6 +420,7 @@ export class LiveRecorder {
         this.setSystemAudio("on");
       }
     } catch (err) {
+      // 마이크·AudioContext를 켜 둔 채 실패하면 브라우저 녹음 표시등이 켜진 채 아무것도 잡지 않는다.
       await this.endCapture();
       throw err;
     }
@@ -497,7 +498,7 @@ export class LiveRecorder {
    * 내용을 잃는 것보다 다른 마이크로 이어지는 쪽이 낫다.
    *
    * AudioContext와 Worklet은 그대로 쓴다. 다시 여는 동안 PCM이 오지 않아 그 시간은 정본에서
-   * 빠지지만, elapsedMs는 계속 가므로 그 공백이 2초를 넘으면 서버가 `capture_gap`으로 남긴다.
+   * 빠진다. 서버는 누적 경과 시간과 확정된 오디오 길이의 차가 2초를 넘으면 `capture_gap`으로 남긴다.
    */
   private async reopenMic() {
     const opening = navigator.mediaDevices.getUserMedia({

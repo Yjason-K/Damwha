@@ -203,6 +203,8 @@ function EntryMeta({ entry, meeting }: { entry: LensEntry; meeting: Meeting }) {
   );
 }
 
+// "결정 아님"으로 치운 항목은 worker가 같은 (종류, 근거 발화)로 재추출해도 되살리지 않는다
+// (be/worker/damwha_worker/db/lenses.py).
 function DismissButton({
   kind,
   entry,
@@ -589,7 +591,7 @@ function SummaryState({
       </Section>
     );
   }
-  // status === null — 요약이 한 번도 만들어지지 않은 회의(업로드·녹음에서 "나중에
+  // status === null — 현재 처리 버전의 요약이 없는 회의(업로드·녹음에서 "나중에
   // 실행"을 골랐거나, 워커에 요약 모델이 설정되지 않았거나, 이 회의가 그 전에 처리됨).
   // 빈 화면 대신 만들 길을 준다.
   return (
