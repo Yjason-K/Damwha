@@ -15,8 +15,7 @@ import { Icon } from "./icons";
 
 /**
  * 워커의 heartbeat 주기(`be/worker/damwha_worker/config.py`의
- * `heartbeat_interval_seconds`, 기본 30초)의 **3배**다. 둘 중 하나를 바꾸면 반드시
- * 다른 쪽을 같이 본다.
+ * `heartbeat_interval_seconds`, 기본 30초)의 **3배**다.
  *
  * 임계값이 주기와 같으면 안 된다: 워커는 한 주기를 **기다린 뒤** 첫 박을 찍으므로
  * locked_at은 매 박 직전 정확히 주기만큼 늙는다. 여기에 1초 폴링 지연과 브라우저
