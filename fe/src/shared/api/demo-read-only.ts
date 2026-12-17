@@ -8,10 +8,18 @@ const SAFE_METHODS = new Set(["get", "head", "options"]);
 // 검색은 읽기인데 본문이 커서 POST다.
 const READ_POSTS = /^\/?search\/?$/;
 
+/** 요청 url에서 origin·`/api` 접두·쿼리를 벗긴 API 경로. 데모 인터셉터 둘이 같은 규칙으로 읽는다. */
+export function stripApiPrefix(url: string): string {
+  return url
+    .replace(/^https?:\/\/[^/]+/, "")
+    .replace(/^\/api/, "")
+    .split("?")[0];
+}
+
 function isRead(config: InternalAxiosRequestConfig): boolean {
   const method = (config.method ?? "get").toLowerCase();
   if (SAFE_METHODS.has(method)) return true;
-  const path = (config.url ?? "").replace(/^https?:\/\/[^/]+/, "").replace(/^\/api/, "").split("?")[0];
+  const path = stripApiPrefix(config.url ?? "");
   return method === "post" && READ_POSTS.test(path);
 }
 

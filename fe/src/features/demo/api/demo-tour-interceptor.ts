@@ -1,5 +1,7 @@
 import type { AxiosInstance, AxiosRequestConfig, AxiosResponse } from "axios";
 
+import { stripApiPrefix } from "@/shared/api/demo-read-only";
+
 import type { SimView } from "../model/upload-simulation";
 
 type Opts = {
@@ -8,13 +10,9 @@ type Opts = {
   view: () => SimView | null;
 };
 
-/** baseURL·/api 접두를 벗긴 경로. demo-read-only.ts와 같은 규칙. */
+/** API 경로. 끝 `/` 하나는 여기서만 벗긴다(읽기 전용 판정은 정규식이 받아 준다). */
 function pathOf(res: AxiosResponse): string {
-  return (res.config.url ?? "")
-    .replace(/^https?:\/\/[^/]+/, "")
-    .replace(/^\/api/, "")
-    .split("?")[0]
-    .replace(/\/$/, "");
+  return stripApiPrefix(res.config.url ?? "").replace(/\/$/, "");
 }
 
 function isRecord(v: unknown): v is Record<string, unknown> {
