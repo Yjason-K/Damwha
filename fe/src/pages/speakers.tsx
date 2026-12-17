@@ -162,7 +162,6 @@ export function SpeakersPage() {
   const speakers = useSpeakers();
   // 목록 전체가 <audio> 하나를 공유한다 — 한 번에 한 화자만 들린다.
   const player = useSamplePlayer();
-  // 아바타 색은 섹션이 아니라 전체 목록 순서로 정한다 — 섹션을 나눠도 화자마다 색이 그대로다.
   const tintOf = (id: string) =>
     (speakers.data?.findIndex((s) => s.id === id) ?? 0) + 1;
 

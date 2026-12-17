@@ -462,8 +462,6 @@ export function NewMeetingDialog({
     if (source === "live") {
       // 데모는 녹음을 시작하지 않는다. 버튼도 막혀 있지만 Enter로도 들어온다.
       if (env.demoMode) return;
-      // 게이트(권한 확인 + 마이크 선택)를 통과하지 못했으면 시작하지 않는다 — 버튼도
-      // 막혀 있지만, 폼 제출은 버튼 말고도 들어온다(Enter).
       if (gateChecking || !gate || "reason" in gate || deviceId === undefined)
         return;
       startingRef.current = true;

@@ -1,8 +1,7 @@
 export type DueDay = { label: string; urgent: boolean };
 
 /**
- * `YYYY-MM-DD` 기한 → `D-2 (4월 2일)` / `D-Day` / `D+3 (3월 28일)`. 날짜만 비교하도록
- * 로컬 자정끼리 뺀다(시간대를 타지 않게 문자열을 직접 쪼갠다). 오늘이거나 지났으면 급하다.
+ * 날짜만 비교하도록 로컬 자정끼리 뺀다(시간대를 타지 않게 문자열을 직접 쪼갠다).
  */
 export function dueDay(ymd: string, now: Date = new Date()): DueDay | null {
   const [y, m, d] = ymd.split("-").map(Number);

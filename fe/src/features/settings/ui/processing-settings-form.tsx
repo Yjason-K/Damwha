@@ -261,7 +261,7 @@ export function ProcessingSettingsForm() {
   // 컨트롤(프리셋 카드 + GPU 스위치)을 잠시 비활성화한다.
   const capsReady = capabilities.isSuccess;
   const gpuEligible = caps?.gpu_eligible === true;
-  const presetsDisabled = !capsReady || !gpuEligible; // 모든 프리셋이 diar gpu 포함
+  const presetsDisabled = !capsReady || !gpuEligible;
   // GPU 스위치 비대칭 규칙(리뷰 #4): 켜기(cpu→gpu)는 비적격 시 차단하되,
   // 이미 gpu인 기존 값을 cpu로 끄는 것은 항상 허용 (옮겨온 DB 등 복구 경로).
   const gpuSwitchDisabled = (current: Device) =>

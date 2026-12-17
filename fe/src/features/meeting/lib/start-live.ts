@@ -12,8 +12,8 @@ import {
 } from "./live-session";
 
 /**
- * 회의 생성 POST의 상한 (이슈 139). 같은 맥의 API라 실측 ≤72ms이고, 녹음 청크·종료 요청의 상한(`REQUEST_TIMEOUT_MS`)과
- * 같은 10초다. `apiClient`에는 timeout이 없어 이것이 유일한 바운드다.
+ * 회의 생성 POST의 상한 (이슈 139). 같은 맥의 API라 실측 ≤72ms다. `apiClient`에는 timeout이
+ * 없어 이것이 유일한 바운드다.
  */
 export const CREATE_MEETING_TIMEOUT_MS = 10_000;
 

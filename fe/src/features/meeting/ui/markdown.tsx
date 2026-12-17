@@ -21,7 +21,6 @@ function SafeLink({
   href?: string;
   children?: React.ReactNode;
 }) {
-  // javascript: 같은 스킴을 링크로 만들지 않는다. 통과한 것만 새 탭으로.
   const safe = href && /^https?:\/\//i.test(href);
   if (!safe) return <span>{children}</span>;
   return (

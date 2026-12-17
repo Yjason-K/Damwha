@@ -62,8 +62,7 @@
   --red-text: #9e2f2f;
 
   /* --- Speaker palette (8 hues): -solid / -bg / -text ---
-   * -solid carries white initials (Avatar), so every -solid clears 3.5:1
-   * against white. Hues sit >= 26 degrees apart, and none lands within
+   * -solid carries white initials (Avatar). Hues sit >= 26 degrees apart, and none lands within
    * 28 degrees of the accent mint. */
   --spk-1-solid: #415fd7;
   --spk-1-bg: #e9edfb;
@@ -126,8 +125,7 @@
   --border-floating: transparent;
   --text-on-floating: var(--gray-1);
   --text-on-floating-muted: var(--gray-7);
-  /* Toast icons sit on the floating surface, which is dark in BOTH themes,
-   * so the two values do not change with the theme. */
+  /* Toast icons sit on the floating surface, which is dark in BOTH themes. */
   --toast-success: #5fe3ad;
   --toast-danger: #f58c8c;
 
@@ -227,9 +225,7 @@
  * components that reach for raw scales directly still land right.
  * Neutral black (not brand-ink blue) so speaker hues and mint stay true.
  * The primary button inverts to light ink; mint stays the signal colour.
- * Speaker -solid values are NOT redefined: they carry white initials in
- * both themes. Every value here comes from the 2026-09-25 dark-theme spec.
- * Must come after :root — same specificity, so source order decides.
+ * Every value here comes from the 2026-09-25 dark-theme spec.
  * ============================================================ */
 .dark {
   --gray-0: #18181a;

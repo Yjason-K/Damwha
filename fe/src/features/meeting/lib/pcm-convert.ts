@@ -1,4 +1,3 @@
-/** 워커의 audio/source.py와 같은 값이어야 한다. 바꾸면 양쪽을 같이 바꾼다. */
 export const SR = 16000;
 export const FRAME_SAMPLES = 512;
 export const FRAME_BYTES = FRAME_SAMPLES * 2;

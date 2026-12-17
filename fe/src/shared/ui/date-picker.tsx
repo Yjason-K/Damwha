@@ -6,7 +6,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "./popover";
 
 /**
  * DatePicker — radix Popover + 손수 만든 Calendar 조합. 트리거는 Input box와
- * 동일한 포커스 처리(border-focus + accent-2 ring). 값 표시 형식은 "2026.07.14".
+ * 동일한 포커스 처리(border-focus + accent-2 ring).
  * 날짜만 다룬다(시간은 호출부가 별도로 관리).
  */
 
