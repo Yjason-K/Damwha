@@ -28,17 +28,13 @@ export type LiveCapture = {
 };
 
 type ActiveCapture = LiveCapture & {
-  /** 준비만 된 캡처는 아직 회의가 없다 — 회의는 준비가 끝난 뒤에야 만들어진다 (설계 §6). */
   meetingId: string | null;
   pageListener: ((status: RecorderStatus) => void) | null;
-  /** 실패를 딱 한 번만 토스트한다 — onStatus는 상태가 바뀔 때마다 계속 불린다. */
   toasted: boolean;
   systemAudioLostToasted: boolean;
-  /** 지금 정체 구간을 이미 알렸다. 다시 `on`이 되면 내려서 다음 정체에 또 알린다. */
   systemAudioStallToasted: boolean;
   /** 무음 안내는 세션에 한 번 — 회의 내내 조용한 상대에게 반복하면 소음이다. */
   systemAudioSilentToasted: boolean;
-  /** 토스트로 알린 입력 전환 횟수. 전환이 또 일어나면 또 알린다. */
   micSwitchesToasted: number;
 };
 
@@ -81,10 +77,9 @@ export type RecordingEnd = "acked" | "discarded" | "sealed" | "failed";
 export interface RecordingSnapshot {
   phase: "idle" | "starting" | "recording" | "stopping" | "ended";
   meetingId: string | null;
-  /** 실패가 기록됐다. 서버가 ACK해도 참으로 남는다. */
   failed: boolean;
   systemAudioLost: boolean;
-  /** 시스템 오디오 바이트가 끊겼다(이슈 107 DCS-6). 다시 오면 거짓으로 돌아간다. */
+  /** 시스템 오디오 바이트가 끊겼다(이슈 107 DCS-6). */
   systemAudioStalled: boolean;
   micSwitched: boolean;
   end: RecordingEnd | null;
@@ -92,7 +87,7 @@ export interface RecordingSnapshot {
 
 /**
  * 마지막 세션의 종결 스냅숏. `active`와 따로 두는 이유: 화면의 종료는 `clearLiveCapture`로
- * `active`를 지우므로, 그 뒤에도 main이 결과를 읽어야 한다. 새 시작이 지운다.
+ * `active`를 지우므로, 그 뒤에도 main이 결과를 읽어야 한다.
  */
 let lastEnd: RecordingSnapshot | null = null;
 
@@ -114,7 +109,6 @@ function endOf(entry: ActiveCapture): RecordingEnd | null {
   // 4시간 상한만 정상 종료다. 스위퍼의 봉인(`sealed`)은 회의가 이어지는 중에 끊긴 것이다.
   if (status.sealed === "duration_limit") return "sealed";
   if (status.sealed !== null) return "failed";
-  // postLiveStop은 200일 때만 outcome을 채운다 — Promise 완료가 아니라 이것이 ACK의 증거다.
   return outcome !== null ? "acked" : "failed";
 }
 
@@ -122,7 +116,6 @@ function snapshotOf(entry: ActiveCapture): RecordingSnapshot {
   const { status } = entry.recorder;
   const end = endOf(entry);
   return {
-    // ended는 end가 있을 때만이다. 실패했지만 서버 stop이 아직 필요한 캡처는 recording이다.
     phase:
       end !== null
         ? "ended"
@@ -235,14 +228,10 @@ export async function prepareLiveRecorder(
   deviceId?: string,
   openSystemAudio?: OpenSystemAudio,
 ): Promise<LiveCapture> {
-  // 종료 응답을 잃은 세션은 먼저 재시도하고, 여전히 미확인이면 서버 상태를 본다.
-  // 오프라인이거나 recording이면 꼬리와 소유자를 유지한다.
   if (active && hasUnconfirmedStop(active)) {
     await reconcileUnconfirmedStop(active);
   }
   if (active && isLiveCapture(active)) throw new LiveCaptureBusy();
-  // 이전 예약 — 회의에 붙지 않은 준비이거나, 이미 끝난(봉인·실패·종료) 캡처다.
-  // 새 예약을 세운 뒤에 정리한다.
   const previous = active;
 
   const stopOutcome: { current: LiveStopResponse | null } = { current: null };
@@ -313,7 +302,6 @@ export async function prepareLiveRecorder(
           "쓰던 입력 장치가 끊겨 기본 입력으로 이어서 녹음하고 있어요.",
       });
     }
-    // end는 meetingId가 지워지기 전에(clearLiveCapture보다 먼저) 여기서 쓴다.
     if (
       entry.meetingId !== null &&
       (active === entry || lastEnd?.meetingId === entry.meetingId)
@@ -332,7 +320,6 @@ export async function prepareLiveRecorder(
   try {
     await recorder.prepare(deviceId, openSystemAudio);
   } finally {
-    // 준비에 실패했거나, 준비 중에 다른 시작이 소유권을 가져갔으면 예약을 놓는다.
     if (active === entry && recorder.status.phase !== "prepared") active = null;
   }
   return entry;
@@ -391,7 +378,7 @@ export async function discardMeeting(capture: LiveCapture, meetingId: string) {
 /**
  * 녹음 시작 흐름(`start-live.ts`)이 진행 중이라는 예약. 모달이든 회의 감지 카드든 시작은
  * 이 예약 하나를 거치므로, 준비(getUserMedia 몇 초)와 생성 POST 사이에 다른 시작이 끼어
- * 마이크를 하나 더 열거나 회의를 둘 만드는 일이 없다. 끝나면(성공·실패·취소 무관) 풀린다.
+ * 마이크를 하나 더 열거나 회의를 둘 만드는 일이 없다.
  */
 let starting: Promise<void> | null = null;
 
@@ -416,7 +403,7 @@ export function reserveLiveStart(): () => void {
         active.meetingId === null))
   )
     throw new LiveCaptureBusy();
-  lastEnd = null; // 새 세션의 첫 조회에 이전 세션의 end가 보이면 안 된다
+  lastEnd = null;
   let release!: () => void;
   starting = new Promise<void>((resolve) => {
     release = resolve;
@@ -459,7 +446,6 @@ export function subscribeLiveStatus(
   if (active?.meetingId === meetingId) active.pageListener = listener;
 }
 
-/** 종료 뒤 정리. 이미 다른 회의로 넘어갔으면(다른 녹음이 새로 시작됐으면) 손대지 않는다. */
 export function clearLiveCapture(meetingId: string): void {
   if (active?.meetingId === meetingId) {
     active = null;
@@ -469,9 +455,7 @@ export function clearLiveCapture(meetingId: string): void {
 
 /**
  * 서버의 종료 ACK가 아직 없는 캡처 — 화면이 깨졌을 때 오류 화면이 종료를 맡을 대상이다.
- * 살아 있는 캡처뿐 아니라 레코더 실패로 `stopped`에 수렴했지만 서버 stop을 아직 못 보낸
- * 캡처와 응답을 잃은 캡처도 포함한다(`finishLiveCapture`와 같은 범위). 서버가 스스로
- * 봉인한 캡처는 더 보낼 것이 없어 뺀다.
+ * 서버가 스스로 봉인한 캡처는 더 보낼 것이 없어 뺀다.
  */
 export function getUnfinishedLiveCapture():
   | (LiveCapture & { meetingId: string })
@@ -505,8 +489,7 @@ export async function stopActiveLiveCapture(): Promise<void> {
 
 /**
  * 레코더 실패로 이미 `stopped`에 수렴한 세션에도 서버 stop을 보낸다 — `stopActiveLiveCapture`는
- * 살아 있는 캡처만 멈추므로 이 경우 회의가 `recording`에 남는다. `stop()`은 중복 호출에 같은
- * Promise를 돌려준다.
+ * 살아 있는 캡처만 멈추므로 이 경우 회의가 `recording`에 남는다.
  */
 export async function finishLiveCapture(): Promise<void> {
   if (active === null || active.meetingId === null) return;

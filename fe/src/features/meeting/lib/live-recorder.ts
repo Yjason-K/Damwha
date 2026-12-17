@@ -23,13 +23,9 @@ const CHUNK_MS = 1024;
  * 세면 origin당 첫 녹음이 반응 속도 때문에 실패한다.
  */
 export const PREPARE_ACK_TIMEOUT_MS = 5_000;
-/** flush ACK 한도 (설계 §7). 넘기면 capture_flush_failed를 남기고 받은 데까지만 봉인한다. */
 export const FLUSH_ACK_TIMEOUT_MS = 2_000;
-/** 정상 stop이 남은 큐를 비우는 데 쓰는 한도 (설계 §7). */
 export const DRAIN_TIMEOUT_MS = 60_000;
-/** 캡처 상한 4시간 (설계 §4.2). begin ACK를 기준으로 잰다. */
 export const MAX_CAPTURE_MS = 4 * 60 * 60 * 1000;
-/** 녹음 중 입력 장치가 사라졌을 때 기본 입력을 다시 여는 상한. 넘기면 녹음을 마감한다. */
 export const MIC_REOPEN_TIMEOUT_MS = 5_000;
 /**
  * 시작할 때 마이크를 여는 상한 (이슈 139). 처음 쓰는 마이크는 macOS 권한 창에 답할 때까지 `getUserMedia`가 멈춘다
@@ -42,12 +38,7 @@ export const MIC_OPEN_TIMEOUT_MS = 30_000;
 export const SYSTEM_AUDIO_OPEN_TIMEOUT_MS = 10_000;
 
 /** 게이트가 녹음을 막는 이유 (설계 §5.2). 전부 시작 **전에** 드러나야 한다. */
-export type CaptureBlock =
-  | "insecure"
-  | "denied"
-  | "no_device"
-  /** 장치는 있는데 열리지 않는다 — 보통 다른 앱이 점유 중이다(NotReadableError). */
-  | "unavailable";
+export type CaptureBlock = "insecure" | "denied" | "no_device" | "unavailable";
 
 export type CaptureSupport =
   | { ok: true }
@@ -80,9 +71,9 @@ export type CaptureDevices =
   | { ok: false; reason: CaptureBlock };
 
 /**
- * getUserMedia 거절을 게이트 사유로 옮긴다. 사용자가 할 수 있는 일이 셋 다 다르다 —
- * 사이트 설정에서 허용하기(denied), 마이크 연결하기(no_device), 점유한 앱 닫기
- * (unavailable). DOMException의 message는 진단용 영어라 쓰지 않고 name만 본다.
+ * 사용자가 할 수 있는 일이 셋 다 다르다 — 사이트 설정에서 허용하기(denied), 마이크
+ * 연결하기(no_device), 점유한 앱 닫기(unavailable). DOMException의 message는 진단용
+ * 영어라 쓰지 않는다.
  */
 function blockOf(error: unknown): CaptureBlock {
   const name = error instanceof DOMException ? error.name : "";
@@ -118,7 +109,6 @@ export async function requestCaptureDevices(): Promise<CaptureDevices> {
   const devices = (await navigator.mediaDevices.enumerateDevices()).filter(
     (d) => d.kind === "audioinput",
   );
-  // 프롬프트를 승인한 직후 마이크가 뽑히는 경우 — 고를 것이 없으면 시작할 수도 없다.
   if (devices.length === 0) return { ok: false, reason: "no_device" };
   return { ok: true, devices };
 }
@@ -130,10 +120,8 @@ export type RecorderFailure =
   | "capture_flush_failed";
 
 /**
- * 재시도로 회복될 수 없는 업로드 거절. 일반 네트워크 실패는 같은 청크를 그대로 다시
- * 보내면 되지만(그래서 run()이 무한 재시도한다), 서버가 재동기화할 오프셋도 주지 않고
- * 거절한 경우는 다시 보내도 같은 답이 온다 — 60초 뒤 buffer_overflow로 죽는 대신
- * 그 자리에서 upload_failed로 끝낸다.
+ * 재시도로 회복될 수 없는 업로드 거절. 재동기화할 오프셋 없는 거절은 다시 보내도 같은
+ * 답이 온다 — 무한 재시도하다 60초 뒤 buffer_overflow로 죽는 대신 그 자리에서 끝낸다.
  */
 export class LiveUploadRejected extends Error {}
 
@@ -148,21 +136,20 @@ export class LiveCaptureCancelled extends Error {
 }
 
 /**
- * 서버가 스스로 봉인한 사유. 캡처 실패가 아니므로 RecorderFailure와 구별한다 —
- * duration_limit은 4시간 상한에 닿은 정상 종료이고, sealed는 스위퍼나 다른 경로가
- * 이 세션을 이미 닫았다는 뜻이다 (설계 §3.3·§4.2).
+ * 서버가 스스로 봉인한 사유. duration_limit은 4시간 상한에 닿은 정상 종료이고, sealed는
+ * 스위퍼나 다른 경로가 이 세션을 이미 닫았다는 뜻이다 (설계 §3.3·§4.2).
  */
 export type ServerSeal = "sealed" | "duration_limit";
 
 /**
  * 시스템 오디오(16 kHz·mono·int16 LE 바이트) 스트림을 연다. 데스크톱 앱에서만 주어진다. 스트림을 cancel하면
- * 데스크톱 쪽 헬퍼가 꺼져야 한다 — 레코더는 자원 반납 때 반드시 cancel한다.
+ * 데스크톱 쪽 헬퍼가 꺼져야 한다.
  */
 export type OpenSystemAudio = () => Promise<ReadableStream<Uint8Array>>;
 
 /**
- * 마이크 제약. AGC·노이즈 억제·에코 제거를 다 끈다 — 신호를 변형해 ECAPA 임베딩과 정본 STT를
- * 같이 나쁘게 만든다 (설계 §2.4).
+ * AGC·노이즈 억제·에코 제거는 신호를 변형해 ECAPA 임베딩과 정본 STT를 같이 나쁘게 만든다
+ * (설계 §2.4).
  */
 function micConstraints(deviceId?: string): MediaTrackConstraints {
   return {
@@ -176,19 +163,14 @@ function micConstraints(deviceId?: string): MediaTrackConstraints {
 
 /**
  * 시스템 오디오의 상태. `lost`는 녹음 도중 스트림이 끝났다는 뜻이다 — 마이크는 계속 녹음되므로
- * 캐처 실패(`failed`)로 올리지 않고, 상대 목소리가 빠지기 시작했다는 사실만 따로 알린다.
- * `stalled`는 스트림은 열려 있는데 바이트가 끊긴 것이다(이슈 107 DCS-6) — 다시 오면 `on`으로 돌아간다.
- * `lost`는 돌아가지 않는다.
+ * 캡처 실패(`failed`)로 올리지 않는다. `stalled`는 스트림은 열려 있는데 바이트가 끊긴 것이다
+ * (이슈 107 DCS-6).
  */
 export type SystemAudioState = "off" | "on" | "stalled" | "lost";
 
 /** 시스템 오디오 정체·무음 판정 간격. 마이크 프레임과 따로 돈다 — Worklet이 멈추면 판정도 멈추면 안 된다. */
 const SYSTEM_AUDIO_CHECK_MS = 1_000;
 
-/**
- * 레코더의 수명 (설계 §6). 실패는 어디서 나든 자원을 반납하고 stopped로 수렴한다.
- * prepared 이전에는 회의 id가 없고, 회의를 만들 자격은 prepared에만 있다.
- */
 export type RecorderPhase =
   | "idle"
   | "preparing"
@@ -209,8 +191,8 @@ export interface RecorderStatus {
   phase: RecorderPhase;
   systemAudio: SystemAudioState;
   /**
-   * 시스템 오디오가 1분째 정확한 0만 보낸다. 재생이 없거나 TCC 권한이 없을 때 같은 모양이라 장애가 아니라
-   * 확인 안내의 근거다 (system-audio-health.ts).
+   * 재생이 없거나 TCC 권한이 없을 때 같은 모양이라 장애가 아니라 확인 안내의 근거다
+   * (system-audio-health.ts).
    */
   systemAudioSilent: boolean;
   micSwitches: number;
@@ -222,9 +204,7 @@ export interface RecorderStatus {
 }
 
 /**
- * 업로드 응답. 200과 409를 status로 구별한다 — 409를 "이 청크는 이미 서버에 있다"로
- * 뭉뚱그리면 결손 409(서버가 아직 이 청크를 못 받음)에서도 청크를 버려 구멍이 생긴다.
- * expected는 서버의 확정 경계이고, code가 있으면 재동기화가 아니라 종료 사유다.
+ * 업로드 응답. expected는 서버의 확정 경계이고, code가 있으면 재동기화가 아니라 종료 사유다.
  */
 export interface PostResult {
   status: 200 | 409;
@@ -296,10 +276,6 @@ export class LiveRecorder {
   private systemCheck: ReturnType<typeof setInterval> | null = null;
   private systemReader: ReadableStreamDefaultReader<Uint8Array> | null = null;
   private readonly chunks = new ChunkAccumulator();
-  /**
-   * prepare/dispose가 겹칠 때 누가 주인인지 가른다. dispose가 이 값을 올리면 진행 중인
-   * prepare는 다음 await 뒤에 자기가 밀렸음을 알고, 늦게 받은 스트림을 즉시 닫는다.
-   */
   private generation = 0;
   private ready = ackSlot();
   private begun = ackSlot();
@@ -311,13 +287,10 @@ export class LiveRecorder {
    *
    * `device_ended`의 flush 창이 이걸 필요로 한다: fail()이 flush를 보낸 뒤 도착한 자투리가
    * accumulator에서 완전한 청크를 완성하면 `enqueue`가 그것을 버리는데(이미 failed),
-   * 남은 나머지는 accumulator에 남는다. 그 나머지를 stop 바디로 실으면 **구멍 앞** 경계에
-   * **구멍 뒤** 바이트를 쓰게 된다 — 설계 §7이 금지하는 "구멍 뒤의 꼬리 이어 붙이기"다.
+   * 남은 나머지는 accumulator에 남는다 — 큐가 비어 있어도 그 나머지는 **구멍 뒤** 바이트다.
    */
   private droppedChunk = false;
-  /** 중복 stop은 같은 Promise를 돌려준다 (설계 §7). */
   private stopping: Promise<void> | null = null;
-  /** stop 응답을 잃어도 같은 경계와 꼬리로 다시 보낸다. */
   private stopTail: Uint8Array | null = null;
   private releasing: Promise<void> | null = null;
 
@@ -335,8 +308,6 @@ export class LiveRecorder {
         final: number,
         body: Uint8Array,
         elapsedMs: number,
-        /** 캡처가 실패해서 끝났으면 그 사유. 서버가 meeting.capture_error에 남긴다
-         *  (설계 §5.3·§7). null이면 정상 종료다. */
         failure: RecorderFailure | null,
       ) => Promise<PostResult>;
       retryDelayMs?: number;
@@ -378,7 +349,6 @@ export class LiveRecorder {
         "the microphone did not open in time",
       );
     } catch (err) {
-      // 상한 뒤에 도착한 스트림은 주인이 없다. 녹음 표시등만 켠 채로 남기지 않는다 (reopenMic과 같다).
       void opening.then(
         (late) => late.getTracks().forEach((t) => t.stop()),
         () => undefined,
@@ -386,8 +356,6 @@ export class LiveRecorder {
       await this.endCapture();
       throw err;
     }
-    // 취소된 prepare가 늦게 스트림을 얻었다. 이 스트림의 주인은 아무도 아니므로 그 자리에서
-    // 닫는다 — 붙들고 있으면 브라우저 녹음 표시등만 켜진 채 남는다 (설계 §6.4).
     if (gen !== this.generation) {
       stream.getTracks().forEach((t) => t.stop());
       throw new LiveCaptureCancelled();
@@ -395,8 +363,7 @@ export class LiveRecorder {
     this.stream = stream;
 
     try {
-      // 요청한 sampleRate를 일부 브라우저는 생성자에서 곧바로 거부한다 — 이 생성자를
-      // try 밖에 두면 그 실패가 마이크를 켜 둔 채로 빠져나간다(review finding 3).
+      // 요청한 sampleRate를 일부 브라우저는 생성자에서 곧바로 거부한다.
       const ctx = new AudioContext({ sampleRate: SR });
       // this.ctx를 여기서 바로 세운다 — 아래 어느 단계에서 던지든 release()가 이 ctx를
       // 찾아 닫을 수 있어야 한다.
@@ -437,8 +404,7 @@ export class LiveRecorder {
       );
       this.checkGeneration(gen);
       // 시스템 오디오도 회의를 만들기 **전에** 연다 — 권한·헬퍼 실패가 빈 recording 회의를 남기지 않게
-      // (설계 §6). 열리는 사이 dispose가 왔으면 release()는 이미 돌고 끝났다 — 늦게 온 스트림은 주인이 없으므로
-      // 마이크 스트림처럼 그 자리에서 cancel해 헬퍼를 끈다.
+      // (설계 §6).
       if (openSystemAudio) {
         const pcm = await this.openSystemAudioWithin(openSystemAudio);
         if (gen !== this.generation) {
@@ -452,9 +418,6 @@ export class LiveRecorder {
         this.setSystemAudio("on");
       }
     } catch (err) {
-      // 워크릿 로딩 실패든 sample rate 불일치든, 마이크와 AudioContext를 켜 둔 채로
-      // prepare()가 실패하면 브라우저 녹음 표시등은 계속 켜져 있는데 아무것도 잡히지
-      // 않는다 — 단순 누수보다 나쁜, 조용히 잘못된 사용자 신뢰다.
       await this.endCapture();
       throw err;
     }
@@ -463,7 +426,7 @@ export class LiveRecorder {
 
   /**
    * 시스템 오디오를 상한 안에 연다 (이슈 139). 상한에 걸리면 헬퍼 실패와 같이 `SystemAudioUnavailable`이다 — 사용자가 할
-   * 일(다시 시도하거나 끄고 마이크만으로)이 같다. 늦게 열린 스트림은 cancel해야 데스크톱 헬퍼가 꺼진다.
+   * 일(다시 시도하거나 끄고 마이크만으로)이 같다.
    */
   private async openSystemAudioWithin(
     openSystemAudio: OpenSystemAudio,
@@ -486,8 +449,7 @@ export class LiveRecorder {
   }
 
   /**
-   * 준비된 캡처를 이 회의에 붙인다 (설계 §6.5·§6.6). begun ACK를 받은 시점이 캡처 시계의
-   * 0이고, 4시간 상한도 여기서부터 잰다.
+   * 준비된 캡처를 이 회의에 붙인다 (설계 §6.5·§6.6).
    */
   async begin(meetingId: string): Promise<void> {
     if (this.status.phase !== "prepared") {
@@ -530,7 +492,7 @@ export class LiveRecorder {
 
   /**
    * 사라진 입력 대신 기본 입력을 연다. 사용자가 고른 장치였어도 기본 입력으로 간다 — 회의
-   * 내용을 잃는 것보다 다른 마이크로 이어지는 쪽이 낫고, 그 사실은 `micSwitches`로 알린다.
+   * 내용을 잃는 것보다 다른 마이크로 이어지는 쪽이 낫다.
    *
    * AudioContext와 Worklet은 그대로 쓴다. 다시 여는 동안 PCM이 오지 않아 그 시간은 정본에서
    * 빠지지만, elapsedMs는 계속 가므로 서버가 `capture_gap`으로 남긴다.
@@ -547,7 +509,6 @@ export class LiveRecorder {
         "the replacement microphone did not open in time",
       );
     } catch {
-      // 시간 초과 뒤에 도착한 스트림은 주인이 없다. 녹음 표시등만 켠 채로 남기지 않는다.
       void opening.then(
         (late) => late.getTracks().forEach((t) => t.stop()),
         () => undefined,
@@ -572,17 +533,14 @@ export class LiveRecorder {
     this.onStatus(this.status);
   }
 
-  /** 회의를 만들기 전의 취소·실패 정리. 서버로는 아무것도 보내지 않는다 (설계 §6.6). */
+  /** 회의를 만들기 전의 취소·실패 정리 (설계 §6.6). */
   async dispose(): Promise<void> {
-    // 진행 중인 prepare의 소유권을 뺏는다 — 그 prepare는 다음 await 뒤에 스스로 접는다.
     this.generation += 1;
     await this.endCapture();
   }
 
   /**
-   * 캡처의 끝 — 자원을 반납하고 `stopped`로 수렴시킨다. 설계 §6이 요구하는 "실패는
-   * 리소스를 반납하고 stopped로 수렴한다"의 구현이며, **모든** 종단 경로(prepare 실패,
-   * begin 실패, dispose, 캡처 실패, 서버 봉인)가 이 꼬리를 공유한다. 이것이 없으면
+   * 캡처의 끝 — 자원을 반납하고 `stopped`로 수렴시킨다 (설계 §6). 이것이 없으면
    * 마이크·노드·ctx가 이미 사라진 뒤에도 phase가 "recording"으로 남아, phase를 보는
    * 화면은 존재하지 않는 녹음을 살아 있다고 읽는다.
    */
@@ -611,10 +569,7 @@ export class LiveRecorder {
         this.flushed.resolve();
         return;
       case "pcm":
-        // elapsedMs는 이 프레임이 도착한 지금 잰다 — POST 시각까지 미루면 네트워크
-        // 지연·백로그가 그대로 캡처 경과에 섞인다 (설계 §3.3.2, review finding 4).
         this.lastCaptureElapsedMs = this.elapsedMs();
-        // push는 완전 청크 배열을 준다(입력 길이와 무관 — 설계 §7); 전부 enqueue한다.
         for (const chunk of this.chunks.push(
           this.mixed(new Int16Array(event.pcm)),
         )) {
@@ -643,7 +598,6 @@ export class LiveRecorder {
       /* 아래에서 끝난 것과 같게 다룬다 */
     }
     // release()가 거둔 것이 아니라 스트림이 스스로 끝났다 — 헬퍼가 죽었거나 연결이 끊겼다.
-    // phase와 무관하다: 준비 단계에서 끝나도 lost다 (설계 2026-12-04 §3).
     if (this.systemReader === reader) {
       this.systemReader = null;
       this.stopSystemCheck();
@@ -651,10 +605,6 @@ export class LiveRecorder {
     }
   }
 
-  /**
-   * 녹음 시계가 0이 된 뒤 시스템 오디오의 정체·무음을 1초마다 본다 (이슈 107 DCS-6). 준비 단계의 바이트는 세지 않는다.
-   * 판정은 그 reader가 아직 현재이고 녹음 중이며 `lost`가 아닐 때만 상태를 바꾼다.
-   */
   private watchSystemAudio() {
     const reader = this.systemReader;
     if (reader === null) return;
@@ -694,10 +644,7 @@ export class LiveRecorder {
   }
 
   enqueue(chunk: Uint8Array, elapsedMs = 0) {
-    // 실패·서버 봉인 후에는 더 받지 않는다 — 업로드 루프는 이미 멈췄으니 계속 받으면
-    // stop()이 잘라내야 할 구멍만 커진다(설계 §2.9와 같은 원칙, review finding 2).
-    // 버렸다는 사실은 남긴다: 버린 청크는 정본의 구멍이고, sendStop이 그 뒤의 자투리를
-    // 실으면 안 된다.
+    // 버린 청크는 정본의 구멍이고, sendStop이 그 뒤의 자투리를 실으면 안 된다.
     if (this.status.failed !== null || this.status.sealed !== null) {
       this.droppedChunk = true;
       return;
@@ -728,12 +675,8 @@ export class LiveRecorder {
   }
 
   /**
-   * 업로드 루프. 판정의 기준은 상태 코드가 아니라 **서버의 확정 경계**다 (설계 §3.3).
-   *
-   * 409라는 이유만으로 청크를 버리면 안 된다. expected가 이 청크의 *끝*일 때만 서버가
-   * 이미 받았다는 뜻이고, expected가 이 청크의 *시작*이면 서버는 아직 못 받은 것이라
-   * 같은 청크를 다시 보내야 한다. 옛 코드는 둘을 구별하지 않아 결손 409에서도 청크를
-   * 버리고 전진했고, 그렇게 생긴 구멍은 봉인된 뒤에야 드러난다.
+   * 업로드 루프 (설계 §3.3). 옛 코드는 409를 "이미 받음"으로 읽어 결손 409(expected가 이
+   * 청크의 *시작*)에서도 청크를 버리고 전진했고, 그렇게 생긴 구멍은 봉인된 뒤에야 드러났다.
    */
   private async run(): Promise<void> {
     while (this.queue.length > 0 && this.status.failed === null) {
@@ -750,8 +693,6 @@ export class LiveRecorder {
         );
         const end = this.offset + body.byteLength;
         if (res.code === "sealed" || res.code === "duration_limit") {
-          // 서버가 이미 봉인했다. 일반 ACK로 dequeue하지 않는다 — 남은 청크는 절대
-          // 받아들여지지 않으므로 캡처와 큐를 정리하고 봉인 상태를 노출한다 (설계 §4.2).
           this.markServerSeal(res.code);
           return;
         }
@@ -759,7 +700,6 @@ export class LiveRecorder {
           this.offset = end;
           this.queue.shift();
         } else if (res.status === 409 && res.expected === this.offset) {
-          // 서버는 아직 이 청크를 못 받았다. 청크를 보존하고 기존 retry delay 후 재전송한다.
           await this.wait();
         } else {
           throw new LiveUploadRejected("invalid audio acknowledgement");
@@ -769,7 +709,6 @@ export class LiveRecorder {
           this.fail("upload_failed");
           return;
         }
-        // 네트워크 실패. 청크를 버리지 않고 그대로 다시 보낸다.
         await this.wait();
         continue;
       }
@@ -839,16 +778,11 @@ export class LiveRecorder {
    * `status.failed`를 stop 요청에 실어 보낸다 — 그것이 이 실패가 브라우저 탭 바깥에
    * 남는 유일한 통로다. 토스트와 배너는 탭을 닫으면 사라지고, 정본 오디오는 짧아진 채
    * "정상 완료"로 보인다 (설계 §5.3·§7).
-   *
-   * 중복 호출은 같은 Promise를 돌려준다 — 배너의 연타나 4시간 타이머와 사용자의 종료가
-   * 겹쳐도 stop POST는 하나여야 한다.
    */
   stop(): Promise<void> {
     if (!this.stopping) {
       this.stopping = this.runStop()
         .then(() => {
-          // 409 충돌은 오류 상태를 남기지만 봉인 ACK는 아니다. 나중에 다시
-          // 요청할 수 있어야 하므로 성공한 stop Promise로 보관하지 않는다.
           if (this.stopTail !== null && this.status.sealed === null) {
             this.stopping = null;
           }
@@ -858,7 +792,6 @@ export class LiveRecorder {
           throw error;
         })
         .finally(() => {
-          // 알림은 setPhase가 한 번만 보낸다 — 이 값이 선 뒤에 stopped가 보여야 한다.
           this.status = { ...this.status, stopSettled: true };
           this.setPhase("stopped");
         });
@@ -878,8 +811,6 @@ export class LiveRecorder {
     try {
       await withTimeout(this.drain(), DRAIN_TIMEOUT_MS, "drain timed out");
     } catch {
-      // 60초 안에 큐를 비우지 못했다. 마이크는 이미 꺼져 있고, 남은 큐는 구멍이므로
-      // 아래에서 마지막 확인 경계에 빈 stop을 보낸다 (설계 §7).
       this.recordFailure("upload_failed");
     }
     await this.sendStop();
@@ -887,21 +818,12 @@ export class LiveRecorder {
 
   private async sendStop(): Promise<void> {
     if (!this.deps.postStop) return;
-    // run()은 실패 후 큐를 비우지 않고 빠져나온다 — 그 위에 최신 꼬리를 이어 붙이면
-    // [offset..][큐에 남은 구멍][꼬리]가 "정상 완료"로 봉인된다. 큐를 보낼 방법은
-    // 없으니(업로드 루프가 이미 멈췄다) 마지막으로 확인된 연속 바이트에서 빈 바디로
-    // 봉인한다 (review finding 2).
-    // 빈 바디로 봉인해야 하는 세 가지 구멍:
-    //  - 큐에 못 보낸 청크가 남았다(업로드 루프가 이미 멈췄다),
-    //  - 실패·봉인 뒤에 되돌려보낸 청크가 있다(flush 자투리가 완성한 청크를 포함한다),
-    //  - 서버가 스스로 봉인해 로컬 바이트가 절대 받아들여지지 않는다.
-    // 셋 중 하나라도 참이면 마지막으로 확인된 연속 경계에서 빈 바디로 끝낸다 (설계 §7).
+    // 구멍 위에 최신 꼬리를 이어 붙이면 [offset..][구멍][꼬리]가 "정상 완료"로 봉인된다
+    // (설계 §7).
     const tail = (this.stopTail ??=
       this.queue.length > 0 || this.droppedChunk || this.status.sealed !== null
         ? new Uint8Array(0)
         : this.chunks.flush());
-    // 큐가 비어 있어도 failed는 실어 보낸다 — device_ended가 큐가 빈 순간에 오면
-    // 꼬리는 온전하지만 그 뒤로 아무것도 잡히지 않았다는 사실은 그대로 남아야 한다.
     const res = await this.deps.postStop(
       this.meetingId,
       this.offset,
@@ -915,20 +837,15 @@ export class LiveRecorder {
       return;
     }
     if (res.code) {
-      // 서버가 스스로 닫았다 — 우리 경계로 다시 봉인할 것이 없다 (설계 §4.2).
       this.markServerSeal(res.code);
       return;
     }
     if (res.expected <= this.offset) {
-      // 서버 경계가 우리보다 뒤이거나 같은데 거절했다. 재동기화할 곳이 없으므로 여기서
-      // 조용히 성공으로 접지 않는다 — 회의는 recording에 남아 orphan 스캐너를 기다린다.
       this.recordFailure("upload_failed");
       return;
     }
     // 서버의 확정 경계가 우리보다 앞서 있다 — 우리가 못 받은 ACK가 있었다는 뜻이다.
-    // 그 앞에 로컬 꼬리를 덧붙이면 서버가 이미 확정한 바이트 위에 구멍을 낸다.
-    // 서버 경계에서 빈 stop으로 다시 봉인한다 (설계 §7). 로컬 미전송 PCM은 버린다 —
-    // 그것을 성공으로 표시하는 것보다 짧은 녹음이 정직하다.
+    // 로컬 미전송 PCM은 버린다 — 그것을 성공으로 표시하는 것보다 짧은 녹음이 정직하다.
     this.offset = res.expected;
     this.stopTail = new Uint8Array(0);
     const retry = await this.deps.postStop(
@@ -947,8 +864,6 @@ export class LiveRecorder {
       this.markServerSeal(retry.code);
       return;
     }
-    // 재시도마저 거절됐다. 이 세션은 브라우저가 봉인하지 못한다 — 조용히 성공으로 접으면
-    // 화면은 정상 종료를 보여주는데 회의는 recording에 갇혀 있다.
     this.recordFailure("upload_failed");
   }
 
@@ -970,13 +885,8 @@ export class LiveRecorder {
     this.stopSystemCheck();
     if (this.status.systemAudioSilent)
       this.setSystemAudio(this.status.systemAudio, false);
-    // Worklet이 들고 있는 것을 먼저 받아 낸다. 설계 §7의 순서가 그대로다 —
-    // "flushed까지 전달된 PCM을 모두 누적한 뒤 노드 disconnect, track.stop,
-    // AudioContext.close". 이 순서가 뒤집혀 있어서 마지막 자투리가 매번 사라졌다.
-    //
-    // flush를 기다리지 않는 실패 경로(업로드 실패·버퍼 폭주)에서는 이 블록을 건너뛰므로
-    // 트랙 정지가 동기적으로 먼저 일어난다 — upload_failed 문구가 뜰 때 마이크는 이미 꺼져
-    // 있어야 한다 (설계 §7).
+    // Worklet이 들고 있는 것을 먼저 받아 낸다 (설계 §7). 이 순서가 뒤집혀 있어서 마지막
+    // 자투리가 매번 사라졌다.
     if (flush && this.node && !this.flushDone) {
       this.post({ type: "flush" });
       try {
@@ -986,7 +896,6 @@ export class LiveRecorder {
           "the capture worklet never acknowledged flush",
         );
       } catch {
-        // 받아 둔 연속 PCM까지만 봉인한다. 기존 사유(device_ended 등)는 덮지 않는다.
         this.recordFailure("capture_flush_failed");
       }
     }
