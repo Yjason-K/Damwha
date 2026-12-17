@@ -165,7 +165,7 @@ def build_utterances(
 ) -> list[Utterance]:
     """on_progress(fraction)은 스무딩·조각 흡수 루프가 훑는 위치를 0~1로 알린다. 루프가
     변경마다 처음부터 다시 훑으므로 값이 뒤로 갈 수 있다 — 받는 쪽이 최대값을 쓴다.
-    끝나면 1.0을 한 번 보낸다."""
+    끝나면 1.0을 한 번 보낸다. segments가 비면 보내지 않고 바로 []를 돌려준다."""
     failed_spans = failed_spans or []
     # 세그먼트가 없으면 단어를 귀속할 곳이 없다. process_meeting은 VAD에 발화가 있으면
     # 대체 세그먼트를 넘기므로 여기 오는 것은 보존할 단어가 없는 경우뿐이다(#101).

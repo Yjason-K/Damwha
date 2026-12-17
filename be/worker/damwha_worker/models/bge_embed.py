@@ -6,7 +6,7 @@
 #   하나만 더한다 — 토크나이저·설정은 main과 바이트까지 같다.
 # 고정하지 않으면 transformers가 main에서 safetensors를 못 찾아 `pytorch_model.bin`(2.1 GB)을
 # 받고, 이어서 `Thread-auto_conversion`이 그 변환 PR을 찾아 `model.safetensors`(2.1 GB)를
-# **다른 리비전으로 한 벌 더** 받는다(transformers 5.12.1 `modeling_utils.py:720-733`) — 앱
+# **다른 리비전으로 한 벌 더** 받는다(transformers 5.12.1 `modeling_utils`) — 앱
 # 캐시에 스냅샷 둘·blob 둘이 생긴 원인이다. 변환 PR 커밋을 고정하면 첫 요청에서 safetensors가
 # 잡혀 .bin도, 두 번째 리비전도 없다. `use_safetensors=True`는 safetensors가 없을 때 .bin으로
 # 내려가지 않고 실패하게 한다.
@@ -31,8 +31,7 @@ class BgeM3TextEmbedder:
         from .downloads import load_cache_first
 
         # 텍스트 임베더는 MPS를 쓰지 않는다 — 파이프라인 GPU 모델과의 메모리 경쟁
-        # 회피(ECAPA가 CPU로 강제되는 것과 동일 근거). 색인은 백그라운드 job이라
-        # CPU 지연이 무해하다.
+        # 회피. 색인은 백그라운드 job이라 CPU 지연이 무해하다.
         # 리비전 고정 + safetensors 한정 — 위 _PINNED_REVISIONS의 주석을 보라 (P4-C10).
         #
         # 캐시 우선 (스펙 §6.6-b). 이 로더가 오프라인에서 **유일하게 죽던** 자리다: hub의

@@ -75,7 +75,8 @@ def run_download_model(conn, job, payload, *, worker_id, hf_token, diarization_m
 
 def run_delete_model(conn, job, payload, *, worker_id, lens_models, summary_fallback,
                      cache_root=None) -> str:
-    """전사·요약 모델 하나를 캐시에서 지운다 (스펙 §7.3). 재시도 없음 — 실패는 PERMANENT."""
+    """전사·요약 모델 하나를 캐시에서 지운다 (스펙 §7.3). 여기서 던지는 WorkerError는
+    PERMANENT다. 재시도 정책은 handler(`jobs.py` DeleteModelHandler) 몫이다."""
     job_id = job["id"]
     if payload.role not in _DELETABLE:
         raise errors.WorkerError(

@@ -2,7 +2,8 @@
 
 **세 주체가 공유한다** — worker job, embed 서비스, LLM 서버. 셋 다
 `models/downloads.py`의 훅을 거치므로 판정을 여기 한 곳에 둔다. 다른 것은
-실패가 도달하는 곳뿐이다: job은 `job.status='failed'`, 나머지 둘은 서비스 기동 실패.
+실패가 도달하는 곳뿐이다: job은 `job.status='failed'`, embed는 서비스 기동 실패, LLM 서버는
+모델을 요청 중에 지연 적재하므로 그 요청을 기다리던 job의 실패(`llm_server.run_guarding_disk_full`).
 
 문구는 데스크톱의 `causes.ts`가 정한 모양(`남은 용량 X, 필요한 용량 Y`)에 맞춘다.
 **사본을 만들지 않는다** — 그 파일의 머리 주석이 금하는 것이다.

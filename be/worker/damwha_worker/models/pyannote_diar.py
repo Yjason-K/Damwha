@@ -121,7 +121,7 @@ class PyannoteDiarizer:
                     f"failed to load gated diarization model {model!r} — "
                     "check HF_TOKEN and that the model license is accepted on HuggingFace"
                 )
-        # device는 registry의 torch_device()가 이미 검증한 'mps'|'cpu' — 폴백 없음 (spec §6)
+        # device는 registry가 torch_device()로 이미 검증한 'mps'|'cpu' — 폴백 없음 (spec §6)
         self._pipeline = pipeline.to(torch.device(device))
         share_chunk_frames(self._pipeline)
 

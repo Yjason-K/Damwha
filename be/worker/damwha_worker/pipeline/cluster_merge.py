@@ -14,7 +14,7 @@ from ..models.base import DiarSegment
 from .identify import centroids_by_label
 
 # 같은 회의 안에서는 채널·환경이 같아 raw cosine이 회의 간보다 높게 나온다.
-# IDENTIFY_THRESHOLD(0.7~0.8)보다 보수적으로 잡는다.
+# IDENTIFY_THRESHOLD(기본 0.8, be `src/config/env.ts`)보다 보수적으로 잡는다.
 DEFAULT_COS_THRESHOLD = 0.85
 # 이 미만으로 말한 클러스터는 화자 identity를 실을 수 없다 — 흡수 후보.
 DEFAULT_MIN_SPEECH_MS = 5000

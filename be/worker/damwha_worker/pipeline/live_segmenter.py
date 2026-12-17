@@ -1,5 +1,5 @@
-"""최종 패스의
-prepare_stt_spans와 같은 취지의 앞 패딩·최소 길이 규칙이다. 뒤 패딩은 silero의
+"""pre-roll은 최종 패스 prepare_stt_spans의 앞 패딩과 같은 취지다. 최소 길이 규칙은
+최종 패스에 없다. 뒤 패딩은 silero의
 min_silence_duration_ms(끝 이벤트가 그만큼 늦게 온다)가 담당한다.
 """
 

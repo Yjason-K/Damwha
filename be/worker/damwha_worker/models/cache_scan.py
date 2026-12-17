@@ -7,7 +7,8 @@
 
     <root>/models--<org>--<name>/{blobs/, snapshots/<commit>/…, refs/<ref>}
 
-- complete = 명세 리비전의 snapshot에서 `required`가 전부 풀리고, 인덱스가 있으면 그 shard도 전부.
+- complete = 명세 리비전의 snapshot에서 `required`가 전부 풀리고, `required`에 인덱스가
+  있으면 그 shard도 전부.
   `.incomplete`는 판정에 쓰지 않는다 — 임시 파일 이름이 `<etag>.<uuid8>.incomplete`로 매번 달라
   버려진 것이 남으면 "없음" 조건은 그 모델을 영원히 `partial`로 만든다.
 

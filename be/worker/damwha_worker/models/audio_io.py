@@ -1,4 +1,4 @@
-"""모델에 넘길 파형을 메모리로 읽는 단일 진입점 — torchaudio/torchcodec를 타지 않는다.
+"""pyannote·silero·ECAPA에 넘길 파형을 메모리로 읽는다 — torchaudio/torchcodec를 타지 않는다.
 
 torchaudio 2.9+는 자체 디코딩 백엔드를 제거하고 `torchaudio.load()`를 torchcodec에
 위임한다. 그런데 torchcodec가 들고 오는 dylib는 FFmpeg 4~8(libavutil ≤ 60)에만
@@ -6,9 +6,10 @@ torchaudio 2.9+는 자체 디코딩 백엔드를 제거하고 `torchaudio.load()
 넘기는 로드는 전부 dlopen 단계에서 죽는다(실측: silero read_audio → torchaudio.load
 → torchcodec import 실패로 vad 스테이지 전멸, job_102).
 
-워커는 어떤 모델이 돌기 전에 이미 16 kHz mono FLAC으로 정규화한다
-(pipeline/ffmpeg.py). FLAC은 libsndfile 네이티브 포맷이라 soundfile로 바로 읽히므로,
-모델에는 경로 대신 여기서 디코딩한 파형을 넘긴다 — 시스템 ffmpeg 버전과 무관해진다.
+배치 경로는 모델이 돌기 전에 16 kHz mono FLAC으로 정규화하고(pipeline/ffmpeg.py), 라이브
+경로는 16 kHz mono WAV 클립을 쓴다(pipeline/live_session.py `_write_clip`). 둘 다 libsndfile
+네이티브 포맷이라 soundfile로 바로 읽히므로, 모델에는 경로 대신 여기서 디코딩한 파형을
+넘긴다 — 시스템 ffmpeg 버전과 무관해진다.
 
 무거운 import(numpy/soundfile/torch)는 함수 안에서 한다. models extra 없이도
 모듈 import가 되어야 CI가 순수 헬퍼를 검증할 수 있다.

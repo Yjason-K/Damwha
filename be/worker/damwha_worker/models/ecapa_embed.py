@@ -6,7 +6,7 @@ The worker normalizes to 16 kHz mono, which is what ECAPA expects.
 from .base import DiarSegment
 
 _SR = 16000
-_DIM = 192  # spkrec-ecapa-voxceleb embedding dimension
+_DIM = 192  # spkrec-ecapa-voxceleb embedding dimension. 쓰는 곳이 없다 (#230)
 _MIN_EMBED_MS = 100  # 이보다 짧은 클립은 임베딩 신뢰 불가 → None
 
 
@@ -33,9 +33,10 @@ class EcapaEmbedder:
                 source=model, run_opts={"device": run_device}
             ),
         )
-        # 마지막으로 로드한 파형 캐시. align의 임베딩 판정자가 짧은 스팬마다 embed를
-        # 부르는데, 매번 전체 파일을 디코딩하지 않기 위함 — 한 job은 한 파일만 다루고
-        # 자식 프로세스는 job 종료와 함께 죽으므로 1개 캐시로 충분하다.
+        # 마지막으로 로드한 파형 캐시. align의 임베딩 판정자가 같은 파일로 짧은 스팬마다
+        # embed를 부르는데, 매번 전체 파일을 디코딩하지 않기 위함이다. 캐시는 경로로만
+        # 맞춘다 — live_session은 클립마다 `seg_<seq>.wav`를 새로 써서 넘기고, 클립이
+        # 실패해 seq가 안 오르면 같은 경로에 다른 내용이 온다.
         self._audio_cache: tuple[str, object, int] | None = None
 
     def embed(self, wav_path: str, segments: list[DiarSegment]) -> list[list[float] | None]:

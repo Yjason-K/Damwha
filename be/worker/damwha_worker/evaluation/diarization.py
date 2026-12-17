@@ -7,8 +7,8 @@ over- from under-segmentation.
            coverage = one person spread across several labels (over-segmentation).
 
 DER alone cannot tell the two apart; both show up as "confusion".
-Everything here is pure (no DB, no audio) so it stays testable without models —
-`scripts/eval_diarization.py` is the CLI that feeds it.
+Everything here is pure (no DB, no audio), but it imports `pyannote.core`, so it needs the
+`models` extra — the tests skip without it. `scripts/eval_diarization.py` is the CLI that feeds it.
 """
 
 from typing import TextIO

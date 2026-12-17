@@ -9,12 +9,13 @@ writer 스레드가 통째로 없다 — "추론이 멈춰도 파일 쓰기는 �
 확정 경계(committed_bytes)와 봉인은 db.get_live_input_state 한 SELECT로 읽어 immutable
 스냅샷 하나로 소스 스레드에 건넨다 — 소스는 그 committed까지만 읽는다 (설계 §3.5).
 
-stop_requested_at과 sealed_bytes는 같은 트랜잭션에서 쓰이는 게 정상이지만(설계 §4.4 ③),
-API가 stop 플래그만 먼저 찍고 봉인을 나중에 쓰는 창(마이그레이션·API 버그)에 대비해, stop을
-본 뒤 STOP_WITHOUT_SEAL_SECONDS 안에 sealed_bytes가 안 오면 max_minutes(4시간)까지 기다리지
-않고 IO_ERROR로 끝낸다 — 봉인 없이는 TailSource가 절대 EOF를 내지 않는다.
+API는 stop_requested_at과 sealed_bytes를 한 UPDATE로 쓴다(설계 §4.4 ③, be
+`live.repository.ts`). 그래도 stop을 본 뒤 STOP_WITHOUT_SEAL_SECONDS 안에 sealed_bytes가 안 오면
+max_minutes(4시간)까지 기다리지 않고 IO_ERROR로 끝낸다 — 봉인 없이는 TailSource가 절대 EOF를
+내지 않는다. 이 대기를 명시적 오류로 바꿀지는 #230.
 
-오류는 전부 PERMANENT — 끊긴 녹음은 이어 붙일 수 없다 (§2.6).
+재시도는 없다 — 끊긴 녹음은 이어 붙일 수 없다 (§2.6). 미분류 예외는 TRANSIENT로 분류되지만
+`LiveSessionHandler.on_failure`(`jobs.py`)가 retry를 무시한다.
 """
 
 import logging
@@ -50,7 +51,7 @@ PREVIEW_QUEUE_MAX_FRAMES = 2000 // FRAME_MS
 BYTES_PER_MS = 32
 CLIP_FAILURE_LIMIT = 5
 STOP_POLL_SECONDS = 1.0
-#: API가 stop_requested_at만 찍고 sealed_bytes를 아직 안 쓴 창의 상한.
+#: stop을 본 뒤 sealed_bytes를 기다리는 상한 (#230).
 STOP_WITHOUT_SEAL_SECONDS = 60.0
 
 
@@ -177,7 +178,8 @@ def run_live_session(
             ]
             if emb is not None:
                 identify = payload.process.identify
-                # 라이브는 suggest 기준 (설계 §2.8). v5는 항상 값이 있지만 타입상 None을 막는다.
+                # 라이브는 suggest 기준 (설계 §2.8). process v5 이상이라 항상 값이 있지만
+                # 타입상 None을 막는다.
                 threshold = (
                     identify.suggest_threshold
                     if identify.suggest_threshold is not None
@@ -238,7 +240,7 @@ def run_live_session(
                 # 소스가 건너뛰었으면 세그먼터의 절대 위치를 다시 심는다. 이 프레임의 끝이
                 # pos_ms이므로 시작은 pos_ms - FRAME_MS다 (설계 §6.1). 첫 프레임은 next_pos_ms가
                 # 아직 없으므로(None) 건너뛰기로 취급하지 않는다 — 그렇지 않으면 세션마다 첫
-                # 프레임에서 스퓨리어스 skip_to(0)이 걸린다.
+                # 프레임에서 스퓨리어스 skip_to(0)이 걸린다 (#226).
                 if next_pos_ms is not None and pos_ms != next_pos_ms:
                     segmenter.skip_to(pos_ms - FRAME_MS)
                 next_pos_ms = pos_ms + FRAME_MS
@@ -257,7 +259,7 @@ def run_live_session(
                     input_state = db.get_live_input_state(conn, job_id, worker_id)
                     state_box["state"] = input_state
                     signal = input_state.signal
-                except Exception:  # noqa: BLE001 — DB가 잠깐 죽어도 미리보기는 계속
+                except Exception:  # noqa: BLE001 — DB가 잠깐 죽어도 미리보기는 계속 (#230)
                     log.warning("%s input state poll failed — continuing", ctx, exc_info=True)
                 if signal == "lost":
                     stop_reason = "lost"
@@ -266,7 +268,7 @@ def run_live_session(
                     # 즉시 끝내지 않는다. 소스가 sealed_bytes에 닿으면 스스로 끝난다
                     # (TailSource가 sealed를 보고 EOF를 낸다) — 그때 None이 큐에 온다.
                     # 다만 sealed_bytes가 계속 안 오면(마이그레이션 창·API 버그) max_minutes
-                    # (4시간)까지 기다리지 않고 STOP_WITHOUT_SEAL_SECONDS 만에 끝낸다.
+                    # (4시간)까지 기다리지 않고 STOP_WITHOUT_SEAL_SECONDS 만에 끝낸다 (#230).
                     if stop_seen_at is None:
                         stop_seen_at = now
                     elif (

@@ -91,7 +91,7 @@ _SUMMARY_APPROX = {
     "mlx-community/Qwen3.5-27B-8bit": 29_528_168_817,
 }
 
-# 리비전 고정 (옛 `bge_embed._PINNED_REVISIONS` — 이유는 bge_embed.py 끝 주석).
+# 리비전 고정 (옛 `bge_embed._PINNED_REVISIONS` — 이유는 bge_embed.py 머리 주석).
 PINNED_REVISIONS: dict[str, str] = {
     SEARCH_EMBEDDING_MODEL: "9a0624b896d81da7492a910ffa53731274b6cf3d"
 }

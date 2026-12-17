@@ -1,5 +1,5 @@
-"""`build_models` is imported only inside `__main__.main()` (the real worker), never
-by the test suite — so the heavy/gated model imports stay out of CI.
+"""This module is imported only inside the builder functions of `wiring.py` (the real worker),
+never by the test suite — so the heavy/gated model imports stay out of CI.
 
 Model selection is the PAYLOAD's responsibility (reproducibility): the diarization
 model, embedding model, whisper model, and per-stage devices all come from the
@@ -55,7 +55,7 @@ def build_text_embedder(settings: Settings):
 
 
 def build_live_models(payload: dict, settings: Settings):
-    """live_session payload → 세션 자식이 상주시킬 세 모델. pyannote는 안 뜬다 (설계 §5.1)."""
+    """live_session payload → 세션 자식이 상주시킬 세 모델. pyannote는 안 뜬다 (설계 §2.2·§5.1)."""
     from ..pipeline.live_session import LiveModels
     from .silero_vad import StreamingSileroVAD
 
