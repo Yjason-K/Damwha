@@ -38,10 +38,14 @@ describe("라이브 녹음 레코더", () => {
   const recorder = code("src/features/meeting/lib/live-recorder.ts");
 
   it("status.sealed·sealedByServer는 생성자 초기값과 setSealed에서만 정한다", () => {
+    // 대입·대괄호·Object.assign 어느 쪽으로도 다른 곳에서 쓰지 않는다
     expect(recorder).not.toMatch(/\.sealed(ByServer)?\s*=[^=]/);
-    const keys = [
-      ...recorder.matchAll(/^\s+(sealed(?:ByServer)?)(?::[^;\n]*)?,\s*$/gm),
-    ];
+    expect(recorder).not.toMatch(/\[\s*["'`]sealed/);
+    expect(recorder).not.toMatch(/Object\.assign\(/);
+    // 키로 쓰이는 자리: 타입 선언·setSealed 인자·생성자 초기값·setSealed 본문 — 그 밖의
+    // `{ ...this.status, sealed: … }`가 생기면 개수가 는다
+    expect([...recorder.matchAll(/\bsealed\s*(?::|,\s*$)/gm)]).toHaveLength(4);
+    expect([...recorder.matchAll(/\bsealedByServer\b/g)]).toHaveLength(3);
     const init = one(
       recorder,
       /\n {2}status: RecorderStatus = \{([\s\S]*?)\n {2}\};/,
@@ -52,21 +56,29 @@ describe("라이브 녹음 레코더", () => {
       /\n {2}private setSealed\([^)]*\) \{([\s\S]*?)\n {2}\}/,
       "setSealed",
     );
-    const inside = (body: string) =>
-      [...body.matchAll(/^\s+(sealed(?:ByServer)?)(?::[^;\n]*)?,\s*$/gm)]
-        .length;
-    expect(inside(init)).toBe(2);
-    expect(inside(setter)).toBe(2);
-    expect(keys).toHaveLength(4);
+    expect(init).toMatch(/^\s+sealed: null,$/m);
+    expect(init).toMatch(/^\s+sealedByServer: false,$/m);
+    // 파생 관계: 서버가 닫았는가 = 사유가 있는가
+    expect(setter).toMatch(/^\s+sealed,$/m);
+    expect(setter).toMatch(/^\s+sealedByServer: sealed !== null,$/m);
   });
 
   it("레코더의 onStatus 슬롯은 live-session이 한 번만 세운다", () => {
     const files = walk(join(FE, "src")).map((f) => f.slice(FE.length + 1));
     expect(files.length).toBeGreaterThan(100);
     const hits = files.flatMap((f) =>
-      [...code(f).matchAll(/\.onStatus\s*=[^=]/g)].map(() => f),
+      [
+        ...code(f).matchAll(
+          /\.onStatus\s*=[^=]|\[\s*["'`]onStatus["'`]\s*\]|\bonStatus\s*:/g,
+        ),
+      ].map((m) => `${f} ${m[0].trim()}`),
     );
-    expect(hits).toEqual(["src/features/meeting/lib/live-session.ts"]);
+    // 레코더 클래스의 필드 선언과 live-session의 대입 하나. 객체 리터럴·Object.assign으로
+    // 덮는 `onStatus:`도 여기 걸린다.
+    expect(hits).toEqual([
+      "src/features/meeting/lib/live-recorder.ts onStatus:",
+      "src/features/meeting/lib/live-session.ts .onStatus =",
+    ]);
   });
 
   it("회의 생성 POST 상한은 녹음 요청 상한과 같다", () => {
@@ -93,12 +105,19 @@ describe("라이브 녹음 레코더", () => {
 
 describe("앱 마크", () => {
   // brand-mark.tsx와 favicon.svg는 같은 128×128 도형이다(DESIGN·fe/CLAUDE.md "여섯 군데"). 래스터는 여기서 못 본다.
+  // 여는·닫는 태그를 순서대로 모두 본다(요소 종류 무관, 그룹 경계 포함). <svg>의 속성은 두 파일의
+  // 쓰임이 달라(className·aria 등) 빼고, viewBox만 따로 비교한다.
   const shapes = (svg: string) =>
-    [...svg.matchAll(/<(rect|path|g)\b([^>]*?)\/?>/g)].map((m) => {
+    [...svg.matchAll(/<(\/?)(\w+)\b([^>]*?)(\/?)>/g)].map((m) => {
+      const tag = `${m[1]}${m[2]}${m[4]}`;
+      if (m[2] === "svg") return [tag, {}] as const;
       const attrs = Object.fromEntries(
-        [...m[2].matchAll(/([\w-]+)="([^"]*)"/g)].map((a) => [a[1], a[2]]),
+        [...m[3].matchAll(/([\w-]+)=(?:"([^"]*)"|\{([^}]*)\})/g)].map((a) => [
+          a[1],
+          a[2] ?? `{${a[3]}}`,
+        ]),
       );
-      return [m[1], attrs] as const;
+      return [tag, attrs] as const;
     });
 
   it("brand-mark.tsx의 도형·색은 favicon.svg와 같다", () => {
@@ -121,7 +140,7 @@ describe("앱 마크", () => {
       one(ico, /viewBox="([^"]+)"/, "svg viewBox"),
     );
     const a = shapes(jsx);
-    expect(a.filter(([t]) => t === "rect")).toHaveLength(6);
+    expect(a.filter(([t]) => t === "rect/")).toHaveLength(6);
     expect(a).toEqual(shapes(ico));
   });
 });

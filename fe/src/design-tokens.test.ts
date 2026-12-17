@@ -65,6 +65,15 @@ describe("디자인 토큰", () => {
     expect([...dark].filter((t) => !root.has(t))).toEqual([]);
   });
 
+  it("토큰 블록은 :root와 .dark 하나씩이다 — 아래 검사들이 첫 블록만 읽는다", () => {
+    const css = readFileSync(join(SRC, "index.css"), "utf8");
+    const selectors = [...css.matchAll(/^([^@\s/*][^{\n]*)\{/gm)].map((m) =>
+      m[1].trim(),
+    );
+    expect(selectors.filter((s) => /\bdark\b/.test(s))).toEqual([".dark"]);
+    expect(selectors.filter((s) => /:root/.test(s))).toEqual([":root"]);
+  });
+
   it(".dark는 :root 뒤에 온다 — 명시도가 같아 순서가 이긴다", () => {
     const css = readFileSync(join(SRC, "index.css"), "utf8");
     const root = css.search(/^:root\s*\{/m);
