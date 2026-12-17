@@ -83,6 +83,10 @@ describe("SystemAudioHealth", () => {
   it("counts any non-zero byte of an odd-length chunk as sound", () => {
     const h = new SystemAudioHealth();
     h.start(0);
+    // 정체로 다시 재지 않게 1초마다 0을 흘린 뒤, 끝에 홀수 길이 청크가 온다.
+    for (let t = 1_000; t < SILENCE_HINT_MS; t += 1_000)
+      h.onBytes(new Uint8Array([0, 0]), t);
+    expect(h.check(SILENCE_HINT_MS).silent).toBe(true);
     h.onBytes(new Uint8Array([0, 0, 7]), SILENCE_HINT_MS);
     expect(h.check(SILENCE_HINT_MS).silent).toBe(false);
   });

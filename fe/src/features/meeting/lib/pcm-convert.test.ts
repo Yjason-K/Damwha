@@ -50,6 +50,11 @@ describe("ChunkAccumulator", () => {
     expect(chunks[0].byteLength).toBe(CHUNK_BYTES);
   });
 
+  it("emits every complete chunk from one large push", () => {
+    const chunks = new ChunkAccumulator().push(new Int16Array(16384 * 2 + 5));
+    expect(chunks.map((x) => x.byteLength)).toEqual([CHUNK_BYTES, CHUNK_BYTES]);
+  });
+
   it("flush returns the partial tail without padding it", () => {
     const acc = new ChunkAccumulator();
     acc.push(new Int16Array(FRAME_SAMPLES));
