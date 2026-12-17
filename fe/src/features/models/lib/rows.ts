@@ -26,8 +26,8 @@ const FIXED_SHORT: Record<string, string> = {
 
 const isFixed = (r: ModelRow) => r.inUseFor.includes("fixed");
 
-/** (D2 최종 리뷰) 이 행에 대기·진행 중인 받기·삭제 job이 있는가 — `lib/actions.ts`의 `active`와 같은 판정. */
-const hasActiveJob = (r: ModelRow) => r.job !== null && (r.job.status === "queued" || r.job.status === "running");
+/** 이 행에 대기·진행 중인 받기·삭제 job이 있는가. 행 버튼(`actions.ts`)도 이것으로 판정한다. */
+export const hasActiveJob = (r: ModelRow) => r.job !== null && (r.job.status === "queued" || r.job.status === "running");
 
 export function rowLabel(r: ModelRow, current: SttBackend | null): string {
   if (isFixed(r)) return ROLE_TITLES[r.role];
