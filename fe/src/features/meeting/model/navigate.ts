@@ -10,7 +10,6 @@ function sortedByStart(utterances: readonly UtteranceEntry[]) {
   return [...utterances].sort((a, b) => startOf(a) - startOf(b));
 }
 
-/** currentMs 이전(또는 같은 시각)에 시작한 마지막 블록의 index — 없으면 -1. */
 function currentIndex(sorted: readonly UtteranceEntry[], currentMs: number) {
   let idx = -1;
   for (let i = 0; i < sorted.length; i += 1) {
@@ -27,10 +26,7 @@ export function currentUtterance(
   return sorted[currentIndex(sorted, currentMs)]?.id ?? null;
 }
 
-/**
- * 이전/다음 블록의 id. prev는 음악 플레이어 관례를 따른다 — 현재 블록에
- * 들어온 지 REWIND_GRACE_MS가 지났으면 현재 블록 처음으로, 아니면 이전 블록으로.
- */
+/** prev는 음악 플레이어 관례를 따른다. */
 export function adjacentUtterance(
   utterances: readonly UtteranceEntry[],
   currentMs: number,

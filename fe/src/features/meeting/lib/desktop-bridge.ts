@@ -21,16 +21,14 @@ import type { UiLanguageBridge } from "@/shared/i18n/language-store";
 export interface DesktopBridge {
   isRecording(): boolean;
   stopLiveRecording(): Promise<{ stopped: boolean; reason?: string }>;
-  /** 회의 감지 카드의 `녹음 시작`. 던지지 않고 reason으로 답한다 (설계 §4.4). */
+  /** 회의 감지 카드의 `녹음 시작`. */
   startDetectedRecording(): Promise<{
     started: boolean;
     meetingId?: string;
     reason?: string;
   }>;
-  /** 시작 중이면 무르고, 이미 시작됐으면 멈춘다. 다른 경로로 시작한 녹음은 건드리지 않는다. */
   cancelDetectedRecording(): Promise<void>;
   recordingStatus(): RecordingSnapshot;
-  /** 레코더 실패로 이미 stopped인 세션에도 서버 stop을 보낸다. */
   finishRecording(): Promise<void>;
   openMeeting(id: string): void;
   /**
@@ -38,7 +36,7 @@ export interface DesktopBridge {
    * React cleanup 없이 파괴해 debounce 창 안의 입력이 사라지므로, main이 그 전에 부른다. 던지지 않는다.
    */
   flushNotes(): Promise<void>;
-  /** 화면 언어 (다국어 스펙 §4.1). main의 language-bridge.ts가 이 이름으로 부른다 — 이름을 바꾸면 조용히 끊긴다. */
+  /** 화면 언어 (다국어 스펙 §4.1). */
   uiLanguage: UiLanguageBridge;
 }
 
@@ -80,7 +78,6 @@ async function runDetectedStart(
       signal: abort.signal,
       createMeeting: () => {
         creating = true;
-        // 사용자가 정한 것이 없으니 제목만 보낸다. 후속 처리는 서버 기본(자동)이다.
         return postLiveStart({ title: defaultLiveTitle() });
       },
     });
@@ -93,7 +90,6 @@ async function runDetectedStart(
     if (e instanceof LiveCaptureBusy) return { started: false, reason: "busy" };
     if (e instanceof SystemAudioUnavailable)
       return { started: false, reason: "system_audio" };
-    // 회의 생성 POST 실패와, 그 앞의 준비(권한 거절·장치 부재)를 가른다.
     return {
       started: false,
       reason: creating ? "create_failed" : "permission",
@@ -111,7 +107,6 @@ export function installDesktopBridge(w: Window = window): void {
   // main이 낡은 레지스트리를 보는 쪽을 잡을 수 있다.
   if (w.__damwha_desktop !== undefined) return;
   w.__damwha_desktop = {
-    // 시작 중(준비~회의 생성)에는 아직 meetingId가 없어 hasLiveCapture가 거짓이다.
     isRecording: () => hasLiveCapture() || isLiveStarting(),
     async stopLiveRecording() {
       await awaitLiveStart();

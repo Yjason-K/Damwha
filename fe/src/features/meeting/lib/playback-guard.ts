@@ -7,7 +7,6 @@
  * - 미디어 오류는 재생을 요청했거나 재생 중일 때만 센다 — preload="metadata"의 불러오기
  *   실패(파일 없는 회의)는 회의를 열 때마다 토스트가 뜨지 않게 무시하고, 누르면 play()
  *   거절로 알려진다. play()가 이미 성공한 뒤 난 오류는 이쪽으로만 잡힌다.
- * - 같은 시도의 미디어 오류와 play() 거절은 하나로 친다.
  */
 export function createPlaybackGuard(onFail: () => void) {
   let seq = 0;

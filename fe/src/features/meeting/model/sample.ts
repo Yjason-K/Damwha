@@ -4,11 +4,6 @@ import type { Meeting } from "./types";
 
 export type Sample = { start: number; end: number };
 
-/**
- * 화자(spk)의 타임라인 구간 중 가장 긴 것을 골라 초 단위로 돌려준다.
- * 트랙 구간은 0–1 비율이라 totalSeconds로 되돌린다. 구간이 없거나 길이를
- * 모르면 null — 이때는 버튼 자체를 숨긴다.
- */
 export function pickSample(meeting: Meeting, spk: number): Sample | null {
   const total = meeting.totalSeconds;
   if (!(total > 0)) return null;

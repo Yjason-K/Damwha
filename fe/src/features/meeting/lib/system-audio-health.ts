@@ -22,7 +22,6 @@ export class SystemAudioHealth {
   private lastBytesAt = 0;
   private lastSoundAt = 0;
 
-  /** 녹음 시계가 0이 되는 자리(begin ACK)에서 부른다. 그 전의 바이트는 세지 않는다. */
   start(now: number): void {
     this.started = true;
     this.lastBytesAt = now;
@@ -31,10 +30,9 @@ export class SystemAudioHealth {
 
   onBytes(bytes: Uint8Array, now: number): void {
     if (!this.started || bytes.length === 0) return;
-    // 정체에서 돌아왔다 — 받은 것이 없던 시간은 무음이 아니다. 무음 구간을 여기서 다시 잰다.
+    // 정체에서 돌아왔다 — 받은 것이 없던 시간은 무음이 아니다.
     if (now - this.lastBytesAt >= STALL_MS) this.lastSoundAt = now;
     this.lastBytesAt = now;
-    // 홀수 바이트로 잘린 청크도 바이트 하나라도 0이 아니면 소리다 — 완전한 int16 샘플에서는 샘플 판정과 같다.
     if (bytes.some((b) => b !== 0)) this.lastSoundAt = now;
   }
 

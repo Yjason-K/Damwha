@@ -1,9 +1,6 @@
 /// <reference lib="webworker" />
 /**
- * 오디오 스레드에서 도는 프로세서. 512샘플 int16 프레임을 메인 스레드로 보내고,
- * flush 명령에 자투리(0–511샘플)를 실어 보낸 뒤 종료를 알린다 (설계 §7).
- *
- * 여기서 하는 일을 최소로 유지한다 — 이 콜백이 늦으면 오디오가 끊긴다. 청크 묶기와
+ * 오디오 스레드에서 도는 프로세서. 여기서 하는 일을 최소로 유지한다 — 이 콜백이 늦으면 오디오가 끊긴다. 청크 묶기와
  * 업로드는 메인 스레드가 한다.
  *
  * `?worker&url`로 로드되지만(설계 §8) worker 빌드가 import를 번들하므로, 상수·타입은
@@ -71,9 +68,7 @@ class PcmProcessor extends AudioWorkletProcessor {
       this.readySent = true;
       this.port.postMessage({ type: "ready" } satisfies WorkletEvent);
     }
-    // begin 전/flush 후에는 누적하지 않는다 (설계 §7).
     if (!this.began || this.finished) return true;
-    // 채널이 여럿이면 downmix한다. 첫 채널만 조용히 쓰면 정본이 달라진다 (설계 §2.3).
     const n = input[0].length;
     const mono = new Float32Array(n);
     for (let ch = 0; ch < input.length; ch += 1) {

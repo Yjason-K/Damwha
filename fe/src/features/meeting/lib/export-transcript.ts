@@ -18,7 +18,6 @@ export type ExportSource = Pick<Meeting, "utterances" | "speakers">;
 
 const pad = (n: number, width = 2) => String(n).padStart(width, "0");
 
-/** ms → SRT 시각 "HH:MM:SS,mmm". 시 자리는 10시간을 넘어가면 자연히 늘어난다. */
 function srtTime(ms: number): string {
   const clamped = Math.max(0, Math.round(ms));
   const total = Math.floor(clamped / 1000);
@@ -51,7 +50,7 @@ function buildSrt(source: ExportSource, opts: ExportOptions): string {
     .flatMap((u) => u.sources.map((s) => ({ ...s, spk: u.spk })))
     .filter((c) => c.text.trim() !== "")
     .map((c, i) => {
-      // 길이가 0 이하인 큐는 플레이어가 통째로 건너뛴다 — 1ms는 주고 넘긴다.
+      // 길이가 0 이하인 큐는 플레이어가 통째로 건너뛴다.
       const end = Math.max(c.endMs, c.startMs + 1);
       const body = opts.speakers
         ? `${speakerName(source, c.spk)}: ${c.text.trim()}`
@@ -69,7 +68,6 @@ export function buildTranscriptExport(
   return format === "srt" ? buildSrt(source, opts) : buildTxt(source, opts);
 }
 
-/** "제목_YYYY-MM-DD.확장자" — 파일명에 못 쓰는 문자는 밑줄로 바꾼다. */
 export function exportFilename(
   meeting: Pick<Meeting, "title" | "date">,
   format: ExportFormat,

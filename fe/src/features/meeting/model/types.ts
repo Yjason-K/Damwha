@@ -17,7 +17,7 @@ export type MeetingStatus =
   | "done"
   | "failed";
 
-/** 회의별 등장 화자. `spk`는 등장 순으로 부여된 틴트 번호(1..n). */
+/** 회의별 등장 화자. `spk`는 틴트 번호. */
 export type SpeakerRef = {
   id: string | null;
   name: string;
@@ -37,8 +37,6 @@ export type SpeakerLane = {
 
 /**
  * 병합 블록을 구성하는 원본 발화 참조 — seek은 ms 정밀도의 startMs로 한다.
- * endMs·text는 병합 이전의 발화 경계를 되찾기 위한 것으로, srt 내보내기가
- * 블록이 아닌 원본 발화 단위로 자막 큐를 만들 때 쓴다.
  */
 export type UtteranceSource = {
   id: string;
@@ -49,8 +47,6 @@ export type UtteranceSource = {
 
 /**
  * 발화 카드 — 연속된 같은 화자의 ok 발화가 하나의 블록으로 병합된 표시 단위.
- * `sources`는 구성 발화의 id·start_ms(병합 순서대로). 불변식:
- * `id === sources[0].id`, `t === formatClock(sources[0].startMs)`.
  * silence는 매퍼에서 걸러지므로 status는 ok/transcribe_failed만 오고,
  * transcribe_failed는 병합되지 않는다(sources 1개).
  */
@@ -121,7 +117,7 @@ export type MeetingSummary = {
   tags: MeetingTag[];
   /** 회의가 들어 있는 폴더. 응답에 없으면(옛 픽스처) null. */
   folderId: string | null;
-  /** 회의 시작 시각(ISO) — `recorded_at`, 없으면 `created_at`. 정렬·날짜 라벨 기준. */
+  /** 회의 시작 시각(ISO). 정렬·날짜 라벨 기준. */
   startIso: string;
   durationMs: number | null;
   participantCount: number;
