@@ -1,3 +1,6 @@
+// "설계 §N": §10.2는 docs/superpowers/specs/2026-09-05-live-recording-browser-capture-design.md,
+// §6.x는 docs/superpowers/specs/2026-09-07-live-recording-capture-hardening-design.md,
+// §4.4는 docs/superpowers/specs/2026-11-01-meeting-detection-design.md.
 import { postLiveChunk, postLiveStop } from "../api/live";
 import type { LiveStopResponse } from "../api/types";
 import {
@@ -20,9 +23,9 @@ import { apiClient, isApiError } from "@/shared/api/client";
 export type LiveCapture = {
   recorder: LiveRecorder;
   /**
-   * POST .../live/stop의 응답(outcome). LiveRecorder.stop()의 postStop 계약은
-   * Promise<void>라 반환값을 보지 않으므로, stop()이 끝난 뒤 이 값을 읽어
-   * discarded와 그 밖(stopping·finalized)을 가른다.
+   * POST .../live/stop의 응답(outcome). 레코더의 postStop 계약(PostResult)에는 outcome이
+   * 없고 stop()은 Promise<void>라, stop()이 끝난 뒤 이 값을 읽어 discarded와 그 밖
+   * (stopping·finalized)을 가른다.
    */
   stopOutcome: { current: LiveStopResponse | null };
 };
@@ -141,18 +144,6 @@ export function liveSessionSnapshot(): RecordingSnapshot {
 }
 
 /**
- * 이 캡처가 아직 **살아 있는** 녹음인가 — 새 녹음을 막을 근거가 되는 유일한 조건이다.
- *
- * `meetingId`만 보면 안 된다: 서버가 4시간 상한에서 스스로 봉인하면(`duration_limit`)
- * 회의가 recording을 벗어나 배너와 종료 버튼이 사라지고, `clearLiveCapture`를 부르는
- * 유일한 자리(`pages/meeting.tsx`의 종료 성공 핸들러)에 아무도 닿지 못한다. 그러면
- * `active`는 영원히 남아 그 탭의 모든 새 녹음이 "진행 중인 녹음을 먼저 종료해 주세요."로
- * 거절된다 — 새로고침 전까지. (수용 테스트 R9.)
- *
- * 레코더가 `stopped`여도 종료 요청의 응답을 받지 못했다면 꼬리를 보존해야 한다.
- * 서버 응답을 받거나 서버가 스스로 봉인한 뒤에만 새 캡처가 그 자리를 대체한다.
- */
-/**
  * 이 탭에 이미 살아 있는 녹음이 있어 새 준비를 거절했다.
  *
  * 문구가 아니라 **타입**으로 알리는 이유: 화면에 보일 문장은 화면이 정한다
@@ -175,6 +166,18 @@ function hasUnconfirmedStop(entry: ActiveCapture): boolean {
   );
 }
 
+/**
+ * 이 캡처가 아직 **살아 있는** 녹음인가.
+ *
+ * `meetingId`만 보면 안 된다: 서버가 4시간 상한에서 스스로 봉인하면(`duration_limit`)
+ * 회의가 recording을 벗어나 배너와 종료 버튼이 사라지고, `clearLiveCapture`를 부르는
+ * 자리(`pages/meeting.tsx`의 종료 성공 핸들러, `app/route-error.tsx`)에 아무도 닿지 못한다.
+ * 그러면 `active`는 영원히 남아 그 탭의 모든 새 녹음이 "진행 중인 녹음을 먼저 종료해
+ * 주세요."로 거절된다 — 새로고침 전까지. (수용 테스트 R9.)
+ *
+ * 레코더가 `stopped`여도 종료 요청의 응답을 받지 못했다면 꼬리를 보존해야 한다.
+ * 서버 응답을 받거나 서버가 스스로 봉인한 뒤에만 새 캡처가 그 자리를 대체한다.
+ */
 function isLiveCapture(entry: ActiveCapture): boolean {
   return (
     entry.meetingId !== null &&
@@ -313,8 +316,9 @@ export async function prepareLiveRecorder(
     notifySession();
   };
 
-  // 예약은 **첫 await 이전에** 끝낸다. 이 함수의 비동기 앞부분에서 예약하면 같은 tick의
-  // 두 번째 클릭이 예약을 못 보고 마이크를 하나 더 연다.
+  // 예약은 이전 캡처 정리와 준비를 기다리기 **전에** 세운다 — 그 await 사이에 온 두 번째
+  // 준비가 예약을 못 보고 마이크를 하나 더 연다. 미확인 stop의 정리는 그보다 앞에서
+  // 기다리고, 시작 흐름 전체의 중복은 `reserveLiveStart`가 막는다.
   active = entry;
   if (previous) await previous.recorder.dispose();
   try {
@@ -329,7 +333,7 @@ export async function prepareLiveRecorder(
  * 준비된 캡처를 방금 만들어진 회의에 붙인다 (설계 §6.5).
  *
  * 실패하면 서버에 남은 그 회의를 0바이트 stop으로 정리한다 — id를 알고 있으므로
- * orphan 스캐너를 90초 기다릴 이유가 없다. 생성 POST는 재시도하지 않는다 (설계 §6).
+ * orphan 스캐너를 90–120초 기다릴 이유가 없다. 생성 POST는 재시도하지 않는다 (설계 §6).
  */
 export async function beginLiveCapture(
   capture: LiveCapture,

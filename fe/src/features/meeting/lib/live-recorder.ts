@@ -1,14 +1,16 @@
+// "설계 §N": §2.x·§3.3.2·§5.x는 docs/superpowers/specs/2026-09-05-live-recording-browser-capture-design.md,
+// §3.3·§4.2·§6.x·§7은 docs/superpowers/specs/2026-09-07-live-recording-capture-hardening-design.md.
 import { ChunkAccumulator, SR } from "./pcm-convert";
 import { SystemAudioMixer } from "./pcm-mix";
 import type { WorkletCommand, WorkletEvent } from "./pcm-worklet-protocol";
 // Vite 문서가 명시한 워크릿 로딩 패턴: `new URL('./pcm-worklet.ts', import.meta.url)`은
 // 정적 에셋 규칙("URL이 정적으로 분석 가능해야 하고, 아니면 코드가 그대로 남아 런타임
 // 오류가 난다")을 따르지만, .ts 파일은 Vite의 에셋 목록에도 assetsInclude에도 없다 —
-// 그 경로를 태우면 트랜스파일 없이 원본 TS 소스를 그대로 복사해 낸다(`declare global`
-// 같은 TS 전용 구문이 그대로 남아 브라우저가 파싱조차 못 한다). `?worker&url`은 대상을
+// 그 경로를 태우면 트랜스파일 없이 원본 TS 소스를 그대로 복사해 낸다(TS 전용 구문이
+// 그대로 남아 브라우저가 파싱조차 못 한다). `?worker&url`은 대상을
 // Rollup 워커 빌드로 한 번 더 태워 TS→JS 트랜스파일을 거친 뒤 그 산출물의 URL만 돌려준다
 // (Worker를 생성하지 않는다 — AudioWorkletNode가 필요한 건 URL이지 Worker 인스턴스가
-// 아니다). `pnpm fe build` 후 `dist/assets/`에 실제 .js 파일이 나오는지로 검증했다.
+// 아니다). 빌드 산출물은 `pnpm fe verify:worklet`이 검사한다.
 import pcmWorkletUrl from "./pcm-worklet.ts?worker&url";
 import { SystemAudioUnavailable } from "./system-audio";
 import { SystemAudioHealth } from "./system-audio-health";
@@ -19,8 +21,9 @@ const CHUNK_MS = 1024;
 
 /**
  * 준비 단계의 ACK 한도 (설계 §6.4). ctx.resume·ready·begun이 각각 이 시간을 받는다.
- * 권한 프롬프트에는 **의도적으로** 걸지 않는다 — 사람이 프롬프트를 읽는 시간을 실패로
- * 세면 origin당 첫 녹음이 반응 속도 때문에 실패한다.
+ * 권한 프롬프트에는 이 5초를 걸지 않는다 — 사람이 프롬프트를 읽는 시간을 실패로 세면
+ * origin당 첫 녹음이 반응 속도 때문에 실패한다. 권한 창을 포함한 마이크 열기는
+ * `MIC_OPEN_TIMEOUT_MS`가 따로 잰다.
  */
 export const PREPARE_ACK_TIMEOUT_MS = 5_000;
 export const FLUSH_ACK_TIMEOUT_MS = 2_000;
@@ -184,8 +187,7 @@ export interface RecorderStatus {
   failed: RecorderFailure | null;
   sealed: ServerSeal | null;
   /**
-   * `sealed !== null`을 그대로 옮긴 값 — 사유는 필요 없고 "서버가 닫았는가"만 묻는 화면을
-   * 위한 것이다. 두 필드가 어긋날 수 없도록 `setSealed()` **한 곳**에서만 파생시킨다.
+   * `sealed !== null`을 그대로 옮긴 값. 읽는 곳이 테스트뿐이다 — 필드 정리는 이슈 240.
    */
   sealedByServer: boolean;
   phase: RecorderPhase;
@@ -220,13 +222,13 @@ function ackSlot() {
   return { promise, resolve };
 }
 
+/** `withTimeout`의 상한에 걸렸다. 단계 자신의 실패와 가른다. */
+export class LiveStepTimeout extends Error {}
+
 /**
  * 정해진 시간 안에 끝나지 않으면 던진다. 성공하면 타이머를 반드시 지운다 — 남겨 두면
  * 이미 끝난 준비가 몇 초 뒤에 깨어나 테스트의 fake timer와 실제 탭 모두를 어지럽힌다.
  */
-/** `withTimeout`의 상한에 걸렸다. 단계 자신의 실패와 가른다. */
-export class LiveStepTimeout extends Error {}
-
 export async function withTimeout<T>(
   work: Promise<T>,
   ms: number,
@@ -464,8 +466,8 @@ export class LiveRecorder {
         "the capture worklet never acknowledged begun",
       );
     } catch (err) {
-      // 자원은 여기서 반납한다. 서버에 남은 회의는 호출자가 0바이트 stop으로 정리한다 —
-      // 그 id를 아는 것은 호출자뿐이 아니지만, 정리 정책(재시도 금지)은 호출자 몫이다.
+      // 자원은 여기서 반납한다. 서버에 남은 회의의 정리(재시도 없는 0바이트 stop)는
+      // 호출자 몫이다.
       await this.endCapture();
       throw err;
     }
@@ -495,7 +497,7 @@ export class LiveRecorder {
    * 내용을 잃는 것보다 다른 마이크로 이어지는 쪽이 낫다.
    *
    * AudioContext와 Worklet은 그대로 쓴다. 다시 여는 동안 PCM이 오지 않아 그 시간은 정본에서
-   * 빠지지만, elapsedMs는 계속 가므로 서버가 `capture_gap`으로 남긴다.
+   * 빠지지만, elapsedMs는 계속 가므로 그 공백이 2초를 넘으면 서버가 `capture_gap`으로 남긴다.
    */
   private async reopenMic() {
     const opening = navigator.mediaDevices.getUserMedia({
@@ -684,7 +686,7 @@ export class LiveRecorder {
       try {
         // elapsedMs는 이 청크가 "잡힌" 시각이다(enqueue 때 같이 실었다) — 지금(전송
         // 시각)을 다시 재면 백로그·재시도 대기가 그대로 오탐 갭으로 둔갑한다 (설계
-        // §3.3.2, review finding 4).
+        // §3.3.2).
         const res = await this.deps.postChunk(
           this.meetingId,
           this.offset,
@@ -731,8 +733,8 @@ export class LiveRecorder {
   }
 
   /**
-   * 캡처 실패. **첫 원인이 이긴다** — 서버의 meeting.capture_error도 같은 규칙이라
-   * (설계 §7), 나중 사유가 덮으면 "마이크가 끊겼다"가 "flush를 못 했다"로 바뀐다.
+   * 캡처 실패. 나중 사유가 덮으면 "마이크가 끊겼다"가 "flush를 못 했다"로 바뀐다.
+   * 서버의 meeting.capture_error는 이 규칙을 따르지 않는다 — stop이 실어 보낸 사유로 덮어쓴다.
    */
   private recordFailure(reason: RecorderFailure) {
     if (this.status.failed !== null) return;
@@ -741,8 +743,8 @@ export class LiveRecorder {
   }
 
   private fail(reason: RecorderFailure) {
-    // 자원 반납을 **먼저** 건다. release()의 첫 문장이 트랙 정지라, 이 순서라야
-    // upload_failed 토스트가 뜨는 시점에 마이크가 이미 꺼져 있다 (설계 §7).
+    // 자원 반납을 **먼저** 건다. flush 없는 release()는 첫 await 전에 트랙을 멈추므로,
+    // 이 순서라야 upload_failed 토스트가 뜨는 시점에 마이크가 이미 꺼져 있다 (설계 §7).
     // device_ended는 Worklet이 들고 있는 자투리가 아직 진짜 오디오이므로 flush를 시도한다.
     void this.endCapture(reason === "device_ended");
     this.recordFailure(reason);
@@ -804,7 +806,7 @@ export class LiveRecorder {
     // 감아 내릴 캡처가 없다. phase는 앞으로만 간다.
     if (this.status.phase !== "stopped") this.setPhase("stopping");
     // flush ACK를 기다린 뒤에 자원을 반납한다. 순서가 뒤집히면 Worklet이 들고 있던
-    // 마지막 자투리(1–16,383샘플)가 매 녹음마다 조용히 사라진다 (설계 §7).
+    // 마지막 자투리(최대 511샘플)가 매 녹음마다 조용히 사라진다 (설계 §7).
     // 여기서는 endCapture가 아니라 release를 부른다 — drain과 stop POST가 끝날 때까지
     // "stopping"이 유지돼야 하고, stopped로의 수렴은 stop()의 finally가 맡는다.
     await this.release({ flush: true });
