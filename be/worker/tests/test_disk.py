@@ -1,7 +1,10 @@
+import json
+
 import pytest
 
 from damwha_worker.errors import ErrorKind, WorkerError
 from damwha_worker.models.disk import check_free_space, format_bytes, free_bytes
+from tests.source_helpers import read
 
 
 def test_free_bytes_is_positive(tmp_path):
@@ -36,3 +39,11 @@ def test_check_skips_when_needed_is_unknown(tmp_path):
 def test_check_skips_when_path_is_missing(tmp_path):
     # 경로가 아직 없으면(첫 다운로드) 가장 가까운 상위로 올라가 잰다
     check_free_space(str(tmp_path / "not" / "yet"), needed=1)
+
+
+def test_format_bytes_matches_fe_cases():
+    """fe `format.test.ts`와 같은 입력표 — 두 구현이 같은 출력을 낸다(반올림 경계는 표에 없다)."""
+    cases = json.loads(read("fe/src/features/models/lib/format-bytes.cases.json"))
+    assert len(cases) > 5
+    for n, want in cases:
+        assert (n, format_bytes(n)) == (n, want)

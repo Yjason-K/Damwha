@@ -15,7 +15,7 @@ import typing
 import pytest
 
 from damwha_worker import contracts
-from damwha_worker.audio import tail_source, wav_writer
+from damwha_worker.audio import source, tail_source, wav_writer
 from damwha_worker.config import Settings
 from damwha_worker.db import core
 from damwha_worker.models import base
@@ -169,6 +169,33 @@ def test_live_banner_stale_threshold_is_three_heartbeats():
     stale_ms = int(extract_one(banner, r"const STALE_MS = ([\d_]+);").replace("_", ""))
     interval = Settings.model_fields["heartbeat_interval_seconds"].default
     assert stale_ms == interval * 3 * 1000
+
+
+def test_fe_pcm_constants_match_audio_source():
+    pcm = _ts("fe/src/features/meeting/lib/pcm-convert.ts")
+    assert int(extract_one(pcm, r"export const SR = (\d+);")) == source.SR
+    assert int(extract_one(pcm, r"export const FRAME_SAMPLES = (\d+);")) == source.FRAME_SAMPLES
+
+
+def test_fe_demo_stage_progress_matches_process_meeting():
+    """데모 업로드 시뮬레이션의 단계 진입값과 stt 구간은 워커가 쓰는 값이다.
+
+    embed(별도 색인 job)와 align 안의 보간(90→95)은 데모가 흉내 내지 않는다 — 대조에서 뺀다.
+    """
+    sim = _ts("fe/src/features/demo/model/upload-simulation.ts")
+    timeline = extract_one(sim, r"export const STAGE_TIMELINE[^=]*= \[([\s\S]*?)\n\];")
+    fe = {m[1]: int(m[2]) for m in re.finditer(r'\["(\w+)", [\d_]+, (\d+)\]', timeline)}
+    worker_src = strip_py_comments(read("be/worker/damwha_worker/pipeline/process_meeting.py"))
+    entered = {
+        m[1]: int(m[2])
+        for m in re.finditer(r'enter_stage\(conn, job_id, worker_id, "(\w+)", (\d+), shutdown_event\)', worker_src)
+    }
+    stages = ["vad", "diarize", "identify", "stt", "align", "persist"]
+    assert {s: fe[s] for s in stages} == {s: entered[s] for s in stages}
+    stt_block = extract_one(worker_src, r'(enter_stage\(conn, job_id, worker_id, "stt"[\s\S]*?)enter_stage\(conn, job_id, worker_id, "align"')
+    span = (int(extract_one(stt_block, r"progress_from=(\d+),")), int(extract_one(stt_block, r"progress_to=(\d+),")))
+    # 데모는 stt를 다음 항목(align)의 값까지 보간한다(upload-simulation.ts stageAt)
+    assert span == (fe["stt"], fe["align"])
 
 
 # ── 호출처 하나 ─────────────────────────────────────────────────────
