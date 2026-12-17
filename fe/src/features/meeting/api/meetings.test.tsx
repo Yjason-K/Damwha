@@ -1,6 +1,7 @@
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
+import type { MeetingStatusResponse } from "./types";
 import { afterEach, expect, test, vi } from "vitest";
 
 import { apiClient } from "@/shared/api/client";
@@ -14,8 +15,11 @@ import { toast } from "@/shared/ui/use-toast";
 import {
   useDeleteMeeting,
   useGenerateSummary,
+  useMeetingStatus,
+  useMeetings,
   useReprocessMeeting,
 } from "./meetings";
+import { makeWireMeetingListRow } from "./wire-fixtures";
 
 afterEach(() => vi.restoreAllMocks());
 
@@ -115,3 +119,61 @@ test("요약 생성이 실패하면(회의가 아직 done이 아닐 때의 409 �
     expect.objectContaining({ variant: "error" }),
   );
 });
+
+const PROCESS_STAGE = {
+  recording: "pending",
+  uploaded: "queued",
+  processing: "running",
+  done: "done",
+  failed: "failed",
+} as const;
+
+test.each([
+  ["recording", 2],
+  ["uploaded", 2],
+  ["processing", 2],
+  ["done", 1],
+  ["failed", 1],
+] as const)(
+  "회의 상태 %s의 상태 폴링: 목록과 같은 진행 상태 집합에서만 다시 부른다",
+  async (status, calls) => {
+    const ended = status === "done" || status === "failed";
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const get = vi.spyOn(apiClient, "get").mockImplementation((async (
+        url: string,
+      ) =>
+        url === "/meetings"
+          ? { data: [makeWireMeetingListRow({ status })] }
+          : {
+              data: {
+                status,
+                stage: null,
+                progress: 0,
+                error: null,
+                summary: null,
+                search_index: null,
+                retry: null,
+                // be meeting-stages.ts toStages와 같은 값(후속 행 없음)
+                stages: {
+                  process: PROCESS_STAGE[status],
+                  summary: ended ? "skipped" : "pending",
+                  lens: ended ? "skipped" : "pending",
+                },
+              } satisfies MeetingStatusResponse,
+            }) as never);
+      const { wrapper } = setup();
+      const list = renderHook(() => useMeetings(), { wrapper });
+      const one = renderHook(() => useMeetingStatus("m1", true), { wrapper });
+      await waitFor(() => expect(one.result.current.isSuccess).toBe(true));
+      await waitFor(() => expect(list.result.current.isSuccess).toBe(true));
+      await act(() => vi.advanceTimersByTimeAsync(3_100));
+      const count = (u: string) =>
+        get.mock.calls.filter(([url]) => url === u).length;
+      expect(count("/meetings/m1/status")).toBe(calls);
+      expect(count("/meetings")).toBe(calls);
+    } finally {
+      vi.useRealTimers();
+    }
+  },
+);

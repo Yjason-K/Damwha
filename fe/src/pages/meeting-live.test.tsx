@@ -14,11 +14,17 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { routes } from "@/app/router";
 import { apiClient } from "@/shared/api/client";
 import type {
+  MeetingStages,
+  MeetingStatusResponse,
   WireLiveResponse,
   WireMeeting,
   WireMeetingDetail,
   WireUtterance,
 } from "@/features/meeting/api/types";
+import {
+  makeWireMeeting,
+  makeWireMeetingListRow,
+} from "@/features/meeting/api/wire-fixtures";
 import {
   beginLiveCapture,
   clearLiveCapture,
@@ -47,22 +53,17 @@ vi.mock("@/features/meeting/ui/live-transcript", async (importOriginal) => {
   };
 });
 
-const meeting = (o: Partial<WireMeeting>): WireMeeting => ({
-  id: "m1",
-  title: "지금 회의",
-  original_filename: null,
-  audio_key: "meetings/m1/original.wav",
-  normalized_key: null,
-  recorded_at: "2026-09-05T10:00:00.000Z",
-  duration_ms: null,
-  status: "recording",
-  is_favorite: false,
-  current_job_id: "job_1",
-  processing_version: 0,
-  error: null,
-  created_at: "2026-09-05T10:00:00.000Z",
-  ...o,
-});
+const meeting = (o: Partial<WireMeeting>): WireMeeting =>
+  makeWireMeeting({
+    title: "지금 회의",
+    audio_key: "meetings/m1/original.wav",
+    recorded_at: "2026-09-05T10:00:00.000Z",
+    status: "recording",
+    current_job_id: "job_1",
+    processing_version: 0,
+    created_at: "2026-09-05T10:00:00.000Z",
+    ...o,
+  });
 
 const utt = (o: Partial<WireUtterance>): WireUtterance => ({
   id: "u0",
@@ -94,8 +95,28 @@ let live: WireLiveResponse = {
 // 실제 전사(발화)가 있는 회의를 그리는 케이스(우선순위 테스트)만 채운다 — 기본은 빈 배열.
 let currentUtterances: WireUtterance[] = [];
 
+/** be meeting-stages.ts toStages와 같은 값(후속 행 없음). */
+function toStagesForTest(status: WireMeeting["status"]): MeetingStages {
+  const process = (
+    {
+      recording: "pending",
+      uploaded: "queued",
+      processing: "running",
+      done: "done",
+      failed: "failed",
+    } as const
+  )[status];
+  const ended = process === "done" || process === "failed";
+  return {
+    process,
+    summary: ended ? "skipped" : "pending",
+    lens: ended ? "skipped" : "pending",
+  };
+}
+
 function getResponse(url: string) {
-  if (url === "/meetings") return Promise.resolve({ data: [current] });
+  if (url === "/meetings")
+    return Promise.resolve({ data: [makeWireMeetingListRow(current)] });
   if (url === "/settings/processing")
     return Promise.resolve({
       data: {
@@ -126,12 +147,16 @@ function getResponse(url: string) {
         error: current.error,
         summary: null,
         search_index: null,
-      },
+        retry: null,
+        stages: toStagesForTest(current.status),
+      } satisfies MeetingStatusResponse,
     });
   if (url === "/meetings/m1/live") return Promise.resolve({ data: live });
   if (url === "/meetings/m1") {
     const detail: WireMeetingDetail = {
       ...current,
+      tags: [],
+      tag_suggestions: [],
       utterances: currentUtterances,
       clusters: [],
       summary: null,

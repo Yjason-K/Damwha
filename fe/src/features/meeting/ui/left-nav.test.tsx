@@ -11,6 +11,7 @@ import { MemoryRouter, Route, Routes, useLocation } from "react-router";
 import { act } from "react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
+import { makeWireMeetingListRow } from "../api/wire-fixtures";
 import { RECENT_MEETINGS_KEY, recentMeetings } from "../lib/recent-meetings";
 
 /**
@@ -131,21 +132,16 @@ test("녹음 중인 회의에는 '녹음 중' 뱃지가 붙는다", async () => 
   const { apiClient } = await import("@/shared/api/client");
   (apiClient.get as ReturnType<typeof vi.fn>).mockResolvedValueOnce({
     data: [
-      {
+      makeWireMeetingListRow({
         id: "m1",
         title: "지금 회의",
-        original_filename: null,
         audio_key: "k",
-        normalized_key: null,
         recorded_at: "2026-09-05T10:00:00.000Z",
-        duration_ms: null,
         status: "recording",
-        is_favorite: false,
         current_job_id: "job_1",
         processing_version: 0,
-        error: null,
         created_at: "2026-09-05T10:00:00.000Z",
-      },
+      }),
     ],
   });
   const client = new QueryClient({
@@ -210,22 +206,17 @@ test("태그를 누르면 그 태그가 붙은 회의만 남고, 다시 누르�
     id: string,
     title: string,
     tags: { id: string; name: string }[],
-  ) => ({
-    id,
-    title,
-    original_filename: null,
-    audio_key: "k",
-    normalized_key: null,
-    recorded_at: "2026-09-05T10:00:00.000Z",
-    duration_ms: 60000,
-    status: "done",
-    is_favorite: false,
-    current_job_id: null,
-    processing_version: 0,
-    error: null,
-    created_at: "2026-09-05T10:00:00.000Z",
-    tags,
-  });
+  ) =>
+    makeWireMeetingListRow({
+      id,
+      title,
+      audio_key: "k",
+      recorded_at: "2026-09-05T10:00:00.000Z",
+      duration_ms: 60000,
+      processing_version: 0,
+      created_at: "2026-09-05T10:00:00.000Z",
+      tags,
+    });
   const get = apiClient.get as ReturnType<typeof vi.fn>;
   get.mockImplementation(async (url: string) =>
     url === "/tags"
@@ -303,23 +294,18 @@ const meetingRow = (
   title: string,
   folderId: string,
   tags: { id: string; name: string }[] = [],
-) => ({
-  id,
-  title,
-  original_filename: null,
-  audio_key: "k",
-  normalized_key: null,
-  recorded_at: "2026-09-05T10:00:00.000Z",
-  duration_ms: 60000,
-  status: "done",
-  is_favorite: false,
-  current_job_id: null,
-  processing_version: 0,
-  error: null,
-  created_at: "2026-09-05T10:00:00.000Z",
-  tags,
-  folder_id: folderId,
-});
+) =>
+  makeWireMeetingListRow({
+    id,
+    title,
+    audio_key: "k",
+    recorded_at: "2026-09-05T10:00:00.000Z",
+    duration_ms: 60000,
+    processing_version: 0,
+    created_at: "2026-09-05T10:00:00.000Z",
+    tags,
+    folder_id: folderId,
+  });
 
 /** URL별 GET 응답. 함수라서 테스트 도중 바꾼 값이 재조회에 반영된다. */
 async function routeGet(routes: Record<string, () => Wire[]>) {

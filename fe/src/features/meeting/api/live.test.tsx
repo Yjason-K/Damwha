@@ -7,6 +7,7 @@ import { apiClient } from "@/shared/api/client";
 import { shareKeys } from "@/features/share/api/share";
 import { LiveUploadRejected } from "../lib/live-recorder";
 import type { WireLiveResponse } from "./types";
+import { makeWireMeeting } from "./wire-fixtures";
 import {
   liveQueryKey,
   postLiveChunk,
@@ -89,21 +90,16 @@ test("done 회의는 조회하지 않는다", async () => {
 
 test("녹음 시작은 JSON body를 보내고 목록을 무효화한다", async () => {
   const post = vi.spyOn(apiClient, "post").mockResolvedValue({
-    data: {
+    data: makeWireMeeting({
       id: "m7",
       title: "녹음",
-      original_filename: null,
       audio_key: "meetings/m7/original.wav",
-      normalized_key: null,
       recorded_at: "2026-09-05T10:00:00.000Z",
-      duration_ms: null,
       status: "recording",
-      is_favorite: false,
       current_job_id: "job_1",
       processing_version: 0,
-      error: null,
       created_at: "2026-09-05T10:00:00.000Z",
-    },
+    }),
   } as never);
   const { qc, wrapper } = setup();
   const invalidate = vi.spyOn(qc, "invalidateQueries");

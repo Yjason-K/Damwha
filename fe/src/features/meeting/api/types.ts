@@ -58,7 +58,10 @@ export type CaptureError = Omit<JsonError, "code"> & {
   code?: CaptureErrorCode;
 };
 
-/** meeting row (SELECT * FROM meeting). GET /meetings, upload, favorite 응답. */
+/**
+ * meeting row (`SELECT *`·`RETURNING *`). 업로드·녹음 시작·즐겨찾기·PATCH 응답이 이 모양이고,
+ * 목록 행(`WireMeetingListRow`)과 상세(`WireMeetingDetail`)는 여기에 필드를 더한다.
+ */
 export type WireMeeting = {
   id: string;
   title: string | null;
@@ -74,39 +77,41 @@ export type WireMeeting = {
   error: JsonError | null;
   /**
    * 라이브 캡처가 어떻게 얻어졌는가(예: producer_abandoned, capture_gap) — error("이 회의의
-   * 처리가 실패했는가")와는 별개다. `SELECT *`로 나오는 필드라 실제 응답엔 항상 있지만,
-   * 이 필드가 생기기 전에 쓰인 기존 테스트 픽스처를 깨지 않으려고 optional로 둔다.
+   * 처리가 실패했는가")와는 별개다.
    */
-  capture_error?: CaptureError | null;
+  capture_error: CaptureError | null;
   created_at: string;
-  /**
-   * GET /meetings·GET /meetings/:id에만 있다 — 업로드·즐겨찾기·PATCH가 돌려주는 행에는
-   * 없으므로 optional이다.
-   */
-  tags?: WireTag[];
-  /**
-   * 회의가 들어 있는 폴더(마이그레이션 030, NOT NULL). `SELECT *`라 실제 응답엔 늘 있지만,
-   * 이 필드가 생기기 전에 쓰인 테스트 픽스처를 깨지 않으려고 optional로 둔다.
-   */
-  folder_id?: string;
-  /**
-   * GET /meetings 행에만 붙는 카드용 집계(폴더 회의 목록 스펙 §2.4). 해당 행이 없으면 서버가
-   * 0·false·null을 준다. 다른 응답과 기존 픽스처를 깨지 않으려고 optional로 둔다.
-   */
-  participant_count?: number;
-  /** 카드 아바타 — 현재 처리 버전에서 클러스터가 묶인 화자(중복 없이). 옛 서버는 주지 않는다. */
-  participants?: WireParticipant[];
-  decision_count?: number;
-  action_count?: number;
-  saved_count?: number;
-  /** 현재 처리 버전의 클러스터 중 '나'(`speaker.is_me`) 화자에 묶인 것이 있는가. */
-  has_me?: boolean;
-  preview_decision?: string | null;
-  preview_action?: WirePreviewAction | null;
-  preview_summary?: string | null;
+  /** 회의가 들어 있는 폴더(마이그레이션 030, NOT NULL). */
+  folder_id: string;
 };
 
-export type WireParticipant = { id: string; name: string; provisional: boolean };
+/**
+ * GET /meetings 행에만 붙는 필드 — 태그와 카드용 집계(폴더 회의 목록 스펙 §2.4). 해당 행이
+ * 없으면 서버가 0·false·null·빈 배열을 준다.
+ */
+export type WireMeetingListFields = {
+  tags: WireTag[];
+  participant_count: number;
+  /** 카드 아바타 — 현재 처리 버전에서 클러스터가 묶인 화자(중복 없이). */
+  participants: WireParticipant[];
+  decision_count: number;
+  action_count: number;
+  saved_count: number;
+  /** 현재 처리 버전의 클러스터 중 '나'(`speaker.is_me`) 화자에 묶인 것이 있는가. */
+  has_me: boolean;
+  preview_decision: string | null;
+  preview_action: WirePreviewAction | null;
+  preview_summary: string | null;
+};
+
+/** GET /meetings의 한 행. */
+export type WireMeetingListRow = WireMeeting & WireMeetingListFields;
+
+export type WireParticipant = {
+  id: string;
+  name: string;
+  provisional: boolean;
+};
 
 /** 카드 미리보기용 할 일 하나 — open을 먼저 고른다. due_at은 `YYYY-MM-DD`. */
 export type WirePreviewAction = {
@@ -192,14 +197,12 @@ export type WireSummary = {
 
 /** GET /meetings/:id — meeting row + utterances + clusters. */
 export type WireMeetingDetail = WireMeeting & {
+  tags: WireTag[];
   utterances: WireUtterance[];
   clusters: WireCluster[];
   summary: WireSummary | null;
-  /**
-   * 요약이 기존 태그 중에서 고른 추천 — 서버가 읽을 때 지금 있고 아직 안 붙은 것만 남긴다.
-   * 이 필드가 생기기 전 테스트 픽스처를 깨지 않으려고 optional.
-   */
-  tag_suggestions?: string[];
+  /** 요약이 기존 태그 중에서 고른 추천 — 서버가 읽을 때 지금 있고 아직 안 붙은 것만 남긴다. */
+  tag_suggestions: string[];
 };
 
 /** speaker row (SELECT * FROM speaker). enroll, list, get, rename 응답. */
@@ -217,8 +220,8 @@ export type WireSpeaker = {
   sample_meeting_id?: string | null;
   sample_start_ms?: number | null;
   sample_end_ms?: number | null;
-  /** '나'로 지정된 화자인가(최대 한 명). 이 필드 이전 픽스처를 위해 optional. */
-  is_me?: boolean;
+  /** '나'로 지정된 화자인가(최대 한 명). */
+  is_me: boolean;
   /** 현재 처리 버전에서 이 화자가 등장한 회의(최신순). 조회(GET)에만 실린다. */
   meetings?: { id: string; title: string | null }[];
   /** 이 화자의 클러스터에 남은 "같은 사람일 수 있음" 후보(가장 유사한 것). 조회에만 실린다. */
@@ -259,8 +262,18 @@ export type RetryStatus = {
 };
 
 /** 단계별 상태 — 후속 단계 행이 없고 처리가 끝났으면 skipped(앞으로도 생기지 않는다). */
-export type StageState = 'pending' | 'queued' | 'running' | 'done' | 'failed' | 'skipped';
-export type MeetingStages = { process: StageState; summary: StageState; lens: StageState };
+export type StageState =
+  | "pending"
+  | "queued"
+  | "running"
+  | "done"
+  | "failed"
+  | "skipped";
+export type MeetingStages = {
+  process: StageState;
+  summary: StageState;
+  lens: StageState;
+};
 
 export type MeetingStatusResponse = {
   status: MeetingStatus;
@@ -369,5 +382,5 @@ export type LiveStartRequest = {
 export type LiveStopResponse = {
   meeting_id: string;
   job_id: string;
-  outcome: "stopping" | "discarded";
+  outcome: "stopping" | "finalized" | "discarded";
 };

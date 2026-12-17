@@ -5,6 +5,7 @@ import { afterEach, beforeAll, expect, test, vi } from "vitest";
 
 import { apiClient } from "@/shared/api/client";
 import { toast } from "@/shared/ui/use-toast";
+import { makeWireSpeaker } from "@/features/meeting/api/wire-fixtures";
 import { SavedUtterancesPage } from "./saved-utterances";
 
 vi.mock("@/shared/ui/use-toast", () => ({ toast: vi.fn() }));
@@ -25,7 +26,7 @@ const 회고 = { id: "mtg_1", title: "회고", recorded_at: "2026-08-18T01:00:00
 const saved = (id: string, meeting: Record<string, unknown>, over: Record<string, unknown> = {}) =>
   ({ id, utterance_id: `utt_${id.slice(4)}`, text: `발언 ${id}`, speaker_id: "spk_1", speaker_name: "조승연", start_ms: 3_000, created_at: "2026-08-24T00:00:00Z", meeting, ...over });
 
-const SPEAKERS = [{ id: "spk_1", name: "조승연", enrollment_status: "ready", created_at: "2026-08-01T00:00:00Z" }];
+const SPEAKERS = [makeWireSpeaker({ id: "spk_1", name: "조승연", created_at: "2026-08-01T00:00:00Z" })];
 
 function renderPage(items: Record<string, unknown>[], nextCursor: string | null = null) {
   vi.spyOn(apiClient, "get").mockImplementation((async (url: string) =>

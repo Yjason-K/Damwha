@@ -11,7 +11,7 @@ import {
 import { IconButton } from "@/shared/ui/icon-button";
 import { SpeakerTimeline } from "@/shared/ui/speaker-timeline";
 
-import type { SpeakerLane } from "../model/data";
+import type { SpeakerLane } from "../model/types";
 import { Icon } from "./icons";
 
 /**

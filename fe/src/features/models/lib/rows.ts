@@ -1,7 +1,7 @@
-import type { ModelRole, SttBackend } from "@damwha/contracts";
+import { sttBackendFor, type ModelRole, type SttBackend } from "@damwha/contracts";
 import { modelShortLabel } from "@/features/settings/lib/presets";
 import type { ModelRow, ModelsView } from "../api/types";
-import { formatBytes } from "./format";
+import { formatBytes } from "@/shared/lib/format-bytes";
 
 /**
  * 모델 카드가 행을 읽는 규칙 (모델 다운로드 관리 스펙 §6). 순수 함수만 둔다.
@@ -26,8 +26,8 @@ const FIXED_SHORT: Record<string, string> = {
 
 const isFixed = (r: ModelRow) => r.inUseFor.includes("fixed");
 
-/** (D2 최종 리뷰) 이 행에 대기·진행 중인 받기·삭제 job이 있는가 — `lib/actions.ts`의 `active`와 같은 판정. */
-const hasActiveJob = (r: ModelRow) => r.job !== null && (r.job.status === "queued" || r.job.status === "running");
+/** 이 행에 대기·진행 중인 받기·삭제 job이 있는가. 행 버튼(`actions.ts`)도 이것으로 판정한다. */
+export const hasActiveJob = (r: ModelRow) => r.job !== null && (r.job.status === "queued" || r.job.status === "running");
 
 export function rowLabel(r: ModelRow, current: SttBackend | null): string {
   if (isFixed(r)) return ROLE_TITLES[r.role];
@@ -150,7 +150,7 @@ export function summaryLines(view: ModelsView, pick?: ModelPick): SummaryLine[] 
   const lines: SummaryLine[] = [];
   let stt: ModelRow | undefined;
   if (pick) {
-    const backend = pick.devices.stt === "gpu" ? "mlx" : "faster";
+    const backend = sttBackendFor(pick.devices.stt);
     stt =
       view.models.find((m) => m.role === "stt" && m.name === pick.whisper_model && m.backend === backend) ??
       missingRow(view, { role: "stt", name: pick.whisper_model, backend });

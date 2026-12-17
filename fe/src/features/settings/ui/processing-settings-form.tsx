@@ -17,7 +17,7 @@ import { Switch } from "@/shared/ui/switch";
 import { toast } from "@/shared/ui/use-toast";
 import { cn } from "@/shared/lib/utils";
 import { useModels } from "@/features/models/api/models";
-import { formatBytes } from "@/features/models/lib/format";
+import { formatBytes } from "@/shared/lib/format-bytes";
 import { presetDownloadNeed } from "@/features/models/lib/preset-need";
 import { ModelsInUse } from "@/features/models/ui/models-in-use";
 

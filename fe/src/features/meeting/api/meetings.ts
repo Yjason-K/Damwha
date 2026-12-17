@@ -24,6 +24,7 @@ import type {
   SummaryStatus,
   WireMeeting,
   WireMeetingDetail,
+  WireMeetingListRow,
 } from "./types";
 
 export { meetingAudioUrl } from "./mappers";
@@ -36,7 +37,7 @@ export function useMeetings(): UseQueryResult<MeetingSummary[]> {
   return useQuery({
     queryKey: ["meetings"],
     queryFn: async () => {
-      const { data } = await apiClient.get<WireMeeting[]>("/meetings");
+      const { data } = await apiClient.get<WireMeetingListRow[]>("/meetings");
       return data.map(toMeetingSummary);
     },
     refetchInterval: (query) =>
@@ -82,14 +83,12 @@ export function useMeetingStatus(
     // recording이 빠지면 안 된다: 판정을 이 쿼리 자신의 마지막 응답으로 하는데,
     // 녹음 중에는 그 응답이 늘 recording이라 폴링이 그 자리에서 멈추고 아무도
     // 다시 깨우지 않는다. 종료 뒤 배치 패스 내내 "처리 중 · 0%"가 박히고 요약은
-    // 계속 생성 중으로 남는다. 위 isActive와 같은 집합이어야 한다.
+    // 계속 생성 중으로 남는다.
     refetchInterval: (query) => {
       const d = query.state.data;
       if (!d) return 2000;
       const active =
-        d.status === "recording" ||
-        d.status === "uploaded" ||
-        d.status === "processing" ||
+        isActive(d.status) ||
         d.summary?.status === "queued" ||
         d.summary?.status === "running" ||
         d.search_index?.status === "queued" ||

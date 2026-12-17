@@ -57,7 +57,7 @@ function toSpeakerItem(wire: WireSpeaker): SpeakerItem {
     status: wire.enrollment_status,
     createdAt: wire.created_at,
     sample: toSample(wire),
-    isMe: wire.is_me ?? false,
+    isMe: wire.is_me,
     meetings: wire.meetings ?? [],
     suggestion: wire.suggestion ?? null,
   };

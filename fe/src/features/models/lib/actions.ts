@@ -1,4 +1,5 @@
 import type { ModelRow } from "../api/types";
+import { hasActiveJob } from "./rows";
 
 /**
  * 모델 행의 버튼과 오류 문구 (모델 다운로드 관리 스펙 §6.4). 문구는 job의 **code**로 고른다 — 자유
@@ -6,11 +7,10 @@ import type { ModelRow } from "../api/types";
  */
 export type RowActionKind = "download" | "redownload" | "cancel" | "delete" | null;
 
-const active = (r: ModelRow) => r.job !== null && (r.job.status === "queued" || r.job.status === "running");
 
 export function rowAction(r: ModelRow): { kind: RowActionKind; reason: string | null } {
-  if (r.downloading !== null || (active(r) && r.job?.type === "download_model")) return { kind: "cancel", reason: null };
-  if (active(r)) return { kind: null, reason: null }; // 지우는 중
+  if (r.downloading !== null || (hasActiveJob(r) && r.job?.type === "download_model")) return { kind: "cancel", reason: null };
+  if (hasActiveJob(r)) return { kind: null, reason: null }; // 지우는 중
   if (r.installed === "no") return { kind: "download", reason: null };
   if (r.installed === "partial") return { kind: "redownload", reason: null };
   if (r.installed !== "yes") return { kind: null, reason: null };

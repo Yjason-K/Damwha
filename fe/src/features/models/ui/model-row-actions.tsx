@@ -4,7 +4,7 @@ import { Button } from "@/shared/ui/button";
 import { useCancelModelJob, useDownloadModel } from "../api/models";
 import type { ModelRow } from "../api/types";
 import { conflictText, exceedsFreeSpace, jobErrorText, rowAction } from "../lib/actions";
-import { formatBytes } from "../lib/format";
+import { formatBytes } from "@/shared/lib/format-bytes";
 import { DeleteModelDialog } from "./delete-model-dialog";
 
 /** 서버 오류를 code로 고른 문구로 바꾼다 — 자유 문구를 짓지 않는다. */

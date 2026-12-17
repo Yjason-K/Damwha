@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { formatBytes } from "./format";
+import { formatBytes } from "./format-bytes";
 // worker tests/test_disk.py가 같은 표를 읽는다 — 두 구현의 대조. 반올림 경계(x.x5)는 넣지 않는다:
 // JS toFixed와 Python .1f가 그 자리에서 다르게 반올림한다(fe C 이슈).
 import casesJson from "./format-bytes.cases.json?raw";

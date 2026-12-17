@@ -12,7 +12,7 @@ import { afterEach, expect, test, vi } from "vitest";
 
 import { apiClient } from "@/shared/api/client";
 import { Toaster } from "@/shared/ui/toaster";
-import type { Meeting, UtteranceEntry } from "../model/types";
+import type { ClusterInfo, Meeting, UtteranceEntry } from "../model/types";
 
 // ResolveDialog가 useSpeakers()를, 헤더 액션들이 mutation을 쓰므로 클라이언트를
 // 목킹한다. isApiError도 같은 모듈에서 오므로 함께 내보낸다.
@@ -599,4 +599,34 @@ test("첫 렌더와 회의 전환에서는 포커스를 옮기지 않는다", ()
     vi.useRealTimers();
     sentinel.remove();
   }
+});
+
+test("확인 배너는 미해결·자동 생성 화자의 클러스터만 센다", () => {
+  const c = (
+    id: string,
+    resolvedSpeakerId: string | null,
+    speakerStatus: ClusterInfo["speakerStatus"],
+  ): ClusterInfo => ({
+    id,
+    diarLabel: id,
+    spk: 1,
+    resolvedSpeakerId,
+    speakerName: null,
+    speakerStatus,
+    suggestedSpeakerId: null,
+    suggestedSpeakerName: null,
+    suggestedSimilarity: null,
+  });
+  renderPane({
+    clusters: [
+      c("c1", null, null),
+      c("c2", "spk_1", "provisional"),
+      c("c3", "spk_2", "ready"),
+      c("c4", "spk_3", "ready"),
+      c("c5", "spk_4", "ready"),
+    ],
+  });
+  expect(
+    screen.getByText("확인이 필요한 화자가 2명 있어요"),
+  ).toBeInTheDocument();
 });

@@ -2,6 +2,7 @@ import * as React from "react";
 
 import { cn } from "@/shared/lib/utils";
 import { Popover, PopoverContent, PopoverTrigger } from "./popover";
+import { FOCUS_VISIBLE_RING } from "./field-styles";
 
 /**
  * TimePicker — radix Popover + 시/분 두 열의 스크롤 목록. 트리거는 DatePicker와
@@ -227,7 +228,7 @@ function TimePicker({
             aria-label={ariaLabel}
             className={cn(
               "box-border flex h-8 w-full items-center gap-2 rounded-sm border bg-card pr-8 pl-2.5 text-base outline-none transition-[color,background-color,border-color,box-shadow] duration-[80ms] ease-[cubic-bezier(0.4,0,0.2,1)]",
-              "border-border hover:border-[color:var(--border-strong)] focus-visible:border-[color:var(--border-focus)] focus-visible:[box-shadow:0_0_0_3px_var(--accent-2)]",
+              FOCUS_VISIBLE_RING,
               "disabled:cursor-not-allowed disabled:bg-[var(--gray-2)] disabled:opacity-70",
             )}
           >

@@ -147,8 +147,13 @@ describe('fe와 같은 상한·규칙', () => {
   it('데모 읽기 POST는 서버 가드와 같은 경로만 통과시킨다', () => {
     const fe = code('fe/src/shared/api/demo-read-only.ts');
     const feRe = new RegExp(extractOne(fe, /const READ_POSTS = \/(.+)\/;/));
-    // fe가 판정 전에 벗기는 접두 — 아래 fePath가 흉내 내는 식이 그대로 있어야 한다
-    extractOne(fe, /(\.replace\(\/\^https\?:\\\/\\\/\[\^\/\]\+\/, ""\)\.replace\(\/\^\\\/api\/, ""\)\.split\("\?"\)\[0\])/);
+    // fe가 판정 전에 벗기는 접두(stripApiPrefix) — 아래 fePath가 흉내 내는 식이 그대로 있어야 한다
+    // 줄바꿈과 들여쓰기만 지운다 — 문자열·정규식 안의 공백은 그대로 대조한다
+    const strip = extractOne(fe, /export function stripApiPrefix\(url: string\): string \{([\s\S]*?)\n\}/).replace(/\n\s*/g, '');
+    expect(strip).toBe('return url.replace(/^https?:\\/\\/[^/]+/, "").replace(/^\\/api/, "").split("?")[0];');
+    // 읽기 판정이 실제로 이 함수로 벗긴 경로를 쓴다
+    const isRead = extractOne(fe, /function isRead\(config: InternalAxiosRequestConfig\): boolean \{([\s\S]*?)\n\}/);
+    expect(isRead).toMatch(/const path = stripApiPrefix\(config\.url \?\? ""\);[\s\S]*READ_POSTS\.test\(path\)/);
     const beRe = new RegExp(extractOne(code('be/src/common/demo-read-only.guard.ts'), /READ_POSTS = \/(.+)\/;/));
     const fePath = (url: string) => url.replace(/^https?:\/\/[^/]+/, '').replace(/^\/api/, '').split('?')[0];
     // (fe axios URL, 서버가 받는 경로)

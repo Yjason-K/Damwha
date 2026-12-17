@@ -31,6 +31,19 @@ test("업로드 전: GET /meetings에서 투어 회의를 뺀다", async () => {
   expect(data.map((m: { id: string }) => m.id)).toEqual(["mtg_5", "mtg_6"]);
 });
 
+test.each([
+  ["/meetings", true],
+  ["/api/meetings", true],
+  ["/meetings/", true],
+  ["http://api.test/api/meetings?page=1", true],
+  ["/meetings//", false],
+])("경로 %s는 GET /meetings로 읽힌다: %s (접두·쿼리·끝 / 하나 벗기기)", async (url, hides) => {
+  const c = client([{ id: "mtg_5" }, { id: TOUR }]);
+  install(c);
+  const { data } = await c.get(url);
+  expect(data.map((m: { id: string }) => m.id)).toEqual(hides ? ["mtg_5"] : ["mtg_5", TOUR]);
+});
+
 test("업로드 전: POST /search·GET /lenses·GET /saved-utterances에서 투어 회의 항목을 뺀다", async () => {
   const s = client({ results: [{ meetingId: TOUR }, { meetingId: "mtg_5" }] });
   install(s);

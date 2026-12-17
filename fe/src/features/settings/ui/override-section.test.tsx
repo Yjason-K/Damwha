@@ -122,6 +122,24 @@ test("부모가 value를 리셋하면 섹션이 닫힌다", () => {
   expect(screen.queryByLabelText("이번 작업 프리셋")).toBeNull();
 });
 
+test("열기만 하고 아직 고르지 않은 섹션은 부모가 다시 그려도 열린 채다", () => {
+  const { rerender } = renderSection(undefined, () => {});
+  fireEvent.click(
+    screen.getByRole("button", { name: /이번 작업만 다른 설정/ }),
+  );
+  expect(screen.getByLabelText("이번 작업 프리셋")).toBeTruthy();
+  rerender(
+    <QueryClientProvider
+      client={
+        new QueryClient({ defaultOptions: { queries: { retry: false } } })
+      }
+    >
+      <OverrideSection value={undefined} onChange={() => {}} />
+    </QueryClientProvider>,
+  );
+  expect(screen.getByLabelText("이번 작업 프리셋")).toBeTruthy();
+});
+
 test("현재 전역 요약 모델은 짧은 이름으로 보인다 (저장소 이름을 드러내지 않는다)", async () => {
   renderSection(undefined, () => {});
   fireEvent.click(

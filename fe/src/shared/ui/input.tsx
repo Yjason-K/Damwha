@@ -2,6 +2,7 @@ import * as React from "react";
 import { cva, type VariantProps } from "class-variance-authority";
 
 import { cn } from "@/shared/lib/utils";
+import { FOCUS_WITHIN_RING } from "./field-styles";
 
 /**
  * Input — ported from Timbre `forms/Input`.
@@ -20,8 +21,7 @@ const inputBox = cva(
       },
       invalid: {
         true: "border-[color:var(--red-9)] focus-within:[box-shadow:0_0_0_3px_var(--red-bg)]",
-        false:
-          "border-border hover:border-[color:var(--border-strong)] focus-within:border-[color:var(--border-focus)] focus-within:[box-shadow:0_0_0_3px_var(--accent-2)]",
+        false: FOCUS_WITHIN_RING,
       },
       disabled: {
         true: "cursor-not-allowed bg-[var(--gray-2)] opacity-70",
