@@ -152,8 +152,7 @@ export function LeftNav({ filter, onFilter, onOpenSearch }: LeftNavProps) {
   const [folderFilter, setFolderFilter] = React.useState<string | null>(
     routeFolder,
   );
-  // 경로가 `/folders/:folderId`면 선택이 경로를 따라간다 — 주소를 직접 열거나 뒤로 가기를
-  // 해도 좌측 강조가 가운데 칸과 어긋나지 않게. 그 밖의 경로에서는 선택을 건드리지 않는다.
+  // 주소를 직접 열거나 뒤로 가기를 해도 좌측 강조가 가운데 칸과 어긋나지 않게 한다.
   const [syncedRouteFolder, setSyncedRouteFolder] = React.useState(routeFolder);
   if (routeFolder !== syncedRouteFolder) {
     setSyncedRouteFolder(routeFolder);
@@ -172,8 +171,7 @@ export function LeftNav({ filter, onFilter, onOpenSearch }: LeftNavProps) {
     ? folderFilter
     : null;
 
-  // 버튼에 적힌 N 단축키. 입력 중이거나 모달이 열려 있으면 가로채지 않는다 —
-  // 조합키가 없는 글자라 입력란에서 그대로 타이핑돼야 한다. 한글 자판에서는
+  // N은 조합키가 없는 글자라 입력란에서 그대로 타이핑돼야 한다. 한글 자판에서는
   // key가 "ㅜ"로 오므로 물리 키(code)로 본다.
   const openNewMeeting = React.useEffectEvent(() => {
     setNewMeetingOpen(true);
@@ -196,8 +194,8 @@ export function LeftNav({ filter, onFilter, onOpenSearch }: LeftNavProps) {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, []);
-  // `최근 본`은 연 순서대로, `즐겨찾기`는 서버 순서대로. 최근 본 id 중 목록에 없는 것(삭제됨)은
-  // 여기서 빠진다 — 삭제 경로가 저장소에서도 지우지만, 다른 창에서 지운 회의까지 덮는 안전망이다.
+  // 목록에 없는 최근 본 id를 거르는 것은 다른 창에서 지운 회의까지 덮는 안전망이다
+  // (삭제 경로가 저장소에서도 지운다).
   const pool =
     filter === "fav"
       ? (meetings ?? []).filter((m) => m.fav)
@@ -281,8 +279,8 @@ export function LeftNav({ filter, onFilter, onOpenSearch }: LeftNavProps) {
         <FolderSection
           folders={folders}
           meetings={meetings ?? []}
-          // 강조는 폴더 목록과 회의 화면에서만 한다. 할 일·화자 관리 같은 화면에서도 폴더 행이
-          // 칠해져 있으면 지금 그 폴더를 보고 있는 것처럼 읽힌다. 선택(아래 목록 거르기)은 유지한다.
+          // 할 일·화자 관리 같은 화면에서도 폴더 행이 칠해져 있으면 지금 그 폴더를 보고
+          // 있는 것처럼 읽힌다.
           value={routeFolder || meetingId ? activeFolder : null}
           onChange={selectFolder}
           allActive={!!allMeetingsMatch}

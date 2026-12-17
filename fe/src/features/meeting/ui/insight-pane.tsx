@@ -27,9 +27,7 @@ import { Icon } from "./icons";
 import { NotePane } from "./note-pane";
 
 /**
- * InsightPane — right rail: 요약/메모 tabs. The 요약 tab stacks 단락별 요약 → 할 일
- * → 결정 → 약속 → 주요 주제 → 참석자 → 요약 모델 선택; the 메모 tab is the note
- * editor. Ported from `timbre_app/InsightPane.jsx`.
+ * Ported from `timbre_app/InsightPane.jsx`.
  *
  * 단락별 요약을 맨 위에 둔다(UX 리뷰 2026-10-15) — 패널을 열면 먼저 "무슨 이야기였나"를
  * 읽게 하려는 것이다. 참석자는 전사 헤더 메타(참석자 N명)와 발화 필에도 있어 아래로 내렸다.
@@ -206,7 +204,6 @@ function EntryMeta({ entry, meeting }: { entry: LensEntry; meeting: Meeting }) {
   );
 }
 
-/** "결정 아님" — 한 번 누르면 항목이 치워지고 재추출도 되살리지 않는다. */
 function DismissButton({
   kind,
   entry,
@@ -491,8 +488,7 @@ function LensState({
       </Section>
     );
   }
-  // 처리가 끝나기 전에는 서버가 추출 요청을 409로 막는다. 같은 안내를 요약
-  // 블록이 이미 하고 있어 여기서는 아무것도 더 얹지 않는다.
+  // 처리 전 409 안내는 요약 블록이 이미 한다.
   if (meetingStatus !== "done") return null;
   return (
     <Section>
@@ -557,8 +553,7 @@ function SummaryState({
       </Section>
     );
   }
-  // 회의 처리가 끝나지 않은 동안은 요약 생성 요청이 서버에서 항상 거부된다
-  // (409). 만들기/다시 만들기 버튼 대신 안내만 보여준다.
+  // 처리 전 요약 요청은 서버가 늘 409로 거부한다.
   if (meetingStatus !== "done") {
     return (
       <Section>

@@ -81,8 +81,7 @@ type LiveBannerProps = {
 
 /**
  * 레코더가 스스로 멈춘 사유의 배너 문구. live-session.ts의 토스트 문구와 같은 사실을
- * 말하지만 자리(배너 vs 토스트)가 달라 문장을 따로 둔다 — Record라 사유가 늘면 여기가
- * 먼저 컴파일에서 걸린다.
+ * 말하지만 자리(배너 vs 토스트)가 달라 문장을 따로 둔다.
  */
 const RECORDER_FAILURE_MESSAGE: Record<RecorderFailure, string> = {
   buffer_overflow: "업로드가 너무 밀려 더 버틸 수 없었어요.",
@@ -254,9 +253,8 @@ export function LiveBanner({
  * upload_failed, capture_flush_failed, capture_failed). `live.service.ts`의
  * CAPTURE_FAILURES와 같은 집합이다.
  *
- * 선언 타입은 `Record<string, string>`이고 값에만 `satisfies`를 건다: 서버가 아직 모르는
- * 코드를 보내도 조회는 그대로 되어야 하고(아래에서 undefined면 아무것도 그리지 않는다),
- * 동시에 CaptureErrorCode에 사유가 하나 늘면 문구를 빠뜨린 채로는 컴파일되지 않아야 한다.
+ * 선언 타입이 `Record<string, string>`인 것은 서버가 아직 모르는 코드를 보내도 조회가
+ * 되어야 해서다.
  */
 const CAPTURE_ERROR_MESSAGE: Record<string, string> = {
   producer_abandoned: "녹음하던 화면과 연결이 끊겨 여기까지 녹음됐어요.",
@@ -272,9 +270,8 @@ const CAPTURE_ERROR_MESSAGE: Record<string, string> = {
 } satisfies Record<CaptureErrorCode, string>;
 
 /**
- * 캡처 이력 알림 — meeting.captureError. error(회의 처리 실패)와는 별개 필드라
- * 최종 처리가 성공해 회의가 done이 된 뒤에도 계속 보여야 한다(그것이 두 필드를
- * 나눈 이유다).
+ * captureError를 error(회의 처리 실패)와 나눈 이유는 회의가 done이 된 뒤에도 보여야
+ * 해서다.
  */
 export function CaptureErrorNotice({
   error,

@@ -113,7 +113,6 @@ function SampleRow({
   );
 }
 
-/** resolvedSpeakerId가 없거나 provisional인 클러스터만 확인 대상. */
 function unresolvedClusters(meeting: Meeting): ClusterInfo[] {
   return meeting.clusters.filter(needsReview);
 }
@@ -143,8 +142,7 @@ function ResolveRow({
   onToggleSample: (sample: Sample) => void;
 }) {
   const resolve = useResolveCluster();
-  // 제안이 있으면 그 화자를 미리 골라둔다 — 확인이 한 번의 클릭으로 끝나게.
-  // 자동 적용은 아니다. 아래 힌트 줄이 왜 골라졌는지 밝히고, 연결은 사용자가 누른다.
+  // 제안을 미리 골라 두는 것은 확인이 한 번의 클릭으로 끝나게 하려는 것이다.
   const [choice, setChoice] = React.useState(cluster.suggestedSpeakerId ?? "");
   const [newName, setNewName] = React.useState("");
 
@@ -280,9 +278,9 @@ export function ResolveDialog({
   onOpenChange,
 }: ResolveDialogProps) {
   const { data: speakers } = useSpeakers();
-  // 고를 수 있는 화자는 등록이 끝난 것 전부다 — 이름을 붙인 ready와, 파이프라인이
-  // 다른 대화에서 자동으로 만든 provisional. provisional을 빼면 신규 설치는 ready가
-  // 0명이라 목록이 통째로 비고, 같은 사람을 회의 간에 이어붙일 방법 자체가 사라진다.
+  // provisional은 파이프라인이 다른 대화에서 자동으로 만든 화자다. 이것을 빼면 신규
+  // 설치는 ready가 0명이라 목록이 통째로 비고, 같은 사람을 회의 간에 이어붙일 방법
+  // 자체가 사라진다.
   // (pending/failed는 성문이 아직 없거나 실패한 상태라 제외.)
   const settled = (speakers ?? []).filter(
     (s) => s.status === "ready" || s.status === "provisional",
@@ -319,7 +317,6 @@ export function ResolveDialog({
                 <ResolveRow
                   meetingId={meeting.id}
                   cluster={c}
-                  // 자기 자신으로의 연결은 아무 일도 하지 않으므로 목록에서 뺀다.
                   named={named.filter((s) => s.id !== c.resolvedSpeakerId)}
                   auto={auto.filter((s) => s.id !== c.resolvedSpeakerId)}
                   sample={pickSample(meeting, c.spk)}

@@ -18,13 +18,10 @@ import { Icon } from "./icons";
  * PlayerBar — full-width bottom bar: transport + time (aligned under the
  * nav rail), time ruler + speaker lanes, speed select. Ported from
  * `timbre_app/PlayerBar.jsx`.
- *
- * 이전/다음 발언은 콜백이 null이면(이동할 발언 없음) 비활성, undefined면
- * (호출자가 발언 이동을 지원하지 않음) 역시 비활성으로 그린다.
  */
 
 const LABEL_W = 112;
-/** 이 수를 넘는 화자는 처음부터 한 줄로 접어 둔다 — 레인이 전사 영역을 잠식한다. */
+/** 화자가 많으면 레인이 전사 영역을 잠식한다. */
 const COLLAPSE_OVER = 3;
 const SPEEDS = [1, 1.2, 1.5, 2] as const;
 

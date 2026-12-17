@@ -32,7 +32,7 @@ export function MeetingTags({
   const { data: allTags = [] } = useTags();
   const setTags = useSetMeetingTags();
 
-  // 저장과 그 뒤 재조회가 끝날 때까지 막는다. PUT은 전체 목록이라 낡은 prop으로 또 보내면 앞선 변경을 덮어쓴다.
+  // PUT은 전체 목록이라 낡은 prop으로 또 보내면 앞선 변경을 덮어쓴다.
   // isPending은 다음 tick에야 반영돼 같은 tick의 두 번째 클릭을 못 막으므로 ref로도 막는다.
   const inFlight = React.useRef(false);
   const busy = setTags.isPending;
