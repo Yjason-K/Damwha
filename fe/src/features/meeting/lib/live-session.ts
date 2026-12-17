@@ -1,5 +1,5 @@
 // "설계 §N": §10.2는 docs/superpowers/specs/2026-09-05-live-recording-browser-capture-design.md,
-// §6.x는 docs/superpowers/specs/2026-09-07-live-recording-capture-hardening-design.md,
+// §6(번호 항목은 "§6의 N번")은 docs/superpowers/specs/2026-09-07-live-recording-capture-hardening-design.md,
 // §4.4는 docs/superpowers/specs/2026-11-01-meeting-detection-design.md.
 import { postLiveChunk, postLiveStop } from "../api/live";
 import type { LiveStopResponse } from "../api/types";
@@ -330,7 +330,7 @@ export async function prepareLiveRecorder(
 }
 
 /**
- * 준비된 캡처를 방금 만들어진 회의에 붙인다 (설계 §6.5).
+ * 준비된 캡처를 방금 만들어진 회의에 붙인다 (설계 §6의 5번).
  *
  * 실패하면 서버에 남은 그 회의를 0바이트 stop으로 정리한다 — id를 알고 있으므로
  * orphan 스캐너를 90–120초 기다릴 이유가 없다. 생성 POST는 재시도하지 않는다 (설계 §6).

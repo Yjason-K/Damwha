@@ -71,6 +71,7 @@ class PcmProcessor extends AudioWorkletProcessor {
     if (!this.began || this.finished) return true;
     const n = input[0].length;
     const mono = new Float32Array(n);
+    // channelCount: 1은 제약일 뿐 보장이 아니다. 첫 채널만 쓰면 다른 채널의 소리가 정본에서 사라진다.
     for (let ch = 0; ch < input.length; ch += 1) {
       for (let i = 0; i < n; i += 1) mono[i] += input[ch][i] / input.length;
     }

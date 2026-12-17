@@ -376,6 +376,7 @@ export function TranscriptPane({
     findInputRef.current?.focus();
   };
 
+  // 매칭을 훑을 때마다 재생 위치가 튀지 않도록 찾기는 스크롤과 강조만 바꾼다.
   const go = (delta: number) => {
     if (matches.length === 0) return;
     setAnchor(matches[(cursor + delta + matches.length) % matches.length]);

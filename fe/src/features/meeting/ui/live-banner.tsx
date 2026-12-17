@@ -116,8 +116,9 @@ export function LiveBanner({
   const elapsed = Number.isNaN(started) ? 0 : Math.max(0, nowMs - started);
 
   // 레코더가 스스로 멈춘 경우(버퍼 폭주·장치 끊김) — 워커 heartbeat는 여전히 정상일 수
-  // 있으므로 stale보다 먼저 본다. 서버엔 이미 그때까지의 녹음이 있으니 종료(stop)가
-  // 여전히 맞는 동작이다 — 미전송 청크가 남았으면 꼬리 없이 확정분만 봉인한다(이슈 236).
+  // 있으므로 stale보다 먼저 본다(이슈 236: 마무리 중 워커가 죽으면 녹음 취소에 닿지 못한다).
+  // 서버엔 이미 그때까지의 녹음이 있으니 종료(stop)가 여전히 맞는 동작이다 — 미전송 청크가
+  // 남았으면 꼬리 없이 확정분만 봉인한다.
   if (failed) {
     return (
       <div

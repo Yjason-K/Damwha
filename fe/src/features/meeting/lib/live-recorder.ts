@@ -1,5 +1,5 @@
 // "설계 §N": §2.x·§3.3.2·§5.x는 docs/superpowers/specs/2026-09-05-live-recording-browser-capture-design.md,
-// §3.3·§4.2·§6.x·§7은 docs/superpowers/specs/2026-09-07-live-recording-capture-hardening-design.md.
+// §3.3·§4.2·§6(번호 항목은 "§6의 N번")·§7은 docs/superpowers/specs/2026-09-07-live-recording-capture-hardening-design.md.
 import { ChunkAccumulator, SR } from "./pcm-convert";
 import { SystemAudioMixer } from "./pcm-mix";
 import type { WorkletCommand, WorkletEvent } from "./pcm-worklet-protocol";
@@ -20,7 +20,7 @@ export const BACKLOG_WARN_MS = 30_000;
 const CHUNK_MS = 1024;
 
 /**
- * 준비 단계의 ACK 한도 (설계 §6.4). ctx.resume·ready·begun이 각각 이 시간을 받는다.
+ * 준비 단계의 ACK 한도 (설계 §6의 4·6번). ctx.resume·ready·begun이 각각 이 시간을 받는다.
  * 권한 프롬프트에는 이 5초를 걸지 않는다 — 사람이 프롬프트를 읽는 시간을 실패로 세면
  * origin당 첫 녹음이 반응 속도 때문에 실패한다. 권한 창을 포함한 마이크 열기는
  * `MIC_OPEN_TIMEOUT_MS`가 따로 잰다.
@@ -96,7 +96,7 @@ function blockOf(error: unknown): CaptureBlock {
  * 띄워도 소용없는 경우(insecure·이미 거부됨·장치 없음)를 걸러내고, 그 다음에 묻는다.
  *
  * 프롬프트용 스트림은 그 자리에서 닫는다. 붙들고 있으면 다이얼로그를 열어 둔 내내
- * 브라우저 녹음 표시등이 켜져 있다 (설계 §6.4). 실제 캡처는 prepare()가 자기 제약으로
+ * 브라우저 녹음 표시등이 켜져 있다 (설계 §6의 4번). 실제 캡처는 prepare()가 자기 제약으로
  * (AGC·노이즈 억제 끔 — 설계 §2.4) 다시 연다: 권한은 이미 받았으므로 다시 묻지 않는다.
  */
 export async function requestCaptureDevices(): Promise<CaptureDevices> {
@@ -130,7 +130,7 @@ export class LiveUploadRejected extends Error {}
 
 /**
  * 준비가 취소됐다. 실패가 아니라 사용자의 취소·다른 시작에 밀린 것이므로, 호출자가
- * 오류 토스트를 띄우지 않고 조용히 접을 수 있도록 다른 타입으로 구별한다 (설계 §6.4).
+ * 오류 토스트를 띄우지 않고 조용히 접을 수 있도록 다른 타입으로 구별한다 (설계 §6의 4번).
  */
 export class LiveCaptureCancelled extends Error {
   constructor(message = "capture preparation was cancelled") {
@@ -343,7 +343,7 @@ export class LiveRecorder {
       audio: micConstraints(deviceId),
     });
     try {
-      // 설계 §6.4는 권한 창에 상한을 두지 않았다 — 사람이 읽는 시간을 실패로 세지 않으려고. 그 대가가 이슈 139였다:
+      // 설계 §6의 4번은 권한 창에 상한을 두지 않았다 — 사람이 읽는 시간을 실패로 세지 않으려고. 그 대가가 이슈 139였다:
       // 답하지 않은 권한 창 하나가 시작 예약을 영영 붙든다. 상한은 그 창을 읽을 만큼 길게 둔다(MIC_OPEN_TIMEOUT_MS).
       stream = await withTimeout(
         opening,
@@ -406,7 +406,7 @@ export class LiveRecorder {
       );
       this.checkGeneration(gen);
       // 시스템 오디오도 회의를 만들기 **전에** 연다 — 권한·헬퍼 실패가 빈 recording 회의를 남기지 않게
-      // (설계 §6).
+      // (docs/superpowers/specs/2026-10-26-system-audio-capture-design.md §2.5).
       if (openSystemAudio) {
         const pcm = await this.openSystemAudioWithin(openSystemAudio);
         if (gen !== this.generation) {
@@ -452,7 +452,7 @@ export class LiveRecorder {
   }
 
   /**
-   * 준비된 캡처를 이 회의에 붙인다 (설계 §6.5·§6.6).
+   * 준비된 캡처를 이 회의에 붙인다 (설계 §6의 5·6번).
    */
   async begin(meetingId: string): Promise<void> {
     if (this.status.phase !== "prepared") {
@@ -472,6 +472,7 @@ export class LiveRecorder {
       await this.endCapture();
       throw err;
     }
+    // 준비 중에 쌓인 시스템 오디오는 녹음 시계 0 이전의 소리라 버린다.
     this.mixer?.reset();
     // getUserMedia의 권한 프롬프트 대기를 시계에서 뺀다 — 그 전에 시작하면 origin당
     // 첫 녹음마다 프롬프트 대기 시간만큼의 가짜 capture_gap이 영구히 남는다.
@@ -536,7 +537,7 @@ export class LiveRecorder {
     this.onStatus(this.status);
   }
 
-  /** 회의를 만들기 전의 취소·실패 정리 (설계 §6.6). */
+  /** 회의를 만들기 전의 취소·실패 정리 (설계 §6의 6번). */
   async dispose(): Promise<void> {
     this.generation += 1;
     await this.endCapture();

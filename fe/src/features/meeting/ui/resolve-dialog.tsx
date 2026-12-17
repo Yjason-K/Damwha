@@ -278,7 +278,7 @@ export function ResolveDialog({
   onOpenChange,
 }: ResolveDialogProps) {
   const { data: speakers } = useSpeakers();
-  // provisional은 파이프라인이 다른 대화에서 자동으로 만든 화자다. 이것을 빼면 신규
+  // provisional은 파이프라인이 자동으로 만든 화자다. 이것을 빼면 신규
   // 설치는 ready가 0명이라 목록이 통째로 비고, 같은 사람을 회의 간에 이어붙일 방법
   // 자체가 사라진다.
   // (pending/failed는 성문이 아직 없거나 실패한 상태라 제외.)
