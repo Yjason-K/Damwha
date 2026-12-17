@@ -44,14 +44,13 @@ export function OverrideSection({ value, onChange }: OverrideSectionProps) {
   const [open, setOpen] = React.useState(value !== undefined);
   const { data: global } = useProcessingSettings();
 
-  // 부모 reset(value → undefined) 시 섹션 닫힘 동기화. 사용자가 섹션만 열고
-  // 아직 선택 전인 상태(open && value undefined)는 value 변화가 없어 영향 없음.
-  // 외부 prop을 내부 open 상태에 동기화하는 의도된 effect라 set-state-in-effect
-  // 규칙을 해제한다(1회성, cascading 아님).
-  React.useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect
+  // 부모가 value를 undefined로 되돌리면(리셋) 섹션을 닫는다. 열기만 하고 아직 고르지 않은
+  // 상태는 value가 그대로 undefined라 닫히지 않는다.
+  const [prevValue, setPrevValue] = React.useState(value);
+  if (value !== prevValue) {
+    setPrevValue(value);
     if (value === undefined) setOpen(false);
-  }, [value]);
+  }
 
   const toggle = () => {
     const next = !open;
