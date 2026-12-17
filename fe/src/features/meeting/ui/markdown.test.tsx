@@ -28,6 +28,9 @@ test("http(s)만 링크로 만들고 새 탭으로 연다 — 다른 스킴과 �
     expect(a.getAttribute("target")).toBe("_blank");
     expect(a.getAttribute("rel")).toContain("noopener");
   }
-  expect(container.textContent).toContain("c");
-  expect(container.textContent).toContain("d");
+  // 링크가 아닌 것도 글자는 남는다
+  const spans = [...container.querySelectorAll("p > span")].map(
+    (s) => s.textContent,
+  );
+  expect(spans).toEqual(["c", "d", "e"]);
 });

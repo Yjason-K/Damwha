@@ -267,8 +267,9 @@ export async function prepareLiveRecorder(
     systemAudioSilentToasted: false,
     micSwitchesToasted: 0,
   };
-  // 배너가 필요로 하는 실시간 상태는 pageListener로 따로 전달한다 — subscribeLiveStatus만
-  // 그 필드를 건드린다.
+  // 이 슬롯은 실패를 토스트로 알리는 유일한 통로이고, 레코더는 회의 상세 화면보다 오래 산다(다른
+  // 페이지로 이동해도 녹음은 계속된다). 배너가 필요로 하는 실시간 상태는 pageListener로 따로
+  // 전달한다 — subscribeLiveStatus만 그 필드를 건드린다.
   recorder.onStatus = (status) => {
     if (status.failed && !entry.toasted) {
       entry.toasted = true;

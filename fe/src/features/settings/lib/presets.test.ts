@@ -1,4 +1,5 @@
 import { describe, expect, it, test } from "vitest";
+import { PRESET_NAMES } from "@damwha/contracts";
 
 import {
   modelShortLabel,
@@ -44,7 +45,8 @@ test("modelShortLabel — 셀렉트 라벨의 ' — ' 앞부분, 목록 밖은 r
 });
 
 test("모든 프리셋의 화자 분리는 GPU다 — 장치 안내가 GPU 아닌 단계만 말하는 전제", () => {
+  expect([...PRESET_ORDER].sort()).toEqual([...PRESET_NAMES].sort());
   expect(
-    PRESET_ORDER.filter((p) => PRESET_META[p].devices.diarization !== "gpu"),
+    PRESET_NAMES.filter((p) => PRESET_META[p].devices.diarization !== "gpu"),
   ).toEqual([]);
 });

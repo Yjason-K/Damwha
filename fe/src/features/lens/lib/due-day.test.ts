@@ -35,11 +35,17 @@ test("달력에 없는 날은 JS Date가 넘겨 계산한다(현재 동작 고�
 
 const savedTz = process.env.TZ;
 afterEach(() => {
-  process.env.TZ = savedTz;
+  // 없던 값에 undefined를 대입하면 문자열 "undefined"가 된다
+  if (savedTz === undefined) delete process.env.TZ;
+  else process.env.TZ = savedTz;
 });
 
 test("서머타임 경계를 넘어도 날짜 차이로 센다(23·25시간 하루)", () => {
   process.env.TZ = "America/New_York"; // 2026-03-08 시작, 2026-11-01 끝
+  // 런타임이 TZ 변경을 반영해야 이 테스트가 서머타임을 실제로 지난다
+  const hours = (a: Date, b: Date) => (b.getTime() - a.getTime()) / 3_600_000;
+  expect(hours(new Date(2026, 2, 7), new Date(2026, 2, 9))).toBe(47);
+  expect(hours(new Date(2026, 9, 31), new Date(2026, 10, 2))).toBe(49);
   expect(dueDay("2026-03-09", new Date(2026, 2, 7))?.label).toBe(
     "D-2 (3월 9일)",
   );

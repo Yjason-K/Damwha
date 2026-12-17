@@ -20,17 +20,20 @@ function setup() {
 const optionU = (target: Element | Window = window) =>
   fireEvent.keyDown(target, { code: "KeyU", altKey: true });
 
-test("⌥U는 파일 선택 창을 연다", () => {
+test("⌥U는 드롭존의 파일 입력으로 선택 창을 연다", () => {
   const click = setup();
-  optionU();
+  expect(optionU()).toBe(false); // preventDefault
   expect(click).toHaveBeenCalledTimes(1);
+  const input = click.mock.contexts[0] as HTMLInputElement;
+  expect(input.type).toBe("file");
+  expect(input.isConnected).toBe(true);
 });
 
 test("입력 중이면 ⌥U를 가로채지 않는다", () => {
   const click = setup();
   const input = document.createElement("input");
   document.body.appendChild(input);
-  optionU(input);
+  expect(optionU(input)).toBe(true); // 이벤트를 입력란에 남긴다
   expect(click).not.toHaveBeenCalled();
 });
 
@@ -40,6 +43,6 @@ test("모달이 열려 있으면 ⌥U를 가로채지 않는다", () => {
   dialog.setAttribute("role", "dialog");
   dialog.setAttribute("data-state", "open");
   document.body.appendChild(dialog);
-  optionU();
+  expect(optionU()).toBe(true);
   expect(click).not.toHaveBeenCalled();
 });

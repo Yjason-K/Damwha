@@ -8,8 +8,9 @@ test("모르는 쿼리 값은 기본값(전체·최신순·1페이지·10개)으
     tab: "all",
     sort: "newest",
     page: 1,
-    size: DEFAULT_PAGE_SIZE,
+    size: 10,
   });
+  expect(DEFAULT_PAGE_SIZE).toBe(10);
   expect(readListParams(new URLSearchParams("page=abc")).page).toBe(1);
 });
 

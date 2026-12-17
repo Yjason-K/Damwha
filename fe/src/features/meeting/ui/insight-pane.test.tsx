@@ -380,6 +380,18 @@ describe("InsightPane", () => {
     ).toBeNull();
   });
 
+  it("실패한 추출을 다시 거는 동안(응답 전)에도 취소는 없다", () => {
+    renderPane({ lensExtractionStatus: "failed", extracting: true });
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "할 일과 결정을 찾고 있어요",
+    );
+    expect(
+      within(screen.getByRole("status")).queryByRole("button", {
+        name: "취소",
+      }),
+    ).toBeNull();
+  });
+
   it("추출이 끝난 회의는 0건이어도 렌즈 안내를 띄우지 않는다", () => {
     renderPane({ lensExtractionStatus: "done" });
     expect(

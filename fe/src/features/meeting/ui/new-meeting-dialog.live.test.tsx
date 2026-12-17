@@ -364,7 +364,7 @@ test("게이트 전 폼 제출(Enter)은 회의를 만들지 않고, 통과 뒤 
 });
 
 test("게이트의 권한 프롬프트를 거부하면 안내하고 녹음 시작을 막는다", async () => {
-  stubCapture({
+  const mic = stubCapture({
     probeRejects: new DOMException("denied", "NotAllowedError"),
   });
   const { post } = renderDialog();
@@ -372,6 +372,10 @@ test("게이트의 권한 프롬프트를 거부하면 안내하고 녹음 시�
   expect(await screen.findByText(/마이크 권한이 꺼져/)).toBeInTheDocument();
   expect(screen.queryByLabelText("마이크")).toBeNull();
   expect(screen.getByRole("button", { name: "녹음 시작" })).toBeDisabled();
+  // 버튼은 막혀 있어도 폼 제출(Enter)은 들어온다 — 그것도 캡처를 열지 않는다.
+  fireEvent.submit(screen.getByLabelText("제목 (선택)").closest("form")!);
+  await new Promise((r) => setTimeout(r, 0));
+  expect(mic.capture).toHaveLength(0);
   expect(startCalls(post)).toHaveLength(0);
 });
 

@@ -438,8 +438,9 @@ export function TranscriptPane({
         ?.id ?? "")
     : "";
 
-  // Utterance-jump: reveal the active utterance when it changes. setTimeout lets
-  // Radix's dialog focus-return run first.
+  // Utterance-jump: reveal the active utterance when it changes. Focus follows a
+  // same-meeting jump so keyboard/SR users land where the jump went. setTimeout
+  // lets Radix's dialog focus-return run first.
   const prevRef = React.useRef<{ mid: string; uid: string } | null>(null);
   React.useEffect(() => {
     const el = scrollRef.current?.querySelector<HTMLElement>(

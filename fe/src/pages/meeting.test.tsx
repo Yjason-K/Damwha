@@ -1,4 +1,5 @@
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -1073,10 +1074,14 @@ test("배경 재조회가 실패해도 보이던 전사를 오류 화면으로 �
       : fx.getResponse(url),
   );
   try {
-    await client.refetchQueries({ queryKey: ["meeting", "m1"] });
+    await act(async () => {
+      await client.refetchQueries({ queryKey: ["meeting", "m1"] });
+    });
     await waitFor(() =>
       expect(client.getQueryState(["meeting", "m1"])?.status).toBe("error"),
     );
+    // 관찰자 알림이 렌더까지 반영된 뒤에 본다
+    await act(async () => {});
     expect(screen.getByText(/오늘은 홈 구조부터 정하죠/)).toBeInTheDocument();
     expect(
       screen.queryByText(
@@ -1170,6 +1175,18 @@ test("재처리에 실패해도 이전 전사가 남아 있으면 플레이바�
     await screen.findByText(/오늘은 홈 구조부터 정하죠/),
   ).toBeInTheDocument();
   expect(screen.getByRole("button", { name: "재생" })).toBeInTheDocument();
+});
+
+test("전사 없이 실패한 회의는 길이를 알아도 플레이바를 그리지 않는다", async () => {
+  fx.setDetailOverride("m3", {
+    ...fx.detailOf("m3"),
+    status: "failed",
+    current_job_id: null,
+    error: { code: "stt_failed", stage: "stt", message: "boom" },
+  });
+  renderShell("/meetings/m3");
+  await screen.findByText(/처리에 실패했어요/);
+  expect(screen.queryByRole("button", { name: "재생" })).toBeNull();
 });
 
 test("처리 중 모델을 받고 있으면 배너가 그 사실을 말한다 (P4-C6)", async () => {
@@ -1311,12 +1328,15 @@ test("재시도 대기를 거쳐 같은 단계로 돌아오면 경과 시간을 
         failures: 1,
         interruptions: 0,
         max_attempts: 5,
-        next_attempt_at: new Date(Date.now() + 30_000).toISOString(),
+        next_attempt_at: new Date(Date.now() + 180_000).toISOString(),
         error: null,
       },
     });
     await vi.advanceTimersByTimeAsync(2_100);
     expect(await screen.findByText(/재시도 대기/)).toBeInTheDocument();
+    // 대기가 1분을 넘겨도 그 시간이 돌아온 단계의 경과에 섞이지 않는다
+    await vi.advanceTimersByTimeAsync(62_000);
+    expect(screen.getByText(/재시도 대기/)).toBeInTheDocument();
 
     fx.setStatus({ stage: "diarize", progress: 35, retry: null });
     await vi.advanceTimersByTimeAsync(2_100);
@@ -1956,8 +1976,9 @@ test("Space는 재생을 토글하고 ←/→는 10초씩 옮긴다 — 입력�
     dialog.setAttribute("data-state", "open");
     document.body.appendChild(dialog);
     try {
-      fireEvent.keyDown(document.body, { key: " " });
-      fireEvent.keyDown(document.body, { key: "ArrowRight" });
+      // 상태만이 아니라 이벤트도 모달 몫으로 남긴다(preventDefault 하지 않는다)
+      for (const key of [" ", "ArrowRight", "ArrowLeft"])
+        expect(fireEvent.keyDown(document.body, { key }), key).toBe(true);
       expect(screen.getByRole("button", { name: "재생" })).toBeInTheDocument();
       expect(audio.currentTime).toBeCloseTo(0, 0);
     } finally {

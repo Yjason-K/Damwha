@@ -264,6 +264,10 @@ test("실패 뒤 다시 입력하고 재시도하면 최신 본문을 한 번만
 
   act(() => result.current.change("가나"));
   act(() => result.current.retry());
+  // debounce(800ms)를 기다리지 않고 재시도가 곧바로 최신 본문을 보낸다
+  await act(async () => {});
+  expect(put).toHaveBeenCalledTimes(2);
+  expect((put.mock.calls[1][1] as { body_md: string }).body_md).toBe("가나");
   await act(async () => {
     vi.advanceTimersByTime(800);
   });
