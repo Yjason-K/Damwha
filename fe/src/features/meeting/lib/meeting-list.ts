@@ -10,7 +10,6 @@ export const DEFAULT_PAGE_SIZE: MeetingListPageSize = 10;
 const TABS: MeetingListTab[] = ["all", "mine", "decisions", "fav"];
 const SORTS: MeetingListSort[] = ["newest", "oldest", "longest"];
 
-/** URL 검색 파라미터를 읽는다. */
 export function readListParams(params: URLSearchParams): {
   tab: MeetingListTab;
   sort: MeetingListSort;

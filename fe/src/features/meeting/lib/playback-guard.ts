@@ -20,12 +20,10 @@ export function createPlaybackGuard(onFail: () => void) {
   };
 
   return {
-    /** 재생을 요청할 때 부르고, 돌려받은 번호를 그 play()의 거절에 넘긴다. */
     start(): number {
       current = ++seq;
       return current;
     },
-    /** 일시정지·종료·엘리먼트 교체로 재생 요청이 끝났을 때. */
     stop() {
       current = 0;
     },

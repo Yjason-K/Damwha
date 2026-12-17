@@ -81,7 +81,6 @@ export type LensEntry = {
   done: boolean;
 };
 
-/** 단락별 요약 1개 — `t`는 시작 시각 표기, `id`는 점프 대상 발화 id. */
 export type SummarySegmentView = {
   id: string;
   startUtteranceId: string;
@@ -96,7 +95,6 @@ export type MeetingFilter = "recent" | "fav";
 
 export type MeetingTag = { id: string; name: string };
 
-/** 진단 클러스터(diarization) 1개 — 화자 검증/병합(resolve) UI의 입력. */
 export type ClusterInfo = {
   id: string;
   diarLabel: string;
@@ -111,7 +109,6 @@ export type ClusterInfo = {
   suggestedSimilarity: number | null;
 };
 
-/** 목록(좌측 네비) 카드용 요약 — GET /meetings 응답(발화 없음)에서 매핑. */
 export type MeetingSummary = {
   id: string;
   title: string;
@@ -126,7 +123,6 @@ export type MeetingSummary = {
   folderId: string | null;
   /** 회의 시작 시각(ISO) — `recorded_at`, 없으면 `created_at`. 정렬·날짜 라벨 기준. */
   startIso: string;
-  /** 길이를 모르면 null. */
   durationMs: number | null;
   participantCount: number;
   /** 아바타로 그릴 참석자. `provisional`은 아직 이름이 정해지지 않은 화자다. */
@@ -139,7 +135,6 @@ export type MeetingSummary = {
   preview: MeetingPreview;
 };
 
-/** 회의 카드의 미리보기 재료. 없는 것은 null. */
 export type MeetingPreview = {
   decision: string | null;
   action: {
@@ -155,7 +150,6 @@ export type MeetingPreview = {
 /** 회의 폴더. 회의는 정확히 한 폴더에 들어 있다 — 태그(분류)와 달리 위치다. */
 export type Folder = { id: string; name: string; isDefault: boolean };
 
-/** 상세 화면용 회의 — GET /meetings/:id(발화 포함)에서 매핑. */
 export type Meeting = {
   id: string;
   title: string;
@@ -175,7 +169,6 @@ export type Meeting = {
   topics: string[];
   segments: SummarySegmentView[];
   summaryStatus: SummaryStatus | null;
-  /** summaryStatus가 failed일 때의 사유. 없으면 null. */
   summaryError: JsonError | null;
   status: MeetingStatus;
   /** 녹음 시작 시각(ISO). 라이브 배너의 경과 시간 기준. */

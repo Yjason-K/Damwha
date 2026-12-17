@@ -1,8 +1,6 @@
 import type { Meeting } from "../model/types";
 
 /**
- * 회의 전사 내보내기 — 도메인 `Meeting`을 텍스트 파일 본문으로 렌더한다.
- *
  * txt는 화면과 같은 병합 블록 단위(읽기용), srt는 병합 이전 원본 발화 단위
  * (자막용)로 쓴다. 병합 블록은 최대 400자까지 이어 붙기 때문에 수 분에 걸칠
  * 수 있고, 그대로 자막 큐로 만들면 한 줄이 화면에 몇 분씩 붙어 있게 된다.
@@ -16,7 +14,6 @@ export type ExportFormat = "txt" | "srt";
 /** txt는 두 토글 모두 쓰고, srt는 `speakers`만 쓴다(시각은 자막 규격상 필수). */
 export type ExportOptions = { timestamps: boolean; speakers: boolean };
 
-/** 내보내기가 실제로 읽는 회의의 부분집합. */
 export type ExportSource = Pick<Meeting, "utterances" | "speakers">;
 
 const pad = (n: number, width = 2) => String(n).padStart(width, "0");
@@ -64,7 +61,6 @@ function buildSrt(source: ExportSource, opts: ExportOptions): string {
   return cues.length === 0 ? "" : `${cues.join("\n\n")}\n`;
 }
 
-/** 회의 전사를 `format`에 맞는 파일 본문 문자열로 만든다. */
 export function buildTranscriptExport(
   source: ExportSource,
   format: ExportFormat,

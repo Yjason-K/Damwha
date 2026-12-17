@@ -10,7 +10,6 @@
 
 /** 비어 있지 않은 청크가 이만큼 없으면 정체다. 첫 휴리스틱이고 장치 전환의 정상 공백은 실측 전이다. */
 export const STALL_MS = 5_000;
-/** 0이 아닌 샘플이 이만큼 없으면 무음 안내를 띄운다. */
 export const SILENCE_HINT_MS = 60_000;
 
 export interface SystemAudioVerdict {

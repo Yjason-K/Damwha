@@ -73,8 +73,8 @@ export function insertLink(sel: Selection): Selection {
 
   const cursor =
     selected.length > 0
-      ? start + label.length + 3 // "[label](" 다음 = url 시작
-      : start + 1; // "[" 다음 = 텍스트 시작
+      ? start + label.length + 3
+      : start + 1;
   const length =
     selected.length > 0 ? LINK_URL_PLACEHOLDER.length : label.length;
   return { text: next, start: cursor, end: cursor + length };

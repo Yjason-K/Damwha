@@ -7,7 +7,6 @@ import type { UtteranceEntry } from "../model/types";
  * 반환하는 start/end는 항상 **원문** `UtteranceEntry.text`의 인덱스다.
  */
 
-/** 발화 내 매칭 한 건. start/end는 원문 text의 코드 유닛 인덱스. */
 export type FindMatch = { uid: string; start: number; end: number };
 
 /**

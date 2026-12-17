@@ -62,7 +62,6 @@ export function connectDesktopBridge(next: DesktopBridgeDeps): void {
   deps = next;
 }
 
-/** 카드가 시작한 녹음 하나. `cancelDetectedRecording`이 자기 것만 멈추려고 기억한다. */
 let detected: {
   abort: AbortController;
   done: Promise<StartResult>;

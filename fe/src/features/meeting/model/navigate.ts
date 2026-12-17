@@ -1,8 +1,5 @@
 import type { UtteranceEntry } from "./types";
 
-/**
- * 재생 위치 ↔ 발언 블록 매핑. 블록의 시각은 첫 원본 발화의 startMs다.
- */
 const REWIND_GRACE_MS = 1_500;
 
 function startOf(u: UtteranceEntry) {
@@ -22,7 +19,6 @@ function currentIndex(sorted: readonly UtteranceEntry[], currentMs: number) {
   return idx;
 }
 
-/** 지금 재생 중인(=현재 시각을 포함하는) 블록의 id. */
 export function currentUtterance(
   utterances: readonly UtteranceEntry[],
   currentMs: number,
