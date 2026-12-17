@@ -1,4 +1,5 @@
 import { apiBase } from "@/shared/api/api-base";
+import { needsReview } from "../lib/needs-review";
 import type { LensWireItem } from "@/features/lens/model/types";
 import type {
   ClusterInfo,
@@ -262,11 +263,7 @@ export function toMeetingDetail(wire: WireMeetingDetail): Meeting {
 
   // 8. unverified — 미해결(resolved_speaker_id null) 또는 provisional 클러스터의
   //    spk. insight-pane이 참석자(spk) 매칭에 쓴다.
-  const unverified = clusters
-    .filter(
-      (c) => c.resolvedSpeakerId == null || c.speakerStatus === "provisional",
-    )
-    .map((c) => c.spk);
+  const unverified = clusters.filter(needsReview).map((c) => c.spk);
 
   const startIso = wire.recorded_at ?? wire.created_at;
   const start = new Date(startIso);

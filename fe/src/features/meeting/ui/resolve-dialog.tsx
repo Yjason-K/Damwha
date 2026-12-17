@@ -29,6 +29,7 @@ import { useResolveCluster } from "../api/meetings";
 import { cn } from "@/shared/lib/utils";
 import { useSamplePlayer } from "@/shared/lib/use-sample-player";
 import { pickSample, type Sample } from "../model/sample";
+import { needsReview } from "../lib/needs-review";
 import type { ClusterInfo, Meeting } from "../model/types";
 import { Icon } from "./icons";
 
@@ -117,9 +118,7 @@ function SampleRow({
 
 /** resolvedSpeakerId가 없거나 provisional인 클러스터만 확인 대상. */
 function unresolvedClusters(meeting: Meeting): ClusterInfo[] {
-  return meeting.clusters.filter(
-    (c) => c.resolvedSpeakerId == null || c.speakerStatus === "provisional",
-  );
+  return meeting.clusters.filter(needsReview);
 }
 
 /** 코사인 유사도 원값을 읽기 쉬운 퍼센트로. 확률이 아니라 닮은 정도다. */

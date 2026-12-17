@@ -42,6 +42,7 @@ import {
   useToggleFavorite,
 } from "../api/meetings";
 import { findMatches, type FindMatch } from "../lib/find-matches";
+import { needsReview } from "../lib/needs-review";
 import type { LiveUtterance, Meeting } from "../model/types";
 import { Icon } from "./icons";
 import { ExportDialog } from "./export-dialog";
@@ -246,7 +247,8 @@ function DeleteDialog({
   const { t } = useTranslation("share");
   const lang = useUiLanguage();
   const share = useMeetingShare(open ? meeting.id : undefined);
-  const sharing = typeof share.data === "object" && share.data?.status === "active";
+  const sharing =
+    typeof share.data === "object" && share.data?.status === "active";
 
   const submit = () => {
     del.mutate(
@@ -427,9 +429,7 @@ export function TranscriptPane({
       },
     );
 
-  const pendingCount = meeting.clusters.filter(
-    (c) => c.resolvedSpeakerId == null || c.speakerStatus === "provisional",
-  ).length;
+  const pendingCount = meeting.clusters.filter(needsReview).length;
 
   // activeId는 원본 발화 id일 수 있다(검색 히트가 병합 블록 중간을 가리킴).
   // 포함하는 블록의 id로 해석해 하이라이트·스크롤 대상을 정한다.
