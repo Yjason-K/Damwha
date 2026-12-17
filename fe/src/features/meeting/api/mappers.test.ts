@@ -222,6 +222,28 @@ describe("toMeetingSummary", () => {
     });
   });
 
+  it("목록 행의 태그·참석자·폴더를 옮긴다 — 변경 응답(RETURNING *)에는 없어 기본값이 된다", () => {
+    const row = toMeetingSummary({
+      ...makeMeeting(),
+      tags: [{ id: "tag_1", name: "출시" }],
+      participants: [{ id: "spk_1", name: "김영재", provisional: false }],
+      participant_count: 1,
+    });
+    expect(row).toMatchObject({
+      tags: [{ id: "tag_1", name: "출시" }],
+      participants: [{ id: "spk_1", name: "김영재", provisional: false }],
+      participantCount: 1,
+      folderId: "fld_1",
+    });
+    const changed = toMeetingSummary(makeMeeting());
+    expect(changed).toMatchObject({
+      tags: [],
+      participants: [],
+      participantCount: 0,
+      folderId: "fld_1",
+    });
+  });
+
   it("카드용 집계와 미리보기를 옮긴다", () => {
     const summary = toMeetingSummary(
       makeMeeting({
@@ -938,6 +960,16 @@ describe("toMeetingDetail — captureError", () => {
   it("capture_error가 없으면 null이다", () => {
     const detail = toMeetingDetail(makeDetail());
     expect(detail.captureError).toBeNull();
+  });
+
+  it("상세의 태그와 추천 태그를 옮긴다", () => {
+    const detail = toMeetingDetail({
+      ...makeDetail(),
+      tags: [{ id: "tag_1", name: "출시" }],
+      tag_suggestions: ["예산"],
+    });
+    expect(detail.tags).toEqual([{ id: "tag_1", name: "출시" }]);
+    expect(detail.tagSuggestions).toEqual(["예산"]);
   });
 });
 
