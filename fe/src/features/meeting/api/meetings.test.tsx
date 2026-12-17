@@ -120,6 +120,14 @@ test("요약 생성이 실패하면(회의가 아직 done이 아닐 때의 409 �
   );
 });
 
+const PROCESS_STAGE = {
+  recording: "pending",
+  uploaded: "queued",
+  processing: "running",
+  done: "done",
+  failed: "failed",
+} as const;
+
 test.each([
   ["recording", 2],
   ["uploaded", 2],
@@ -129,6 +137,7 @@ test.each([
 ] as const)(
   "회의 상태 %s의 상태 폴링: 목록과 같은 진행 상태 집합에서만 다시 부른다",
   async (status, calls) => {
+    const ended = status === "done" || status === "failed";
     vi.useFakeTimers({ shouldAdvanceTime: true });
     try {
       const get = vi.spyOn(apiClient, "get").mockImplementation((async (
@@ -145,13 +154,11 @@ test.each([
                 summary: null,
                 search_index: null,
                 retry: null,
+                // be meeting-stages.ts toStages와 같은 값(후속 행 없음)
                 stages: {
-                  process:
-                    status === "done" || status === "failed"
-                      ? status
-                      : "running",
-                  summary: "pending",
-                  lens: "pending",
+                  process: PROCESS_STAGE[status],
+                  summary: ended ? "skipped" : "pending",
+                  lens: ended ? "skipped" : "pending",
                 },
               } satisfies MeetingStatusResponse,
             }) as never);

@@ -14,7 +14,7 @@ import type {
   WireMeetingListFields,
   WireUtterance,
 } from "./types";
-import { makeWireMeeting } from "./wire-fixtures";
+import { makeWireMeeting, makeWireMeetingListRow } from "./wire-fixtures";
 
 // 표시 문자열은 로컬 타임존으로 렌더하므로, 기대값도 동일한 Date API로 계산해
 // 어떤 TZ에서도 테스트가 안정적이게 한다(하드코딩된 UTC 문자열 금지).
@@ -228,17 +228,21 @@ describe("toMeetingSummary", () => {
     });
   });
 
-  it("목록 행의 태그·참석자·폴더를 옮긴다 — 변경 응답(RETURNING *)에는 없어 기본값이 된다", () => {
-    const row = toMeetingSummary({
-      ...makeMeeting({ folder_id: "fld_7" }),
-      tags: [{ id: "tag_1", name: "출시" }],
-      participants: [{ id: "spk_1", name: "김영재", provisional: false }],
-      participant_count: 1,
-    });
+  it("목록 행의 태그·참석자·집계를 옮기고, 변경 응답(RETURNING *)에는 없어 기본값이 된다 — 폴더는 둘 다 준다", () => {
+    const row = toMeetingSummary(
+      makeWireMeetingListRow({
+        folder_id: "fld_7",
+        tags: [{ id: "tag_1", name: "출시" }],
+        participants: [{ id: "spk_1", name: "김영재", provisional: false }],
+        participant_count: 1,
+        decision_count: 2,
+      }),
+    );
     expect(row).toMatchObject({
       tags: [{ id: "tag_1", name: "출시" }],
       participants: [{ id: "spk_1", name: "김영재", provisional: false }],
       participantCount: 1,
+      decisionCount: 2,
       folderId: "fld_7",
     });
     const changed = toMeetingSummary(makeMeeting({ folder_id: "fld_3" }));

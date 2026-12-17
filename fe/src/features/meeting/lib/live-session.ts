@@ -22,7 +22,7 @@ export type LiveCapture = {
   /**
    * POST .../live/stop의 응답(outcome). LiveRecorder.stop()의 postStop 계약은
    * Promise<void>라 반환값을 보지 않으므로, stop()이 끝난 뒤 이 값을 읽어
-   * discarded/stopping을 가른다.
+   * discarded와 그 밖(stopping·finalized)을 가른다.
    */
   stopOutcome: { current: LiveStopResponse | null };
 };

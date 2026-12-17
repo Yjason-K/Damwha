@@ -183,13 +183,23 @@ test("접으면 화자 레인을 한 줄로 합치고 구간마다 화자 색을
   ]);
 });
 
-/** 레인 각각과 두 오버레이(seek·재생 헤드)의 격자 열을 요소별로 꺼낸다. */
+/**
+ * 레인 각각과 두 오버레이(seek·재생 헤드)의 격자 열을 요소별로 꺼낸다. 열 간격이 다르면 열이
+ * 같아도 레인이 어긋나므로 `gap-3`이 빠진 요소는 열 뒤에 `!gap`을 붙여 드러낸다.
+ */
 function gridsOf(container: HTMLElement) {
-  const cols = (el: Element | null | undefined) =>
-    (el as HTMLElement | null)?.style.gridTemplateColumns ?? "MISSING";
+  const cols = (el: Element | null | undefined) => {
+    const h = el as HTMLElement | null | undefined;
+    if (!h) return "MISSING";
+    return (
+      h.style.gridTemplateColumns +
+      (h.classList.contains("gap-3") ? "" : " !gap")
+    );
+  };
   const root = container.firstElementChild!;
   return {
     lanes: [...root.firstElementChild!.children].map(cols),
+    merged: cols(container.querySelector('[data-slot="timeline-merged"]')),
     scrub: cols(
       container.querySelector('[data-slot="timeline-scrub"]')?.parentElement,
     ),
@@ -215,6 +225,7 @@ test("한 트랙이라도 길이가 있으면 오버레이는 길이 열을 두�
   // 길이 없는 레인만 2열이라 오버레이(3열)와 레인 열이 어긋난다 — 지금 동작 그대로 고정
   expect(gridsOf(container)).toEqual({
     lanes: ["96px 1fr 44px", "96px 1fr"],
+    merged: "MISSING",
     scrub: "96px 1fr 44px",
     pin: "96px 1fr 44px",
   });
@@ -226,9 +237,27 @@ test("길이가 없는 트랙만 있으면 길이 열이 없다", () => {
   );
   expect(gridsOf(container)).toEqual({
     lanes: TRACKS.map(() => "112px 1fr"),
+    merged: "MISSING",
     scrub: "112px 1fr",
     pin: "112px 1fr",
   });
+});
+
+test("접힌 타임라인의 합친 레인도 오버레이와 같은 격자를 쓴다", () => {
+  const { container } = render(
+    <SpeakerTimeline
+      tracks={[{ ...TRACKS[0], duration: "1:00" }, TRACKS[1]]}
+      playhead={0.1}
+      onSeek={() => {}}
+      collapsed
+    />,
+  );
+  const g = gridsOf(container);
+  expect([g.merged, g.scrub, g.pin]).toEqual([
+    "112px 1fr 44px",
+    "112px 1fr 44px",
+    "112px 1fr 44px",
+  ]);
 });
 
 test("SpeakerTrack은 자기 길이로 열을 정한다", () => {

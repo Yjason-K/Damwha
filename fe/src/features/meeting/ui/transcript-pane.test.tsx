@@ -623,6 +623,7 @@ test("확인 배너는 미해결·자동 생성 화자의 클러스터만 센다
       c("c2", "spk_1", "provisional"),
       c("c3", "spk_2", "ready"),
       c("c4", "spk_3", "ready"),
+      c("c5", "spk_4", "ready"),
     ],
   });
   expect(
