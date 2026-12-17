@@ -1,5 +1,5 @@
 /**
- * 와이어(서버 JSON) 타입 — be-contracts.md 기준.
+ * 와이어(서버 JSON) 타입.
  *
  * 서버가 timestamptz를 `Date.toJSON()`으로 직렬화하므로 날짜/시각 필드는 모두
  * ISO 8601 문자열이다. 회의/화자 계약은 snake_case, 검색 계약만 camelCase다.
@@ -175,7 +175,6 @@ export type WireCluster = {
 
 export type SummaryStatus = "queued" | "running" | "done" | "failed";
 
-/** GET /meetings/:id 응답의 요약 — 현재 processing_version이 아니면 서버가 null을 준다. */
 export type WireSummarySegment = {
   start_utterance_id: string;
   end_utterance_id: string;
@@ -185,6 +184,7 @@ export type WireSummarySegment = {
   bullets: string[];
 };
 
+/** GET /meetings/:id 응답의 요약 — 현재 processing_version이 아니면 서버가 null을 준다. */
 export type WireSummary = {
   status: SummaryStatus;
   topics: string[];
@@ -225,8 +225,10 @@ export type WireSpeaker = {
   suggestion?: { id: string; name: string; similarity: number } | null;
 };
 
-/** GET /meetings/:id/status 응답. */
-/** GET /meetings/:id/status의 search_index — 해당 회의 최신 index_meeting job 요약. */
+/**
+ * GET /meetings/:id/status의 search_index — 현재 processing_version의 최신 index_meeting
+ * job 요약.
+ */
 export type SearchIndexStatus = {
   status: "queued" | "running" | "done" | "failed";
   error: JsonError | null;
@@ -234,7 +236,7 @@ export type SearchIndexStatus = {
 };
 
 /**
- * 상태 엔드포인트가 싣는 요약 "생성 상태" — 형제 search_index와 같은 모양.
+ * 상태 엔드포인트가 싣는 요약 "생성 상태".
  * GET /meetings/:id 의 `summary`(topics + segments 전체)와는 다른 것이다.
  */
 export type SummaryGenerationStatus = {
@@ -245,7 +247,10 @@ export type SummaryGenerationStatus = {
 
 /** 재시도 대기 상태. job이 없으면 null. */
 export type RetryStatus = {
-  /** 재시도 예산 소비량 = attempts − interruptions (Phase 6b-3 스펙 §4.1). */
+  /**
+   * 재시도 예산 소비량 = attempts − interruptions
+   * (docs/superpowers/specs/2026-09-24-electron-phase-6b-attempts-split-design.md §4.1).
+   */
   failures: number;
   max_attempts: number;
   /** 크래시·강제 종료·heartbeat 부재로 회수된 횟수. 재시도 예산과 따로 센다. */
@@ -258,7 +263,10 @@ export type RetryStatus = {
   error: JsonError | null;
 };
 
-/** 단계별 상태 — 후속 단계 행이 없고 처리가 끝났으면 skipped(앞으로도 생기지 않는다). */
+/**
+ * 단계별 상태 — 후속 단계 행이 없고 처리가 끝났으면 skipped(지금은 기다릴 것이 없다.
+ * 미룬 것은 나중에 수동 실행으로 생긴다).
+ */
 export type StageState =
   | "pending"
   | "queued"
@@ -272,6 +280,7 @@ export type MeetingStages = {
   lens: StageState;
 };
 
+/** GET /meetings/:id/status 응답. be가 싣는 lens_extraction·capture_error는 빠져 있다(이슈 240). */
 export type MeetingStatusResponse = {
   status: MeetingStatus;
   stage: string | null;
@@ -295,7 +304,7 @@ export type ResolveClusterResponse = {
   merged_speaker_deleted: boolean;
 };
 
-/** POST /search 요청 — camelCase, 모든 필드 optional. */
+/** 쓰는 곳이 없다(이슈 240). */
 export type SearchRequest = {
   q?: string;
   limit?: number;
@@ -328,7 +337,7 @@ export type SearchResponse = {
   results: SearchResult[];
 };
 
-/** 에러 응답 본문(정규화 이전) — NestJS 기본 형태. */
+/** 쓰는 곳이 없다(이슈 240). */
 export type WireApiError = {
   statusCode: number;
   message: string;
@@ -361,7 +370,7 @@ export type WireLiveResponse = {
   items: WireLiveUtterance[];
 };
 
-/** POST /meetings/live 요청 — 업로드와 같은 필드, JSON. */
+/** POST /meetings/live 요청(JSON) — 업로드 필드에서 audio·recorded_at이 빠진다. */
 export type LiveStartRequest = {
   title?: string;
   processing?: import("@/features/settings/api/types").ProcessingOverride;

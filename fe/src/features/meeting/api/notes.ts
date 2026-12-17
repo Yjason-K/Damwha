@@ -191,8 +191,6 @@ export function useAutosaveNote(meetingId: string | undefined) {
   );
 
   const retry = React.useCallback(() => {
-    // 대기 중인 debounce 타이머가 있으면 지운다 — 그대로 두면 이 재전송과
-    // 타이머의 flush가 같은 본문을 두 번 PUT한다.
     if (timer.current !== null) {
       clearTimeout(timer.current);
       timer.current = null;

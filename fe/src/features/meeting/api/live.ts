@@ -40,7 +40,7 @@ export const liveQueryKey = (id: string) => ["live-utterances", id] as const;
 
 /**
  * 회의가 통째로 사라졌을 때(삭제, 라이브 종료 discard) 그 회의에 딸린 캐시를
- * 전부 지운다 — 남은 캐시는 낡은 화면과 404 폴링 루프로 이어진다.
+ * 지운다 — 남은 캐시는 낡은 화면과 404 폴링 루프로 이어진다.
  */
 export function removeMeetingCaches(queryClient: QueryClient, id: string) {
   queryClient.removeQueries({ queryKey: ["meeting", id] });
@@ -168,9 +168,8 @@ function toPostResult(
 }
 
 /**
- * 409의 expected_offset이 잃어버린 ACK 뒤 재동기화의 근거라, apiClient의 기본
- * 인터셉터(2xx 외 전부를 ApiError로 reject하며 몸통을 버림)를 이 요청만 우회해야
- * 그 값을 읽을 수 있다(다른 소비자는 전역 인터셉터를 그대로 탄다).
+ * 409의 expected_offset이 잃어버린 ACK 뒤 재동기화의 근거라, 청크와 stop은 409를
+ * ApiError로 reject하지 않고 validateStatus로 정상 응답에 넣어 PostResult로 읽는다.
  */
 export async function postLiveChunk(
   id: string,

@@ -96,9 +96,8 @@ export function useMeetingStatus(
 }
 
 /**
- * 오디오 업로드 → 처리 큐 등록. multipart 필드명 audio/title/recorded_at.
- * deferLens/deferSummary는 true일 때만 보낸다 — 서버 기본값이 "미루지 않음"이라
- * false를 실어봐야 같은 뜻이다.
+ * 오디오 업로드 → 처리 큐 등록. deferLens/deferSummary는 true일 때만 보낸다 — 서버
+ * 기본값이 "미루지 않음"이라 false를 실어봐야 같은 뜻이다.
  */
 export function useUploadMeeting() {
   const queryClient = useQueryClient();
@@ -246,7 +245,6 @@ export function useReprocessMeeting() {
   });
 }
 
-/** 검색 재색인 (POST /meetings/:id/reindex). 202, 새 index_meeting job enqueue. */
 /** 처리 취소 — 회의는 failed(cancelled)가 되고 reprocess로 다시 돌릴 수 있다. */
 export function useCancelProcessing() {
   const queryClient = useQueryClient();
@@ -272,6 +270,7 @@ export function useCancelProcessing() {
   });
 }
 
+/** 검색 재색인 (POST /meetings/:id/reindex). 202, 새 index_meeting job enqueue. */
 export function useReindexMeeting() {
   const queryClient = useQueryClient();
   return useMutation({
@@ -293,7 +292,7 @@ export function useReindexMeeting() {
   });
 }
 
-/** 클러스터를 화자에 연결/병합 (resolve). body는 be-contracts.md 계약 그대로. */
+/** 클러스터를 화자에 연결/병합 (resolve). */
 export function useResolveCluster() {
   const queryClient = useQueryClient();
   return useMutation({
@@ -357,7 +356,8 @@ export function useGenerateSummary() {
       queryClient.invalidateQueries({ queryKey: ["meeting-status", vars.id] });
     },
     onError: (error) => {
-      // 409 = 다른 모델로 이미 진행 중. 서버 문구가 진행 중 모델명을 담는다.
+      // 409는 다른 모델로 이미 진행 중일 때와 회의가 done이 아닐 때 둘 다 온다.
+      // 설명에는 서버 문구가 실린다.
       if (isDemoBlocked(error)) return;
       toast({
         variant: "error",
@@ -375,8 +375,7 @@ export function useGenerateSummary() {
  * 상세 응답은 회의가 done이면 더 폴링되지 않는데, 요약 잡은 그 뒤에 돈다 — 그래서
  * 상태 엔드포인트의 summary.status로 상세를 다시 가져온다.
  *
- * 회의별 렌즈(액션 아이템/결정)도 요약과 같은 처리-후 작업 묶음의 산출물이라
- * 별도 상태 신호가 없다 — 요약 상태가 바뀌는 시점에 함께 무효화해 얹혀간다.
+ * 렌즈 무효화는 useMeetingLenses가 따로 따라가는 것과 겹친다(이슈 240).
  */
 export function useSyncSummaryStatus(
   meetingId: string | undefined,

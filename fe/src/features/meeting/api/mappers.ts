@@ -21,7 +21,7 @@ import type {
 const WEEKDAYS = ["일", "월", "화", "수", "목", "금", "토"] as const;
 
 // 병합 블록 표시 상한 — 전폭 기준 약 3~4줄(문단 크기). 스펙:
-// docs/superpowers/specs/2026-07-13-merge-block-display-cap-design.md
+// fe/docs/superpowers/specs/2026-07-13-merge-block-display-cap-design.md
 const MERGE_MAX_CHARS = 400;
 
 const pad2 = (n: number) => String(n).padStart(2, "0");
