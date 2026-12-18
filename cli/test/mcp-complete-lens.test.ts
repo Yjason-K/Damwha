@@ -194,9 +194,9 @@ describe('complete_lens', () => {
   // form이 없으면 확인 창을 띄울 수 없다. `{ url: {}, extra: {} }`처럼 url 밖의 키가 더 있으면 지금은
   // 열린다(이슈 245) — 그 경우는 여기서 고정하지 않는다.
   it.each([
-    ['url only', { url: {} }, false],
-    ['form', { form: {} }, true],
-  ])('elicitation %s: complete_lens listed = %s', async (_, elicitation, listed) => {
+    ['url only', false, { url: {} }],
+    ['form', true, { form: {} }],
+  ])('elicitation %s: complete_lens listed = %s', async (_, listed, elicitation) => {
     const server = createMcpServer({
       connect: async () => ({ kind: 'ok', baseUrl: 'http://h/api' }),
       makeClient: () => ({}) as DamwhaClient,
