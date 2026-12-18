@@ -35,7 +35,7 @@ export function resolveInitialLanguage(env: LanguageEnv): UiLanguage {
 
 /** main이 부르는 두 함수 (desktop windows/language-bridge.ts). 렌더러가 먼저 여는 채널이 아니다. */
 export interface UiLanguageBridge {
-  /** main이 확정한 값. 렌더러 밖에서 온 데이터라 모르는 값은 버린다. */
+  /** main이 확정한 값. */
   show(lang: unknown): void;
   next(): Promise<UiLanguage>;
 }
@@ -43,7 +43,7 @@ export interface UiLanguageBridge {
 export function createLanguageStore(env: LanguageEnv) {
   let language = resolveInitialLanguage(env);
   const listeners = new Set<() => void>();
-  // 대기열은 **마지막 값 하나**다. main이 묻지 않는 동안(브라우저 단독, 붙기 전) 고른 값이 쌓이면
+  // main이 묻지 않는 동안(브라우저 단독, 붙기 전) 고른 값을 다 쌓아 두면
   // 나중에 main이 옛 값들을 차례로 받아 저장·메뉴 재구성을 헛돈다.
   let queued: UiLanguage | null = null;
   const waiting: Array<(lang: UiLanguage) => void> = [];

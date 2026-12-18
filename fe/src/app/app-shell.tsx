@@ -125,8 +125,8 @@ export function AppShell() {
   const q = cmdQuery.trim();
   // 같은 제목의 회의("테스트" 둘)를 가를 수 있도록 결과마다 날짜를 붙인다.
   const dateOf = new Map((meetings ?? []).map((m) => [m.id, m.date]));
-  // 발언은 회의별 그룹으로 묶고, 같은 문장은 처음 나온 회의에만 남긴다(내용이 같은
-  // 회의를 여러 번 올리면 같은 문장이 회의 수만큼 반복됐다).
+  // 발언은 회의별 그룹으로 묶는다. 같은 문장을 거르는 이유: 내용이 같은 회의를 여러 번
+  // 올리면 같은 문장이 회의 수만큼 반복됐다.
   const grouped = groupSearchHits(hits);
   const hitGroups: CommandGroup[] = grouped.map((g) => ({
     label: [g.meetingTitle ?? "제목 없는 회의", dateOf.get(g.meetingId)]

@@ -36,11 +36,9 @@ export function isApiError(error: unknown): error is ApiError {
 const DISK_FULL_STATUS = 507;
 /**
  * 507 DISK_FULL 응답(`be/src/storage/disk-full.filter.ts`) → 화면 문구.
- * `desktop/src/diagnostics/causes.ts`의 `diskFull`이 정한 모양
- * (`디스크 공간이 부족해요 — 남은 용량 X, 필요한 용량 Y.`)과 바이트 단위로 맞춘다 — 그 파일의
+ * `desktop/src/diagnostics/causes.ts`의 `diskFull`이 정한 모양을 따른다 — 그 파일의
  * 머리 주석이 사본을 금하므로 다른 모양을 새로 짓지 않는다. 업로드 시점에는 "필요한 용량"을
- * 알 수 없어 `needed`가 null로 온다(같은 필터, 모델 다운로드 경로는 안다) — 그때는 남은 용량만
- * 말한다. 안내 문장은 `desktop/src/windows/shell-hints.ts:78`의 diskFull 안내와 같은 어구
+ * 알 수 없어 `needed`가 null로 온다(같은 필터, 모델 다운로드 경로는 안다). 안내 문장은 `desktop/src/windows/shell-hints.ts:78`의 diskFull 안내와 같은 어구
  * ("다른 파일을 정리해 공간을 만든 뒤")로 시작하되, 복구 동작이 데스크톱은 "서비스 다시 시작",
  * 여기는 "다시 올리기"로 갈린다.
  */
@@ -70,7 +68,7 @@ apiClient.interceptors.response.use(
       needed?: number | null;
     }>,
   ) => {
-    // 이미 ApiError다(재전송한 요청이 정규화돼 돌아왔거나, 데모 읽기 전용이 요청 단계에서 끊었다) — 두 번 감싸지 않는다.
+    // 재전송한 요청이 정규화돼 돌아왔거나, 데모 읽기 전용이 요청 단계에서 끊었다.
     if (error instanceof ApiError) return Promise.reject(error);
     const status = error.response?.status ?? 0;
     const data = error.response?.data;
@@ -96,7 +94,7 @@ apiClient.interceptors.response.use(
         : error.response
           ? error.message || "알 수 없는 오류가 발생했어요."
           : "서버에 연결할 수 없어요.";
-    // 서버가 붙인 기계용 code는 항상 싣는다 — 화면이 code로 문구를 고른다(모델 받기·삭제 409 등).
+    // 화면이 code로 문구를 고른다(모델 받기·삭제 409 등).
     const code = typeof data?.code === "string" ? data.code : undefined;
     const details =
       data && typeof data === "object"

@@ -1,7 +1,6 @@
 /**
  * 첫 페인트는 `index.html`의 인라인 스크립트가 맡는다. 그 스크립트는 모듈을 import할 수 없어
- * `parsePreference`·`resolveTheme`의 규칙을 손으로 한 벌 더 들고 있다 — 둘이 어긋나면
- * `app/theme-inline-script.test.ts`가 잡는다. 여기를 고치면 그쪽도 고친다.
+ * `parsePreference`·`resolveTheme`의 규칙을 손으로 한 벌 더 들고 있다 — 여기를 고치면 그쪽도 고친다.
  */
 
 export type ThemePreference = "system" | "light" | "dark";
