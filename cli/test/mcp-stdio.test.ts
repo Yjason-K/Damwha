@@ -1,5 +1,5 @@
-import { spawn, type ChildProcess } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync } from 'node:fs';
+import { execFileSync, spawn, type ChildProcess } from 'node:child_process';
+import { mkdtempSync, readFileSync, readdirSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -13,9 +13,10 @@ const SRC = fileURLToPath(new URL('../src', import.meta.url));
 
 describe('damwha mcp over stdio', () => {
   let child: ChildProcess | undefined;
+  // 남아 있는 옛 번들을 띄우지 않도록 매번 지금 소스로 다시 만든다.
   beforeAll(() => {
-    if (!existsSync(bundle)) throw new Error(`${bundle}이 없다 — 먼저 \`pnpm cli build\``);
-  });
+    execFileSync(process.execPath, ['build.mjs'], { cwd: fileURLToPath(new URL('..', import.meta.url)), stdio: 'ignore' });
+  }, 30_000);
   const homes: string[] = [];
   afterEach(() => {
     child?.kill('SIGKILL');
@@ -100,25 +101,45 @@ const where = (sf: ts.SourceFile, n: ts.Node) =>
   `${relative(SRC, sf.fileName)}:${sf.getLineAndCharacterOfPosition(n.getStart()).line + 1}`;
 const CONSOLE_OK = new Set(['error', 'warn']);
 
-/** console은 stderr로 가는 이름 접근만, process.stdout은 아예 금지. */
+const isProcess = (e: ts.Node) => /^(globalThis\.)?process$/.test(e.getText());
+const bindsStdout = (p: ts.ObjectBindingPattern) =>
+  p.elements.some((el) => el.dotDotDotToken || (el.propertyName ?? el.name).getText() === 'stdout');
+
+/** console은 stderr로 가는 이름 접근만, process는 stdout에 닿는 참조만 금지. */
 function stdoutWriters(sf: ts.SourceFile): string[] {
   const found: string[] = [];
+  const hit = (n: ts.Node, what: string) => found.push(`${where(sf, n)} ${what}`);
   const visit = (n: ts.Node) => {
     if (ts.isIdentifier(n) && n.text === 'console') {
       const p = n.parent;
       const named = ts.isPropertyAccessExpression(p) && p.expression === n;
-      if (!named || !CONSOLE_OK.has(p.name.text)) found.push(`${where(sf, n)} ${p.getText()}`);
+      if (!named || !CONSOLE_OK.has(p.name.text)) hit(n, p.getText());
     }
-    if (ts.isPropertyAccessExpression(n) && n.name.text === 'stdout' && n.expression.getText() === 'process') {
-      found.push(`${where(sf, n)} process.stdout`);
+    // process 값 자체: `process.<이름>`과 stdout을 꺼내지 않는 구조 분해만 허용한다.
+    // `process.stdout`, `process['stdout']`, `const p = process`, `f(process)`, `globalThis.process.stdout`.
+    // 이름 자리(`o.process`, `{ process: 1 }`, `process: StageState`)와 타입 자리(`typeof process`)는 값이 아니다.
+    const nameSlot = (m: ts.Node) => (m.parent as { name?: ts.Node }).name === m || ts.isTypeQueryNode(m.parent);
+    const procRef =
+      (ts.isIdentifier(n) && n.text === 'process' && !nameSlot(n)) ||
+      (ts.isPropertyAccessExpression(n) && n.getText() === 'globalThis.process');
+    if (procRef) {
+      const p = n.parent;
+      const member = ts.isPropertyAccessExpression(p) && p.expression === n && p.name.text !== 'stdout';
+      const destructure =
+        ts.isVariableDeclaration(p) && p.initializer === n && ts.isObjectBindingPattern(p.name) && !bindsStdout(p.name);
+      if (!member && !destructure) hit(n, p.getText());
     }
-    // `import { stdout } from 'node:process'`, `import { log } from 'node:console'` 같은 우회도 막는다.
-    if (ts.isImportDeclaration(n) && /^(node:)?(process|console)$/.test((n.moduleSpecifier as ts.StringLiteral).text)) {
-      found.push(`${where(sf, n)} import from ${(n.moduleSpecifier as ts.StringLiteral).text}`);
-    }
-    // `const { stdout } = process`
-    if (ts.isVariableDeclaration(n) && ts.isObjectBindingPattern(n.name) && n.initializer?.getText() === 'process') {
-      found.push(`${where(sf, n)} destructure process`);
+    // `import { stdout } from 'node:process'`, `import * as p from 'process'`, `import { log } from 'node:console'`.
+    if (ts.isImportDeclaration(n)) {
+      const from = (n.moduleSpecifier as ts.StringLiteral).text;
+      const b = n.importClause?.namedBindings;
+      if (/^(node:)?console$/.test(from)) hit(n, `import from ${from}`);
+      else if (/^(node:)?process$/.test(from)) {
+        const named = b && ts.isNamedImports(b) ? b.elements : undefined;
+        if (n.importClause?.name || !named || named.some((el) => (el.propertyName ?? el.name).text === 'stdout')) {
+          hit(n, `import from ${from}`);
+        }
+      }
     }
     ts.forEachChild(n, visit);
   };
@@ -160,7 +181,7 @@ describe('stdout guard (MCP stdout is frames only)', () => {
         ts.isCallExpression(n) &&
         ts.isPropertyAccessExpression(n.expression) &&
         n.expression.name.text === 'action' &&
-        /\.command\('mcp'\)/.test(n.expression.expression.getText())
+        /\.command\((['"`])mcp\1\)/.test(n.expression.expression.getText())
       ) {
         actions.push(n.arguments[0]);
       }
@@ -183,9 +204,23 @@ describe('stdout guard (MCP stdout is frames only)', () => {
       "import * as p from 'process';",
       "import { log } from 'node:console';",
       'const { stdout: out } = process;',
-      "console.error('ok'); console.warn('ok');",
+      "process['stdout'].write('x');",
+      "const pr = process; pr.stdout.write('x');",
+      'const { ...rest } = process;',
+      "globalThis.process.stdout.write('x');",
+      "import pd from 'node:process';",
     ].join('\n');
-    const hits = stdoutWriters(ts.createSourceFile(join(SRC, 'x.ts'), src, ts.ScriptTarget.Latest, true));
-    expect(hits).toHaveLength(9);
+    const of = (code: string) => stdoutWriters(ts.createSourceFile(join(SRC, 'x.ts'), code, ts.ScriptTarget.Latest, true));
+    expect(of(src)).toHaveLength(14);
+    // stdout에 닿지 않는 쓰임은 통과한다.
+    const ok = [
+      "console.error('ok'); console.warn('ok');",
+      "import { stderr, argv } from 'node:process';",
+      'const { env } = process;',
+      'process.env.HOME; process.exitCode = 1; process.stderr.write("x");',
+      'type P = typeof process;',
+      'const o = { process: 1 }; o.process;',
+    ].join('\n');
+    expect(of(ok)).toEqual([]);
   });
 });
