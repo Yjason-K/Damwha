@@ -21,6 +21,7 @@ export type SpeakerItem = {
   createdAt: string;
   /** 목소리 미리듣기 구간. 들려줄 발화가 없으면 null. */
   sample: SamplePlay | null;
+  /** 최대 한 명 — DB 부분 유니크 인덱스(be 마이그레이션 031)가 강제한다. */
   isMe: boolean;
   /** 이 화자가 등장한 회의(최신순). 제목이 없으면 null. */
   meetings: { id: string; title: string | null }[];

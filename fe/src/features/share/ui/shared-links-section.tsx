@@ -7,7 +7,7 @@ import { toast } from "@/shared/ui/use-toast";
 import { useShares, useStopShare } from "../api/share";
 import { formatShareDate } from "../lib/dates";
 
-/** 설정 › 공유한 링크 (`docs/superpowers/specs/2026-10-09-meeting-share-selfhost-v2-design.md` §2.9). 공유가 꺼진 실행·데모에서는 섹션이 없다. */
+/** 설정 › 공유한 링크 (`docs/superpowers/specs/2026-10-09-meeting-share-selfhost-v2-design.md` §2.7·§2.9). 공유가 꺼진 실행·데모에서는 섹션이 없다. */
 export function SharedLinksSection() {
   const { t } = useTranslation("share");
   const lang = useUiLanguage();

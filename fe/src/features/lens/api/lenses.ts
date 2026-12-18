@@ -121,6 +121,8 @@ export function useSetLensCompletion() {
     },
     onSettled: () => {
       qc.invalidateQueries({ queryKey: ["lenses"] });
+      // 회의 인사이트 패널(할 일 블록)은 같은 항목을 따로 캐시한다 — 빼면 대시보드에서
+      // 완료해도 패널은 열림으로 남는다.
       qc.invalidateQueries({ queryKey: ["meeting-lenses"] });
       qc.invalidateQueries({ queryKey: ["lens-overview"] });
     },
