@@ -168,28 +168,48 @@ describe('styles.css 색은 fe 의미 토큰과 같다', () => {
     }
   });
 
-  /** 색을 담는 선언 중 --sv-* 변수가 아닌 색 값(16진수·함수·색 이름 모두). 다크 미디어 블록 안도 본다. */
-  const COLOR_PROP = /^(color|background(-color)?|border(-(top|right|bottom|left))?(-color)?|outline(-color)?|box-shadow|fill|stroke|text-decoration(-color)?|caret-color|accent-color)$/;
+  /**
+   * 팔레트 밖의 색 문제. 커스텀 속성은 팔레트 블록(선택자가 정확히 `.sv-root`인 블록)에서만 선언하고, 색을 담는
+   * 선언은 여덟 역할의 var()와 색이 아닌 낱말만 쓴다. 다크 미디어 블록 안도 본다. 끝 세미콜론이 없는 선언도 읽는다.
+   */
+  const COLOR_PROP = /color|^background|^border(?!-(radius|width|style|collapse|spacing)$)|^outline(?!-(offset|width|style)$)|box-shadow|^fill$|^stroke$|^text-decoration|^column-rule/;
   const NOT_A_COLOR = new Set(['none', 'transparent', 'inherit', 'initial', 'unset', 'currentcolor', 'solid', 'dashed', 'dotted', 'line-through', 'underline']);
-  const literalColors = (css: string) =>
-    [...css.replace(/--[\w-]+\s*:\s*[^;]+;/g, '').matchAll(/([\w-]+)\s*:\s*([^;{}]+);/g)]
-      .filter((m) => COLOR_PROP.test(m[1]))
-      .filter((m) =>
-        m[2]
-          .replace(/var\(--sv-[\w-]+\)/g, ' ')
-          .split(/[\s,]+/)
-          .some((w) => w !== '' && !/^-?[\d.]+[a-z%]*$/.test(w) && !NOT_A_COLOR.has(w.toLowerCase())),
-      )
-      .map((m) => `${m[1]}: ${m[2].trim()}`);
+  const ROLE_REF = new RegExp(`var\\((${Object.keys(ROLES).join('|')})\\)`, 'g');
+  const literalColors = (css: string) => {
+    const outside = css.replace(/(^|[}\s])\.sv-root\s*\{[^{}]*\}/g, (m) => m.replace(/--[\w-]+\s*:\s*[^;{}]+;?/g, ''));
+    const decls = [...outside.matchAll(/([\w-]+)\s*:\s*([^;{}]+?)\s*(?=;|\})/g)];
+    return [
+      ...decls.filter((m) => m[1].startsWith('--')).map((m) => `${m[1]}: ${m[2]}`),
+      ...decls
+        .filter((m) => !m[1].startsWith('--') && COLOR_PROP.test(m[1]))
+        .filter((m) =>
+          m[2]
+            .replace(ROLE_REF, ' ')
+            .split(/[\s,]+/)
+            .some((w) => w !== '' && !/^-?[\d.]+[a-z%]*$/.test(w) && !NOT_A_COLOR.has(w.toLowerCase())),
+        )
+        .map((m) => `${m[1]}: ${m[2]}`),
+    ];
+  };
 
   it('팔레트 정의 밖의 색 선언은 --sv-* 변수만 쓴다(라이트·다크 모두)', () => {
     expect(literalColors(viewer)).toEqual([]);
   });
 
   it('검사기는 16진수·색 이름·다른 변수·다크 블록 안 덮어쓰기를 잡는다', () => {
-    const css = `.a { color: red; } .b { border-top: 1px solid #fff; } .c { background: var(--other); }
-      @media (prefers-color-scheme: dark) { .sv-root .sv-link { color: rgb(1, 2, 3); } }
-      .ok { border: 0; background: none; outline: none; box-shadow: var(--sv-focus); border-radius: 4px; }`;
-    expect(literalColors(css)).toEqual(['color: red', 'border-top: 1px solid #fff', 'background: var(--other)', 'color: rgb(1, 2, 3)']);
+    const css = `.sv-root { --sv-fg: #000; } .a { color: red; } .b { border-top: 1px solid #fff; } .c { background: var(--other); }
+      @media (prefers-color-scheme: dark) { .sv-root { --sv-fg: #fff; } .sv-root .sv-link { color: rgb(1, 2, 3); } }
+      .d { color: red } .e { color: var(--sv-link); } .f { border-inline-start: 1px solid red; } .g { --sv-accent: red; }
+      .ok { border: 0; background: none; outline: none; box-shadow: var(--sv-focus); border-radius: 4px; color: var(--sv-fg) }`;
+    expect(literalColors(css)).toEqual([
+      '--sv-accent: red',
+      'color: red',
+      'border-top: 1px solid #fff',
+      'background: var(--other)',
+      'color: rgb(1, 2, 3)',
+      'color: red',
+      'color: var(--sv-link)',
+      'border-inline-start: 1px solid red',
+    ]);
   });
 });
