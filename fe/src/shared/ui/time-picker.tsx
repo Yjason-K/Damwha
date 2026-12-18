@@ -5,11 +5,9 @@ import { Popover, PopoverContent, PopoverTrigger } from "./popover";
 import { FOCUS_VISIBLE_RING } from "./field-styles";
 
 /**
- * TimePicker — radix Popover + 시/분 두 열의 스크롤 목록. 트리거는 DatePicker와
- * 똑같은 Input box 포커스 처리(border-focus + accent-2 ring)를 쓰고, 값은
- * 브라우저 `<input type="time">`과 같은 "HH:MM" 문자열이라 호출부의 날짜+시각
- * 결합 계산식을 그대로 둔 채 갈아끼울 수 있다. 시각만 다룬다(날짜는 호출부가
- * 별도로 관리). 값이 없으면 빈 문자열 — DatePicker의 null과 같은 자리다.
+ * 값은 브라우저 `<input type="time">`과 같은 "HH:MM" 문자열이라 호출부의
+ * 날짜+시각 결합 계산식을 그대로 둔 채 갈아끼울 수 있다. 시각만 다룬다(날짜는
+ * 호출부가 별도로 관리). 값이 없으면 빈 문자열 — DatePicker의 null과 같은 자리다.
  */
 
 const HOURS = Array.from({ length: 24 }, (_, i) => i);
@@ -18,7 +16,6 @@ function pad2(n: number): string {
   return String(n).padStart(2, "0");
 }
 
-/** "HH:MM" → [시, 분]. 그 형식이 아니면 null. */
 function parseTime(v: string): [number, number] | null {
   const m = /^(\d{1,2}):(\d{2})$/.exec(v.trim());
   if (!m) return null;

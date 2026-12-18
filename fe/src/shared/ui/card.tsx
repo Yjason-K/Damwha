@@ -3,7 +3,6 @@ import { cva, type VariantProps } from "class-variance-authority";
 
 import { cn } from "@/shared/lib/utils";
 
-/** Card — ported from Timbre `core/Card`. */
 const cardVariants = cva(
   "box-border block rounded-md border border-border bg-card text-card-foreground",
   {
@@ -44,8 +43,6 @@ function Card({
   ...props
 }: CardProps) {
   const hasHead = title || action;
-  // Keep an interactive card keyboard-operable: a real click is dispatched
-  // on Enter/Space so the consumer's onClick fires.
   const interactiveProps = interactive
     ? {
         role: "button" as const,

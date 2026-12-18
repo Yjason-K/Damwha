@@ -4,7 +4,6 @@ import { cva, type VariantProps } from "class-variance-authority";
 import { cn } from "@/shared/lib/utils";
 
 /**
- * IconButton — ported from Timbre `core/IconButton`.
  * `label` is required (becomes the accessible name). Pass `pressed` for a
  * toggle (renders aria-pressed).
  */

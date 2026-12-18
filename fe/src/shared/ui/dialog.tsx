@@ -3,12 +3,6 @@ import { Dialog as DialogPrimitive } from "radix-ui";
 
 import { cn } from "@/shared/lib/utils";
 
-/**
- * Dialog — Radix Dialog (radix-ui) re-skinned with Damwha (Timbre) tokens.
- * Light card surface, radius-lg, shadow-lg, scrim from --surface-overlay.
- * Radix provides focus trap, ESC, aria-modal, and labelled/described-by.
- */
-
 function XIcon() {
   return (
     <svg

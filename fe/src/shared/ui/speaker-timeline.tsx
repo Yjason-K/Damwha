@@ -5,8 +5,7 @@ import { SpeakerTrack } from "@/shared/ui/speaker-track";
 import { SPEAKER_GRID_GAP, speakerGridCols } from "./speaker-grid";
 
 /**
- * SpeakerTimeline — ported from Timbre `meeting/SpeakerTimeline`. Stacks one
- * SpeakerTrack per speaker and draws a SINGLE continuous playhead pin that
+ * Stacks one SpeakerTrack per speaker and draws a SINGLE continuous playhead pin that
  * spans every lane, anchored to the meeting time. Prefer this over giving
  * each SpeakerTrack its own `playhead` (which renders a broken-up pin per
  * attendee).
@@ -18,30 +17,22 @@ import { SPEAKER_GRID_GAP, speakerGridCols } from "./speaker-grid";
 type TimelineSegment = { start: number; end: number; soft?: boolean };
 
 type TimelineTrack = {
-  /** Speaker index 1–8 → lane color + avatar. */
   spk: number;
   name: React.ReactNode;
   segments?: TimelineSegment[];
-  /** Mono total-talk label, e.g. "12:30". */
   duration?: React.ReactNode;
 };
 
 type SpeakerTimelineProps = Omit<React.ComponentProps<"div">, "onSeek"> & {
-  /** One entry per speaker lane, top → bottom. */
   tracks?: TimelineTrack[];
-  /** Shared playhead position (0–1) → single spanning accent pin. */
   playhead?: number;
-  /** Width of the label column in px. */
   labelWidth?: number;
-  /** Vertical gap between lanes in px. */
   gap?: number;
   /** 드래그/클릭 seek — pointerup(놓는 순간)에 0–1 fraction으로 1회 호출. */
   onSeek?: (fraction: number) => void;
   /** 드래그 미리보기 fraction(0–1). 드래그 종료/취소 시 null. */
   onScrub?: (fraction: number | null) => void;
-  /** Per-lane play button handler; receives the track. */
   onPlaySpeaker?: (track: TimelineTrack) => void;
-  /** 모든 화자를 한 레인에 겹쳐 그린다. 화자별 재생 버튼은 사라진다. */
   collapsed?: boolean;
 };
 
@@ -160,9 +151,6 @@ function SpeakerTimeline({
         </div>
       )}
 
-      {/* Single continuous time pin — aligned to the lane column via a grid
-          matching SpeakerTrack's columns (label | lane | duration, gap 12).
-          드래그 중에는 미리보기(drag)를 따른다. */}
       {pin != null && (
         <div
           aria-hidden="true"

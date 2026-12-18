@@ -21,7 +21,6 @@ type SegmentedControlProps<T extends string> = {
   options: SegmentedControlOption<T>[];
   value: T;
   onChange: (value: T) => void;
-  /** 라디오 그룹 name — 생략하면 인스턴스마다 자동 생성한다. */
   name?: string;
   disabled?: boolean;
   className?: string;

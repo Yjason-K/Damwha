@@ -23,12 +23,10 @@ function isSameDay(a: Date | null, b: Date | null): boolean {
   );
 }
 
-/** 로컬 날짜 키(포커스 대상 조회용). */
 function dayKey(d: Date): string {
   return `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
 }
 
-/** month(1일)이 속한 주의 일요일부터 42칸. */
 function buildGrid(year: number, month: number): Date[] {
   const first = new Date(year, month, 1);
   const start = new Date(first);

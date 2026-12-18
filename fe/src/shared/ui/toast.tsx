@@ -3,13 +3,6 @@ import { Toast as ToastPrimitive } from "radix-ui";
 
 import { cn } from "@/shared/lib/utils";
 
-/**
- * Toast primitives — Radix Toast (radix-ui) re-skinned with Timbre tokens
- * (--surface-floating). Radix handles aria-live announcements, swipe,
- * and auto-dismiss. Use together with `Toaster` + `toast()` (see toaster.tsx
- * / use-toast.ts) for imperative toasts.
- */
-
 function ToastProvider(
   props: React.ComponentProps<typeof ToastPrimitive.Provider>,
 ) {

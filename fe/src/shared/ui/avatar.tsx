@@ -3,7 +3,6 @@ import { cva, type VariantProps } from "class-variance-authority";
 
 import { cn } from "@/shared/lib/utils";
 
-/** Avatar — ported from Timbre `core/Avatar`. Pass `speaker` (1–8) to tint. */
 const avatarVariants = cva(
   "box-border inline-flex shrink-0 select-none items-center justify-center overflow-hidden rounded-full font-semibold leading-none",
   {
@@ -33,7 +32,6 @@ function speakerVars(speaker?: number): React.CSSProperties {
 function initials(name = ""): string {
   const t = name.trim();
   if (!t) return "?";
-  // Korean names: take up to the last two syllables; latin: word initials.
   if (/^[ㄱ-힝]+/.test(t)) return t.slice(-2);
   const parts = t.split(/\s+/);
   return (parts[0][0] + (parts[1] ? parts[1][0] : "")).toUpperCase();

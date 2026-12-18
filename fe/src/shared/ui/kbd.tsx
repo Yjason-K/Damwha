@@ -2,7 +2,6 @@ import * as React from "react";
 
 import { cn } from "@/shared/lib/utils";
 
-/** Kbd — ported from Timbre `core/Kbd`. Pass `keys` for a combo group. */
 const keyClass =
   "box-border inline-flex h-[18px] min-w-[18px] items-center justify-center gap-px rounded-xs border border-border border-b-2 bg-[var(--gray-1)] px-[5px] font-mono text-2xs font-medium tracking-[var(--tracking-mono)] text-[color:var(--text-secondary)]";
 const keyClassLg = "h-[22px] min-w-[22px] px-1.5 text-xs";

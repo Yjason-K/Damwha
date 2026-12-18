@@ -4,14 +4,6 @@ import { Select as SelectPrimitive } from "radix-ui";
 import { cn } from "@/shared/lib/utils";
 import { FOCUS_VISIBLE_RING, POPOVER_SURFACE } from "./field-styles";
 
-/**
- * Select — shadcn Radix Select (radix-ui), re-skinned with Damwha (Timbre)
- * tokens. Trigger matches the Input/SearchField focus treatment
- * (border-focus + accent-2 ring); content uses the popover surface + overlay
- * shadow. Compositional API: Select > SelectTrigger > SelectValue, and
- * Select > SelectContent > SelectItem.
- */
-
 function ChevronDownIcon() {
   return (
     <svg

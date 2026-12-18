@@ -2,15 +2,6 @@ import * as React from "react";
 
 import { cn } from "@/shared/lib/utils";
 
-/**
- * SidebarItem — ported from Timbre `navigation/SidebarItem`.
- * Prop-driven content (icon / label / sub / meta / count) with an active
- * state (accent fill + left bar). Renders a <button> by default; pass
- * `asChild` with a single element child (e.g. a react-router <Link>) to
- * render that element instead while keeping the built content. `active`
- * sets aria-current="page".
- */
-
 const baseClass =
   "relative box-border flex w-full cursor-pointer items-center gap-[9px] rounded-sm px-2 py-1.5 text-left text-[color:var(--text-secondary)] no-underline outline-none transition-colors duration-[80ms] hover:bg-accent hover:text-foreground focus-visible:[box-shadow:var(--focus-ring)]";
 
