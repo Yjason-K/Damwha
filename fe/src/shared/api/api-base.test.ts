@@ -76,6 +76,26 @@ describe("boot", () => {
     t.api.stop();
   });
 
+  it("1초 간격으로 다시 보고, 30초가 차기 전에는 포기하지 않는다", async () => {
+    const t = setup({ status: 503 });
+    let settled = false;
+    const p = t.api.boot().then((v) => {
+      settled = true;
+      return v;
+    });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(t.calls.length).toBe(1);
+    await vi.advanceTimersByTimeAsync(999);
+    expect(t.calls.length).toBe(1);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(t.calls.length).toBe(2);
+    await vi.advanceTimersByTimeAsync(28_500); // 29.5초
+    expect(settled).toBe(false);
+    await vi.advanceTimersByTimeAsync(500);
+    expect(await p).toBe(false);
+    t.api.stop();
+  });
+
   it("표식 빌드가 아니면 고정 base", () => {
     const t = setup(A);
     expect(t.api.current()).toBe("http://localhost:3000/api");
@@ -239,8 +259,14 @@ describe("waitForNewBase — GET·HEAD 재전송 판단", () => {
     await t.api.boot();
     t.api.start();
     t.set({ status: 503 });
-    const p = t.api.waitForNewBase("http://127.0.0.1:3000/api");
-    await vi.advanceTimersByTimeAsync(30_000);
+    let settled = false;
+    const p = t.api.waitForNewBase("http://127.0.0.1:3000/api").then((v) => {
+      settled = true;
+      return v;
+    });
+    await vi.advanceTimersByTimeAsync(29_900);
+    expect(settled).toBe(false);
+    await vi.advanceTimersByTimeAsync(100);
     expect(await p).toBe(false);
     t.api.stop();
   });

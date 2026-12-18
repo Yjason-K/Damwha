@@ -67,3 +67,25 @@ test("값 없으면 placeholder 표시, clear 버튼 없음", () => {
   expect(screen.getByText("--:--")).toBeTruthy();
   expect(screen.queryByRole("button", { name: "시각 지우기" })).toBeNull();
 });
+
+test("값이 없을 때 분만 고르면 시는 00으로 채운다", () => {
+  const onChange = vi.fn();
+  render(<TimePicker value="" onChange={onChange} />);
+
+  fireEvent.click(openAndGetOption("--:--", "분", "45"));
+  expect(onChange).toHaveBeenCalledWith("00:45");
+});
+
+test("분 목록은 기본 5분 간격이다", () => {
+  render(<TimePicker value="" onChange={() => {}} />);
+
+  fireEvent.click(screen.getByRole("button", { name: "--:--" }));
+  const minutes = screen.getByRole("listbox", { name: "분" });
+  const labels = screen
+    .getAllByRole("option")
+    .filter((el) => minutes.contains(el))
+    .map((el) => el.textContent);
+  expect(labels).toEqual(
+    Array.from({ length: 12 }, (_, i) => String(i * 5).padStart(2, "0")),
+  );
+});
