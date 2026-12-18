@@ -132,17 +132,15 @@ test("gpu_eligible=false: 프리셋 카드 비활성 + 경고, gpu→cpu 끄기�
   expect(screen.getByText(/지원하지 않는 환경/)).toBeTruthy();
 
   fireEvent.click(screen.getByRole("button", { name: /고급 설정/ }));
-  const sttSwitch = screen.getByRole("switch", {
-    name: /전사.*GPU/,
-  }) as HTMLInputElement;
-  // 현재 gpu → 끄기 허용 (비대칭 규칙)
-  expect(sttSwitch.disabled).toBe(false);
-  fireEvent.click(sttSwitch);
-  // cpu가 된 뒤에는 다시 켜기 차단
-  expect(
-    (screen.getByRole("switch", { name: /전사.*GPU/ }) as HTMLInputElement)
-      .disabled,
-  ).toBe(true);
+  for (const name of ["화자 분리 GPU 사용", "전사 GPU 사용"]) {
+    const sw = () => screen.getByRole("switch", { name }) as HTMLInputElement;
+    // 현재 gpu → 끄기 허용 (비대칭 규칙)
+    expect(sw().disabled).toBe(false);
+    fireEvent.click(sw());
+    // cpu가 된 뒤에는 다시 켜기 차단
+    expect(sw().checked).toBe(false);
+    expect(sw().disabled).toBe(true);
+  }
 });
 
 test("capabilities 로딩 전에는 프리셋 카드가 비활성이다 (보수적 기본값)", async () => {
@@ -156,43 +154,56 @@ test("capabilities 로딩 전에는 프리셋 카드가 비활성이다 (보수�
   expect((standard as HTMLButtonElement).disabled).toBe(true);
 });
 
-test("capabilities 로딩 전에는 GPU 스위치도 잠긴다 — 이미 gpu인 값을 끄는 것까지", async () => {
-  vi.spyOn(apiClient, "get").mockImplementation(async (url) => {
-    if (url === "/settings/processing")
-      return {
-        data: { ...CONFIG, preset: "custom", preset_revision: null },
-      } as never;
-    return new Promise(() => {}) as never; // capabilities 영구 pending
-  });
-  renderForm();
-  fireEvent.click(await screen.findByRole("button", { name: /고급 설정/ }));
-  expectGpuSwitchesLocked();
-});
+test.each(["gpu", "cpu"] as const)(
+  "capabilities 로딩 전에는 GPU 스위치도 잠긴다 — 현재 %s (켜기·끄기 둘 다)",
+  async (device) => {
+    vi.spyOn(apiClient, "get").mockImplementation(async (url) => {
+      if (url === "/settings/processing")
+        return { data: customConfig(device) } as never;
+      return new Promise(() => {}) as never; // capabilities 영구 pending
+    });
+    renderForm();
+    fireEvent.click(await screen.findByRole("button", { name: /고급 설정/ }));
+    expectGpuSwitchesLocked(device);
+  },
+);
 
-test("capabilities 조회가 실패해도 GPU 프리셋과 스위치는 잠긴 채다", async () => {
-  vi.spyOn(apiClient, "get").mockImplementation(async (url) => {
-    if (url === "/settings/processing")
-      return {
-        data: { ...CONFIG, preset: "custom", preset_revision: null },
-      } as never;
-    throw new Error("capabilities down");
-  });
-  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  renderForm(qc);
-  const standard = await screen.findByRole("radio", { name: /표준/ });
-  fireEvent.click(screen.getByRole("button", { name: /고급 설정/ }));
-  await waitFor(() =>
-    expect(qc.getQueryState(["capabilities"])?.status).toBe("error"),
-  );
-  expect((standard as HTMLButtonElement).disabled).toBe(true);
-  expectGpuSwitchesLocked();
-});
+test.each(["gpu", "cpu"] as const)(
+  "capabilities 조회가 실패해도 GPU 프리셋과 스위치는 잠긴 채다 — 현재 %s",
+  async (device) => {
+    vi.spyOn(apiClient, "get").mockImplementation(async (url) => {
+      if (url === "/settings/processing")
+        return { data: customConfig(device) } as never;
+      throw new Error("capabilities down");
+    });
+    const qc = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    renderForm(qc);
+    const standard = await screen.findByRole("radio", { name: /표준/ });
+    fireEvent.click(screen.getByRole("button", { name: /고급 설정/ }));
+    await waitFor(() =>
+      expect(qc.getQueryState(["capabilities"])?.status).toBe("error"),
+    );
+    expect((standard as HTMLButtonElement).disabled).toBe(true);
+    expectGpuSwitchesLocked(device);
+  },
+);
 
-/** 두 GPU 스위치가 각자 같은 잠금 규칙을 쓰는지 — 이미 gpu인 값을 끄는 것까지 막는다. */
-function expectGpuSwitchesLocked() {
+function customConfig(device: "gpu" | "cpu"): ProcessingConfig {
+  return {
+    ...CONFIG,
+    preset: "custom",
+    preset_revision: null,
+    devices: { diarization: device, stt: device },
+  };
+}
+
+/** 두 GPU 스위치가 각자 같은 잠금 규칙을 쓰는지 — 켜기도, 이미 gpu인 값을 끄는 것도 막는다. */
+function expectGpuSwitchesLocked(device: "gpu" | "cpu") {
   for (const name of ["화자 분리 GPU 사용", "전사 GPU 사용"]) {
     const sw = screen.getByRole("switch", { name }) as HTMLInputElement;
-    expect(sw.checked).toBe(true);
+    expect(sw.checked).toBe(device === "gpu");
     expect(sw.disabled).toBe(true);
   }
 }

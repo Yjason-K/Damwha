@@ -1,4 +1,4 @@
-import { cleanup, renderHook, waitFor } from "@testing-library/react";
+import { cleanup, renderHook } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { afterEach, expect, test, vi } from "vitest";
@@ -9,6 +9,7 @@ import { useEnrollSpeaker, useSpeakers } from "./speakers";
 
 afterEach(() => {
   cleanup();
+  vi.useRealTimers();
   vi.restoreAllMocks();
 });
 
@@ -46,24 +47,31 @@ test("useEnrollSpeaker: 파일은 audio, 이름은 name 필드로 보낸다 (be 
   expect(url).toBe("/speakers");
   const form = body as FormData;
   expect(form).toBeInstanceOf(FormData);
-  expect((form.get("audio") as File).name).toBe("voice.m4a");
+  expect(form.get("audio")).toBe(file);
   expect(form.get("name")).toBe("민지");
 });
 
-test("useSpeakers: pending 화자가 있으면 3초 간격으로 폴링하고, 없으면 멈춘다", async () => {
-  vi.spyOn(apiClient, "get").mockResolvedValue({
-    data: [wire({ enrollment_status: "pending" })],
-  } as never);
-  const { qc, wrapper } = setup();
+test("useSpeakers: pending 화자가 어느 줄에 있든 3초 간격으로 폴링하고, 없으면 멈춘다", async () => {
+  vi.useFakeTimers();
+  const ready = wire();
+  const get = vi
+    .spyOn(apiClient, "get")
+    .mockResolvedValueOnce({
+      data: [ready, wire({ id: "spk_2", enrollment_status: "pending" })],
+    } as never)
+    .mockResolvedValue({
+      data: [ready, wire({ id: "spk_2" })],
+    } as never);
+  const { wrapper } = setup();
   const { result } = renderHook(() => useSpeakers(), { wrapper });
-  await waitFor(() => expect(result.current.isSuccess).toBe(true));
+  await vi.advanceTimersByTimeAsync(0);
+  expect(result.current.isSuccess).toBe(true);
+  expect(get).toHaveBeenCalledTimes(1);
 
-  const query = qc.getQueryCache().find({ queryKey: ["speakers"] })!;
-  const interval = (
-    query.options as { refetchInterval: (q: typeof query) => number | false }
-  ).refetchInterval;
-  expect(interval(query)).toBe(3000);
-
-  qc.setQueryData(["speakers"], [{ status: "ready" }]);
-  expect(interval(query)).toBe(false);
+  await vi.advanceTimersByTimeAsync(2999);
+  expect(get).toHaveBeenCalledTimes(1);
+  await vi.advanceTimersByTimeAsync(1);
+  expect(get).toHaveBeenCalledTimes(2);
+  await vi.advanceTimersByTimeAsync(10_000);
+  expect(get).toHaveBeenCalledTimes(2);
 });

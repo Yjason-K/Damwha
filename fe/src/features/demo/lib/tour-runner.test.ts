@@ -6,6 +6,7 @@ import type { TourStep } from "./tour-steps";
 /**
  * driver.js를 통째로 가짜로 바꾼다. 러너가 넘긴 config(steps·훅)를 잡아 두고, drive/destroy
  * 호출만 기록한다. 실제 driver는 DOM 오버레이·애니메이션을 그리므로 jsdom에서 돌릴 이유가 없다.
+ * destroy는 진짜처럼 onDestroyed를 부른다 — 러너의 정리(live 구독 해제 등)가 거기 있다.
  */
 type FakeDriver = {
   drive: ReturnType<typeof vi.fn>;
@@ -15,7 +16,11 @@ type FakeDriver = {
 const drivers = vi.hoisted(() => ({ made: [] as FakeDriver[] }));
 vi.mock("driver.js", () => ({
   driver: (config: Record<string, unknown>) => {
-    const d: FakeDriver = { drive: vi.fn(), destroy: vi.fn(), config };
+    const d: FakeDriver = {
+      drive: vi.fn(),
+      destroy: vi.fn(() => (config.onDestroyed as () => void)()),
+      config,
+    };
     drivers.made.push(d);
     return d;
   },
@@ -45,9 +50,10 @@ vi.mock("../model/tour-state", () => tourState);
 
 const sim = vi.hoisted(() => ({
   phase: "idle" as "idle" | "running" | "done",
+  view: null as { stage: string } | null,
   listener: null as (() => void) | null,
   simulationPhase: () => sim.phase,
-  simulationView: () => null,
+  simulationView: () => sim.view,
   subscribeSimulation: (cb: () => void) => {
     sim.listener = cb;
     return () => {
@@ -101,6 +107,7 @@ beforeEach(() => {
   drivers.made.length = 0;
   document.body.innerHTML = "";
   sim.phase = "idle";
+  sim.view = null;
   vi.spyOn(console, "warn").mockImplementation(() => {});
 });
 
@@ -323,10 +330,23 @@ test("live 단계: 팝오버 설명이 시뮬레이션을 따라가고, 도는 �
   expect(popover.description.textContent).toContain("narr:queued");
   expect(popover.nextButton.disabled).toBe(true);
 
+  sim.view = { stage: "vad" };
+  sim.listener?.();
+  expect(popover.description.textContent).toContain("narr:vad");
+  expect(popover.nextButton.disabled).toBe(true);
+
+  sim.view = { stage: "stt" };
+  sim.listener?.();
+  expect(popover.description.textContent).toContain("narr:stt");
+  expect(popover.nextButton.disabled).toBe(true);
+
   sim.phase = "done";
   sim.listener?.();
   expect(popover.description.textContent).toContain("처리가 끝났어요");
   expect(popover.nextButton.disabled).toBe(false);
+
+  tourRunner.stop();
+  expect(sim.listener).toBeNull();
 });
 
 test("준비 중에 start가 다시 불리면 낡은 driver는 drive되지 않는다", async () => {
