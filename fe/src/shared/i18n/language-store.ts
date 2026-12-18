@@ -37,7 +37,6 @@ export function resolveInitialLanguage(env: LanguageEnv): UiLanguage {
 export interface UiLanguageBridge {
   /** main이 확정한 값. 렌더러 밖에서 온 데이터라 모르는 값은 버린다. */
   show(lang: unknown): void;
-  /** 사람이 고른 다음 값. 고를 때까지 기다린다. */
   next(): Promise<UiLanguage>;
 }
 
@@ -70,7 +69,6 @@ export function createLanguageStore(env: LanguageEnv) {
       listeners.add(listener);
       return () => listeners.delete(listener);
     },
-    /** 사람이 설정에서 골랐다. */
     choose(next: UiLanguage): void {
       persist(next);
       set(next);

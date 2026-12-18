@@ -1,4 +1,3 @@
-/** 회의 공유 (features/share). */
 export const share = {
   button: "공유",
   status: {

@@ -7,7 +7,7 @@ import { installDesktopApiBase } from "@/shared/api/desktop-api-base";
 import { formatBytes } from "@/shared/lib/format-bytes";
 import { toast } from "@/shared/ui/use-toast";
 
-/** 정규화된 API 에러 — 인터셉터가 모든 실패를 이 형태로 reject한다. */
+/** 인터셉터가 모든 실패를 이 형태로 reject한다. */
 export class ApiError extends Error {
   readonly statusCode: number;
   /** 서버/인터셉터가 붙이는 기계용 코드. 예: "DEMO_READ_ONLY" (demo-read-only.ts), "DISK_FULL" (아래). */

@@ -1,7 +1,6 @@
 import axios from "axios";
 import type { AxiosInstance, InternalAxiosRequestConfig } from "axios";
 
-/** `api-base.ts`의 `apiBase` 중 인터셉터가 쓰는 부분. */
 export interface ApiBaseLike {
   current(): string;
   reportConnectionError(): void;

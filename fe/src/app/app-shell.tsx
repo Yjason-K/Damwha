@@ -29,7 +29,7 @@ const TourNavigationGuard = React.lazy(() =>
 );
 
 /**
- * AppShell — 모든 제품 화면의 레이아웃 라우트. 2열 2행 그리드로,
+ * 2열 2행 그리드로,
  * col 1/row 1은 LeftNav, col 2/row 1은 <Outlet/>이 채운다. row 2는 회의 뷰가
  * PlayerBar를 col-span-2로 놓을 때만 높이를 갖는다(그 외에는 0으로 접힘).
  * CommandBar는 Radix Dialog Portal이라 그리드 항목이 되지 않는다.
@@ -44,7 +44,6 @@ const SINCE_OPTIONS: { value: SearchSince; label: string }[] = [
 const facetSelectClass =
   "h-7 max-w-[150px] cursor-pointer rounded-xs border border-border bg-card px-1.5 text-xs text-foreground outline-none hover:border-[color:var(--border-strong)] focus-visible:[box-shadow:var(--focus-ring)]";
 
-/** Clip around the first match and wrap it in a highlighted <mark>. */
 function highlight(text: string, q: string): React.ReactNode {
   const clip = (s: string) => (s.length > 52 ? `${s.slice(0, 52)}…` : s);
   if (!q) return clip(text);

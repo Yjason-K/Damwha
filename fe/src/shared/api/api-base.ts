@@ -15,7 +15,6 @@ export interface ApiBaseDeps {
   isHidden(): boolean;
   /** base나 instance가 바뀌었다 — 첫 값을 받을 때는 부르지 않는다. */
   onChange(): void;
-  /** 첫 값을 받기 전의 base. */
   fallbackBase: string;
 }
 
@@ -47,7 +46,6 @@ export function createApiBase(deps: ApiBaseDeps) {
   let failures = 0;
   let running = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
-  /** 걸려 있는 타이머가 터질 시각. 없으면 null. */
   let dueAt: number | null = null;
   let inflight: Promise<boolean> | null = null;
   const listeners = new Set<() => void>();
@@ -204,7 +202,6 @@ export const apiBase = createApiBase({
   fallbackBase: env.apiBaseUrl,
 });
 
-/** 감시를 켠다 — 타이머 하나와, 창이 다시 보이거나 포커스를 받을 때 즉시 한 번. */
 export function startApiWatch(): void {
   apiBase.start();
   document.addEventListener("visibilitychange", () => {
