@@ -238,6 +238,34 @@ test("onNextClick: 남은 단계의 타깃이 전부 없으면 투어를 끝낸�
   expect(tourRunner.isActive()).toBe(false);
 });
 
+test("onNextClick: 준비 중에 투어가 끝나면 낡은 driver는 drive되지 않는다", async () => {
+  mount("a");
+  let release!: () => void;
+  const gate = new Promise<void>((r) => (release = r));
+  stepsMock.steps = [
+    step("a"),
+    step("b", {
+      prepare: async () => {
+        await gate;
+        mount("b");
+      },
+    }),
+  ];
+  tourRunner.start(qc);
+  await settle();
+  const d = latest();
+  hook<(el: unknown, s: { data: { index: number } }) => void>(d, "onNextClick")(
+    undefined,
+    { data: { index: 0 } },
+  );
+  await settle();
+  tourRunner.stop();
+  release();
+  await settle();
+  expect(d.drive).toHaveBeenCalledTimes(1);
+  expect(d.drive).toHaveBeenCalledWith(0);
+});
+
 test("준비 중에 start가 다시 불리면 낡은 driver는 drive되지 않는다", async () => {
   let release!: () => void;
   const gate = new Promise<void>((r) => (release = r));
