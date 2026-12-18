@@ -1,4 +1,4 @@
-/** IP별 고정 창 제한. 프로세스 하나라 메모리 Map으로 충분하다. */
+/** 키별 고정 창 제한. 프로세스 하나라 메모리 Map으로 충분하다. */
 export class WindowLimiter {
   private readonly hits = new Map<string, { start: number; count: number }>();
   constructor(private readonly limit: number, private readonly windowMs = 60_000) {}
@@ -23,7 +23,9 @@ export type BudgetTicket = { day: string; size: number };
 
 /**
  * 서비스 전체 일일 업로드 상한 (spec selfhost-v2 §2.4). 확인과 차감이 await 없이 한 번에 일어나므로 동시 요청이
- * 몰려도 상한을 넘지 않는다 — 프로세스 하나가 전제다. 메모리 카운터라 재시작하면 0부터 다시 센다.
+ * 몰려도 상한을 넘지 않아야 한다 — 프로세스 하나가 전제다. 지금은 자정 근처에서 아니다: 호출부가 본문을 읽기 전의
+ * 시각을 넘기고 날짜가 뒤로 가도 카운터를 비우므로, 자정 전에 시작한 느린 요청이 새 날 카운터를 비운다(이슈 246).
+ * 메모리 카운터라 재시작하면 0부터 다시 센다.
  * 예약은 날짜가 든 표를 돌려주고, 취소는 그 날짜의 카운터에서만 뺀다 — 자정을 넘긴 실패가 새 날을 줄이지 않는다.
  */
 export class DailyBudget {
@@ -59,9 +61,9 @@ export class DailyBudget {
 export type ClientTicket = { key: string; ticket: BudgetTicket };
 
 /**
- * 클라이언트(clientKey)별 일일 업로드 쿼터 (이슈 #106 DCS-1) — 한 클라이언트가 전역 상한을 혼자 다 쓰지 못하게 한다.
- * 날짜가 바뀌면 전부 비운다. 거절되거나 반환되어 빈 항목은 바로 지운다 — 전역 예약이 된 뒤에만 부르므로 남는
- * 항목 수는 전역 건수 상한을 넘지 않는다.
+ * 클라이언트(clientKey)별 일일 업로드 쿼터 (이슈 106 DCS-1) — 한 클라이언트가 전역 상한을 혼자 다 쓰지 못하게 한다.
+ * 날짜가 바뀌면 전부 비운다 — 날짜가 뒤로 가도 비우는 것은 DailyBudget과 같은 결함이다(이슈 246). 거절되거나
+ * 반환되어 빈 항목은 바로 지운다 — 전역 예약이 된 뒤에만 부르므로 남는 항목 수는 전역 건수 상한을 넘지 않는다.
  */
 export class ClientDailyBudget {
   private day = '';

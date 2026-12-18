@@ -1,4 +1,4 @@
-// be 응답에서 CLI·MCP가 쓰는 최소 필드만 옮긴 타입. be가 바뀌면 여기를 맞춘다.
+// be 응답에서 CLI·MCP가 쓰는 최소 필드만 손으로 옮긴 타입. be가 바뀌면 여기를 맞춘다(타입 공유는 이슈 247).
 
 export type LensKind = string;
 export type StageState = 'pending' | 'queued' | 'running' | 'done' | 'failed' | 'skipped';
@@ -78,6 +78,7 @@ export interface TranscriptUtterance {
   end_ms: number;
   speaker_id: string | null;
   speaker_name: string | null;
+  /** be는 무음·전사 실패 발화에 null을 준다. string | null이어야 하지만 지금은 아니다(이슈 245). */
   text: string;
 }
 

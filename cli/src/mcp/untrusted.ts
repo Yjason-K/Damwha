@@ -34,6 +34,7 @@ export function untrusted<T>(data: T): { untrusted_meeting_data: T } {
 /**
  * 사람이 보는 확인 창에 회의 문자열을 넣을 때 쓴다. 마크다운·링크로 창을 꾸미거나 줄바꿈으로
  * 가짜 항목을 끼워 넣지 못하게 기호·URL·제어 문자·bidi·폭 0 문자를 지우고 공백을 한 칸으로 줄인 뒤 길이를 자른다.
+ * 그래야 하지만 지금은 스킴 없는 도메인(`evil.com/x`)이 남고, 자른 뒤 붙인 `…`까지 max보다 한 자 길다(이슈 245).
  */
 export function plainForPrompt(s: string | null | undefined, max = 200): string {
   const plain = stripControl(s)

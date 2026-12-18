@@ -42,7 +42,7 @@ export async function fetchLatestRelease(
   deps: { fetchImpl?: typeof fetch; warn?: (msg: string) => void; timeoutMs?: number; token?: string } = {},
 ): Promise<ReleaseInfo> {
   // Cloudflare 빌더는 나가는 IP를 여러 고객이 나눠 쓴다. 비인증 한도(IP당 60/h)에 남의 빌드가 닿으면
-  // 우리 빌드가 403으로 폴백한다 — GITHUB_TOKEN(권한 없는 fine-grained 토큰이면 충분)이 있으면 싣는다.
+  // 우리 빌드가 403으로 폴백한다 — GITHUB_TOKEN(권한 없는 fine-grained 토큰이면 충분)이 있으면 싣는다(이슈 247).
   const { fetchImpl = fetch, warn = (m) => console.warn(m), timeoutMs = 10_000, token = process.env.GITHUB_TOKEN ?? "" } = deps;
   const headers: Record<string, string> = { Accept: "application/vnd.github+json", "User-Agent": "damwha-site-build" };
   if (token) headers.Authorization = `Bearer ${token}`;
@@ -65,7 +65,7 @@ export async function fetchLatestRelease(
 }
 
 let cached: Promise<ReleaseInfo> | undefined;
-/** 두 언어 페이지가 같은 빌드에서 한 번만 부른다. */
+/** 여러 페이지가 부르지만 GitHub 조회는 이 모듈에서 한 번만 한다. */
 export function getLatestRelease(): Promise<ReleaseInfo> {
   cached ??= fetchLatestRelease();
   return cached;

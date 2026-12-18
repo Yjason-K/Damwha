@@ -59,7 +59,7 @@ export async function runTool(
 const describe = (text: string) => `${text} ${UNTRUSTED_NOTICE}`;
 
 /**
- * 회의 응답은 허용 목록으로만 옮긴다 (spec §2.2 "응답은 잘라서"). be 행에는 audio_key·normalized_key 같은 내부 경로와
+ * 회의 응답은 허용 목록으로만 옮긴다 (spec §2.2). be 행에는 audio_key·normalized_key 같은 내부 경로와
  * 워커 오류 문장(error, capture_error), 카드용 집계가 같이 오는데, 빼는 목록으로 거르면 be에 필드가 늘 때마다 새어 나간다.
  */
 const has = (m: Record<string, unknown>, k: string) => m[k] !== undefined;
@@ -226,7 +226,7 @@ export function registerReadTools(server: McpServer, deps: McpDeps): void {
     },
     ({ limit, cursor }) =>
       runTool(deps, async (client) => {
-        // 쿼리를 안 주면 be가 옛 배열 응답을 준다.
+        // 쿼리를 안 주면 be가 옛 배열 응답을 준다(이슈 247).
         const page = await client.listMeetings(drop({ limit: limit ?? 50, cursor }));
         return ok({ next_cursor: page.next_cursor, items: page.items.map((m) => meetingListView(m)) });
       }),
@@ -375,7 +375,7 @@ export function registerReadTools(server: McpServer, deps: McpDeps): void {
 const ELICIT_TIMEOUT_MS = 10 * 60 * 1000;
 
 /**
- * 완료 처리는 되돌리기 어려운 쓰기라 사용자 확인 없이는 하지 않는다 (spec C2, §2.3).
+ * 완료 처리는 되돌리기 어려운 쓰기라 확인 창에서 accept가 올 때만 한다 — 사람이 눌렀는지는 알 수 없다 (spec C2, §2.3).
  * 확인 창은 elicitation으로만 띄울 수 있어, 이 도구는 그걸 지원하는 클라이언트에만 등록한다.
  */
 export function registerCompleteLens(server: McpServer, deps: McpDeps): void {

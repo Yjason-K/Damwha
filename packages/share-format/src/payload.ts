@@ -64,7 +64,7 @@ const isUtterance = (x: unknown) =>
 const over = (xs: unknown[], max: number) => xs.length > max;
 
 /**
- * 링크는 누구나 만들 수 있으므로 GCM은 "키를 가진 쪽이 만들었다"만 보장한다 (#129) — 렌더러가 읽는 필드는 전부
+ * 링크는 누구나 만들 수 있으므로 GCM은 "키를 가진 쪽이 만들었다"만 보장한다 (이슈 129) — 렌더러가 읽는 필드는 전부
  * 모양을 본다. 개수는 원소를 훑기 전에 본다.
  */
 export function checkSharePayload(x: unknown): 'ok' | 'bad' | 'too_large' {

@@ -2,7 +2,10 @@ import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { isUiLanguage, pickUiLanguage, type UiLanguage } from '@damwha/contracts';
 
-/** 사용자용 메시지의 언어는 앱 UI 언어를 따른다 (spec §2.4). MCP 도구 이름·스키마는 영어 고정이라 여기 오지 않는다. */
+/**
+ * 사용자용 메시지의 언어는 앱 UI 언어를 따라야 하지만 지금은 아니다 — 입력 검증 오류 일부가 영어로 나간다(이슈 245)
+ * (spec §2.4). MCP 도구 이름·스키마는 영어 고정이라 여기 오지 않는다.
+ */
 export type Lang = UiLanguage;
 
 export const MESSAGES = {

@@ -15,8 +15,8 @@ import { UsageError } from './errors';
 
 /**
  * CLI `upload`와 MCP `upload_audio`가 같이 쓰는 업로드 옵션 (spec §2.4).
- * 열거형은 contracts에서만 가져온다 — be 업로드 파서(`ProcessingOverrideSchema`,
- * `SpeakerBoundsSchema`)와 어긋나면 API가 이유 없이 `Invalid input`만 답하기 때문이다.
+ * 열거형은 contracts에서만 가져온다 — 따로 적은 목록이 be와 어긋나 API가 필드도 허용 값도 없이
+ * `Invalid input`만 답한 사고가 있었다(2026-08 설정 union, 루트 CLAUDE.md).
  */
 export interface UploadOptions {
   title?: string;
@@ -32,7 +32,7 @@ export interface UploadOptions {
   noLens?: boolean;
 }
 
-/** CLI는 kebab-case(`stt-device`), MCP 입력은 camelCase를 줄 수 있다. 둘 다 받는다. */
+/** CLI가 다시 만든 `--no-*`는 kebab-case(`no-summary`), 나머지 CLI 값과 MCP 입력(snake_case를 옮긴 것)은 camelCase로 온다. */
 function pick(raw: Record<string, unknown>, kebab: string): unknown {
   const camel = kebab.replace(/-([a-z])/g, (_, c: string) => c.toUpperCase());
   return raw[kebab] ?? raw[camel];
@@ -158,7 +158,7 @@ export function buildUploadFields(
 /**
  * 확장자 → 오디오 MIME (이슈 155). 타입 없는 Blob은 multipart에서 application/octet-stream이 되고, be는 `audio/*`가
  * 아니면 거절한다(`meetings.service.ts`의 AUDIO_MIME). 브라우저 업로드는 OS가 파일 타입을 붙여 주지만 Node는 그렇지 않다.
- * 영상 컨테이너(.mp4 등)는 브라우저도 video/*로 보내 거절되므로 넣지 않는다.
+ * 영상 컨테이너(.mp4 등)는 브라우저도 video/*로 보내 거절되므로 넣지 않는다. 형식 정책 공유는 이슈 247.
  */
 const AUDIO_TYPES: Readonly<Record<string, string>> = {
   '.wav': 'audio/wav',

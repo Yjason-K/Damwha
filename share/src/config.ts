@@ -12,7 +12,7 @@ export interface ShareConfig {
   ipDailyMaxBytes: number;
   totalMaxBytes: number;
   devExpirySeconds: number | null;
-  /** 클라이언트(clientKey)당 분당 요청 수 (Task 4). */
+  /** 클라이언트(clientKey)당 분당 요청 수 (spec selfhost-v2 §2.4). */
   limits: { upload: number; read: number; delete: number };
 }
 

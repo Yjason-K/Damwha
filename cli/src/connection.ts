@@ -73,7 +73,7 @@ const run: Exec = (cmd, args) =>
 /**
  * CLI·MCP 프로세스도 Contents/MacOS/Damwha다 — 런처가 번들의 Damwha 바이너리를 ELECTRON_RUN_AS_NODE로 다시 쓴다.
  * 그래서 이름(`pgrep -x Damwha`, comm에 "Damwha")으로는 앱과 CLI가 구별되지 않고, MCP 서버 하나만 떠 있어도
- * "앱이 뜨는 중"으로 읽힌다. argv에 damwha.cjs가 있으면 CLI다.
+ * "앱이 뜨는 중"으로 읽힌다. argv에 damwha.cjs가 있으면 CLI다. 앱이 기동 표식을 남겨 argv 추정을 없애는 것은 이슈 247.
  */
 export const isCliProcess = (args: string): boolean => args.includes('damwha.cjs');
 

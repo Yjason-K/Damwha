@@ -112,7 +112,7 @@ export class DiskStore {
 
   /**
    * 같은 봉투를 동시에 지우면 둘 다 크기를 읽을 수 있다(macOS에서는 동시 unlink도 둘 다 성공한다) — 그래서 먼저 온
-   * 쪽만 지우고 돌려준다.
+   * 쪽만 지우고 돌려준다. 봉투 삭제만 직렬화하고 id별 생성·교체·청소는 직렬화하지 않는다(이슈 247).
    */
   private async removeBin(full: string): Promise<void> {
     // 확인과 등록 사이에 await가 없다 — 프로세스 하나에서 원자적이다.

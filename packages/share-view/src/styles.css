@@ -1,4 +1,4 @@
-/* 뷰어는 fe CSS를 import할 수 없어 fe/src/index.css 의미 토큰의 값을 옮겨 둔다. */
+/* 뷰어는 fe CSS를 import할 수 없어 fe/src/index.css 의미 토큰의 값을 옮겨 둔다(이슈 247). */
 .sv-root {
   --sv-bg: #ffffff;
   --sv-fg: #0a0a0a;

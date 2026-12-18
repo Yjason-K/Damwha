@@ -16,8 +16,9 @@
 
 /**
  * Summary/lens LLM catalog. Values are what the LLM server receives verbatim:
- * `mlx_lm.server` reads the request's `model` as an HF repo id and offers no way
- * to alias it (see `be/worker/SMOKE.md`), so the catalog holds repo ids.
+ * `mlx_lm.server` loads the request's `model` as an HF repo id (see
+ * `be/worker/SMOKE.md`) and knows no alias but `default_model`, so the catalog
+ * holds repo ids.
  */
 export const SUMMARY_MODELS = [
   'mlx-community/Qwen3.5-4B-8bit',
@@ -54,7 +55,8 @@ export type SttLanguage = (typeof STT_LANGUAGES)[number];
 
 /**
  * 모델 역할 (모델 다운로드 관리 스펙 §4.3). 모델 목록 자체는 `WHISPER_MODELS`·`SUMMARY_MODELS`이고,
- * 고정 역할(화자 분리·화자 식별·검색 임베딩)의 모델 이름은 BE env가 정한다.
+ * 고정 역할(화자 분리·화자 식별·검색 임베딩)의 모델 이름은 BE env가 정하고, worker 다운로드 스펙
+ * (`be/worker/damwha_worker/models/specs.py`)은 같은 이름을 상수로 따로 둔다.
  */
 export const MODEL_ROLES = [
   'stt',
@@ -76,13 +78,14 @@ export function sttBackendFor(stt: Device): SttBackend {
 
 /**
  * 화면 언어 (다국어 스펙 2026-09-26 §3.1). FE와 desktop이 같은 규칙으로 기기 언어에서 고른다.
- * desktop은 런타임 의존성이 없어 `desktop/src/i18n/locale.ts`에 사본을 둔다.
+ * desktop은 런타임 의존성 0개로 패키징해 `desktop/src/i18n/locale.ts`에 사본을 둔다(이슈 247).
  */
 export const UI_LANGUAGES = ['ko', 'en'] as const;
 export type UiLanguage = (typeof UI_LANGUAGES)[number];
 
 /**
- * 요약·렌즈 출력 언어 (스펙 §5). `transcript`는 녹취 언어를 따른다 — 이 설정이 생기기 전의 동작이다.
+ * 요약·렌즈 출력 언어 (다국어 스펙 2026-09-26 §5). `transcript`는 녹취 언어를 따른다 — 이 설정이
+ * 생기기 전의 동작이다.
  */
 export const SUMMARY_LANGUAGES = ['transcript', 'ko', 'en'] as const;
 export type SummaryLanguage = (typeof SUMMARY_LANGUAGES)[number];
@@ -111,7 +114,8 @@ export function pickUiLanguage(locales: readonly string[]): UiLanguage {
 
 /**
  * 공유 링크 기간(일) (공유 spec 2026-10-09 §1). "늦어도 30일 뒤에는 막힌다"는 약속이
- * 이 목록에서 나온다. be(요청 검증)·fe(기간 선택)·share-format(공유 id 규칙)이 함께 읽는다.
+ * 이 목록에서 나온다. be(요청 검증)·fe(기간 선택)·share-format(공유 id 규칙)·공유 서버(업로드 기간 검증)가
+ * 함께 읽는다.
  */
 export const SHARE_DURATION_DAYS = [1, 7, 30] as const;
 export type ShareDurationDays = (typeof SHARE_DURATION_DAYS)[number];
@@ -122,7 +126,7 @@ export function isShareDurationDays(v: unknown): v is ShareDurationDays {
 }
 
 /**
- * 공유 동의 문구의 버전 (spec §2.6). be는 현재 버전이 아닌 동의를 400으로 거절하고,
+ * 공유 동의 문구의 버전 (공유 spec 2026-10-09 §2.6). be는 현재 버전이 아닌 동의를 400으로 거절하고,
  * `meeting_share.consent_version`에 남긴다.
  */
 export const SHARE_CONSENT_VERSION = 1;

@@ -74,7 +74,7 @@ export async function upload(ctx: Ctx, file: string, rawOpts: Record<string, unk
     return 0;
   } catch (e) {
     if (!(e instanceof WaitAbortedError)) throw e;
-    // 안내 출력은 run()이 한다 — status fetch가 걸려 이 경로를 못 타는 경우와 같은 자리에서 처리하려고.
+    // 안내 출력은 run()이 한다 — status fetch가 걸려 이 경로를 못 타는 경우와 같은 자리에서 처리하려고(이슈 247).
     return 0;
   }
 }

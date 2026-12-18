@@ -173,7 +173,7 @@ export async function run(argv: string[], io: RunIo): Promise<number> {
       await serveStdio(server);
     });
 
-  // Ctrl-C는 걸린 fetch가 있어도 바로 끝내야 한다.
+  // Ctrl-C는 걸린 fetch가 있어도 바로 끝내야 한다. 취소가 모든 경로에 닿지 않아 명령과 경쟁시킨다(이슈 247).
   const interrupted = new Promise<void>((resolve) => {
     if (io.signal?.aborted) resolve();
     else io.signal?.addEventListener('abort', () => resolve(), { once: true });

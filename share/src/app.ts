@@ -45,8 +45,8 @@ export function createApp(deps: AppDeps) {
   const replacing = new Set<string>();
   /**
    * 저장 중인 id → 삭제 토큰 해시. 메타는 저장이 끝나야 생기므로, 그 사이 온 DELETE에 404를 주면 be는 철회
-   * 완료로 확정하고 토큰을 지운다 — 뒤늦게 저장이 끝나 암호문이 남는다(이슈 #78). 그래서 409로 답해 be가 나중에
-   * 다시 지우게 한다.
+   * 완료로 확정하고 토큰을 지운다 — 뒤늦게 저장이 끝나 암호문이 남는다(이슈 78). 그래서 409로 답해 be가 나중에
+   * 다시 지우게 한다. id별 생성·철회 프로토콜은 이슈 247.
    */
   const creating = new Map<string, string>();
 
@@ -67,7 +67,7 @@ export function createApp(deps: AppDeps) {
       }
       return json(409, { code: 'ID_TAKEN' });
     }
-    // 위 head 결과는 등록 전에 낡을 수 있지만 be는 같은 id를 한 번만 올린다.
+    // 위 head 결과는 등록 전에 낡을 수 있지만 be는 같은 id를 한 번만 올린다(이슈 247).
     if (creating.has(id)) return json(409, { code: 'CREATE_IN_PROGRESS' });
     creating.set(id, sha256(deleteToken));
     try {
@@ -128,8 +128,9 @@ export function createApp(deps: AppDeps) {
       try {
         await store.delete(a.replaceId);
       } catch (e) {
-        // 기존 공유를 못 지웠으면 새 공유도 남기지 않는다. 이때 기존 링크도 이미 막혔을 수 있다 —
-        // 메타를 먼저 지우기 때문이다. 실패는 "닫히는 쪽"이다(spec selfhost-v2 §2.4).
+        // 기존 공유를 못 지웠으면 새 공유도 남기지 않아야 한다. 지금은 새 공유 삭제마저 실패하면 그 실패를 삼키고
+        // 쿼터를 돌려준다(이슈 246). 이때 기존 링크도 이미 막혔을 수 있다 — 메타를 먼저 지우기 때문이다.
+        // 실패는 "닫히는 쪽"이다(spec selfhost-v2 §2.4).
         await store.delete(a.id).catch(() => undefined);
         release();
         throw e;
