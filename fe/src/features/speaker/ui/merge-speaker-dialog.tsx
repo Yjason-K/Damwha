@@ -34,8 +34,7 @@ type MergeSpeakerDialogProps = {
 
 /**
  * 화자 병합 다이얼로그. 이 화자를 기존 화자에 합친다 — 발화와 목소리가 고른 화자로 옮겨 가고
- * 이 화자는 사라진다. 서버가 받는 대상(ready/provisional)만 고를 수 있고, 워커가 남긴
- * 후보(`suggestion`)가 있으면 미리 골라 둔다.
+ * 이 화자는 사라진다. 서버가 받는 대상(ready/provisional)만 고를 수 있다.
  */
 export function MergeSpeakerDialog({
   open,

@@ -19,9 +19,8 @@ export type SpeakerItem = {
   name: string;
   status: SpeakerStatus;
   createdAt: string;
-  /** 목소리 미리듣기 구간. 들려줄 발화가 없으면 null — 버튼 자체를 숨긴다. */
+  /** 목소리 미리듣기 구간. 들려줄 발화가 없으면 null. */
   sample: SamplePlay | null;
-  /** '나'로 지정된 화자인가. 최대 한 명이고 DB가 강제한다. */
   isMe: boolean;
   /** 이 화자가 등장한 회의(최신순). 제목이 없으면 null. */
   meetings: { id: string; title: string | null }[];

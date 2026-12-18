@@ -16,13 +16,12 @@ export type TourStep = {
   side?: "top" | "right" | "bottom" | "left";
   align?: "start" | "center" | "end";
   prepare?: () => Promise<void>;
-  /** 시뮬레이션 진행을 description에 반영하고 done 전엔 "다음"을 막는다. */
   live?: boolean;
   /** 스포트라이트 안쪽 클릭까지 막는다(가짜 진행을 사용자가 건드리지 못하게). */
   disableActiveInteraction?: boolean;
   /**
-   * 사용자가 타깃을 직접 누르면 그 누름을 막고 "다음"과 같이 넘어간다. 누름이 라우트를
-   * 옮기는 타깃(업로드 제출)에 건다 — prepare 밖의 이동은 종료 가드가 사용자 이동으로 본다.
+   * 누름이 라우트를 옮기는 타깃(업로드 제출)에 건다 — prepare 밖의 이동은 종료 가드가 사용자
+   * 이동으로 본다.
    */
   advanceOnTargetClick?: boolean;
 };

@@ -11,7 +11,7 @@ import { formatShareDate } from "../lib/dates";
 import { ShareDialog } from "./share-dialog";
 
 /**
- * 회의 헤더의 공유 진입점. 데모 빌드·공유가 꺼진 실행(404)·처리가 안 끝난 회의에서는 그리지 않는다.
+ * 회의 헤더의 공유 진입점. 데모 빌드에서는 그리지 않는다.
  * 공유 중이면 "공유 중 · 날짜까지", 철회 대기면 "중지 대기 중"이 버튼 자체다 — 지금 공유 중인지가 바로 보인다.
  */
 export function ShareButton({ meeting }: { meeting: Meeting }) {

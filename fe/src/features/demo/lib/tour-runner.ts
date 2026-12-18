@@ -83,7 +83,6 @@ function toDriveStep(step: TourStep, index: number): DriveStep {
       ? (el) => {
           targetClickCleanup?.();
           if (!el) return;
-          // prepare 안의 누름(clickTour)은 투어 자신의 것이라 통과시킨다.
           const onClick = (e: Event) => {
             if (navigating) return;
             e.preventDefault();
@@ -128,8 +127,7 @@ async function resolveFrom(i: number): Promise<number> {
 
 /**
  * driver는 prepare가 도는 동안 "다음"을 잠그지 않는다 — 두 번 누르면 같은 from으로 두 번
- * 들어와 prepare(업로드 제출 등)가 중복 실행된다. 재진입을 플래그로 막고, 준비 중에 투어가
- * 끝나거나 다시 시작됐으면 그 사이에 만들어진 새 driver를 건드리지 않는다.
+ * 들어와 prepare(업로드 제출 등)가 중복 실행된다.
  */
 async function advance(from: number) {
   const d = active;
@@ -137,7 +135,7 @@ async function advance(from: number) {
   advancing = true;
   try {
     const idx = await resolveFrom(from + 1);
-    if (active !== d) return; // 준비 중에 종료·재시작됨
+    if (active !== d) return;
     if (idx < 0) {
       tourRunner.stop();
       return;
@@ -203,7 +201,6 @@ export const tourRunner = {
     active = d;
     setTourActive(true);
     void resolveFrom(0).then((idx) => {
-      // advance()와 같은 규칙 — 준비 중에 start()가 다시 불렸으면 이 d는 이미 낡았다.
       if (active !== d) return;
       if (idx < 0) tourRunner.stop();
       else d.drive(idx);
