@@ -12,7 +12,6 @@ export interface AppDeps {
   store: DiskStore;
   config: ShareConfig;
   now: () => Date;
-  /** 뷰어 빌드 산출물(dist/viewer). 빌드가 없으면 null(뷰어 라우트 404). */
   viewerDir: string | null;
   /** 한 줄 로그. 메서드·경로·상태만 — 본문과 Authorization·교체 토큰은 넘기지 않는다. */
   log?: (line: string) => void;
@@ -20,7 +19,6 @@ export interface AppDeps {
 export interface RequestInfo {
   ip: string;
 }
-/** 제한·쿼터를 셀 키(clientKey — IPv6는 /64). */
 type Client = string;
 
 const DAY_MS = 86_400_000;

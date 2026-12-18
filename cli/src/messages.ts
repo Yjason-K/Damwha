@@ -63,8 +63,6 @@ export async function detectLang(userDataDir: string): Promise<Lang> {
     const parsed: unknown = JSON.parse(await readFile(join(userDataDir, 'ui-language.json'), 'utf8'));
     const lang = (parsed as { language?: unknown } | null)?.language;
     if (isUiLanguage(lang)) return lang;
-  } catch {
-    // 파일 없음·깨진 JSON은 로캘 폴백으로 간다.
-  }
+  } catch {}
   return pickUiLanguage([Intl.DateTimeFormat().resolvedOptions().locale]);
 }

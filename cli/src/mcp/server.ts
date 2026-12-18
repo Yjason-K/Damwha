@@ -25,9 +25,6 @@ export function createMcpServer(deps: McpDeps): McpServer {
   return server;
 }
 
-/**
- * stdio로 서빙하고 연결이 닫힐 때까지 기다린다.
- */
 export async function serveStdio(server: McpServer): Promise<void> {
   const transport = new StdioServerTransport();
   const closed = new Promise<void>((resolve) => {

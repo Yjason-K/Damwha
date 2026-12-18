@@ -20,7 +20,6 @@ export function stripControl(s: string | null | undefined): string {
 const INVISIBLE = /[\u200B-\u200F\u202A-\u202E\u2060\u2066-\u2069\uFEFF]/g;
 const LINE_SEP = /[\u2028\u2029]/g;
 
-/** 중첩 값 속 모든 문자열에서 제어 문자를 지운다. */
 export function sanitize<T>(v: T): T {
   if (typeof v === 'string') return stripControl(v) as T;
   if (Array.isArray(v)) return v.map(sanitize) as T;

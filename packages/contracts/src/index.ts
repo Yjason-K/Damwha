@@ -26,7 +26,6 @@ export const SUMMARY_MODELS = [
 ] as const;
 export type SummaryModel = (typeof SUMMARY_MODELS)[number];
 
-/** Whisper sizes selectable in processing settings. */
 export const WHISPER_MODELS = [
   'tiny',
   'base',
@@ -37,11 +36,11 @@ export const WHISPER_MODELS = [
 ] as const;
 export type WhisperModel = (typeof WHISPER_MODELS)[number];
 
-/** Named processing presets. A per-field override resolves to `custom`. */
+/** A per-field override resolves to `custom`. */
 export const PRESET_NAMES = ['light', 'standard', 'quality'] as const;
 export type PresetName = (typeof PRESET_NAMES)[number];
 
-/** Per-stage device request. `gpu` never falls back to `cpu` — see be/CLAUDE.md. */
+/** `gpu` never falls back to `cpu` — see be/CLAUDE.md. */
 export const DEVICES = ['cpu', 'gpu'] as const;
 export type Device = (typeof DEVICES)[number];
 
@@ -72,10 +71,9 @@ export const MODEL_ROLES = [
 ] as const;
 export type ModelRole = (typeof MODEL_ROLES)[number];
 
-/** 지울 수 있는 역할. 고정 역할은 미리 받기만 된다 (Notion P2-D). */
+/** 고정 역할은 미리 받기만 된다 (Notion P2-D). */
 export const DELETABLE_ROLES = ['stt', 'summary'] as const;
 
-/** 전사 백엔드 — `devices.stt`가 gpu면 mlx, cpu면 faster. */
 export const STT_BACKENDS = ['mlx', 'faster'] as const;
 export type SttBackend = (typeof STT_BACKENDS)[number];
 

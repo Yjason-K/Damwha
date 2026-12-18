@@ -10,7 +10,6 @@ export const SHARE_MAX_ENVELOPE_BYTES = 5 * 1024 * 1024;
  * 생성 전에 막는다(413). 4시간 회의가 JSON 1~2MiB·발화 수천 개라 실제 회의에는 넉넉하다.
  */
 export const SHARE_LIMITS = {
-  /** 풀린 JSON의 UTF-8 바이트. */
   plainBytes: 16 * 1024 * 1024,
   speakers: 1_000,
   topics: 100,

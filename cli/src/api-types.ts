@@ -65,7 +65,6 @@ export interface MeetingPage {
   next_cursor: string | null;
 }
 
-/** GET /meetings/:id — 발화·요약·태그 등 본문 필드는 호출부가 쓰는 만큼만 좁힌다. */
 export interface MeetingDetail {
   id: string;
   title: string | null;
@@ -142,7 +141,6 @@ export interface Folder {
   [key: string]: unknown;
 }
 
-/** GET /models — upload의 준비 경고가 읽는 필드만. */
 export interface ModelInfo {
   models: { role: string; name: string; inUseFor: string[]; installed: 'yes' | 'no' | 'partial' | 'unknown' }[];
   [key: string]: unknown;

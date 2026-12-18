@@ -21,9 +21,7 @@ export async function status(
   let models: unknown = null;
   try {
     models = (await client!.listModels()).models;
-  } catch {
-    // 모델 조회 실패는 연결 진단을 깨지 않는다.
-  }
+  } catch {}
   if (json) printJson(io.stdout, { connected: true, api: conn.baseUrl, models });
   else {
     printLine(io.stdout, `connected: ${conn.baseUrl}`);

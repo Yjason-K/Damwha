@@ -71,7 +71,6 @@ export async function resolveConnection(deps: ConnectionDeps): Promise<Connectio
   return { kind: 'ok', baseUrl };
 }
 
-/** 명령을 돌려 stdout을 준다. 실패(종료 코드·시간 초과)는 null. 테스트가 갈아끼운다. */
 export type Exec = (cmd: string, args: string[]) => Promise<string | null>;
 
 const run: Exec = (cmd, args) =>
@@ -133,7 +132,6 @@ async function readFileOrNull(p: string): Promise<string | null> {
   }
 }
 
-/** 실제 환경에 묶은 기본 의존성. */
 export function defaultConnectionDeps(env: NodeJS.ProcessEnv = process.env): ConnectionDeps {
   return {
     env,

@@ -64,7 +64,6 @@ export async function run(argv: string[], io: RunIo): Promise<number> {
 
   let code = 0;
   const state: Ctx['state'] = {};
-  /** 연결을 확인하고 명령을 돌린다. 모든 실패는 report()로 모인다. */
   const act =
     (fn: (ctx: Ctx, ...args: any[]) => Promise<number>) =>
     async (...args: any[]) => {

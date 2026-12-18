@@ -45,7 +45,6 @@ export class DailyBudget {
     return { day: d, size };
   }
 
-  /** 오늘 예약된 업로드 수. */
   get uploads(): number {
     return this.count;
   }
@@ -92,7 +91,6 @@ export class ClientDailyBudget {
     this.dropIfEmpty(t.key, b);
   }
 
-  /** 지금 남아 있는 클라이언트 항목 수. */
   get size(): number {
     return this.budgets.size;
   }

@@ -1,4 +1,3 @@
-/** API가 비-2xx로 답했다. Nest 오류 본문의 message·code를 그대로 싣는다. */
 export class ApiRequestError extends Error {
   constructor(
     message: string,

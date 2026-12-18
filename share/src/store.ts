@@ -12,7 +12,6 @@ export interface ShareMeta {
 
 const ORPHAN_AGE_MS = 3_600_000;
 
-/** 총 용량 상한에 닿아 저장하지 않았다 (이슈 #106 DCS-2). */
 export class StorageFullError extends Error {
   constructor() {
     super('share storage is full');
@@ -31,7 +30,6 @@ const isMissing = (e: unknown) => (e as NodeJS.ErrnoException).code === 'ENOENT'
  */
 export class DiskStore {
   private readonly dir: string;
-  /** 디스크의 봉투 + 쓰는 중인 봉투. */
   private usedBytes = 0;
   /** 지우는 중인 봉투 경로 — 동시 삭제가 용량을 두 번 돌려주지 않게 한다. */
   private readonly removing = new Set<string>();

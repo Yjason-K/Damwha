@@ -17,11 +17,9 @@ export interface McpDeps {
   makeClient(baseUrl: string): DamwhaClient;
   lang(): Promise<Lang>;
   stat(p: string): Promise<{ mtime: Date } | null>;
-  /** 확인 창 응답 대기 시간. 테스트에서만 줄인다. */
   elicitTimeoutMs?: number;
 }
 
-/** 도구 안에서 던진 오류를 isError 결과로 바꿀 때 쓴다. */
 class ToolFailure extends Error {}
 
 const ok = (body: unknown): CallToolResult => ({ content: [{ type: 'text', text: JSON.stringify(body) }] });
@@ -163,7 +161,6 @@ function splitStatus(v: unknown, key = '', inStages = false): { safe?: unknown; 
 const drop = <T extends object>(o: T): Partial<T> =>
   Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined)) as Partial<T>;
 
-/** MCP 입력은 snake_case(`stt_device`)로 받고 parseUploadOptions가 읽는 camelCase로 옮긴다. */
 const camel = (o: Record<string, unknown>): Record<string, unknown> =>
   Object.fromEntries(Object.entries(o).map(([k, v]) => [k.replace(/_([a-z])/g, (_, c: string) => c.toUpperCase()), v]));
 

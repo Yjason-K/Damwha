@@ -6,7 +6,6 @@ import { printJson, printLine } from '../output';
 import { buildUploadForm, parseUploadOptions, resolveFolderId } from '../upload-options';
 import { waitForMeeting, WaitAbortedError } from '../wait';
 
-/** commander가 camelCase로 준 값과 `--no-*`의 부정형(`summary: false`)을 parseUploadOptions 모양으로 옮긴다. */
 export function toRawUploadOptions(opts: Record<string, unknown>): Record<string, unknown> {
   const { summary, lens, wait: _wait, json: _json, ...rest } = opts;
   return { ...rest, 'no-summary': summary === false, 'no-lens': lens === false };
@@ -23,7 +22,6 @@ async function checkReadable(path: string): Promise<Date> {
   }
 }
 
-/** 전사·요약 모델이 아직 안 받아졌는지. */
 async function modelsNotReady(ctx: Ctx): Promise<boolean> {
   try {
     const { models } = await ctx.client.listModels();
