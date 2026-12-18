@@ -94,8 +94,8 @@ export function buildTourSteps(ctx: Ctx): TourStep[] {
           description: NARRATION.queued,
           side: "bottom",
           live: true,
-          // 배너의 "취소"가 스포트라이트 안에 있다 — 누르면 진짜 POST가 나가고 읽기 전용
-          // 토스트가 뜬다. 이 단계에서만 하이라이트 안쪽 클릭을 막는다.
+          // 배너의 "취소"가 스포트라이트 안에 있다 — 누르면 데모 인터셉터가 요청을 거절하고
+          // 읽기 전용 토스트가 뜬다. 이 단계에서만 하이라이트 안쪽 클릭을 막는다.
           disableActiveInteraction: true,
           prepare: async () => {
             clickTour("upload-submit");
@@ -198,7 +198,7 @@ export function buildTourSteps(ctx: Ctx): TourStep[] {
         );
         if (input instanceof HTMLInputElement && ctx.searchQuery) {
           setReactInputValue(input, ctx.searchQuery);
-          await sleep(400); // 250ms 디바운스 + 첫 결과
+          await sleep(400); // 결과 도착을 고정 대기로 추정한다(이슈 240)
         }
       },
     },

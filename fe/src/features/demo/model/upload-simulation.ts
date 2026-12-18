@@ -21,7 +21,7 @@ export type SimStage =
  * 각 stage의 시작 시각(ms)과 그 시점의 **전체** 진행률(%) — 배너의 %가 stage마다 0→100을
  * 반복하지 않고 파이프라인 전체에서 한 번만 올라간다. 마지막 stage는 SIM_TOTAL_MS에서 끝난다.
  *
- * 간격은 narration 한 줄을 읽을 시간(stage당 2.5초 이상)에 맞춰 잡았다.
+ * 간격은 narration 한 줄을 읽을 시간(stage당 2.5초 안팎, 마지막 embed는 2초)에 맞춰 잡았다.
  */
 export const STAGE_TIMELINE: readonly [SimStage, number, number][] = [
   ["queued", 0, 0],

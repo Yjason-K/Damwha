@@ -44,7 +44,7 @@ export function SavedUtteranceDashboard() {
   );
   const groups = React.useMemo(() => groupByMeeting(items), [items]);
 
-  // 화자 tint는 회의 상세와 같은 규칙 — 화자 목록 순번(1..n)에 색을 맞춘다.
+  // 화자 tint는 렌즈 대시보드와 같은 화자 목록 순번(1..n)이다 — 회의 상세(발화 등장 순)와는 다르다.
   const speakerTint = React.useMemo(() => {
     const index = new Map<string, number>();
     (speakers.data ?? []).forEach((s, i) => index.set(s.id, i + 1));

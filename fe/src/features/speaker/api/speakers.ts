@@ -165,7 +165,7 @@ export function useMergeSpeaker() {
   });
 }
 
-/** 화자 삭제 (DELETE /speakers/:id). 진행 중 enroll이 있으면 409. */
+/** 화자 삭제 (DELETE /speakers/:id). 진행 중 enroll이나 회의 처리가 있으면 409. */
 export function useDeleteSpeaker() {
   const queryClient = useQueryClient();
   return useMutation({

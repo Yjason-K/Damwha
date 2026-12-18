@@ -24,7 +24,7 @@ import { tourSelector } from "./wait-for";
 
 /**
  * driver.js 래퍼(투어 설계 §3·§4.5·§4.6). 단계마다 prepare를 먼저 돌려 화면을 준비하고,
- * 타깃이 3초 안에 안 나타나면 그 단계를 건너뛴다. 종료(ESC·오버레이·X)는 곧바로 끝내지
+ * prepare가 끝난 뒤에도 타깃이 없으면 그 단계를 건너뛴다. 종료(ESC·오버레이·X)는 곧바로 끝내지
  * 않고 requestExit로 알린다 — TourNavigationGuard가 확인 모달을 띄우고 stop()을 부른다.
  */
 let active: Driver | null = null;
@@ -149,7 +149,7 @@ async function advance(from: number) {
 export const tourRunner = {
   start(queryClient: QueryClient): void {
     tourRunner.stop();
-    // 재시작: 투어 회의를 다시 숨긴다(§4.5).
+    // 재시작: 투어 회의를 다시 숨긴다(투어 설계 §4.5, 이슈 237).
     writeTourState({ uploaded: false });
     void queryClient.invalidateQueries({ queryKey: ["meetings"] });
     void queryClient.invalidateQueries({ queryKey: ["lenses"] });
@@ -188,8 +188,8 @@ export const tourRunner = {
         navigate("/"); // 마지막 단계가 처리 설정 화면이라, 끝내면 회의 목록으로 돌려놓는다
       },
       onCloseClick: () => tourRunner.requestExit(),
-      // ESC·오버레이 클릭·마지막 단계 넘김이 여기로 온다. driver.destroy()는 이 훅을 타지 않으므로
-      // stop()의 프로그램적 종료는 걸리지 않는다.
+      // ESC·오버레이 클릭이 여기로 온다(마지막 단계의 넘김은 onDoneClick). driver.destroy()는 이
+      // 훅을 타지 않으므로 stop()의 프로그램적 종료는 걸리지 않는다.
       onDestroyStarted: () => tourRunner.requestExit(),
       onDestroyed: () => {
         liveCleanup?.();

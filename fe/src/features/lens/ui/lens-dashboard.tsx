@@ -34,7 +34,7 @@ export function LensDashboard({ lens, onLens, onJumpEvidence }: Props) {
   const { mutate: dismiss } = useDismissLens();
 
   const speakers = useSpeakers();
-  // 화자 tint는 화자 목록 순번(1..n)이다.
+  // 화자 tint는 화자 목록 순번(1..n)이다 — 회의 상세(발화 등장 순)와는 다르다.
   const speakerIndex = React.useMemo(() => {
     const map = new Map<string, number>();
     (speakers.data ?? []).forEach((s, i) => map.set(s.id, i + 1));
