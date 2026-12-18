@@ -46,12 +46,6 @@ import {
   WHISPER_MODEL_OPTIONS,
 } from "../lib/presets";
 
-/**
- * ProcessingSettingsForm — 전역 처리 설정 편집. 프리셋 라디오(권장 배지) +
- * 고급 펼침(whisper 모델/단계별 GPU). 고급 값 수정 시 custom 전환, 이름
- * 프리셋 저장은 이름+언어+요약 언어만 전송(서버가 resolve).
- */
-
 type FormState = {
   preset: PresetName | "custom";
   language: string;
@@ -72,7 +66,6 @@ function fromConfig(c: ProcessingConfig): FormState {
   };
 }
 
-/** 저장된 값과 폼이 같은가 — 저장 버튼을 켤지, "저장하지 않은 변경"을 알릴지 정한다. */
 function sameForm(a: FormState, b: FormState): boolean {
   return (
     a.preset === b.preset &&
@@ -85,7 +78,6 @@ function sameForm(a: FormState, b: FormState): boolean {
   );
 }
 
-/** 처리 방식 카드(프리셋 셋 + 사용자 지정)의 공통 모양 — 선택은 민트 면, 나머지는 hover 면. */
 function choiceCardClass(checked: boolean, disabled: boolean): string {
   return cn(
     "flex flex-col gap-1 rounded-md border p-3 text-left outline-none transition-colors duration-[80ms] focus-visible:[box-shadow:var(--focus-ring)]",
@@ -218,7 +210,6 @@ export function ProcessingSettingsForm() {
   const models = useModels();
 
   const [form, setForm] = React.useState<FormState | null>(null);
-  // 서버가 확인해 준 마지막 값 — 폼과 비교해 변경 여부를 판단한다.
   const [saved, setSaved] = React.useState<FormState | null>(null);
   const [advancedOpen, setAdvancedOpen] = React.useState(false);
 

@@ -9,7 +9,6 @@ import type { ModelKey, ModelsView } from "./types";
 
 export const MODELS_QUERY_KEY = ["models"] as const;
 
-/** 받는 중이거나 inventory 갱신을 기다리는 동안(`pending`) 다시 읽는 간격. */
 const PENDING_POLL_MS = 3000;
 
 /**

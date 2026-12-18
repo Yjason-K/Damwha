@@ -44,7 +44,6 @@ export function isDownloadingModel(e: ModelReadinessEntry, now: number): boolean
   return at !== null && now - at <= MODEL_STALL_MS;
 }
 
-/** 지금 받는 중인 모델들. 화면이 처리 배너에 그대로 싣는다. */
 export function downloadingNow(
   readiness: ModelReadiness | undefined,
   now: number,

@@ -32,7 +32,6 @@ export interface ModelRow {
   approxBytes: number | null;
   downloading: { bytesDone: number; bytesTotal: number } | null;
   deletable: boolean;
-  /** (D2) 이 논리 키의 마지막 받기·삭제 job. 없으면 null. */
   job: ModelJobRef | null;
 }
 

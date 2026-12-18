@@ -48,7 +48,6 @@ export function useProcessingSettings(
   });
 }
 
-/** 전역 처리 설정 변경 — 성공 시 설정 쿼리 무효화. */
 export function useUpdateProcessingSettings() {
   const queryClient = useQueryClient();
   return useMutation({

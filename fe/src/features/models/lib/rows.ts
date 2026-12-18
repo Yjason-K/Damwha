@@ -183,7 +183,6 @@ export function summaryLines(view: ModelsView, pick?: ModelPick): SummaryLine[] 
       row: r,
     });
   }
-  // "요약"이 "렌즈 추출"보다 먼저 오게 — 같은 우선순위 안에서는 카탈로그 순서.
   const rank = (label: string) => (label.startsWith("요약") ? 0 : 1);
   const head = lines.slice(0, stt ? 1 : 0);
   const rest = lines.slice(stt ? 1 : 0).sort((a, b) => rank(a.label) - rank(b.label));

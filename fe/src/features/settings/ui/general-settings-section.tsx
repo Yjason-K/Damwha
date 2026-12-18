@@ -16,7 +16,6 @@ const AUTONYMS: Record<UiLanguage, string> = {
   en: "English",
 };
 
-/** 설정 › 일반. 앱 전체에 걸리는 값 — 지금은 화면 언어 하나. */
 export function GeneralSettingsSection() {
   const { t } = useTranslation("settings");
   const language = useUiLanguage();

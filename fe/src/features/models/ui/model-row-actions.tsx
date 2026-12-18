@@ -34,7 +34,6 @@ function useConflictFor(row: ModelRow) {
   };
 }
 
-/** 받기 시작 공통 로직 (스펙 §6.4). */
 function useDownloadStart(
   row: ModelRow,
   conflict: { report: (e: unknown) => void; clear: () => void },
@@ -48,7 +47,6 @@ function useDownloadStart(
   return { start, isPending: download.isPending };
 }
 
-/** 요약(§6.1)의 안 받은 줄에 붙는 "미리 받기" — 행 동작과 같은 시작 로직을 쓴다. */
 export function DownloadNowButton({ row, label }: { row: ModelRow; label: string }) {
   const { conflict, report, clear } = useConflictFor(row);
   const { start, isPending } = useDownloadStart(row, { report, clear });

@@ -10,7 +10,7 @@ export type RowActionKind = "download" | "redownload" | "cancel" | "delete" | nu
 
 export function rowAction(r: ModelRow): { kind: RowActionKind; reason: string | null } {
   if (r.downloading !== null || (hasActiveJob(r) && r.job?.type === "download_model")) return { kind: "cancel", reason: null };
-  if (hasActiveJob(r)) return { kind: null, reason: null }; // 지우는 중
+  if (hasActiveJob(r)) return { kind: null, reason: null };
   if (r.installed === "no") return { kind: "download", reason: null };
   if (r.installed === "partial") return { kind: "redownload", reason: null };
   if (r.installed !== "yes") return { kind: null, reason: null };

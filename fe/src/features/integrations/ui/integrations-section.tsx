@@ -26,7 +26,6 @@ import {
 } from "../api/integrations";
 
 const PATH_LINE = 'export PATH="$HOME/.local/bin:$PATH"';
-/** 가로 스크롤되는 코드 블록을 키보드로 닿게 하는 포커스 링. */
 const SCROLL_FOCUS = "outline-none focus-visible:[box-shadow:var(--focus-ring)]";
 const CLIENT_NAMES: Record<ClientId, string> = { "claude-code": "Claude Code", codex: "Codex" };
 
@@ -134,7 +133,6 @@ export function IntegrationsSection() {
   );
 }
 
-/** `on`이면 상태 줄을 성공색으로 칠해 켜진 연결이 꺼진 것과 한눈에 갈리게 한다. */
 function Row({ name, status, on = false, children }: { name: string; status: string; on?: boolean; children: React.ReactNode }) {
   return (
     <li className="flex flex-wrap items-center gap-3 py-3 first:pt-0 last:pb-0">
