@@ -20,7 +20,7 @@ const DemoNoticeDialog = lazy(() =>
   })),
 );
 
-// 데모 투어의 응답 가공(`docs/superpowers/specs/2026-09-04-demo-guided-tour-design.md` §2.7). 회의 id가 없으면 투어는 업로드 단계 없이 돈다.
+// 데모 투어의 응답 가공(`docs/superpowers/specs/2026-09-04-demo-guided-tour-design.md` §2.7). 회의 id가 없으면(§5) 투어는 업로드 단계 없이 돈다.
 if (env.demoTour) {
   installDemoTour(apiClient, {
     tourMeetingId: env.demoTour.meetingId,

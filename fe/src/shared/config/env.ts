@@ -12,7 +12,7 @@ export const env = {
   demoMode: import.meta.env.VITE_DEMO_MODE === "true",
   /**
    * 데모 둘러보기의 가짜 업로드 설정(`docs/superpowers/specs/2026-09-04-demo-guided-tour-design.md` §6).
-   * 데모 빌드가 아니거나 회의 id가 없으면 null — 그러면 투어는 업로드 단계를 빼고 돈다.
+   * 데모 빌드가 아니거나 회의 id가 없으면 null — 그러면 투어는 업로드 단계를 빼고 돈다(§5).
    */
   demoTour:
     import.meta.env.VITE_DEMO_MODE === "true" && tourMeetingId

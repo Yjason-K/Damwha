@@ -7,8 +7,9 @@ import { ko } from "./locales/ko";
 export const NAMESPACES = ["common", "settings", "share", "integrations"] as const;
 
 /**
- * **동기로** 초기화한다(`initAsync: false`) — 리소스가 번들 안에 있으니
- * 기다릴 것이 없고, 비동기면 첫 렌더가 키 문자열을 한 번 그린다.
+ * **동기로** 초기화한다 — 리소스가 번들 안에 있으니 기다릴 것이 없다. i18next는 `resources`를
+ * 넘기면 `initAsync`와 상관없이 `init()` 안에서 바로 싣고(26.x `init`), `initAsync: false`는
+ * 그 동기 초기화를 명시해 둘 뿐이다. 첫 렌더 전에 `t()`가 준비돼 있다.
  * `initReactI18next`가 이 인스턴스를 react-i18next의 전역으로 걸어, Provider 없이도
  * `useTranslation`이 이것을 쓴다(테스트의 개별 렌더 포함).
  */

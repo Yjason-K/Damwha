@@ -3,6 +3,8 @@ import { Toast as ToastPrimitive } from "radix-ui";
 
 import { cn } from "@/shared/lib/utils";
 
+// aria-live 낭독·스와이프·자동 닫힘은 Radix가 맡는다.
+
 function ToastProvider(
   props: React.ComponentProps<typeof ToastPrimitive.Provider>,
 ) {

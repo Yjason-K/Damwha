@@ -109,14 +109,15 @@ function ProcessingBanner({
     settings.dataUpdatedAt,
   );
 
-  // 재시도 간격이 30초부터 두 배씩 늘어 시도 시각이 0·30·90·210·450초가 된다
-  // (electron-phase-5-operational-hardening 스펙 §5). 그동안 "대기 중"만 쓰면
+  // 재시도 간격이 30초부터 두 배씩 늘어, 매번 claim 직후 실패하면 시도 시각이
+  // 0·30·90·210·450초가 된다(electron-phase-5-operational-hardening 스펙 §5). 그동안 "대기 중"만 쓰면
   // 정상 재시도와 worker 미기동·DB 장애가 한 얼굴이 된다.
   // 기준 시각은 status가 도착한 순간(statusUpdatedAt) — 위 downloading과 같은 이유로
   // 렌더에서 Date.now()를 부르면 안 된다(react-hooks/purity, 같은 함수 안의 downloadingNow 호출 참고).
   const retryAt = status?.retry?.next_attempt_at ?? null;
   const retryMs =
     retryAt === null ? null : new Date(retryAt).getTime() - statusUpdatedAt;
+  // 다운로드 안내는 stageLabel과 별도 span이라, 여기서 재시도를 빼야 두 문구가 겹치지 않는다.
   const showRetry = downloading.length === 0 && retryMs !== null && retryMs > 0;
   const stageElapsedMs = useStageElapsed(
     status === undefined
@@ -428,7 +429,9 @@ function MeetingView({ meetingId, speed, onSpeed }: MeetingViewProps) {
   // (새로고침 등) 다른 탭에서 시작한 녹음이면 없다. recorder.onStatus 자체는 여기서
   // 건드리지 않는다 — 그 슬롯은 live-session.ts가 실패 토스트용으로 쓰고 있어서,
   // 이 화면이 마운트돼 있지 않을 때도(다른 회의를 보는 중) 실패가 계속 보고돼야 한다.
-  // subscribeLiveStatus로 별도 구독만 걸고 뗀다 (이슈 236).
+  // subscribeLiveStatus로 별도 구독만 걸고 뗀다.
+  // 결함: 종료 성공으로 clearLiveCapture한 뒤에도 마지막 failed 스냅샷이 state에 남아, 마무리
+  // 중 worker가 죽으면 배너가 stale 분기의 녹음 취소 대신 실패 분기를 보인다 (이슈 236).
   const [recorderStatus, setRecorderStatus] =
     React.useState<RecorderStatus | null>(null);
   React.useEffect(() => {
@@ -491,6 +494,8 @@ function MeetingView({ meetingId, speed, onSpeed }: MeetingViewProps) {
     );
   };
 
+  // 첫 렌더에는 <audio>가 없을 수 있고, 회의를 바꿔도 speed(부모 소유)는 그대로라
+  // speed만 deps에 두면 새 엘리먼트에 배속이 안 걸린다 — metaReady 전환 때 다시 적용한다.
   React.useEffect(() => {
     const a = audioRef.current;
     if (a) a.playbackRate = speed;
@@ -537,6 +542,8 @@ function MeetingView({ meetingId, speed, onSpeed }: MeetingViewProps) {
     return source ? source.startMs : null;
   }, [activeId, meeting]);
 
+  // 같은 회의에서 ?u=만 바뀌면(검색·전사 클릭) 오디오가 재로드되지 않아 loadedmetadata만으로는
+  // 놓친다 — seek을 미디어 이벤트로 옮길 때도 이 경로를 지켜야 한다.
   React.useEffect(() => {
     if (targetStartMs == null || !metaReady || totalSeconds <= 0) return;
     const fraction = Math.min(1, targetStartMs / 1000 / totalSeconds);

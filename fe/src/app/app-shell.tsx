@@ -101,7 +101,7 @@ export function AppShell() {
     since: cmdSince,
   });
   // 검색이 왜 키워드로만 도는지 알린다(모델 준비 상태 계약:
-  // `docs/superpowers/specs/2026-09-16-electron-phase-4-embedded-python-runtime-design.md` §6.9).
+  // `docs/superpowers/specs/2026-09-16-electron-phase-4-embedded-python-runtime-design.md` §6.9·§7 항목 3).
   // 임베딩 모델이 없으면 의미 검색이 서지 않는데, 그 말을 안 하면 사용자는 검색이 나빠졌다고 읽는다.
   const { data: settings } = useProcessingSettings();
   const keywordOnly = searchIsKeywordOnly(settings?.modelReadiness);
@@ -147,8 +147,8 @@ export function AppShell() {
   }));
 
   // '회의' 그룹은 제목이 질의에 매칭되는 회의다. 발언 그룹으로 이미 나온 회의는
-  // 다시 싣지 않는다. 목록 데이터로는 태그·폴더만 가릴 수 있어, 화자·기간 필터가 걸리면
-  // 이 그룹을 만들지 않는다.
+  // 다시 싣지 않는다. 이 그룹에는 태그·폴더 필터만 적용하고, 화자·기간 필터가 걸리면
+  // 이 그룹을 만들지 않아 발언 검색 결과만 보인다.
   const meetingItems: CommandItem[] = [];
   const seenMeetings = new Set<string>(grouped.map((g) => g.meetingId));
   const pushMeeting = (id: string, title: string) => {

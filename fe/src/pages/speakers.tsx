@@ -76,6 +76,7 @@ function ErrorState({
   );
 }
 
+// 등록 버튼은 두지 않는다 — 헤더의 "화자 등록"과 같은 버튼이 한 화면에 두 번 떴었다.
 function EmptyState() {
   return (
     <Card
