@@ -108,16 +108,13 @@ type UtteranceProps = Omit<React.ComponentProps<"div">, "children"> & {
   speaker?: number;
   name?: React.ReactNode;
   time?: React.ReactNode;
-  /** 사용자가 점프/선택한 발언 — 배경 틴트 + 액션 버튼 상시 노출. */
   active?: boolean;
-  /** 지금 재생 중인 발언 — 좌측 accent bar, 재생을 따라 이동한다. */
   playing?: boolean;
   quoted?: boolean;
   placeholder?: boolean;
   badge?: React.ReactNode;
   onJump?: () => void;
   saved?: boolean;
-  /** 전사 안에서 어떤 줄이 저장됐는지 가리는 표식. 전부 저장된 목록에서는 끈다. */
   savedBadge?: boolean;
   onSaveToggle?: () => void;
   savePending?: boolean;

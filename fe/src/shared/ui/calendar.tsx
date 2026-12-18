@@ -4,8 +4,7 @@ import { cn } from "@/shared/lib/utils";
 
 /**
  * Calendar — 손수 만든 월 그리드(의존성 0). DatePicker가 radix Popover 안에서
- * 사용한다. 날짜만 다루며 시간은 소유하지 않는다. onChange는 항상 로컬 자정으로
- * 정규화된 Date를 넘긴다. 방향키로 포커스 이동.
+ * 사용한다. 날짜만 다루며 시간은 소유하지 않는다. 방향키로 포커스 이동.
  */
 
 const WEEKDAYS = ["일", "월", "화", "수", "목", "금", "토"] as const;

@@ -46,11 +46,9 @@ type CommandBarProps = {
   onQueryChange?: (query: string) => void;
   placeholder?: string;
   facets?: React.ReactNode;
-  /** 결과 위에 붙는 한 줄 — 지금 검색이 왜 이런지를 말하는 자리. */
   notice?: React.ReactNode;
   groups?: CommandGroup[];
   onSelect?: (item: CommandItem) => void;
-  /** 결과가 비었을 때 그 이유를 가른다 — 아직 받는 중인지, 요청이 실패했는지. */
   loading?: boolean;
   error?: boolean;
   onRetry?: () => void;
