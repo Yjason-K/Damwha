@@ -169,40 +169,53 @@ describe('styles.css 색은 fe 의미 토큰과 같다', () => {
   });
 
   /**
-   * 팔레트 밖의 색 문제. 커스텀 속성은 팔레트 블록(선택자가 정확히 `.sv-root`인 블록)에서만 선언하고, 색을 담는
-   * 선언은 여덟 역할의 var()와 색이 아닌 낱말만 쓴다. 다크 미디어 블록 안도 본다. 끝 세미콜론이 없는 선언도 읽는다.
+   * 팔레트 밖의 색 문제. 선택자가 정확히 `.sv-root`인 블록(라이트·다크 팔레트)만 `--sv-*`를 정의한다. 그 밖의 선언은
+   * 여덟 역할의 var()만 색으로 쓴다 — 리터럴 색(jsdom이 color로 받는 값)과 역할 밖 변수는 hit다. 끝 세미콜론이 없는
+   * 선언도 읽는다. 색이 아닌 값(`underline wavy`, `center`, `--chip-padding: 10px`)은 보지 않는다.
    */
-  const COLOR_PROP = /color|^background|^border(?!-(radius|width|style|collapse|spacing)$)|^outline(?!-(offset|width|style)$)|box-shadow|^fill$|^stroke$|^text-decoration|^column-rule/;
-  const NOT_A_COLOR = new Set(['none', 'transparent', 'inherit', 'initial', 'unset', 'currentcolor', 'solid', 'dashed', 'dotted', 'line-through', 'underline']);
-  const ROLE_REF = new RegExp(`var\\((${Object.keys(ROLES).join('|')})\\)`, 'g');
-  const literalColors = (css: string) => {
-    const outside = css.replace(/(^|[}\s])\.sv-root\s*\{[^{}]*\}/g, (m) => m.replace(/--[\w-]+\s*:\s*[^;{}]+;?/g, ''));
-    const decls = [...outside.matchAll(/([\w-]+)\s*:\s*([^;{}]+?)\s*(?=;|\})/g)];
-    return [
-      ...decls.filter((m) => m[1].startsWith('--')).map((m) => `${m[1]}: ${m[2]}`),
-      ...decls
-        .filter((m) => !m[1].startsWith('--') && COLOR_PROP.test(m[1]))
-        .filter((m) =>
-          m[2]
-            .replace(ROLE_REF, ' ')
-            .split(/[\s,]+/)
-            .some((w) => w !== '' && !/^-?[\d.]+[a-z%]*$/.test(w) && !NOT_A_COLOR.has(w.toLowerCase())),
-        )
-        .map((m) => `${m[1]}: ${m[2]}`),
-    ];
+  const PALETTE = /(^|[}\s;])\.sv-root\s*\{[^{}]*\}/g;
+  const COLOR_PROP = /(^|-)color$|^background$|^border(-(top|right|bottom|left|block|inline)(-(start|end))?)?$|^outline$|^box-shadow$|^fill$|^stroke$|^text-decoration$|^column-rule$/;
+  const COLOR_KEYWORD = new Set(['currentcolor', 'transparent', 'inherit', 'initial', 'unset', 'revert']);
+  const probe = document.createElement('div');
+  const isColor = (token: string) => {
+    probe.style.color = '';
+    probe.style.color = token;
+    return probe.style.color !== '' && !COLOR_KEYWORD.has(token.toLowerCase());
   };
+  const literalColors = (css: string) => {
+    const outside = css.replace(PALETTE, (m) => m.replace(/--[\w-]+\s*:\s*[^;{}]+;?/g, ''));
+    const hits: string[] = [];
+    for (const [, prop, value] of outside.matchAll(/([\w-]+)\s*:\s*([^;{}]+?)\s*(?=;|\})/g)) {
+      const bad = [...value.matchAll(/[\w-]+\((?:[^()]|\([^()]*\))*\)|#[\da-f]+|[a-z][\w-]*/gi)].some(([t]) => {
+        const v = /^var\((--[\w-]+)/.exec(t);
+        if (v) return !(v[1] in ROLES) && (v[1].startsWith('--sv-') || COLOR_PROP.test(prop));
+        return isColor(t);
+      });
+      if (bad || prop.startsWith('--sv-')) hits.push(`${prop}: ${value}`);
+    }
+    return hits;
+  };
+
+  it('팔레트 블록은 라이트·다크 둘뿐이고 링크·시각은 --sv-accent를 쓴다', () => {
+    expect(viewer.match(PALETTE)).toHaveLength(2);
+    for (const sel of ['.sv-link', '.sv-time-link']) {
+      expect(block(viewer, `${sel} {`), sel).toMatch(/(^|[\s;])color:\s*var\(--sv-accent\)/);
+    }
+  });
 
   it('팔레트 정의 밖의 색 선언은 --sv-* 변수만 쓴다(라이트·다크 모두)', () => {
     expect(literalColors(viewer)).toEqual([]);
   });
 
-  it('검사기는 16진수·색 이름·다른 변수·다크 블록 안 덮어쓰기를 잡는다', () => {
+  it('검사기는 16진수·색 이름·다른 변수·다크 블록 안 덮어쓰기를 잡고 색이 아닌 값은 넘긴다', () => {
     const css = `.sv-root { --sv-fg: #000; } .a { color: red; } .b { border-top: 1px solid #fff; } .c { background: var(--other); }
       @media (prefers-color-scheme: dark) { .sv-root { --sv-fg: #fff; } .sv-root .sv-link { color: rgb(1, 2, 3); } }
       .d { color: red } .e { color: var(--sv-link); } .f { border-inline-start: 1px solid red; } .g { --sv-accent: red; }
-      .ok { border: 0; background: none; outline: none; box-shadow: var(--sv-focus); border-radius: 4px; color: var(--sv-fg) }`;
+      .sv-root{ --sv-accent: blue; } .h { --chip-bg: #eee; } .i { box-shadow: 0 0 0 2px color-mix(in srgb, red, blue); }
+      .ok { border: 0; background: none; outline: none; box-shadow: var(--sv-focus); border-radius: 4px; color: var(--sv-fg) }
+      .ok2 { text-decoration: underline wavy; background-position: center; background-size: cover; color-scheme: light dark;
+        --chip-padding: 10px; padding: var(--chip-padding); background-image: url(x.png); border-color: currentcolor }`;
     expect(literalColors(css)).toEqual([
-      '--sv-accent: red',
       'color: red',
       'border-top: 1px solid #fff',
       'background: var(--other)',
@@ -210,6 +223,10 @@ describe('styles.css 색은 fe 의미 토큰과 같다', () => {
       'color: red',
       'color: var(--sv-link)',
       'border-inline-start: 1px solid red',
+      '--sv-accent: red',
+      '--chip-bg: #eee',
+      'box-shadow: 0 0 0 2px color-mix(in srgb, red, blue)',
     ]);
+    expect(css.match(PALETTE)).toHaveLength(3);
   });
 });
