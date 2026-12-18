@@ -190,4 +190,27 @@ describe('complete_lens', () => {
     const without = await setup({}, null);
     expect((await without.client.listTools()).tools.map((t) => t.name)).not.toContain('complete_lens');
   });
+
+  // form이 없으면 확인 창을 띄울 수 없다. `{ url: {}, extra: {} }`처럼 url 밖의 키가 더 있으면 지금은
+  // 열린다(이슈 245) — 그 경우는 여기서 고정하지 않는다.
+  it.each([
+    ['url only', { url: {} }, false],
+    ['form', { form: {} }, true],
+  ])('elicitation %s: complete_lens listed = %s', async (_, elicitation, listed) => {
+    const server = createMcpServer({
+      connect: async () => ({ kind: 'ok', baseUrl: 'http://h/api' }),
+      makeClient: () => ({}) as DamwhaClient,
+      lang: async () => 'en',
+      stat: async () => null,
+    });
+    const client = new Client({ name: 't', version: '0' }, { capabilities: { elicitation } });
+    const [a, b] = InMemoryTransport.createLinkedPair();
+    await Promise.all([server.connect(a), client.connect(b)]);
+    const names = async () => (await client.listTools()).tools.map((t) => t.name);
+    if (listed) await vi.waitFor(async () => expect(await names()).toContain('complete_lens'));
+    else {
+      expect(await names()).toContain('list_meetings');
+      expect(await names()).not.toContain('complete_lens');
+    }
+  });
 });

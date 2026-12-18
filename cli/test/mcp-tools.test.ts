@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { describe, expect, it, vi } from 'vitest';
-import type { DamwhaClient } from '../src/client';
+import { DamwhaClient } from '../src/client';
 import type { ConnectionResult } from '../src/connection';
 import { MESSAGES } from '../src/messages';
 import { createMcpServer } from '../src/mcp/server';
@@ -31,6 +31,29 @@ async function connect(fake: Fake = {}, conn: ConnectionResult = { kind: 'ok', b
 
 const text = (r: any): string => r.content[0].text;
 const json = (r: any) => JSON.parse(text(r));
+
+describe('list_meetings default limit', () => {
+  it('no limit argument requests limit=50 on the wire', async () => {
+    const urls: string[] = [];
+    const fetchImpl = (async (url: string) => {
+      urls.push(String(url));
+      return new Response(JSON.stringify({ items: [], next_cursor: null }), { headers: { 'content-type': 'application/json' } });
+    }) as unknown as typeof fetch;
+    const server = createMcpServer({
+      connect: async () => ({ kind: 'ok', baseUrl: 'http://h/api' }),
+      makeClient: (b) => new DamwhaClient(b, fetchImpl),
+      lang: async () => 'en',
+      stat: async () => null,
+    });
+    const client = new Client({ name: 't', version: '0' }, { capabilities: {} });
+    const [a, b] = InMemoryTransport.createLinkedPair();
+    await Promise.all([server.connect(a), client.connect(b)]);
+    const r = await client.callTool({ name: 'list_meetings', arguments: {} });
+    expect(r.isError).toBeFalsy();
+    expect(urls).toHaveLength(1);
+    expect(new URL(urls[0]).searchParams.get('limit')).toBe('50');
+  });
+});
 
 describe('untrusted', () => {
   it('wraps data and strips control chars but keeps \\n and \\t', () => {
