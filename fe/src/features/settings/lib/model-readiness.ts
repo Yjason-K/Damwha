@@ -1,7 +1,8 @@
 import type { ModelReadiness, ModelReadinessEntry } from "../api/types";
 
 /**
- * `GET /settings/processing`이 얹어 주는 모델 준비 상태를 화면이 읽는 규칙 (Phase 4 스펙 §6.9).
+ * `GET /settings/processing`이 얹어 주는 모델 준비 상태를 화면이 읽는 규칙
+ * (`docs/superpowers/specs/2026-09-16-electron-phase-4-embedded-python-runtime-design.md` §6.9).
  *
  * 이 값을 쓰는 이유는 하나다: **왜 지금 이런가**를 말하기 위해서다. bge-m3를 받는 동안 검색은
  * 키워드로만 돌고, 처리 중인 회의는 모델을 받느라 한참 멈춰 있는 것처럼 보인다. 이유를 말하지

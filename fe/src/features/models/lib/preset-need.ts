@@ -11,7 +11,7 @@ import type { ModelRow, ModelsView } from "../api/types";
  * 수 GB를 받다 디스크 부족으로 실패하지 않게, 고르기 전에 보인다).
  *
  * 프리셋이 바꾸는 것은 전사·요약 모델뿐이다(고정 모델·렌즈 모델은 프리셋과 무관). 전사 행은 프리셋의
- * 전사 장치로 고른다 — gpu→mlx, cpu→faster (서버 `models/registry.py`와 같은 규칙).
+ * 전사 장치로 고른다(`sttBackendFor` — worker `models/registry.py`와 같은 규칙).
  *
  * 행이 없거나(다른 백엔드 행은 받아 둔 게 있을 때만 온다) 크기를 모르면 null — 틀린 숫자보다 안 보이는
  * 편이 낫다.

@@ -92,13 +92,13 @@ export interface SummaryLine {
   label: string;
   value: string;
   status: string;
-  /** (D2) 전사·요약·렌즈 줄이 대응하는 행 — 안 받았으면 카드가 여기 "미리 받기"를 붙인다. */
+  /** 전사·요약·렌즈 줄이 대응하는 행 — 안 받았으면 카드가 여기 "미리 받기"를 붙인다. */
   row?: ModelRow;
 }
 
 /** 요약 줄의 상태 — 안 받은 모델은 "처음 쓸 때 받아요"를 덧붙인다(옆에 "미리 받기"가 붙는다). */
 function inUseStatus(r: ModelRow): string {
-  // (D2 최종 리뷰) 이미 받기 job이 대기·진행 중이면 statusText의 job 문구("받기 대기 중"/"받는 중")를
+  // 이미 받기 job이 대기·진행 중이면 statusText의 job 문구("받기 대기 중"/"받는 중")를
   // 그대로 보인다 — 안 그러면 이미 받고 있다는 사실을 감추고 아직 시작 안 한 것처럼 읽힌다.
   if (awaitingDownload(r)) {
     return r.approxBytes

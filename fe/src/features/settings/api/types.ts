@@ -1,10 +1,10 @@
 /**
  * 처리 설정 와이어 타입 — be `GET/PUT /settings/processing`,
- * `GET /system/capabilities` 계약 (2026-07-13 processing-settings spec).
+ * `GET /system/capabilities` 계약 (`be/docs/superpowers/specs/2026-07-13-processing-settings-design.md`).
  */
 
 /**
- * 네 enum은 BE와 값이 정확히 같아야 하는 것들이라 `@damwha/contracts`가 갖는다.
+ * 아래 enum은 BE와 값이 정확히 같아야 하는 것들이라 `@damwha/contracts`가 갖는다.
  * 예전에는 여기에 손으로 베껴 뒀고, 2026-08-12 요약 카탈로그가 Ollama 태그에서
  * HF repo id로 바뀌었을 때 FE만 옛 값을 계속 보내 `PUT /settings/processing`이
  * `Invalid input` 400만 뱉었다.
@@ -38,8 +38,9 @@ export type ProcessingConfig = {
 };
 
 /**
- * 모델 준비 상태 한 항목 — `app_setting.model_readiness`의 entries 하나 (Phase 4 스펙 §6.9).
- * worker·embed가 쓰고 API는 읽기만 한다. 앱 상태 창과 이 화면이 **같은 값**을 본다.
+ * 모델 준비 상태 한 항목 — `app_setting.model_readiness`의 entries 하나
+ * (`docs/superpowers/specs/2026-09-16-electron-phase-4-embedded-python-runtime-design.md` §6.9).
+ * worker·embed·`llm_entry`가 쓰고 API는 읽기만 한다. 앱 상태 창과 이 화면이 **같은 값**을 본다.
  */
 export type ModelReadinessEntry = {
   /** HF repo id. */

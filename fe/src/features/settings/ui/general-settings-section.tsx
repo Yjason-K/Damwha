@@ -12,7 +12,7 @@ import {
 
 /** 각 언어의 자기 이름. 사전에 두지 않는다 — 어느 화면 언어에서도 같은 글자여야 한다 (다국어 스펙 §4.3). */
 const AUTONYMS: Record<UiLanguage, string> = {
-  ko: "한국어", // i18n-allow: autonym
+  ko: "한국어",
   en: "English",
 };
 

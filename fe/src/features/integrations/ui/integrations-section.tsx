@@ -66,7 +66,7 @@ function useReportError() {
   };
 }
 
-/** 설정 › CLI · MCP (spec §2.7). 연동 API가 꺼진 실행(Docker·데모·브라우저 개발)에서는 섹션이 없다. */
+/** 설정 › CLI · MCP (`docs/superpowers/specs/2026-10-20-cli-mcp-design.md` §2.7). 연동 API가 꺼진 실행(Docker·데모·브라우저 개발)에서는 섹션이 없다. */
 export function IntegrationsSection() {
   const { t } = useTranslation("integrations");
   const q = useIntegrations();

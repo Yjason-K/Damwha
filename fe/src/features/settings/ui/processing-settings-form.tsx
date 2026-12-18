@@ -249,13 +249,13 @@ export function ProcessingSettingsForm() {
   const capsReady = capabilities.isSuccess;
   const gpuEligible = caps?.gpu_eligible === true;
   const presetsDisabled = !capsReady || !gpuEligible;
-  // 이미 gpu인 값을 cpu로 끄는 길은 비적격이어도 열어 둔다 — 옮겨온 DB 등 복구 경로(리뷰 #4).
+  // 이미 gpu인 값을 cpu로 끄는 길은 비적격이어도 열어 둔다 — 옮겨온 DB 등 복구 경로.
   const gpuSwitchDisabled = (current: Device) =>
     !capsReady || (!gpuEligible && current === "cpu");
 
   const selectPreset = (name: PresetName) => {
     // 현재 서버 preset과 같은 카드를 고르면 서버 resolved 값을 시작값으로
-    // 사용(진실원 우선), 다른 카드는 FE 표시 상수 사용 (리뷰 #6 최소 대응).
+    // 사용(진실원 우선), 다른 카드는 FE 표시 상수 사용 (드리프트 최소 대응).
     const server = settings.data;
     const source =
       server && server.preset === name

@@ -12,8 +12,8 @@ import type {
 } from "../api/types";
 
 /**
- * 프리셋 카드 표시용 메타. 카드 요약 표시 전용이며, 저장 시엔 프리셋 이름만 보내고
- * 서버가 resolve한다. 예전 `desc` 문구("64GB+")는 서버 추천 규칙과 달라 48GB Mac에
+ * 프리셋 카드 표시용 메타. 카드 요약 표시 전용이며, 저장 시엔 프리셋 이름(과 전사·요약 언어)만
+ * 보내고 서버가 resolve한다. 예전 `desc` 문구("64GB+")는 서버 추천 규칙과 달라 48GB Mac에
  * "고품질 · 권장"과 "64GB+ 램에 알맞아요"가 함께 떴다.
  */
 export const PRESET_META: Record<
@@ -54,7 +54,7 @@ export const PRESET_ORDER: PresetName[] = ["light", "standard", "quality"];
 /**
  * PRESET_META가 반영한 BE 프리셋 정의 revision. GET 응답의 preset_revision과
  * 다르면 서버 프리셋이 갱신된 것 — 카드 요약이 실제와 다를 수 있음을 UI에
- * 알린다 (드리프트 감지; 리뷰 #6).
+ * 알린다 (드리프트 감지).
  */
 export const PRESET_META_REVISION = "2026-08-12.3";
 

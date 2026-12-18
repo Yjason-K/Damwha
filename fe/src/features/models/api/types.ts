@@ -6,7 +6,7 @@ import type { ModelRole, SttBackend } from "@damwha/contracts";
 export type InUse = "stt" | "summary" | "lens" | "fixed";
 export type Installed = "yes" | "no" | "partial" | "unknown";
 
-/** (D2) 논리 키의 마지막 받기·삭제 job (모델 다운로드 관리 스펙 §5.1·§5.2). */
+/** 논리 키의 마지막 받기·삭제 job (모델 다운로드 관리 스펙 §5.1·§5.2). */
 export interface ModelJobRef {
   id: string;
   type: "download_model" | "delete_model";
@@ -40,6 +40,6 @@ export interface ModelsView {
   totalBytes: number | null;
   pending: boolean;
   models: ModelRow[];
-  /** (D2) worker가 잰 남은 용량. 못 읽었거나 아직 없으면 null. */
+  /** worker가 잰 남은 용량. 못 읽었거나 아직 없으면 null. */
   freeBytes: number | null;
 }
