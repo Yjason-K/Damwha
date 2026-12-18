@@ -109,7 +109,8 @@ function ProcessingBanner({
     settings.dataUpdatedAt,
   );
 
-  // 백오프가 30초·90초·210초·450초로 길어졌다 (Phase 5 스펙 §5). 그동안 "대기 중"만 쓰면
+  // 재시도 간격이 30초부터 두 배씩 늘어 시도 시각이 0·30·90·210·450초가 된다
+  // (electron-phase-5-operational-hardening 스펙 §5). 그동안 "대기 중"만 쓰면
   // 정상 재시도와 worker 미기동·DB 장애가 한 얼굴이 된다.
   // 기준 시각은 status가 도착한 순간(statusUpdatedAt) — 위 downloading과 같은 이유로
   // 렌더에서 Date.now()를 부르면 안 된다(react-hooks/purity, 같은 함수 안의 downloadingNow 호출 참고).
@@ -130,7 +131,7 @@ function ProcessingBanner({
     // 운영자 취소도 failed로 저장된다(reprocess 가드를 그대로 타기 위해) — 문구만 가른다.
     const cancelled = meeting.error?.code === "cancelled";
     const noMic = meeting.error?.code === "audio_device_failed";
-    // 앱에 실린 화자 분리 모델이 불완전하다 (worker errors.DIARIZATION_BUNDLE_MISSING, 스펙 2026-09-30 §5.2)
+    // 앱에 실린 화자 분리 모델이 불완전하다 (worker errors.DIARIZATION_BUNDLE_MISSING, bundle-diarization-model 스펙 §5.2)
     const bundleMissing = meeting.error?.code === "diarization_bundle_missing";
     // 처리 중 worker 자식 프로세스가 죽었다 (worker describe_exit, 이슈 104). SIGKILL만으로 OOM을 단정할 수
     // 없어 가능성으로만 말한다.
@@ -177,12 +178,12 @@ function ProcessingBanner({
     );
   }
 
-  // 마지막 시도가 남긴 **job의** 오류 코드 (스펙 §6 — "마지막 오류 요약"). meeting.error는
+  // 마지막 시도가 남긴 **job의** 오류 코드 (electron-phase-5-operational-hardening 스펙 §6 — "마지막 오류 요약"). meeting.error는
   // 재시도 대기 중에 null이라 대신 쓸 수 없다. 코드 한 토큰만 붙인다 — 배너는 한 줄이다.
   const retryErrorCode = status?.retry?.error?.code ?? null;
   const retryInterruptions = status?.retry?.interruptions ?? 0;
   // requeue는 stage를 지우지 않으므로 stage를 먼저 쓰면 전사 도중의 일시 실패가 재시도 대기
-  // 내내 "전사 중"으로 보였다 (Phase 6b-3 스펙 §6.2).
+  // 내내 "전사 중"으로 보였다 (electron-phase-6b-attempts-split 스펙 §6.2).
   const stageLabel = showRetry
     ? `재시도 대기 · ${status!.retry!.failures}/${status!.retry!.max_attempts}회차 · 약 ${Math.max(1, Math.round(retryMs! / 60000))}분 뒤${retryErrorCode ? ` · 마지막 오류: ${retryErrorCode}` : ""}${retryInterruptions > 0 ? ` · 중단 ${retryInterruptions}회` : ""}`
     : status?.stage
@@ -226,7 +227,7 @@ function ProcessingBanner({
           긴 대화는 이 단계가 오래 걸릴 수 있어요
         </span>
       ) : null}
-      {/* 첫 처리는 모델을 받느라 한참 멈춘 것처럼 보인다 (Phase 4 스펙 §6.9, 완료 기준 P4-C6).
+      {/* 첫 처리는 모델을 받느라 한참 멈춘 것처럼 보인다 (electron-phase-4-embedded-python-runtime 스펙 §6.9·P4-C6).
           이유를 말하지 않으면 멈춘 것으로 읽히고, 사람이 취소를 누른다. */}
       {downloading.length > 0 ? (
         <span className="min-w-0 truncate text-[color:var(--text-muted)]">
@@ -294,10 +295,8 @@ function IndexFailedBanner({
 }
 
 /**
- * 회의 뷰의 라우트 엘리먼트. `MeetingView`는 회의마다 리마운트되므로(key),
- * 리마운트를 건너 살아 있어야 하는 상태는 이 부모가 소유한다 — 회의를 오갈 때
- * 되살아나면 안 되는 것(AI 안내 배너 확인)과, 반대로 회의를 바꿔도 이어져야
- * 하는 것(재생 배속: 전사를 훑는 동안 유지되는 작업 모드다) 둘 다.
+ * 회의 뷰의 라우트 엘리먼트. `MeetingView`는 회의마다 리마운트되므로(key), 회의를 바꿔도
+ * 이어져야 하는 상태(재생 배속: 전사를 훑는 동안 유지되는 작업 모드다)는 이 부모가 소유한다.
  */
 export function MeetingRoute() {
   const { meetingId = "" } = useParams();
@@ -362,7 +361,7 @@ function MeetingView({ meetingId, speed, onSpeed }: MeetingViewProps) {
   // 엘리먼트의 loadedmetadata 뒤에 다시 돌게 한다.
   const meetingStatus = meeting?.status;
   React.useEffect(() => {
-    // 리마운트에 맞춰 준비 상태를 초기화하는 의도된 effect다.
+    // lint 해제는 우회다 — 상태 파생으로 바꿔 없앨 항목 (이슈 240).
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setMetaReady(false);
     setPlaying(false);
@@ -413,10 +412,10 @@ function MeetingView({ meetingId, speed, onSpeed }: MeetingViewProps) {
   /**
    * 종료 요청이 서버에 닿았고 워커가 마무리하는 중이다.
    *
-   * stopLive.isPending만으로는 부족하다 — POST /live/stop은 봉인만 하고 200을 돌려주며,
-   * 마무리(전사 꼬리 + finalize)는 워커가 자기 폴링 주기에 한다. 그동안 회의는 여전히
-   * 'recording'이라 이 배너가 서 있는데, isPending은 이미 false로 돌아가 종료 버튼이
-   * 되살아난다. 그 버튼을 다시 누르면 레코더가 이미 정리된 뒤라(clearLiveCapture)
+   * stopLive.isPending만으로는 부족하다 — 워커가 세션을 들고 있으면 POST /live/stop은 봉인만
+   * 하고 'stopping'으로 답하며, 마무리(전사 꼬리 + finalize)는 워커가 자기 폴링 주기에 한다.
+   * 그동안 회의는 여전히 'recording'이라 이 배너가 서 있는데, isPending은 이미 false로
+   * 돌아가 종료 버튼이 되살아난다. 그 버튼을 다시 누르면 레코더가 이미 정리된 뒤라(clearLiveCapture)
    * "이 화면에서는 종료할 수 없어요" 토스트만 뜬다.
    *
    * 서버가 내려주는 값이라 새로고침이나 다른 탭에서도 같은 판단이 선다 — 로컬 state로
@@ -429,7 +428,7 @@ function MeetingView({ meetingId, speed, onSpeed }: MeetingViewProps) {
   // (새로고침 등) 다른 탭에서 시작한 녹음이면 없다. recorder.onStatus 자체는 여기서
   // 건드리지 않는다 — 그 슬롯은 live-session.ts가 실패 토스트용으로 쓰고 있어서,
   // 이 화면이 마운트돼 있지 않을 때도(다른 회의를 보는 중) 실패가 계속 보고돼야 한다.
-  // subscribeLiveStatus로 별도 구독만 걸고 뗀다.
+  // subscribeLiveStatus로 별도 구독만 걸고 뗀다 (이슈 236).
   const [recorderStatus, setRecorderStatus] =
     React.useState<RecorderStatus | null>(null);
   React.useEffect(() => {
@@ -464,7 +463,8 @@ function MeetingView({ meetingId, speed, onSpeed }: MeetingViewProps) {
     if (!live) {
       // 이 탭에서 시작한 녹음이 아니면(새로고침 등) 꼬리를 보낼 방법이 없다 — 오프셋을
       // 아는 쪽은 그 레코더뿐이다. 여기선 강제로 취소(파괴적)하는 대신 안내만 한다;
-      // 연결이 끊기면 orphan sweep이 90초 안에 정상 finalize한다(설계 §4.7).
+      // 연결이 끊기면 마지막 청크 뒤 90초가 지난 다음 orphan sweep(30초 주기)이 봉인해
+      // 마무리하고, 0바이트면 실패로 닫는다 (live-recording-browser-capture 설계 §4.7).
       toast({
         variant: "error",
         title: "이 화면에서는 종료할 수 없어요",
@@ -542,7 +542,7 @@ function MeetingView({ meetingId, speed, onSpeed }: MeetingViewProps) {
     const fraction = Math.min(1, targetStartMs / 1000 / totalSeconds);
     const a = audioRef.current;
     if (a) a.currentTime = fraction * totalSeconds;
-    // 외부 신호(?u=)를 재생 위치에 반영하는 의도된 effect다.
+    // lint 해제는 우회다 — seek 동기화를 미디어 이벤트로 옮겨 없앨 항목 (이슈 240).
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setPos(fraction);
     setTimeMs(targetStartMs);
@@ -788,7 +788,7 @@ function MeetingView({ meetingId, speed, onSpeed }: MeetingViewProps) {
           ref={audioRef}
           src={meeting.audioUrl}
           // dev는 API가 다른 origin이다(:5173 → :3000). CORS 모드여야 브라우저가 Origin을 싣고, API의 접근 제어가
-          // 허용 Origin으로 통과시킨다 — no-cors면 Sec-Fetch-Site만 보고 403이다(spec 2026-10-08 §3.7).
+          // 허용 Origin으로 통과시킨다 — no-cors면 Sec-Fetch-Site만 보고 403이다(local-api-access-control 스펙 §3.7).
           crossOrigin="anonymous"
           preload="metadata"
           className="hidden"
