@@ -47,7 +47,6 @@ const SORT_LABEL: Record<MeetingListSort, string> = {
 const linkClass =
   "rounded-xs text-sm font-medium text-[color:var(--text-link)] underline-offset-2 outline-none hover:underline focus-visible:[box-shadow:var(--focus-ring)]";
 
-/** 보여 줄 페이지 번호 — 현재 페이지를 가운데 두고 최대 5개. */
 function pageWindow(page: number, last: number): number[] {
   const start = Math.max(1, Math.min(page - 2, last - 4));
   const end = Math.min(last, start + 4);

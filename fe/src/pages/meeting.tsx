@@ -57,12 +57,6 @@ import {
 } from "@/features/settings/lib/model-readiness";
 import type { SummaryModel } from "@/features/settings/api/types";
 
-/**
- * `/meetings/:meetingId` — 셸(AppShell) 안의 회의 뷰. 전사 + 인사이트 + 실제
- * 오디오 플레이어를 그리고, 하이라이트할 발언은 `?u=` 쿼리로 받는다.
- */
-
-/** 처리 단계(stage) → 한국어 표기. */
 const STAGE_LABELS: Record<string, string> = {
   vad: "음성 구간 감지",
   diarize: "화자 분리",
@@ -73,9 +67,7 @@ const STAGE_LABELS: Record<string, string> = {
   embed: "색인",
 };
 
-/** 같은 단계가 이만큼 이어지면 배너에 경과 시간을 붙인다. */
 const STAGE_ELAPSED_SHOW_MS = 60_000;
-/** 같은 단계가 이만큼 이어지면 "오래 걸릴 수 있다"는 안내를 붙인다. */
 const LONG_STAGE_MS = 180_000;
 
 /**
@@ -418,7 +410,6 @@ function MeetingView({ meetingId, speed, onSpeed }: MeetingViewProps) {
   const { data: procStatus, dataUpdatedAt: procStatusUpdatedAt } =
     useMeetingStatus(meetingId, statusEnabled);
 
-  // 라이브 미리보기 — recording에서는 1초, 처리 중엔 3초, failed는 한 번, done은 안 본다.
   const { data: liveState } = useLiveUtterances(meetingId, meeting?.status);
   const stopLive = useStopLive();
   // 워커 신호가 끊긴 배너의 탈출구 — ProcessingBanner의 취소와 같은 엔드포인트다.
@@ -505,7 +496,6 @@ function MeetingView({ meetingId, speed, onSpeed }: MeetingViewProps) {
     );
   };
 
-  // Real audio transport: keep the element in sync with speed / play state.
   // metaReady를 deps에 두는 이유: 첫 렌더에는 meeting이 없어 <audio>도 없고,
   // 배속은 회의를 건너 유지되므로(부모 소유) 1×가 아닌 값으로 새 회의에 들어올
   // 수 있다. speed만 보면 값이 그대로라 effect가 다시 돌지 않아 새 엘리먼트에

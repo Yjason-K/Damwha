@@ -40,7 +40,6 @@ function MicIcon() {
   );
 }
 
-/** 목록 로딩 상태. */
 function LoadingState() {
   return (
     <div
@@ -57,7 +56,6 @@ function LoadingState() {
   );
 }
 
-/** 목록 조회 실패 상태. */
 function ErrorState({
   message,
   onRetry,
