@@ -21,11 +21,6 @@ import type { SpeakerBounds } from "../api/types";
 import { isSpeakerBoundsValid } from "../lib/speaker-bounds";
 import { SpeakerCountField } from "./speaker-count-field";
 
-/**
- * ReprocessDialog — 회의 재처리 확인. 기존 전사/화자 결과를 새 결과로
- * 덮어쓴다는 점을 고지하고, job 한정 오버라이드 섹션(기본 접힘)을 제공한다.
- */
-
 type ReprocessDialogProps = {
   open: boolean;
   onOpenChange: (open: boolean) => void;

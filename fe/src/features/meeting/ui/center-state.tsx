@@ -2,10 +2,6 @@ import * as React from "react";
 
 import { cn } from "@/shared/lib/utils";
 
-/**
- * 중앙 칸의 상태 표시 껍데기 — 로딩·오류·빈 상태에 공통으로 쓴다.
- * 그리드 셀에 직접 놓일 때는 className으로 배치를 넘긴다.
- */
 export function CenterState({
   busy,
   className,

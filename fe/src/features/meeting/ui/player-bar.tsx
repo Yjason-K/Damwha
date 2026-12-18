@@ -16,15 +16,12 @@ import { Icon } from "./icons";
 
 /**
  * PlayerBar — full-width bottom bar: transport + time (aligned under the
- * nav rail), time ruler + speaker lanes, speed select. Ported from
- * `timbre_app/PlayerBar.jsx`.
- *
- * 이전/다음 발언은 콜백이 null이면(이동할 발언 없음) 비활성, undefined면
- * (호출자가 발언 이동을 지원하지 않음) 역시 비활성으로 그린다.
+ * nav rail), time ruler + speaker lanes, speed select. Ported from the
+ * Damwha Design System UI kit.
  */
 
 const LABEL_W = 112;
-/** 이 수를 넘는 화자는 처음부터 한 줄로 접어 둔다 — 레인이 전사 영역을 잠식한다. */
+/** 화자가 많으면 레인이 전사 영역을 잠식한다. */
 const COLLAPSE_OVER = 3;
 const SPEEDS = [1, 1.2, 1.5, 2] as const;
 
@@ -119,7 +116,6 @@ type PlayerBarProps = {
   onSpeed: (speed: number) => void;
   onToggle: () => void;
   onSeek: (fraction: number) => void;
-  /** null = 이동할 발언 없음(비활성). */
   onPrevUtterance?: (() => void) | null;
   onNextUtterance?: (() => void) | null;
   className?: string;
@@ -139,7 +135,6 @@ export function PlayerBar({
   onNextUtterance,
   className,
 }: PlayerBarProps) {
-  // 드래그 미리보기 시각 — SpeakerTimeline 드래그 중에만 non-null.
   const [scrub, setScrub] = React.useState<number | null>(null);
   const [collapsed, setCollapsed] = React.useState(
     tracks.length > COLLAPSE_OVER,
@@ -155,7 +150,6 @@ export function PlayerBar({
         className,
       )}
     >
-      {/* transport (rail-aligned) */}
       <div className="flex w-[calc(var(--rail-nav)-20px)] shrink-0 flex-col items-center gap-[3px]">
         <div className="flex items-center gap-1">
           <Skip dir="prev" onClick={onPrevUtterance} />
@@ -184,7 +178,6 @@ export function PlayerBar({
         </div>
       </div>
 
-      {/* timeline */}
       <div className="min-w-0 flex-1 px-4">
         <Ruler totalSeconds={totalSeconds} />
         <SpeakerTimeline
@@ -201,7 +194,6 @@ export function PlayerBar({
         />
       </div>
 
-      {/* right controls */}
       <div className="flex shrink-0 items-center gap-1 pl-2">
         {tracks.length > 1 && (
           <IconButton

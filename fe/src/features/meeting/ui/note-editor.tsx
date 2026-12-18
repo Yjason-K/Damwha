@@ -41,19 +41,14 @@ const SAVE_LABEL: Record<SaveState, string> = {
 };
 
 export type NoteEditorProps = {
-  /** 현재 본문(마크다운 원문). */
   body: string;
-  /** 본문이 바뀔 때. 툴바·단축키도 이 콜백으로 새 본문을 넘긴다. */
   onChange: (next: string) => void;
   isLoading?: boolean;
   isError?: boolean;
-  /** 저장 상태 표시줄. 생략하면 아무것도 그리지 않는다(`idle`과 같다). */
   saveState?: SaveState;
   /** 편집을 끝낼 때 — 대기 중인 저장을 밀어내는 쪽이 붙인다. */
   onDone?: () => void;
-  /** 저장 실패 후 재시도. */
   onRetrySave?: () => void;
-  /** 조회 실패 후 다시 불러오기. */
   onReload?: () => void;
 };
 
@@ -136,9 +131,8 @@ export function NoteEditor({
     );
   }
 
-  // 조회 자체가 실패했을 때는 편집을 열지 않는다 — 여기서 편집을 허용하면
-  // 사용자가 진짜 메모 위에 빈 화면을 덧쓰고, 저장이 그 진짜 메모를
-  // 지워 버린다. "메모 없음"과 "불러오기 실패"는 반드시 다른 화면이어야 한다.
+  // 조회가 실패했을 때 편집을 허용하면 사용자가 진짜 메모 위에 빈 화면을 덧쓰고,
+  // 저장이 그 진짜 메모를 지워 버린다. "메모 없음"과 "불러오기 실패"는 반드시 다른 화면이어야 한다.
   if (isError) {
     return (
       <div className="flex flex-col items-center gap-2 px-4 py-10 text-center">
@@ -154,9 +148,9 @@ export function NoteEditor({
   }
 
   if (!editing) {
-    // 완료·Esc·⌘Enter는 저장 응답을 기다리지 않고 읽기모드로 온다. 실패가 그
-    // 뒤에 도착하므로 읽기모드도 실패를 알려야 한다 — 아니면 저장되지 않은
-    // 초안이 저장된 것처럼 보이다가 회의를 떠나면 조용히 사라진다.
+    // 완료·Esc·⌘Enter는 저장 응답을 기다리지 않고 읽기모드로 와서 실패가 그 뒤에
+    // 도착한다. 여기서 알리지 않으면 저장되지 않은 초안이 저장된 것처럼 보이다가
+    // 회의를 떠나면 조용히 사라진다.
     const saveFailure =
       saveState === "error" ? (
         <div

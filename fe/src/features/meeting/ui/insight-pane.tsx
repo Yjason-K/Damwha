@@ -27,16 +27,13 @@ import { Icon } from "./icons";
 import { NotePane } from "./note-pane";
 
 /**
- * InsightPane — right rail: 요약/메모 tabs. The 요약 tab stacks 단락별 요약 → 할 일
- * → 결정 → 약속 → 주요 주제 → 참석자 → 요약 모델 선택; the 메모 tab is the note
- * editor. Ported from `timbre_app/InsightPane.jsx`.
- *
  * 단락별 요약을 맨 위에 둔다(UX 리뷰 2026-10-15) — 패널을 열면 먼저 "무슨 이야기였나"를
  * 읽게 하려는 것이다. 참석자는 전사 헤더 메타(참석자 N명)와 발화 필에도 있어 아래로 내렸다.
  *
  * 요약 모델 선택은 가끔 쓰는 설정이라 맨 아래에 둔다(맨 위를 차지하던 것을
  * UX 리뷰 2026-09-28에서 내렸다). 파일 탭은 원본 파일명 하나만 담을 수 있어
- * 녹음 회의에서는 늘 비었고 "공유된 파일"을 암시했다 — 전사 헤더 메타로 옮겼다.
+ * 녹음 회의에서는 늘 비었고 "공유된 파일"을 암시했다 — 전사 헤더 더보기 메뉴의
+ * "원본 파일"로 옮겼다.
  */
 
 function CheckCircle() {
@@ -141,7 +138,6 @@ function Attendees({ meeting }: { meeting: Meeting }) {
   );
 }
 
-/** 렌즈 항목 본문. 근거 발화가 있으면 누르면 그 발화로 점프한다. */
 function EntryText({
   entry,
   onJump,
@@ -207,7 +203,8 @@ function EntryMeta({ entry, meeting }: { entry: LensEntry; meeting: Meeting }) {
   );
 }
 
-/** "결정 아님" — 한 번 누르면 항목이 치워지고 재추출도 되살리지 않는다. */
+// "결정 아님"으로 치운 항목은 worker가 같은 (종류, 근거 발화)로 재추출해도 되살리지 않는다
+// (be/worker/damwha_worker/db/lenses.py).
 function DismissButton({
   kind,
   entry,
@@ -492,8 +489,7 @@ function LensState({
       </Section>
     );
   }
-  // 처리가 끝나기 전에는 서버가 추출 요청을 409로 막는다. 같은 안내를 요약
-  // 블록이 이미 하고 있어 여기서는 아무것도 더 얹지 않는다.
+  // 처리 전 409 안내는 요약 블록이 이미 한다.
   if (meetingStatus !== "done") return null;
   return (
     <Section>
@@ -558,8 +554,7 @@ function SummaryState({
       </Section>
     );
   }
-  // 회의 처리가 끝나지 않은 동안은 요약 생성 요청이 서버에서 항상 거부된다
-  // (409). 만들기/다시 만들기 버튼 대신 안내만 보여준다.
+  // 처리 전 요약 요청은 서버가 늘 409로 거부한다.
   if (meetingStatus !== "done") {
     return (
       <Section>
@@ -596,8 +591,9 @@ function SummaryState({
       </Section>
     );
   }
-  // status === null — 요약이 한 번도 만들어지지 않은 회의(워커에 요약 모델이
-  // 설정되지 않았거나 이 회의가 그 전에 처리됨). 빈 화면 대신 만들 길을 준다.
+  // status === null — 현재 처리 버전의 요약이 없는 회의(업로드·녹음에서 "나중에
+  // 실행"을 골랐거나, 이 회의가 그 전에 처리됨).
+  // 빈 화면 대신 만들 길을 준다.
   return (
     <Section>
       <div className="flex flex-col items-start gap-2">
@@ -622,7 +618,6 @@ type InsightPaneProps = {
   tab: string;
   onTab: (tab: string) => void;
   onToggle: (id: string, done: boolean) => void;
-  /** "결정 아님"(할 일·약속도) — 항목을 치운다. */
   onDismiss: (id: string) => void;
   onOpenLens: (lens: LensKind) => void;
   onJumpSegment: (utteranceId: string) => void;

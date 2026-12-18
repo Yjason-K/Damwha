@@ -182,7 +182,7 @@ function stubCapture(options: CaptureStubOptions = {}) {
   return { stopTrack, probeStopTrack, close, stream, posted, capture, probe };
 }
 
-function renderDialog(onStarted = vi.fn()) {
+function renderDialog(onStarted = vi.fn(), onOpenChange = () => {}) {
   vi.spyOn(apiClient, "get").mockImplementation(async (url: string) =>
     url === "/folders"
       ? ({
@@ -212,7 +212,11 @@ function renderDialog(onStarted = vi.fn()) {
   render(
     <QueryClientProvider client={qc}>
       <Toaster />
-      <NewMeetingDialog open onOpenChange={() => {}} onCreated={onStarted} />
+      <NewMeetingDialog
+        open
+        onOpenChange={onOpenChange}
+        onCreated={onStarted}
+      />
     </QueryClientProvider>,
   );
   fireEvent.mouseDown(screen.getByRole("tab", { name: "실시간 녹음" }), {
@@ -530,6 +534,36 @@ test("생성 요청이 409로 실패한 뒤에도 같은 다이얼로그에서 �
   await waitFor(() => expect(onStarted).toHaveBeenCalledWith("m7"));
   expect(mic.capture).toHaveLength(2);
   expect(getLiveRecorder("m7")).toBeDefined();
+});
+
+test("준비를 마치고 회의를 만드는 중에는 Escape로 닫히지 않는다", async () => {
+  const mic = stubCapture();
+  const onOpenChange = vi.fn();
+  const { post, onStarted } = renderDialog(vi.fn(), onOpenChange);
+  await passGate();
+  const creation = deferred<unknown>();
+  post.mockImplementation(() => creation.promise as never);
+  click("녹음 시작");
+  // 준비(마이크·Worklet)는 끝났고 /meetings/live 응답만 기다린다.
+  try {
+    await waitFor(() => expect(startCalls(post)).toHaveLength(1));
+    expect(mic.capture).toHaveLength(1);
+    // 생성 mutation의 pending이 렌더에 반영된 뒤에 누른다 — 취소 버튼이 그 신호다.
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "취소" })).toBeDisabled(),
+    );
+
+    fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
+    expect(onOpenChange).not.toHaveBeenCalledWith(false);
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+  } finally {
+    // 단언이 실패해도 시작 흐름을 끝까지 돌려 다음 테스트에 캡처를 남기지 않는다.
+    creation.resolve({ status: 201, data: WIRE });
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "취소" })).toBeEnabled(),
+    );
+  }
+  await waitFor(() => expect(onStarted).toHaveBeenCalledWith("m7"));
 });
 
 test("201 뒤 begin이 실패하면 0바이트 stop으로 그 회의를 정리하고 성공을 알리지 않는다", async () => {

@@ -8,23 +8,22 @@ import { BACKLOG_WARN_MS, type RecorderFailure } from "../lib/live-recorder";
 import { Icon } from "./icons";
 
 /**
- * LiveBanner — 녹음 중인 회의의 상단 배너. ProcessingBanner 자리에 선다.
- * 경과 시간은 워커가 첫 샘플 시각으로 찍은 recorded_at 기준이고, heartbeat(세션 job의
+ * 경과 시간은 API가 첫 청크를 받을 때 찍은 recorded_at 기준이고, heartbeat(세션 job의
  * locked_at)가 STALE_MS 넘게 멈추면 "신호 끊김"으로 바뀐다 — reaper의 stale 창(30분)이
  * 닫히기 전까지 거짓 "녹음 중"을 보여주지 않기 위한 최소 장치다 (설계 §8).
  */
 
 /**
  * 워커의 heartbeat 주기(`be/worker/damwha_worker/config.py`의
- * `heartbeat_interval_seconds`, 기본 30초)의 **3배**다. 둘 중 하나를 바꾸면 반드시
- * 다른 쪽을 같이 본다.
+ * `heartbeat_interval_seconds`, 기본 30초)의 **3배**다.
  *
  * 임계값이 주기와 같으면 안 된다: 워커는 한 주기를 **기다린 뒤** 첫 박을 찍으므로
  * locked_at은 매 박 직전 정확히 주기만큼 늙는다. 여기에 1초 폴링 지연과 브라우저
  * 시계(Date.now)와 DB 시계의 오차가 얹혀, 건강한 녹음에서도 30초마다 빨간 "신호가
  * 끊겼어요"가 1초쯤 번쩍인다. 매번 늑대를 부르는 경고는 없느니만 못하다 — 이 배너는
  * 초록 상태를 믿게 하려고 있다. 3배면 박 하나를 통째로 놓쳐도(GC, 순간적인 DB 지연)
- * 조용하고, 진짜 죽음은 여전히 90~120초 안에 잡아 reaper의 30분보다 한참 빠르다.
+ * 조용하고, 진짜 죽음은 마지막 박동 뒤 90초(+폴링 지연)에 잡아 reaper의 30분보다 한참
+ * 빠르다.
  */
 const STALE_MS = 90_000;
 
@@ -51,13 +50,16 @@ function useTick(now: () => number, active: boolean): number {
 
 type LiveBannerProps = {
   recordedAtIso: string;
-  /** 세션 job의 stage. null이면 워커가 아직 claim하지 않았다. */
+  /**
+   * 세션 job의 stage. null이면 워커가 아직 캡처 단계를 찍지 않았다(claim 전이거나 직후).
+   */
   stage: string | null;
   heartbeatAt: string | null;
   onStop: () => void;
   /**
    * 워커가 죽은 상태의 유일한 탈출구 — POST /meetings/:id/cancel.
-   * stop은 job에 플래그만 찍으므로 읽어 줄 워커가 없으면 아무 일도 일어나지 않는다.
+   * running job에는 stop이 플래그만 찍으므로 그 job을 쥔 워커가 죽었으면 아무 일도
+   * 일어나지 않는다.
    */
   onCancel: () => void;
   /**
@@ -74,18 +76,15 @@ type LiveBannerProps = {
    */
   finishing?: boolean;
   cancelling?: boolean;
-  /** 테스트용 시계. */
   now?: () => number;
-  /** LiveRecorder.status.backlogMs — 미전송 업로드 큐 길이(ms). */
   backlogMs?: number;
-  /** LiveRecorder가 캡처를 멈췄으면 사유. 서버엔 이미 그때까지의 녹음이 있다. */
+  /** LiveRecorder가 캡처를 멈췄으면 사유. */
   failed?: RecorderFailure | null;
 };
 
 /**
  * 레코더가 스스로 멈춘 사유의 배너 문구. live-session.ts의 토스트 문구와 같은 사실을
- * 말하지만 자리(배너 vs 토스트)가 달라 문장을 따로 둔다 — Record라 사유가 늘면 여기가
- * 먼저 컴파일에서 걸린다.
+ * 말하지만 자리(배너 vs 토스트)가 달라 문장을 따로 둔다.
  */
 const RECORDER_FAILURE_MESSAGE: Record<RecorderFailure, string> = {
   buffer_overflow: "업로드가 너무 밀려 더 버틸 수 없었어요.",
@@ -117,8 +116,9 @@ export function LiveBanner({
   const elapsed = Number.isNaN(started) ? 0 : Math.max(0, nowMs - started);
 
   // 레코더가 스스로 멈춘 경우(버퍼 폭주·장치 끊김) — 워커 heartbeat는 여전히 정상일 수
-  // 있으므로 stale보다 먼저 본다. 서버엔 이미 그때까지의 녹음이 있으니 종료(stop)가
-  // 여전히 맞는 동작이다 — 큐를 비우고(이미 실패했으니 빈 큐) 꼬리를 봉인한다.
+  // 있으므로 stale보다 먼저 본다(이슈 236: 마무리 중 워커가 죽으면 녹음 취소에 닿지 못한다).
+  // 서버엔 이미 그때까지의 녹음이 있으니 종료(stop)가 여전히 맞는 동작이다 — 미전송 청크가
+  // 남았으면 꼬리 없이 확정분만 봉인한다.
   if (failed) {
     return (
       <div
@@ -247,19 +247,14 @@ export function LiveBanner({
 }
 
 /**
- * 캡처 이력 문구. 전부 "이 녹음을 어떻게 얻었는가"를 말하고, 하나같이 "그래도 여기까지는
- * 남아 있다"로 끝난다 — 이 배너가 뜨는 시점엔 이미 정본이 저장돼 있고 최종 처리도 보통
- * 성공한다. 사용자가 알아야 하는 건 실패 자체가 아니라 **녹음이 예상보다 짧을 수 있다**는
- * 것이다.
+ * 캡처 이력 문구. 전부 "이 녹음을 어떻게 얻었는가"를 말한다 — 이 배너가 뜨는 시점엔 이미
+ * 정본이 저장돼 있고 최종 처리도 보통 성공한다. 문구는 최종 처리의 성패와 따로, 캡처나
+ * 미리보기에 어떤 한계가 있었는지(빠진 구간, 끊긴 장치, 잃은 미리보기)를 알린다.
  *
- * 코드는 두 곳에서 온다 — 서버가 스스로 붙이는 것(producer_abandoned, capture_gap)과
- * 브라우저가 stop의 X-Capture-Error로 실어 보내는 것(device_ended, buffer_overflow,
- * upload_failed, capture_flush_failed, capture_failed). `live.service.ts`의
- * CAPTURE_FAILURES와 같은 집합이다.
+ * 코드가 어디서 오는지는 `api/types.ts`의 `CaptureErrorCode`에 적혀 있다.
  *
- * 선언 타입은 `Record<string, string>`이고 값에만 `satisfies`를 건다: 서버가 아직 모르는
- * 코드를 보내도 조회는 그대로 되어야 하고(아래에서 undefined면 아무것도 그리지 않는다),
- * 동시에 CaptureErrorCode에 사유가 하나 늘면 문구를 빠뜨린 채로는 컴파일되지 않아야 한다.
+ * 선언 타입이 `Record<string, string>`인 것은 서버가 아직 모르는 코드를 보내도 조회가
+ * 되어야 해서다.
  */
 const CAPTURE_ERROR_MESSAGE: Record<string, string> = {
   producer_abandoned: "녹음하던 화면과 연결이 끊겨 여기까지 녹음됐어요.",
@@ -275,9 +270,8 @@ const CAPTURE_ERROR_MESSAGE: Record<string, string> = {
 } satisfies Record<CaptureErrorCode, string>;
 
 /**
- * 캡처 이력 알림 — meeting.captureError. error(회의 처리 실패)와는 별개 필드라
- * 최종 처리가 성공해 회의가 done이 된 뒤에도 계속 보여야 한다(그것이 두 필드를
- * 나눈 이유다).
+ * captureError를 error(회의 처리 실패)와 나눈 이유는 회의가 done이 된 뒤에도 보여야
+ * 해서다.
  */
 export function CaptureErrorNotice({
   error,

@@ -59,7 +59,6 @@ import { Icon } from "./icons";
 import { isSpeakerBoundsValid } from "../lib/speaker-bounds";
 import { SpeakerCountField } from "./speaker-count-field";
 
-/** 파일 업로드와 실시간 녹음이 공통 설정을 공유하는 회의 생성 모달. */
 type MeetingSource = "file" | "live";
 const SOURCE_KEY = "damwha:new-meeting-source";
 
@@ -73,11 +72,9 @@ function readSource(): MeetingSource {
 }
 
 /**
- * 실시간 녹음 시작 전 게이트 상태(설계 §5.2). insecure context·권한 거부·장치 없음이면
- * 아예 회의를 만들지 않는다 — 원 설계에서 회의 중간에 audio_device_failed로 터지던
- * 실패를 전부 시작 전으로 옮긴다. 게이트는 live 탭이 열릴 때 돌고, 통과해야만
- * "녹음 시작"이 열린다: 권한을 받아 낸 뒤여야 마이크 목록에 진짜 이름이 나오고,
- * 사용자가 무엇으로 녹음하는지 보고 고를 수 있다.
+ * 실시간 녹음 시작 전 게이트 상태(설계 §5.2). 원 설계에서 회의 중간에 audio_device_failed로
+ * 터지던 실패를 전부 시작 전으로 옮긴다. 권한을 받아 낸 뒤여야 마이크 목록에 진짜 이름이
+ * 나와 사용자가 무엇으로 녹음하는지 보고 고를 수 있다.
  */
 type CaptureGate = { reason: CaptureBlock } | { devices: MediaDeviceInfo[] };
 
@@ -97,7 +94,6 @@ const CAPTURE_GATE_MESSAGE: Record<CaptureBlock, string> = {
  */
 const DEFAULT_DEVICE = "__default__";
 
-/** 후속 처리 실행 시점 — defer 플래그의 UI 표현. */
 type FollowupTiming = "auto" | "later";
 
 function timingOptions(task: string) {
@@ -115,7 +111,6 @@ function timingOptions(task: string) {
   ];
 }
 
-/** 후속 작업 한 줄 — 이름·설명과 실행 시점 세그먼트. */
 function FollowupRow({
   task,
   description,
@@ -149,7 +144,6 @@ function FollowupRow({
   );
 }
 
-/** 바이트 → "12.3 MB" 표시 문자열. */
 function formatBytes(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
   const kb = bytes / 1024;
@@ -157,7 +151,6 @@ function formatBytes(bytes: number): string {
   return `${(kb / 1024).toFixed(1)} MB`;
 }
 
-/** 날짜 + "HH:MM"(비면 자정)을 로컬 시각 기준 ISO 문자열로 합친다. */
 function combineToISO(date: Date, time: string): string {
   const [h, m] = time ? time.split(":").map(Number) : [0, 0];
   return new Date(
@@ -172,9 +165,7 @@ function combineToISO(date: Date, time: string): string {
 type NewMeetingDialogProps = {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  /** 업로드 또는 녹음 시작 성공 시 새 회의로 이동한다. */
   onCreated: (id: string) => void;
-  /** 폴더 선택의 초깃값 — 좌측에서 보고 있던 폴더. 없으면 기본 폴더. */
   defaultFolderId?: string;
   /**
    * 열릴 때 고를 탭과 채울 파일(회의 목록의 드롭존). 열리는 순간에만 적용하고, 탭은
@@ -208,8 +199,7 @@ export function NewMeetingDialog({
   const [title, setTitle] = React.useState("");
   const folderLabelId = React.useId();
   const { data: folders } = useFolders();
-  // 사용자가 고르기 전엔 비어 있고, 그동안은 좌측에서 보던 폴더(없으면 기본 폴더)를 보여 준다.
-  // 폴더 목록을 못 받으면 선택을 숨기고 아무것도 보내지 않는다 — 서버가 기본 폴더에 넣는다.
+  // folder_id를 보내지 않으면 서버가 기본 폴더에 넣는다.
   const [pickedFolderId, setPickedFolderId] = React.useState<string>();
   const folderId =
     pickedFolderId ??
@@ -224,8 +214,8 @@ export function NewMeetingDialog({
   const [speakers, setSpeakers] = React.useState<SpeakerBounds | undefined>(
     undefined,
   );
-  // 기본은 둘 다 자동 실행(=미루지 않음). 렌즈/요약은 LLM을 돌려 환경에 따라
-  // 오래 걸리므로, 급할 때만 "나중에 실행"으로 돌려 전사까지만 받는다.
+  // 렌즈/요약은 LLM을 돌려 환경에 따라 오래 걸리므로, 급할 때 "나중에 실행"으로
+  // 돌려 전사까지만 받을 수 있게 한다.
   const [deferLens, setDeferLens] = React.useState(false);
   const [deferSummary, setDeferSummary] = React.useState(false);
   const [gate, setGate] = React.useState<CaptureGate | null>(null);
@@ -258,8 +248,8 @@ export function NewMeetingDialog({
   const pending = upload.isPending || start.isPending;
   /**
    * 소스 탭을 잠그는 조건. 게이트 확인은 **넣지 않는다** — 그 대기에는 권한 프롬프트가
-   * 들어 있어 얼마든지 길어질 수 있고(설계 §6.4), 프롬프트를 띄운 채 사용자를 live
-   * 탭에 붙잡아 두면 파일 업로드로 돌아갈 길이 막힌다.
+   * 들어 있어 얼마든지 길어질 수 있고(capture-hardening 설계 §6의 4번), 프롬프트를
+   * 띄운 채 사용자를 live 탭에 붙잡아 두면 파일 업로드로 돌아갈 길이 막힌다.
    */
   const sourceLocked = pending || starting;
   /**
@@ -271,14 +261,13 @@ export function NewMeetingDialog({
     pending || (source === "live" && (starting || gateChecking));
 
   /**
-   * 권한을 요청하고 고를 수 있는 마이크를 받아 온다. 프롬프트에는 시간 제한을 두지
-   * 않는다(설계 §6.4) — 사람이 프롬프트를 읽는 시간을 실패로 세면 안 된다.
+   * 프롬프트에 시간 제한이 없는 것은 사람이 프롬프트를 읽는 시간을 실패로 세면 안
+   * 되기 때문이다(capture-hardening 설계 §6의 4번).
    */
   const runGate = React.useCallback(async () => {
     const run = ++gateRunRef.current;
     setGateChecking(true);
     const result = await requestCaptureDevices();
-    // 그 사이 다이얼로그가 닫혔거나(resetForm이 0으로 되돌린다) 다시 확인을 눌렀다.
     if (run !== gateRunRef.current) return;
     setGate(
       result.ok ? { devices: result.devices } : { reason: result.reason },
@@ -327,7 +316,7 @@ export function NewMeetingDialog({
     }
   };
   const queryClient = useQueryClient();
-  const demoTour = env.demoTour; // null이면 실제 업로드 경로
+  const demoTour = env.demoTour;
 
   const resetForm = () => {
     setFile(null);
@@ -355,12 +344,10 @@ export function NewMeetingDialog({
   };
 
   const handleOpenChange = (next: boolean) => {
-    // 업로드 또는 녹음 시작 요청 중에는 닫히지 않도록 막는다.
     if (!next && pending) return;
     if (!next) {
-      // 준비 중이던 캡처(권한 프롬프트 대기 중일 수도 있다)를 놓아 준다 — 늦게 도착한
-      // 스트림을 아무도 안 닫으면 녹음 표시등만 켜진 채 남는다 (설계 §6.4). 이미 회의에
-      // 붙은 녹음은 건드리지 않는다.
+      // 늦게 도착한 스트림을 아무도 안 닫으면 녹음 표시등만 켜진 채 남는다
+      // (capture-hardening 설계 §6의 4번).
       void cancelLivePreparation();
       resetForm();
       resetGate();
@@ -369,12 +356,9 @@ export function NewMeetingDialog({
   };
 
   /**
-   * 시작 실패 토스트 — "이미 녹음 중"만 따로 말해 준다(서버의 409든, 이 탭이 이미 녹음
-   * 중이라 준비가 거절된 것이든 사용자에게는 같은 상황이다).
-   *
-   * 설명문으로 `error.message`를 쓰는 것은 **ApiError일 때뿐**이다. 레코더와 세션이 던지는
-   * 메시지는 전부 진단용 영어라("the capture worklet never acknowledged begun"), 그대로
-   * 실으면 한국어 UI에 영어 내부 문구가 뜬다 (`fe/CLAUDE.md`).
+   * 서버의 409든, 이 탭이 이미 녹음 중이라 준비가 거절된 것이든 사용자에게는 같은
+   * "이미 녹음 중"이다. 레코더와 세션이 던지는 메시지는 전부 진단용 영어라("the capture
+   * worklet never acknowledged begun") 설명문에 실을 수 없다 (`fe/CLAUDE.md`).
    */
   const showStartError = (error: unknown) => {
     if (isDemoBlocked(error)) return;
@@ -393,10 +377,8 @@ export function NewMeetingDialog({
   };
 
   /**
-   * 실시간 녹음 시작 (설계 §6). 준비가 **먼저**다 — 권한 거절·장치 부재·Worklet 로딩
-   * 실패는 `/meetings/live`를 부르기 전에 드러나야 하고, 그래야 실패가 빈 회의를 남기지
-   * 않는다. 201을 받은 뒤의 실패는 id를 알고 있으므로 beginLiveCapture가 0바이트 stop으로
-   * 정리한다. 생성 POST 자체는 재시도하지 않는다.
+   * 실시간 녹음 시작 (설계 §6). 준비를 먼저 하는 것은 권한 거절·장치 부재·Worklet 로딩
+   * 실패가 빈 회의를 남기지 않게 하려는 것이다.
    */
   const startLive = async () => {
     // 회의 생성 POST를 부르기 시작했는가 — 오류 안내가 준비 단계와 그 뒤로 갈리기 때문이다.
@@ -460,7 +442,7 @@ export function NewMeetingDialog({
     if (pending || startingRef.current || !isSpeakerBoundsValid(speakers))
       return;
     if (source === "live") {
-      // 데모는 녹음을 시작하지 않는다. 버튼도 막혀 있지만 Enter로도 들어온다.
+      // 버튼이 막혀 있어도 Enter로 들어온다.
       if (env.demoMode) return;
       if (gateChecking || !gate || "reason" in gate || deviceId === undefined)
         return;
@@ -527,7 +509,7 @@ export function NewMeetingDialog({
     <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogContent
         /**
-         * 투어 중에는 바깥 클릭·ESC로 닫지 않는다. driver의 오버레이가 이 모달 위를 덮고
+         * 투어 중 바깥 클릭을 막는 이유: driver의 오버레이가 이 모달 위를 덮고
          * 있어서 스포트라이트 밖을 누르면 Radix가 "바깥 클릭"으로 읽고 모달을 닫아 버리는데,
          * 그러면 다음 단계가 모달 안의 버튼을 찾지 못해 통째로 건너뛴다. 투어를 그만두는
          * 경로는 driver의 확인 모달(TourNavigationGuard) 하나로 남긴다 — 닫기(X)·취소는
@@ -668,7 +650,6 @@ export function NewMeetingDialog({
                   >
                     {CAPTURE_GATE_MESSAGE[gate.reason]}
                   </p>
-                  {/* 다이얼로그를 닫았다 열지 않고도 다시 시도할 수 있어야 한다. */}
                   <Button
                     type="button"
                     variant="secondary"

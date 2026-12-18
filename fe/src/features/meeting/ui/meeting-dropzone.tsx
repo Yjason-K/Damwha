@@ -8,7 +8,6 @@ import { toast } from "@/shared/ui/use-toast";
 import { Icon } from "./icons";
 
 type MeetingDropzoneProps = {
-  /** 회의가 이미 있으면 한 줄짜리로 줄인다. 비어 있으면 빈 상태를 대신한다. */
   compact: boolean;
   onFile: (file: File) => void;
   onRecord: () => void;
@@ -17,8 +16,7 @@ type MeetingDropzoneProps = {
 const isAudio = (file: File) => file.type.startsWith("audio/");
 
 /**
- * 회의 목록 위의 녹음 파일 드롭존. 파일을 놓거나 고르면 바로 올리지 않고 `onFile`로
- * 넘긴다 — 새 회의 모달이 그 파일을 채운 채 열려 옵션을 고른 뒤 올린다.
+ * 파일을 바로 올리지 않는 것은 새 회의 모달에서 옵션을 고른 뒤 올리기 위해서다.
  */
 export function MeetingDropzone({
   compact,

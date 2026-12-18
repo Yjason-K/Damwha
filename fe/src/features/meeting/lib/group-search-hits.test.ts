@@ -75,3 +75,14 @@ test("회의 안에서는 순위 순서를 지키고 회의당·회의 수 상�
     ["mtg_2", ["b"]],
   ]);
 });
+
+test("alsoIn은 다른 회의 수를 센다 — 한 회의에서 같은 문장이 여러 번 나와도 한 번", () => {
+  const groups = groupSearchHits([
+    hit("mtg_1", "a", "설득은 결국 신뢰다"),
+    hit("mtg_2", "b", "설득은 결국 신뢰다"),
+    hit("mtg_2", "c", "설득은 결국 신뢰다"),
+  ]);
+  expect(groups[0].hits).toEqual([
+    expect.objectContaining({ utteranceId: "a", alsoIn: 1 }),
+  ]);
+});

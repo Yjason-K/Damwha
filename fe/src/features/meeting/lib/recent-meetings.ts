@@ -64,7 +64,6 @@ export const recentMeetings = {
     listeners.add(listener);
     return () => listeners.delete(listener);
   },
-  /** 회의를 열었다 — 맨 앞으로 올린다. */
   visit(id: string) {
     const ids = getSnapshot();
     if (ids[0] === id) return;

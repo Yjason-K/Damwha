@@ -1,13 +1,5 @@
 import type { UtteranceEntry } from "../model/types";
 
-/**
- * 전사 내 찾기(Ctrl+F 계열)의 매칭 계산 — React 무관 순수 함수.
- *
- * 설계 전체가 "폴딩된 문자열의 인덱스 == 원문의 인덱스"라는 불변식 위에 선다.
- * 반환하는 start/end는 항상 **원문** `UtteranceEntry.text`의 인덱스다.
- */
-
-/** 발화 내 매칭 한 건. start/end는 원문 text의 코드 유닛 인덱스. */
 export type FindMatch = { uid: string; start: number; end: number };
 
 /**
@@ -30,10 +22,10 @@ export function foldCase(s: string): string {
 }
 
 /**
- * 화면에 보이는 순서(발화 순 → 발화 내 오프셋 순)로 매칭을 모은다.
  * 전사 실패 발화는 제외한다 — 화면에 그려지는 건 `text`가 아니라
  * "전사하지 못한 구간입니다"라는 UI 문구라, 포함시키면 카운트가 틀리고
- * 오프셋이 렌더되지 않는 텍스트를 가리킨다.
+ * 오프셋이 렌더되지 않는 텍스트를 가리킨다. 지금은 매퍼가 이 발화를 걸러
+ * 닿지 않는다(이슈 240).
  */
 export function findMatches(
   utterances: UtteranceEntry[],

@@ -4,15 +4,13 @@ import remarkBreaks from "remark-breaks";
 import remarkGfm from "remark-gfm";
 
 /**
- * 메모 본문 렌더러. `rehype-raw`를 붙이지 않으므로 raw HTML은 살아나지 않고
- * 텍스트로 남는다 — 별도 sanitizer도 dangerouslySetInnerHTML도 쓰지 않는
- * 이유가 이것이다.
+ * sanitizer 없이 안전한 근거는 `rehype-raw`를 붙이지 않는 것이다.
  *
- * @tailwindcss/typography 대신 컴포넌트 매핑으로 Timbre semantic 토큰을 직접
+ * @tailwindcss/typography 대신 컴포넌트 매핑으로 semantic 토큰을 직접
  * 적용한다. 플러그인의 자체 색·간격 스케일이 토큰과 경쟁하는 상황을 피한다.
  *
- * `remark-breaks`: CommonMark는 단일 줄바꿈을 공백으로 접는다. 메모는
- * textarea에서 Enter로 쓴 그대로 보여야 하므로 단일 줄바꿈을 `<br>`로 살린다.
+ * `remark-breaks`: CommonMark는 단일 줄바꿈을 공백으로 접는데, 메모는
+ * textarea에서 Enter로 쓴 그대로 보여야 한다.
  */
 function SafeLink({
   href,
@@ -70,8 +68,7 @@ export function Markdown({ body }: { body: string }) {
           li: ({ children }) => <li className="text-sm">{children}</li>,
           a: SafeLink,
           // 이미지 첨부는 스펙 비목표다. <img>를 그대로 그리면 뷰어가 열 때마다
-          // 외부 URL로 요청이 나가 로컬 전용 제품 전제를 깬다 — alt 텍스트만
-          // 남기고 태그 자체를 없앤다.
+          // 외부 URL로 요청이 나가 로컬 전용 제품 전제를 깬다.
           img: ({ alt }) => (
             <span
               className="text-[color:var(--text-faint)]"

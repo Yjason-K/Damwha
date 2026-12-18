@@ -7,7 +7,13 @@ import {
   within,
 } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { MemoryRouter, Route, Routes, useLocation } from "react-router";
+import {
+  MemoryRouter,
+  Route,
+  Routes,
+  useLocation,
+  useNavigate,
+} from "react-router";
 import { act } from "react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
@@ -441,6 +447,57 @@ test("/folders/:folderId로 들어오면 사이드바 선택이 경로를 따른
     );
     expect(screen.queryByText("잡담")).not.toBeInTheDocument();
     expect(allMeetingsButton()).not.toHaveAttribute("aria-current");
+  } finally {
+    restore();
+  }
+});
+
+test("마운트된 채로 뒤로 가기를 해도 사이드바 선택이 경로를 따른다", async () => {
+  const restore = await routeGet({
+    "/folders": () => [
+      folder("fld_1", "기본 폴더", true),
+      folder("fld_2", "기획팀"),
+    ],
+    "/meetings": () => [
+      meetingRow("m1", "기획 킥오프", "fld_2"),
+      meetingRow("m3", "잡담", "fld_1"),
+    ],
+  });
+  function Back() {
+    const navigate = useNavigate();
+    return (
+      <button type="button" onClick={() => navigate(-1)}>
+        뒤로
+      </button>
+    );
+  }
+  try {
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    render(
+      <QueryClientProvider client={client}>
+        <MemoryRouter
+          initialEntries={["/folders/fld_1", "/folders/fld_2"]}
+          initialIndex={1}
+        >
+          <Back />
+          <LeftNav
+            filter="recent"
+            onFilter={() => {}}
+            onOpenSearch={() => {}}
+          />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+    await waitFor(() =>
+      expect(folderButton("기획팀")).toHaveAttribute("aria-current", "page"),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "뒤로" }));
+    await waitFor(() =>
+      expect(folderButton("기본 폴더")).toHaveAttribute("aria-current", "page"),
+    );
+    expect(folderButton("기획팀")).not.toHaveAttribute("aria-current");
   } finally {
     restore();
   }

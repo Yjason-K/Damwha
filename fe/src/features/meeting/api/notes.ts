@@ -46,8 +46,6 @@ type NoteSaveQueue = {
   latest: SaveNoteVars;
 };
 
-// 화면을 나갔다 돌아와도 같은 회의의 쓰기는 추월하지 않는다.
-// QueryClient별로 격리하고 마지막 저장이 끝나면 회의 큐를 지운다.
 const saveQueues = new WeakMap<QueryClient, Map<string, NoteSaveQueue>>();
 
 // 창 닫기·앱 종료는 렌더러를 React cleanup 없이 파괴한다(이슈 133). 그래서 데스크톱 bridge가
@@ -72,11 +70,10 @@ export async function flushPendingNotes(): Promise<void> {
  * 시점의(새 회의) meetingId를 closure로 물고 있어 이전 회의의 텍스트가
  * 엉뚱한 회의로 저장돼 버린다.
  *
- * 캐시 갱신은 onSuccess가 아니라 onMutate에서 낙관적으로 한다. onSuccess로
- * 하면 두 저장이 겹칠 때 나중에 응답이 온 쪽이 무조건 이기는데, 그게 항상
- * "더 최신 입력"이라는 보장이 없다(느린 네트워크에서 이전 요청이 나중에
- * 끝날 수 있다). onMutate는 mutate() 호출 순서대로 실행되므로, 가장 최근에
- * 제출한 텍스트가 항상 마지막으로 캐시를 덮어써 순서가 뒤집히지 않는다.
+ * 캐시 갱신은 onSuccess가 아니라 onMutate에서 낙관적으로 한다. 같은 회의의 저장은
+ * 큐로 차례대로 나가지만, 앞 요청의 응답으로 캐시를 갱신하면 그 뒤에 이미 제출돼
+ * 대기 중인 더 최신 초안을 덮는다. onMutate는 mutate() 호출 순서대로 실행되므로
+ * 가장 최근에 제출한 텍스트가 늘 마지막으로 캐시에 남는다.
  * 응답 본문 자체도 캐시에 되받아쓰지 않는다 — 타이핑 중 서버 응답이 본문을
  * 덮으면 커서가 튄다.
  */
@@ -136,8 +133,7 @@ export function useSaveMeetingNote() {
       return { queue };
     },
     onError: (_err, vars, context) => {
-      // 이전 실패는 최신 초안을 건드리지 않는다. 마지막 실패만 서버 확인값으로
-      // 되돌린다(직전 낙관적 값은 그 저장도 실패했을 수 있어 기준으로 쓰지 않는다).
+      // 직전 낙관적 값은 그 저장도 실패했을 수 있어 되돌릴 기준으로 쓰지 않는다.
       if (!context || context.queue.latest !== vars) return;
       queryClient.setQueryData(
         noteQueryKey(vars.meetingId),
@@ -150,10 +146,6 @@ export function useSaveMeetingNote() {
   });
 }
 
-/**
- * 로컬 draft + debounce 자동저장. 언마운트와 회의 전환 시 flush하지 않으면
- * 마지막 타이핑이 debounce 창 안에서 사라진다.
- */
 export function useAutosaveNote(meetingId: string | undefined) {
   const query = useMeetingNote(meetingId);
   const mutation = useSaveMeetingNote();
@@ -161,8 +153,6 @@ export function useAutosaveNote(meetingId: string | undefined) {
 
   const timer = React.useRef<ReturnType<typeof setTimeout> | null>(null);
   const pending = React.useRef<string | null>(null);
-  // pending이 어느 회의로 타이핑된 텍스트인지 — flush가 언제 실행되든
-  // (debounce, 언마운트, 회의 전환) 그 텍스트가 속한 회의로만 보낸다.
   const pendingMeetingId = React.useRef<string | undefined>(undefined);
   const lastSent = React.useRef<string | null>(null);
   const { mutate, mutateAsync, reset } = mutation;
@@ -177,7 +167,8 @@ export function useAutosaveNote(meetingId: string | undefined) {
     const value = pending.current;
     const targetMeetingId = pendingMeetingId.current;
     pending.current = null;
-    if (value === null || targetMeetingId === undefined) return Promise.resolve();
+    if (value === null || targetMeetingId === undefined)
+      return Promise.resolve();
     lastSent.current = value;
     return mutateAsync({ meetingId: targetMeetingId, bodyMd: value }).then(
       () => undefined,
@@ -200,8 +191,6 @@ export function useAutosaveNote(meetingId: string | undefined) {
   );
 
   const retry = React.useCallback(() => {
-    // 대기 중인 debounce 타이머가 있으면 지운다 — 그대로 두면 이 재전송과
-    // 타이머의 flush가 같은 본문을 두 번 PUT한다.
     if (timer.current !== null) {
       clearTimeout(timer.current);
       timer.current = null;
@@ -214,10 +203,8 @@ export function useAutosaveNote(meetingId: string | undefined) {
     mutate({ meetingId: targetMeetingId, bodyMd: value });
   }, [mutate, meetingId]);
 
-  // 회의가 바뀌면 이전 회의의 draft가 새 회의로 새어 들어가면 안 된다.
-  // setState는 effect가 아니라 렌더 중에 조정한다 — React가 권장하는 형태이고
-  // (react-hooks/set-state-in-effect), 아래 effect의 flush는 ref만 읽으므로
-  // 이 조정에 영향받지 않는다.
+  // 회의가 바뀌면 이전 회의의 draft가 새 회의로 새어 들어가면 안 된다. 아래 effect의
+  // flush는 ref만 읽으므로 이 렌더 중 조정에 영향받지 않는다.
   const [prevMeetingId, setPrevMeetingId] = React.useState(meetingId);
   if (prevMeetingId !== meetingId) {
     setPrevMeetingId(meetingId);

@@ -236,6 +236,28 @@ describe("buildTranscriptExport — srt", () => {
       }),
     ).toBe("1\n10:00:00,000 --> 10:00:01,000\n끝\n");
   });
+
+  it("100시간부터는 시 자리가 세 자리로 늘어난다", () => {
+    const longer: ExportSource = {
+      utterances: [
+        block({
+          id: "l1",
+          spk: 1,
+          text: "끝",
+          sources: [
+            { id: "l1", startMs: 360_000_000, endMs: 360_001_000, text: "끝" },
+          ],
+        }),
+      ],
+      speakers: { 1: speaker(1, "김영재") },
+    };
+    expect(
+      buildTranscriptExport(longer, "srt", {
+        timestamps: true,
+        speakers: false,
+      }),
+    ).toBe("1\n100:00:00,000 --> 100:00:01,000\n끝\n");
+  });
 });
 
 describe("exportFilename", () => {

@@ -4,9 +4,7 @@ import { cn } from "@/shared/lib/utils";
 
 /**
  * Meeting-shell icon set — ported from the Damwha Design System UI kit
- * (Lucide-style line glyphs: 24 viewBox, 1.75 stroke, round caps). The
- * geometry matches `lucide-react`; swap for the real package if it lands
- * as a dependency.
+ * (Lucide-style line glyphs: 24 viewBox, 1.75 stroke, round caps).
  */
 const PATHS = {
   search: "M11 11a5 5 0 1 0-7.07-7.07A5 5 0 0 0 11 11zM20 20l-4.5-4.5",

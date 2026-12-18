@@ -53,9 +53,9 @@ import { ReprocessDialog } from "./reprocess-dialog";
 import { ResolveDialog } from "./resolve-dialog";
 
 /**
- * TranscriptPane — center pane: meta header, speaker-verify
- * banner, AI-suggestion banner, utterances, 찾기 바. Ported from the
- * Damwha Design System UI kit (`timbre_app/TranscriptPane.jsx`).
+ * TranscriptPane — center pane: meta header, speaker-verify banner,
+ * utterances (or the live preview), 찾기 바. Ported from the Damwha Design
+ * System UI kit.
  */
 
 function TrashMini() {
@@ -74,10 +74,6 @@ function TrashMini() {
   );
 }
 
-/**
- * 발화 텍스트를 매칭 경계로 쪼개 <mark>로 감싼다. 매칭이 없으면 문자열을
- * 그대로 돌려준다(대부분의 발화가 이 경로).
- */
 function renderFindText(
   text: string,
   matches: FindMatch[],
@@ -303,20 +299,18 @@ function DeleteDialog({
   );
 }
 
-/** 사용자가 직접 스크롤한 뒤 재생 따라가기를 쉬는 시간. */
 const FOLLOW_GRACE_MS = 4_000;
 
 type TranscriptPaneProps = {
   meeting: Meeting;
   activeId: string;
-  /** 지금 재생 중인 블록 id — 좌측 bar 표시 + 재생 중이면 따라 스크롤. */
   playingId?: string | null;
   playing?: boolean;
   onJump: (uid: string) => void;
   onDeleted: () => void;
   /**
    * 라이브 미리보기 — 실제 전사가 아직(uploaded/processing) 또는 끝내(failed) 없을 때
-   * 그 자리를 채운다. 전사가 있으면 전사가 이긴다 (설계 §7.2).
+   * 그 자리를 채운다 (설계 §7.2).
    */
   livePreview?: LiveUtterance[];
 };
@@ -341,8 +335,7 @@ export function TranscriptPane({
   const removeSavedUtterance = useRemoveSavedUtterance();
 
   const [query, setQuery] = React.useState("");
-  // 현재 매칭을 인덱스가 아니라 값으로 들고 인덱스를 파생시킨다. matches는
-  // meeting.utterances에서 파생되는데 전사는 같은 회의가 마운트된 채로도
+  // matches는 meeting.utterances에서 파생되는데 전사는 같은 회의가 마운트된 채로도
   // 바뀐다(화자 확정·재처리·요약 재생성이 ["meeting", id]를 무효화한다).
   // 인덱스를 state로 들면 매칭이 줄었을 때 카운터가 "6/2"가 되고 현재
   // 하이라이트는 아무 데도 붙지 않는다.
@@ -362,7 +355,7 @@ export function TranscriptPane({
         m.start === anchor.start &&
         m.end === anchor.end,
     );
-    return i >= 0 ? i : 0; // 앵커가 사라졌으면 첫 매칭으로
+    return i >= 0 ? i : 0;
   }, [matches, anchor]);
 
   const current = matches[cursor] ?? null;
@@ -383,15 +376,14 @@ export function TranscriptPane({
     findInputRef.current?.focus();
   };
 
-  /** 매칭 간 순환 이동. 오디오·URL은 건드리지 않는다(Ctrl+F 의미론). */
+  // 매칭을 훑을 때마다 재생 위치가 튀지 않도록 찾기는 스크롤과 강조만 바꾼다.
   const go = (delta: number) => {
     if (matches.length === 0) return;
     setAnchor(matches[(cursor + delta + matches.length) % matches.length]);
   };
 
   const onFindKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
-    // IME 조합 중(한글 음절 등)인 키 입력은 후보 확정/선택이지 매칭 이동이
-    // 아니다 — 조합 중이면 아무 것도 하지 않고 IME에 그대로 맡긴다.
+    // IME 조합 중(한글 음절 등)인 키 입력은 후보 확정/선택이지 매칭 이동이 아니다.
     if (e.nativeEvent.isComposing) return;
     if (e.key === "Enter") {
       e.preventDefault();
@@ -432,15 +424,14 @@ export function TranscriptPane({
   const pendingCount = meeting.clusters.filter(needsReview).length;
 
   // activeId는 원본 발화 id일 수 있다(검색 히트가 병합 블록 중간을 가리킴).
-  // 포함하는 블록의 id로 해석해 하이라이트·스크롤 대상을 정한다.
   const activeBlockId = activeId
     ? (meeting.utterances.find((u) => u.sources.some((s) => s.id === activeId))
         ?.id ?? "")
     : "";
 
   // Utterance-jump: reveal the active utterance when it changes. Focus follows a
-  // same-meeting jump so keyboard/SR users land where the jump went. setTimeout
-  // lets Radix's dialog focus-return run first.
+  // same-meeting jump so keyboard/SR users land where the jump went. setTimeout은
+  // ⌘K 팔레트의 포커스 복귀와 경쟁하는 우회다(이슈 240).
   const prevRef = React.useRef<{ mid: string; uid: string } | null>(null);
   React.useEffect(() => {
     const el = scrollRef.current?.querySelector<HTMLElement>(
@@ -456,8 +447,6 @@ export function TranscriptPane({
     }
   }, [activeId, activeBlockId, meeting.id]);
 
-  // 재생 따라가기: 재생 중에 현재 블록이 바뀌면 그 블록을 드러낸다. 사용자가
-  // 방금 직접 스크롤했다면(다른 곳을 읽는 중) FOLLOW_GRACE_MS 동안 쉰다 —
   // 프로그램 스크롤은 wheel/touch/키 입력을 내지 않으므로 그것들만 사용자
   // 조작으로 본다.
   const userScrollAtRef = React.useRef(-Infinity);
@@ -478,10 +467,8 @@ export function TranscriptPane({
       ?.scrollIntoView({ block: "center" });
   }, [cursor, matches]);
 
-  // ⌘F/Ctrl+F로 찾기 입력에 진입한다. 회의 화면에서만 마운트되므로 다른
-  // 라우트에는 영향이 없다. 모달이 열려 있으면 가로채지 않는다 — Radix
-  // 포커스 트랩이 focus()를 되뺏어가며 싸우므로, 그땐 브라우저 기본 찾기에
-  // 양보한다. role="dialog" + data-state는 Radix가 항상 세우는 공개 계약이다.
+  // 모달이 열려 있을 때 ⌘F를 가로채면 Radix 포커스 트랩이 focus()를 되뺏어가며
+  // 싸우므로, 그땐 브라우저 기본 찾기에 양보한다. role="dialog" + data-state는 Radix가 항상 세우는 공개 계약이다.
   React.useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (!(e.metaKey || e.ctrlKey) || e.key.toLowerCase() !== "f") return;
@@ -495,7 +482,6 @@ export function TranscriptPane({
 
   return (
     <main className="flex min-w-0 flex-1 flex-col overflow-hidden bg-[var(--surface-card)]">
-      {/* header: title + actions, meta, attendees */}
       <div className="shrink-0 px-7 py-3.5">
         <div className="mb-[11px] flex items-center gap-2">
           <h1 className="min-w-0 truncate text-h1 font-semibold tracking-[-0.02em] text-foreground">
@@ -526,7 +512,7 @@ export function TranscriptPane({
             </IconButton>
           )}
           <ShareButton meeting={meeting} />
-          {/* 재처리와 삭제는 드물고 되돌리기 어렵다 — 편집 옆에 나란히 두지 않고 더보기 뒤로 접는다 */}
+          {/* 재처리와 삭제는 드물고 되돌리기 어려워 편집 옆에 두지 않는다 */}
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <IconButton label="더보기" size="sm">
@@ -545,7 +531,7 @@ export function TranscriptPane({
                   <DropdownMenuSeparator />
                 </>
               )}
-              {/* 마이크를 못 연 실패는 파일이 없다 — 재처리할 게 없으니 숨긴다 */}
+              {/* 마이크를 못 연 실패는 재처리할 파일이 없다 */}
               {(meeting.status === "done" ||
                 (meeting.status === "failed" &&
                   meeting.error?.code !== "audio_device_failed")) && (
@@ -580,7 +566,6 @@ export function TranscriptPane({
         </div>
       </div>
 
-      {/* scroll body */}
       <div
         ref={scrollRef}
         data-slot="transcript-scroll"

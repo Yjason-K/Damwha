@@ -21,12 +21,8 @@ import {
 } from "../lib/export-transcript";
 
 /**
- * ExportDialog — 회의 전사를 txt/srt 파일로 내려받는다. 본문 생성은
- * `lib/export-transcript`의 순수 함수가 맡고 여기서는 선택지와 다운로드만
- * 다룬다.
- *
- * srt에는 시간 토글을 보이지 않는다 — 자막 규격이 시각을 요구하므로 끌 수
- * 있는 것처럼 보이면 거짓말이 된다. 화자 토글은 형식을 오갈 때 유지한다.
+ * srt에서 시간 토글을 숨기는 이유: 자막 규격이 시각을 요구하므로 끌 수 있는 것처럼
+ * 보이면 거짓말이 된다.
  */
 
 export type ExportMeeting = Pick<

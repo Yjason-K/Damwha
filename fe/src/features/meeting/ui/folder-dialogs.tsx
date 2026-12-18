@@ -27,7 +27,6 @@ const MAX_NAME_LENGTH = 30;
 type FolderNameDialogProps = {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  /** 있으면 이름 바꾸기, 없으면 새 폴더 만들기. */
   folder?: Folder;
   onSaved?: (folder: Folder) => void;
 };

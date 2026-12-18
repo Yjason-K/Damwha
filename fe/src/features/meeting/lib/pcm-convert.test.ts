@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   ChunkAccumulator,
   CHUNK_BYTES,
+  CHUNK_SAMPLES,
   FRAME_SAMPLES,
   FrameAccumulator,
   floatToInt16,
@@ -50,6 +51,11 @@ describe("ChunkAccumulator", () => {
     expect(chunks[0].byteLength).toBe(CHUNK_BYTES);
   });
 
+  it("emits every complete chunk from one large push", () => {
+    const chunks = new ChunkAccumulator().push(new Int16Array(16384 * 2 + 5));
+    expect(chunks.map((x) => x.byteLength)).toEqual([CHUNK_BYTES, CHUNK_BYTES]);
+  });
+
   it("flush returns the partial tail without padding it", () => {
     const acc = new ChunkAccumulator();
     acc.push(new Int16Array(FRAME_SAMPLES));
@@ -68,5 +74,29 @@ describe("ChunkAccumulator", () => {
     expect(tail.byteLength).toBe(274);
     expect(new Int16Array(tail.buffer)).toEqual(new Int16Array(137).fill(123));
     expect(chunks.flush().byteLength).toBe(0);
+  });
+  it("keeps chunk contents in order across pushes and flushes the remainder", () => {
+    const acc = new ChunkAccumulator();
+    // 청크마다 다른 값으로 채워 순서와 내용을 함께 본다. 꼬리는 또 다른 값이다.
+    const input = new Int16Array(CHUNK_SAMPLES * 3 + 7);
+    for (let c = 0; c < 3; c += 1)
+      input.fill(c + 1, c * CHUNK_SAMPLES, (c + 1) * CHUNK_SAMPLES);
+    input.fill(99, CHUNK_SAMPLES * 3);
+    // 청크 경계가 아닌 곳에서 나눠 넣는다 — rest가 다음 push로 이어져야 한다.
+    const cut = CHUNK_SAMPLES + 100;
+    const chunks = [
+      ...acc.push(input.subarray(0, cut)),
+      ...acc.push(input.subarray(cut)),
+    ];
+    expect(chunks).toHaveLength(3);
+    // .buffer 전체를 읽는 것이 의도다 — axios는 ArrayBufferView 본문을 data.buffer로 보내므로 청크는 독립 버퍼여야 한다.
+    chunks.forEach((chunk, c) => {
+      expect(new Int16Array(chunk.buffer)).toEqual(
+        new Int16Array(CHUNK_SAMPLES).fill(c + 1),
+      );
+    });
+    expect(new Int16Array(acc.flush().buffer)).toEqual(
+      new Int16Array(7).fill(99),
+    );
   });
 });
