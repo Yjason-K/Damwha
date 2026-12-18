@@ -23,7 +23,6 @@ const intArg = (v: string): number => {
   return Number(v);
 };
 
-/** 실패를 한 줄 메시지와 종료 코드로 바꾼다. 스택은 절대 내보내지 않는다. */
 function report(e: unknown, lang: Lang, io: RunIo): number {
   const err = (line: string) => printLine(io.stderr, line);
   if (e instanceof UsageError) {
@@ -174,7 +173,7 @@ export async function run(argv: string[], io: RunIo): Promise<number> {
       await serveStdio(server);
     });
 
-  // Ctrl-C는 걸린 fetch가 있어도 바로 끝내야 한다. --wait 중이면 기다리기만 멈춘 것이라 0, 그 밖에는 130.
+  // Ctrl-C는 걸린 fetch가 있어도 바로 끝내야 한다.
   const interrupted = new Promise<void>((resolve) => {
     if (io.signal?.aborted) resolve();
     else io.signal?.addEventListener('abort', () => resolve(), { once: true });

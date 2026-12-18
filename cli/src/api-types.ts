@@ -39,7 +39,7 @@ export interface LensPage {
   total: number;
 }
 
-/** due_from/due_to는 렌즈 due_at 범위다. API 쿼리로는 date_from/date_to가 된다. */
+/** due_from/due_to는 렌즈 due_at 범위다. */
 export interface LensQuery {
   kind?: LensKind;
   meeting_id?: string;

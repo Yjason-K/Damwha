@@ -13,7 +13,6 @@ export interface AppDeps {
   config: ShareConfig;
   now: () => Date;
   viewerDir: string | null;
-  /** 한 줄 로그. 메서드·경로·상태만 — 본문과 Authorization·교체 토큰은 넘기지 않는다. */
   log?: (line: string) => void;
 }
 export interface RequestInfo {
@@ -37,13 +36,12 @@ export function createApp(deps: AppDeps) {
   const clientDaily = new ClientDailyBudget(config.ipDailyMaxUploads, config.ipDailyMaxBytes);
   const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1']);
 
-  /** 개발용 만료 단축은 로컬 Host에서만 — Tunnel을 거친 요청의 Host는 공개 도메인이다. production은 readConfig가 이미 null로 둔다. */
+  /** 로컬 Host로 가르는 이유: Tunnel을 거친 요청의 Host는 공개 도메인이다. */
   function ttlMs(req: Request, days: number): number {
     if (config.devExpirySeconds !== null && LOCAL_HOSTS.has(new URL(req.url).hostname)) return config.devExpirySeconds * 1000;
     return days * DAY_MS;
   }
 
-  /** 같은 기존 링크의 교체는 하나씩 — 같은 토큰으로 동시에 통과한 두 요청이 새 링크 둘을 남기지 않게 한다. */
   const replacing = new Set<string>();
   /**
    * 저장 중인 id → 삭제 토큰 해시. 메타는 저장이 끝나야 생기므로, 그 사이 온 DELETE에 404를 주면 be는 철회
@@ -64,14 +62,12 @@ export function createApp(deps: AppDeps) {
     }
     const existing = await store.head(id);
     if (existing) {
-      // 같은 id·토큰의 재시도(응답을 잃은 be)는 이미 된 일이다. 토큰이 다르면 남의 id다.
       if (sameHash(sha256(deleteToken), existing.token_hash)) {
         return json(200, { id, expires_at: existing.expires_at, replaced: false });
       }
       return json(409, { code: 'ID_TAKEN' });
     }
-    // 확인과 등록 사이에 await가 없어 이 프로세스 안에서는 원자적이다. 위 head 결과는 그 사이 낡을 수 있지만
-    // be는 같은 id를 한 번만 올린다.
+    // 위 head 결과는 등록 전에 낡을 수 있지만 be는 같은 id를 한 번만 올린다.
     if (creating.has(id)) return json(409, { code: 'CREATE_IN_PROGRESS' });
     creating.set(id, sha256(deleteToken));
     try {
@@ -86,11 +82,9 @@ export function createApp(deps: AppDeps) {
     if (replaceId === null) return save(req, now, client, { id, deleteToken, days, replaceId: null });
     const replaceToken = req.headers.get('X-Replace-Token') ?? '';
     if (!SHARE_ID_RE.test(replaceId) || replaceToken === '') return json(400, { code: 'BAD_REPLACE' });
-    // 확인과 등록 사이에 await가 없다 — 프로세스 하나에서 원자적이다.
     if (replacing.has(replaceId)) return json(409, { code: 'REPLACE_IN_PROGRESS' });
     replacing.add(replaceId);
     try {
-      // 기존 공유의 토큰이 맞는지 **먼저** 본다 — 틀리면 아무것도 만들지 않는다.
       const old = await store.head(replaceId);
       if (old && !sameHash(sha256(replaceToken), old.token_hash)) return json(403, { code: 'BAD_TOKEN' });
       return await save(req, now, client, { id, deleteToken, days, replaceId: old ? replaceId : null });

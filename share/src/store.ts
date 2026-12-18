@@ -4,7 +4,6 @@ import { SHARE_ID_RE } from '@damwha/share-format';
 
 export interface ShareMeta {
   expires_at: string;
-  /** 삭제 토큰의 SHA-256(hex). 원문은 저장하지 않는다. */
   token_hash: string;
   size: number;
   created_at: string;
@@ -21,17 +20,15 @@ export class StorageFullError extends Error {
 const isMissing = (e: unknown) => (e as NodeJS.ErrnoException).code === 'ENOENT';
 
 /**
- * 공유본 하나 = `shares/<id>.bin`(봉투) + `shares/<id>.json`(메타). **메타가 있어야 존재한다** — 봉투를 먼저 쓰고
- * 메타를 나중에 쓰며(둘 다 임시 파일 → rename), 지울 때는 메타를 먼저 지운다. 그래서 쓰다 죽거나 지우다 죽어도
- * 읽기 경로에 반쯤 된 공유가 보이지 않는다. 파일 이름은 SHARE_ID_RE를 통과한 id만 쓴다(경로 탈출 차단).
+ * 공유본 하나 = `shares/<id>.bin`(봉투) + `shares/<id>.json`(메타). 봉투를 먼저 쓰고 메타를 나중에 쓰며(둘 다
+ * 임시 파일 → rename), 지울 때는 메타를 먼저 지운다. 그래서 쓰다 죽거나 지우다 죽어도 읽기 경로에 반쯤 된 공유가
+ * 보이지 않는다.
  *
- * 총 용량은 봉투(`.bin`) 바이트로 센다 — 메타는 수백 바이트라 뺀다. 시작할 때 한 번 합산하고, 이후 저장·삭제·청소가
- * 메모리 값을 고친다. 프로세스 하나가 유일한 쓰는 쪽이라는 전제다.
+ * 총 용량은 봉투(`.bin`) 바이트로 센다 — 메타는 수백 바이트라 뺀다. 프로세스 하나가 유일한 쓰는 쪽이라는 전제다.
  */
 export class DiskStore {
   private readonly dir: string;
   private usedBytes = 0;
-  /** 지우는 중인 봉투 경로 — 동시 삭제가 용량을 두 번 돌려주지 않게 한다. */
   private readonly removing = new Set<string>();
   constructor(dataDir: string, private readonly maxBytes = Infinity) {
     this.dir = join(dataDir, 'shares');
@@ -53,7 +50,6 @@ export class DiskStore {
   async put(id: string, body: Uint8Array, meta: ShareMeta): Promise<void> {
     const bin = this.path(id, 'bin');
     const json = this.path(id, 'json');
-    // 확인과 차감 사이에 await가 없다 — 동시 저장이 몰려도 상한을 넘지 않는다.
     if (this.usedBytes + body.byteLength > this.maxBytes) throw new StorageFullError();
     this.usedBytes += body.byteLength;
     try {
@@ -67,16 +63,12 @@ export class DiskStore {
       await writeFile(`${json}.tmp`, JSON.stringify(meta));
       await rename(`${json}.tmp`, json);
     } catch (e) {
-      // 메타가 없으니 공유는 없다 — 봉투를 남기면 같은 id의 재시도가 용량을 두 번 센다.
       await this.removeBin(bin).catch(() => undefined);
       throw e;
     }
   }
 
-  /**
-   * 메타를 읽는다. 해석할 수 없는 메타(빈·잘린 JSON, 만료 시각·토큰 해시를 못 읽음)는 그 쌍을 지우고 'corrupt' —
-   * 메타는 임시 파일 → rename으로만 생기므로 쓰는 중인 메타가 이렇게 보이는 일은 없다(이슈 #106).
-   */
+  /** 해석할 수 없는 메타의 쌍을 바로 지워도 된다 — 메타는 임시 파일 → rename으로만 생기므로 쓰는 중일 수 없다(이슈 106). */
   private async readMeta(id: string): Promise<ShareMeta | null | 'corrupt'> {
     let text: string;
     try {
@@ -119,8 +111,8 @@ export class DiskStore {
   }
 
   /**
-   * 봉투를 지우고 그 크기만큼 용량을 돌려준다. 이미 없으면 아무것도 하지 않는다. 같은 봉투를 동시에 지우면 둘 다
-   * 크기를 읽을 수 있다(macOS에서는 동시 unlink도 둘 다 성공한다) — 먼저 온 쪽만 지우고 돌려준다.
+   * 같은 봉투를 동시에 지우면 둘 다 크기를 읽을 수 있다(macOS에서는 동시 unlink도 둘 다 성공한다) — 그래서 먼저 온
+   * 쪽만 지우고 돌려준다.
    */
   private async removeBin(full: string): Promise<void> {
     // 확인과 등록 사이에 await가 없다 — 프로세스 하나에서 원자적이다.
@@ -137,10 +129,7 @@ export class DiskStore {
     }
   }
 
-  /**
-   * 만료된 공유와 해석할 수 없는 메타의 쌍을 지우고, 메타 없는 봉투·임시 파일은 1시간이 지난 것만 지운다(쓰는 중일
-   * 수 있다). 한 항목의 오류가 나머지 청소를 막지 않는다 — 끝까지 돈 뒤 첫 오류로 reject한다.
-   */
+  /** 메타 없는 봉투·임시 파일은 쓰는 중일 수 있어 1시간을 기다린다. */
   async sweep(now: Date): Promise<number> {
     let removed = 0;
     let failure: unknown = null;
@@ -177,7 +166,6 @@ export class DiskStore {
       orphan = meta === null;
     }
     if (!orphan) return false;
-    // 이 목록을 만든 뒤 같은 쌍의 다른 파일을 지우면서 이 파일도 사라졌을 수 있다 — 이미 된 일이다.
     let mtimeMs: number;
     try {
       mtimeMs = (await stat(full)).mtimeMs;
@@ -192,7 +180,7 @@ export class DiskStore {
   }
 }
 
-/** 읽기·청소가 기대는 필드만 확인한다 — 만료 시각을 못 읽는 메타가 영원히 서빙되지 않게(NaN은 비교가 늘 거짓). */
+/** 만료 시각을 못 읽는 메타를 통과시키면 영원히 서빙된다 — NaN은 비교가 늘 거짓이다. */
 function parseMeta(text: string): ShareMeta | null {
   let v: unknown;
   try {

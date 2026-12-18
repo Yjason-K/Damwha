@@ -16,7 +16,6 @@ import { ApiRequestError } from './errors';
 
 type Query = Record<string, string | number | undefined>;
 
-/** Nest 오류 본문 `{ statusCode, message, error, code? }`에서 사람이 읽을 메시지를 뽑는다. */
 async function toError(res: Response): Promise<ApiRequestError> {
   let message = `HTTP ${res.status}`;
   let code: string | undefined;
@@ -25,9 +24,7 @@ async function toError(res: Response): Promise<ApiRequestError> {
     if (Array.isArray(body.message)) message = body.message.join(', ');
     else if (typeof body.message === 'string') message = body.message;
     if (typeof body.code === 'string') code = body.code;
-  } catch {
-    // JSON이 아닌 본문(프록시 오류 등)은 상태 코드만 남긴다.
-  }
+  } catch {}
   return new ApiRequestError(message, res.status, code);
 }
 
@@ -35,7 +32,6 @@ export class DamwhaClient {
   constructor(
     private readonly baseUrl: string,
     private readonly fetchImpl: typeof fetch = fetch,
-    /** Ctrl-C가 진행 중인 요청을 끊게 한다. */
     private readonly signal?: AbortSignal,
   ) {}
 

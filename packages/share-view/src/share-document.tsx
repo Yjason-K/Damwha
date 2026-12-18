@@ -37,7 +37,6 @@ function Section({ id, title, children }: { id: string; title: string; children:
   );
 }
 
-/** 복호화한 공유본을 그린다. 없는 섹션·빈 섹션은 제목째 그리지 않는다. */
 export function ShareDocument({ payload, lang, expiresAt }: { payload: SharePayloadV1; lang: UiLanguage; expiresAt: string | null }) {
   const s = viewerStrings(lang);
   const hasTranscript = (payload.transcript?.length ?? 0) > 0;

@@ -102,7 +102,7 @@ export class ClientDailyBudget {
 
 /**
  * 제한·쿼터를 셀 클라이언트 키. IPv6는 /64로 묶는다 — 가정 회선 하나가 /64를 통째로 받으므로 주소를 바꿔 가며
- * 제한을 피하지 못하게 한다. IPv4에 대응된 IPv6(::ffff:a.b.c.d)는 IPv4로, 해석할 수 없는 값은 그대로 쓴다.
+ * 제한을 피하지 못하게 한다.
  */
 export function clientKey(ip: string): string {
   const mapped = /^::ffff:(\d{1,3}(?:\.\d{1,3}){3})$/i.exec(ip);

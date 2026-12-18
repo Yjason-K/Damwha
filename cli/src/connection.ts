@@ -3,7 +3,6 @@ import { readFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 
-/** desktop이 API 준비 후 <userData>/api.json에 쓰는 내용 (spec §2.5). */
 export interface ApiFile {
   port: number;
   app_pid: number;
@@ -41,16 +40,10 @@ function parseApiFile(raw: string | null): ApiFile | null {
     ) {
       return v as ApiFile;
     }
-  } catch {
-    // 반쯤 쓴 파일 등은 없는 것으로 본다.
-  }
+  } catch {}
   return null;
 }
 
-/**
- * 연결 상태를 판정한다 (spec §2.5). DAMWHA_API_URL(dev)이 있으면 포트 파일을 보지 않고
- * health만 확인한다. 아니면 api.json + app_pid 생존 + health의 nonce 일치가 모두 맞아야 ok다.
- */
 export async function resolveConnection(deps: ConnectionDeps): Promise<ConnectionResult> {
   const override = deps.env.DAMWHA_API_URL;
   if (override) {
@@ -66,7 +59,6 @@ export async function resolveConnection(deps: ConnectionDeps): Promise<Connectio
 
   const baseUrl = `http://127.0.0.1:${file.port}/api`;
   const health = await deps.fetchHealth(baseUrl);
-  // 연결 거부·health 실패·nonce 불일치(다른 프로세스나 이전 인스턴스)는 모두 준비 중이다.
   if (!health || health.instance !== file.instance) return { kind: 'starting' };
   return { kind: 'ok', baseUrl };
 }
@@ -85,7 +77,6 @@ const run: Exec = (cmd, args) =>
  */
 export const isCliProcess = (args: string): boolean => args.includes('damwha.cjs');
 
-/** 설치된 앱 본체(Damwha.app의 메인 실행 파일)인가. Helper·CLI·이름만 비슷한 앱은 아니다. */
 export const isAppProcess = (args: string): boolean =>
   /\/Damwha\.app\/Contents\/MacOS\/Damwha(?: |$)/.test(args) && !isCliProcess(args);
 

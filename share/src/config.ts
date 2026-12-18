@@ -2,18 +2,17 @@ export interface ShareConfig {
   port: number;
   host: string;
   dataDir: string;
-  /** Docker 이미지는 NODE_ENV=production. 그때는 개발용 설정(DEV_EXPIRY_SECONDS)을 읽지 않는다. */
+  /** Docker 이미지는 NODE_ENV=production이다. */
   production: boolean;
   uploadsEnabled: boolean;
   dailyMaxUploads: number;
   dailyMaxBytes: number;
-  /** 클라이언트(IPv4 주소, IPv6 /64)별 일일 업로드 쿼터 — 전역 상한의 10%가 기본 (이슈 #106 DCS-1). */
+  /** 클라이언트별 일일 업로드 쿼터. 기본값은 전역 상한의 10%다 (이슈 106 DCS-1). */
   ipDailyMaxUploads: number;
   ipDailyMaxBytes: number;
-  /** 저장소 총 용량 상한(봉투 바이트). 넘으면 업로드를 503 STORAGE_FULL로 거절한다 (이슈 #106 DCS-2). */
   totalMaxBytes: number;
   devExpirySeconds: number | null;
-  /** 클라이언트(clientKey)당 분당 요청 수 — 업로드·조회·삭제를 따로 센다 (Task 4). */
+  /** 클라이언트(clientKey)당 분당 요청 수 (Task 4). */
   limits: { upload: number; read: number; delete: number };
 }
 

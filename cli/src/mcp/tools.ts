@@ -81,7 +81,7 @@ const names = (v: unknown, key: string): string[] =>
     : [];
 
 function meetingDetailView(m: Record<string, unknown>): Record<string, unknown> {
-  // summary 행에는 상태·모델·오류도 실려 있다. 에이전트가 읽을 본문(topics·segments)만 남긴다.
+  // summary 행에는 상태·모델·오류도 실려 있다.
   const s = m.summary as Record<string, unknown> | null | undefined;
   return {
     id: m.id,
@@ -130,7 +130,6 @@ function lensView(l: LensItem, withEvidence: boolean): Record<string, unknown> {
 
 /**
  * 상태 응답에는 워커가 쓴 오류 문장(error, capture_error …)이 섞여 있고 거기에 전사·LLM 출력이 들어갈 수 있다.
- * 열거형·식별자·시각만 최상위에 남기고 나머지 문자열은 같은 경로로 untrusted 쪽에 옮긴다.
  */
 const SAFE_STRING_KEY = /^(id|meeting_id|current_job_id|status|stage|state|model|meeting_status|.*_at)$/;
 
@@ -378,7 +377,6 @@ const ELICIT_TIMEOUT_MS = 10 * 60 * 1000;
 /**
  * 완료 처리는 되돌리기 어려운 쓰기라 사용자 확인 없이는 하지 않는다 (spec C2, §2.3).
  * 확인 창은 elicitation으로만 띄울 수 있어, 이 도구는 그걸 지원하는 클라이언트에만 등록한다.
- * 창에 보이는 문장은 에이전트 인자가 아니라 API에서 다시 읽은 값으로 만든다.
  */
 export function registerCompleteLens(server: McpServer, deps: McpDeps): void {
   server.registerTool(
@@ -421,7 +419,6 @@ export function registerCompleteLens(server: McpServer, deps: McpDeps): void {
           const reason = e instanceof Error ? e.message : String(e);
           return fail(msg(lang, 'completeFailed', { reason: stripControl(reason.split('\n')[0]) }));
         }
-        // accept 외에는 전부 미완료로 둔다. 이유는 에이전트가 읽을 수 있게 구분해 돌려준다 (spec §2.3).
         if (answer.action === 'decline') return note(msg(lang, 'completeDeclined'));
         if (answer.action !== 'accept') return note(msg(lang, 'completeCancelled'));
 

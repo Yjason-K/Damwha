@@ -127,7 +127,6 @@ export function parseUploadOptions(raw: Record<string, unknown>): UploadOptions 
 
 /**
  * 파일을 뺀 텍스트 필드들. be 계약 테스트가 이 JSON을 be의 zod 스키마로 직접 검증한다.
- * 준 것만 싣는다 — `processing`이 비면 필드 자체를 빼야 앱 설정값이 그대로 쓰인다.
  */
 export function buildUploadFields(
   opts: UploadOptions,
@@ -177,7 +176,6 @@ function audioTypeOf(filePath: string): string {
   const ext = extname(filePath).toLowerCase();
   const type = AUDIO_TYPES[ext];
   if (type === undefined) {
-    // 파일은 옵션이 아니라 위치 인자라 invalidOption(--{option}) 문구를 쓰지 않는다.
     throw new UsageError(
       `not an audio file: '${basename(filePath)}' (supported: ${Object.keys(AUDIO_TYPES).join(', ')})`,
     );

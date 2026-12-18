@@ -1,7 +1,6 @@
 import type { UiLanguage } from '@damwha/contracts';
 import { SHARE_LIMITS } from './constants.js';
 
-/** 사용자가 고른 공유 범위 (spec §2.1). anonymize는 구조화된 화자 이름에만 적용된다. */
 export type ShareScope = {
   summary: boolean;
   lenses: boolean;
@@ -19,14 +18,13 @@ export type ShareLens = {
   due_at: string | null;
   assignee_ref: string | null;
   start_ms: number | null;
-  /** primary 근거가 현재 버전 발화일 때만 true — 그때만 뷰어가 발화 목록으로 스크롤한다 (spec §2.1). */
   linkable: boolean;
 };
 export type ShareUtterance = { speaker_ref: string | null; start_ms: number; end_ms: number; text: string };
 
 /**
  * 만료 시각은 페이로드에 없다 — 권위는 공유 서버다(spec selfhost-v2 §2.4). 암호화는 업로드 전에 끝나므로 여기 넣으면
- * 서버가 정한 실제 값과 어긋난다. 뷰어는 GET 응답의 `X-Share-Expires-At`으로 받는다.
+ * 서버가 정한 실제 값과 어긋난다.
  */
 export type SharePayloadV1 = {
   v: 1;
@@ -66,8 +64,8 @@ const isUtterance = (x: unknown) =>
 const over = (xs: unknown[], max: number) => xs.length > max;
 
 /**
- * 값이 v1 공유본인지와 한도 안인지 (#129). 링크는 누구나 만들 수 있으므로 GCM은 "키를 가진 쪽이 만들었다"만 보장한다 —
- * 렌더러가 읽는 필드는 전부 모양을 본다. 모르는 필드는 통과시킨다. 개수는 원소를 훑기 전에 본다.
+ * 링크는 누구나 만들 수 있으므로 GCM은 "키를 가진 쪽이 만들었다"만 보장한다 (#129) — 렌더러가 읽는 필드는 전부
+ * 모양을 본다. 개수는 원소를 훑기 전에 본다.
  */
 export function checkSharePayload(x: unknown): 'ok' | 'bad' | 'too_large' {
   if (!isObj(x)) return 'bad';

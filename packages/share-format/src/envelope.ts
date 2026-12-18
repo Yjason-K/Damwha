@@ -53,10 +53,6 @@ async function gunzipAtMost(bytes: Uint8Array<ArrayBuffer>, max: number): Promis
   return out;
 }
 
-/**
- * 봉투 = [버전 1바이트][IV 12바이트][암호문+태그]. 평문은 gzip(JSON). 뷰어가 거절할 공유본은 만들지 않는다 —
- * 직렬화한 그대로를 decryptShare와 같은 검사에 넣는다(한도 초과 `too_large`, 모양 오류 `bad_payload`).
- */
 export async function encryptShare(payload: SharePayloadV1, keyB64: string): Promise<Uint8Array<ArrayBuffer>> {
   const json = new TextEncoder().encode(JSON.stringify(payload));
   if (json.length > SHARE_LIMITS.plainBytes) {

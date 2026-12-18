@@ -54,10 +54,7 @@ export function msg(lang: Lang, key: MessageKey, params: Record<string, string |
   );
 }
 
-/**
- * `<userData>/ui-language.json`(`{ "language": "ko" }`)이 원본이다. 없거나 깨졌으면 시스템 로캘에서 고른다.
- * 메시지 언어를 못 읽는다고 CLI가 죽을 이유는 없어 읽기는 던지지 않는다.
- */
+/** 메시지 언어를 못 읽는다고 CLI가 죽을 이유는 없어 읽기는 던지지 않는다. */
 export async function detectLang(userDataDir: string): Promise<Lang> {
   try {
     const parsed: unknown = JSON.parse(await readFile(join(userDataDir, 'ui-language.json'), 'utf8'));
