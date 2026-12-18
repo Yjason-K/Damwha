@@ -43,6 +43,7 @@ export function createApp(deps: AppDeps) {
     return days * DAY_MS;
   }
 
+  /** 같은 기존 링크의 교체는 하나씩 — 같은 토큰으로 동시에 통과한 두 요청이 새 링크 둘을 남기지 않게 한다. */
   const replacing = new Set<string>();
   /**
    * 저장 중인 id → 삭제 토큰 해시. 메타는 저장이 끝나야 생기므로, 그 사이 온 DELETE에 404를 주면 be는 철회
@@ -89,6 +90,7 @@ export function createApp(deps: AppDeps) {
     replacing.add(replaceId);
     try {
       const old = await store.head(replaceId);
+      // 기존 공유의 토큰이 맞는지 **먼저** 본다 — 틀리면 아무것도 만들지 않는다(spec selfhost-v2 §2.4).
       if (old && !sameHash(sha256(replaceToken), old.token_hash)) return json(403, { code: 'BAD_TOKEN' });
       return await save(req, now, client, { id, deleteToken, days, replaceId: old ? replaceId : null });
     } finally {

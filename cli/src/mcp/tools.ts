@@ -131,6 +131,7 @@ function lensView(l: LensItem, withEvidence: boolean): Record<string, unknown> {
 
 /**
  * 상태 응답에는 워커가 쓴 오류 문장(error, capture_error …)이 섞여 있고 거기에 전사·LLM 출력이 들어갈 수 있다.
+ * 열거형·식별자·시각만 최상위에 남기고 나머지 문자열은 같은 경로로 untrusted 쪽에 옮긴다 — 앞으로 생길 필드도 같다.
  */
 const SAFE_STRING_KEY = /^(id|meeting_id|current_job_id|status|stage|state|model|meeting_status|.*_at)$/;
 

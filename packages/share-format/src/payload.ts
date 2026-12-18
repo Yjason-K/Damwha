@@ -18,7 +18,7 @@ export type ShareLens = {
   due_at: string | null;
   assignee_ref: string | null;
   start_ms: number | null;
-  /** primary 근거가 현재 버전 발화일 때만 true — 그때만 뷰어가 발화 목록으로 스크롤한다 (spec §2.1). */
+  /** primary 근거가 공유본 발화 기록에 실제로 실린 발화일 때만 true — 그때만 뷰어가 발화 목록으로 스크롤한다 (spec §2.1). */
   linkable: boolean;
 };
 export type ShareUtterance = { speaker_ref: string | null; start_ms: number; end_ms: number; text: string };

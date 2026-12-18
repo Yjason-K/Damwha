@@ -173,6 +173,7 @@ export class DiskStore {
       orphan = meta === null;
     }
     if (!orphan) return false;
+    // 이 목록을 만든 뒤 같은 쌍의 다른 파일을 지우면서 이 파일도 사라졌을 수 있다 — 이미 된 일이다.
     let mtimeMs: number;
     try {
       mtimeMs = (await stat(full)).mtimeMs;

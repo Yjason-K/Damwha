@@ -23,6 +23,7 @@ const intArg = (v: string): number => {
   return Number(v);
 };
 
+/** 실패를 한 줄 메시지와 종료 코드로 바꾼다. 스택은 내보내지 않는다(be 오류 문장 안의 줄바꿈은 그대로 나간다). */
 function report(e: unknown, lang: Lang, io: RunIo): number {
   const err = (line: string) => printLine(io.stderr, line);
   if (e instanceof UsageError) {

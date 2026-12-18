@@ -20,6 +20,7 @@ export function mmss(ms: number): string {
   return `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
 }
 
+/** 제목 없이 올린 회의는 title이 null이다. 텍스트 출력에 "null"을 찍지 않고 앱과 같은 이름을 쓴다(같은지는 대조하지 않는다). */
 export const titleOf = (title: string | null, lang: Lang) => title || msg(lang, 'untitledMeeting');
 
 export const meetingLine = (m: MeetingListItem, lang: Lang) => `${m.id}  ${date(m.recorded_at)}  ${titleOf(m.title, lang)}`;

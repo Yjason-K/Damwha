@@ -176,6 +176,8 @@ function audioTypeOf(filePath: string): string {
   const ext = extname(filePath).toLowerCase();
   const type = AUDIO_TYPES[ext];
   if (type === undefined) {
+    // 파일은 옵션이 아니라 위치 인자라 invalidOption(--{option}) 문구를 쓰지 않는다.
+    // 그래서 이 오류는 지금 번역되지 않는다(이슈 245).
     throw new UsageError(
       `not an audio file: '${basename(filePath)}' (supported: ${Object.keys(AUDIO_TYPES).join(', ')})`,
     );

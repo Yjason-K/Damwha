@@ -1,5 +1,6 @@
 import type { UiLanguage } from '@damwha/contracts';
 
+/** 65_000 → "1:05", 3_725_000 → "1:02:05". */
 export function clock(ms: number): string {
   const s = Math.max(0, Math.floor(ms / 1000));
   const h = Math.floor(s / 3600);
