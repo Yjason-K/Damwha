@@ -368,7 +368,9 @@ describe('같은 id 동시 생성', () => {
       expect(second.res.status).toBe(409);
       expect(await second.res.json()).toEqual({ code: 'CREATE_IN_PROGRESS' });
     } finally {
+      // 단언이 실패해도 afterEach가 디렉터리를 지우기 전에 남은 요청을 끝낸다.
       hold.release();
+      await first.catch(() => undefined);
     }
     expect((await first).res.status).toBe(201);
     const retry = await upload(app, { id, token, body: bytes(64, 2) });
@@ -413,6 +415,7 @@ describe('같은 id 동시 생성', () => {
       expect(await second.res.json()).toEqual({ code: 'CREATE_IN_PROGRESS' });
     } finally {
       resume();
+      await first.catch(() => undefined);
     }
     expect((await first).status).toBe(201);
   });
@@ -441,6 +444,7 @@ describe('같은 id 동시 생성', () => {
       await both;
     } finally {
       release();
+      await Promise.allSettled([a, b]);
     }
     const statuses = [(await a).res.status, (await b).res.status].sort();
     expect(statuses).toEqual([201, 409]);
