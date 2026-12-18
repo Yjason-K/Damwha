@@ -74,8 +74,8 @@ describe('DB와 같은 값', () => {
   it('메모 상한은 공유 상한(SHARE_LIMITS.noteChars)과 meeting_note CHECK가 같다', () => {
     const dir = 'be/src/database/migrations';
     const files = readdirSync(join(REPO, dir)).filter((f) => f.endsWith('.sql')).sort();
-    // body_md를 만지는 마지막 마이그레이션이 지금 제약이다. 다른 철자로 바꾸면 아래 추출이 실패한다.
-    const last = files.filter((f) => /\bbody_md\b/.test(read(`${dir}/${f}`))).pop()!;
+    // meeting_note를 만지는 마지막 마이그레이션이 지금 제약이다. 제약을 지우거나 다른 철자로 바꾸면 아래 추출이 실패한다.
+    const last = files.filter((f) => /\bmeeting_note\b/.test(read(`${dir}/${f}`))).pop()!;
     expect(noteMaxOf(read(`${dir}/${last}`))).toBe(SHARE_LIMITS.noteChars);
     expect(noteMaxOf('CHECK (char_length(body_md) BETWEEN 1 AND 99999)')).toBe(99999);
   });
