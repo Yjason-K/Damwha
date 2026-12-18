@@ -10,9 +10,8 @@
  * The repos were separate then, so there was nowhere to put a shared type.
  * They are one workspace now, so the list lives here and both sides import it.
  *
- * Keep this package dependency-free: values and pure helpers only. It is imported by a NestJS
- * CommonJS build and by a Vite ESM build, so anything runtime-specific in here
- * breaks one of them.
+ * It is imported by a NestJS CommonJS build and by a Vite ESM build, so anything
+ * runtime-specific in here breaks one of them.
  */
 
 /**
@@ -76,7 +75,7 @@ export type ModelRole = (typeof MODEL_ROLES)[number];
 /** 지울 수 있는 역할. 고정 역할은 미리 받기만 된다 (Notion P2-D). */
 export const DELETABLE_ROLES = ['stt', 'summary'] as const;
 
-/** 전사 백엔드 — `devices.stt`가 gpu면 mlx, cpu면 faster (worker `models/registry.py`). */
+/** 전사 백엔드 — `devices.stt`가 gpu면 mlx, cpu면 faster. */
 export const STT_BACKENDS = ['mlx', 'faster'] as const;
 export type SttBackend = (typeof STT_BACKENDS)[number];
 
@@ -135,7 +134,7 @@ export function isShareDurationDays(v: unknown): v is ShareDurationDays {
 }
 
 /**
- * 공유 동의 문구의 버전 (spec §2.6). 문구를 바꾸면 올린다 — be는 현재 버전이 아닌 동의를 400으로
- * 거절하고, `meeting_share.consent_version`에 남긴다.
+ * 공유 동의 문구의 버전 (spec §2.6). be는 현재 버전이 아닌 동의를 400으로 거절하고,
+ * `meeting_share.consent_version`에 남긴다.
  */
 export const SHARE_CONSENT_VERSION = 1;

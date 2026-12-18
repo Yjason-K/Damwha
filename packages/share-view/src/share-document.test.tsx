@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { render, screen, within } from '@testing-library/react';
 import type { SharePayloadV1 } from '@damwha/share-format';
 import { ShareDocument } from './share-document';
@@ -101,4 +102,131 @@ it('제목이 없으면 대체 제목, 하단에 스냅샷 안내', () => {
   render(<ShareDocument payload={{ ...full(), meeting: { ...full().meeting, title: null } }} lang="ko" expiresAt={null} />);
   expect(screen.getByRole('heading', { level: 1, name: '제목 없는 대화' })).toBeInTheDocument();
   expect(screen.getByText('보낸 사람이 공유한 시점의 내용이에요.')).toBeInTheDocument();
+});
+
+// 뷰어는 fe CSS를 import할 수 없어 색을 옮겨 적는다. 옮긴 값이 fe 토큰과 같은지, 그 색을 실제로 쓰는지 본다.
+describe('styles.css 색은 fe 의미 토큰과 같다', () => {
+  const read = (rel: string) => readFileSync(new URL(rel, import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+  const viewer = read('./styles.css');
+  const fe = read('../../../fe/src/index.css');
+
+  /** `open`으로 시작하는 블록의 본문. 중괄호 깊이를 세고, 정확히 하나여야 한다. */
+  const block = (css: string, open: string): string => {
+    const at = css.indexOf(open);
+    expect(at, open).toBeGreaterThanOrEqual(0);
+    expect(css.indexOf(open, at + 1), `${open} 중복`).toBe(-1);
+    let depth = 0;
+    for (let i = css.indexOf('{', at); i < css.length; i++) {
+      if (css[i] === '{') depth++;
+      else if (css[i] === '}' && --depth === 0) return css.slice(css.indexOf('{', at) + 1, i);
+    }
+    throw new Error(`${open} 블록이 닫히지 않는다`);
+  };
+  const props = (body: string): Record<string, string> => {
+    const out: Record<string, string> = {};
+    for (const m of body.matchAll(/(--[\w-]+)\s*:\s*([^;]+);/g)) {
+      expect(out[m[1]], `${m[1]} 중복`).toBeUndefined();
+      out[m[1]] = m[2].trim();
+    }
+    return out;
+  };
+  const resolve = (vars: Record<string, string>, value: string, depth = 0): string => {
+    expect(depth, value).toBeLessThan(10);
+    return value.replace(/var\((--[\w-]+)\)/g, (_, name: string) => {
+      expect(vars[name], name).toBeDefined();
+      return resolve(vars, vars[name], depth + 1);
+    });
+  };
+
+  const ROLES: Record<string, string> = {
+    '--sv-bg': '--surface-card',
+    '--sv-fg': '--text-primary',
+    '--sv-muted': '--text-secondary',
+    '--sv-border': '--border-default',
+    '--sv-chip': '--surface-sunken',
+    '--sv-accent': '--accent-text',
+    '--sv-accent-bg': '--accent-bg',
+    '--sv-focus': '--focus-ring',
+  };
+  const MEDIA = '@media (prefers-color-scheme: dark) {';
+  const themes = () => {
+    const media = block(viewer, MEDIA);
+    const feLight = props(block(fe, ':root {'));
+    return {
+      // 라이트 .sv-root는 다크 미디어 블록을 걷어낸 나머지에서 찾는다.
+      light: { sv: props(block(viewer.replace(media, ''), '.sv-root {')), fe: feLight },
+      // 다크는 원시 척도만 덮고 의미 별칭은 :root에서 물려받는다.
+      dark: { sv: props(block(media, '.sv-root {')), fe: { ...feLight, ...props(block(fe, '.dark {')) } },
+    };
+  };
+
+  it.each(['light', 'dark'] as const)('%s: --sv-* 여덟 역할이 fe 토큰을 끝까지 푼 값과 같다', (theme) => {
+    const { sv, fe: feVars } = themes()[theme];
+    expect(Object.keys(sv).sort()).toEqual(Object.keys(ROLES).sort());
+    for (const [role, token] of Object.entries(ROLES)) {
+      expect(sv[role], role).toBe(resolve(feVars, `var(${token})`));
+    }
+  });
+
+  /**
+   * 팔레트 밖의 색 문제. 선택자가 정확히 `.sv-root`인 블록(라이트·다크 팔레트)만 `--sv-*`를 정의한다. 그 밖의 선언은
+   * 여덟 역할의 var()만 색으로 쓴다 — 리터럴 색(jsdom이 color로 받는 값)과 역할 밖 변수는 hit다. 끝 세미콜론이 없는
+   * 선언도 읽는다. 색이 아닌 값(`underline wavy`, `center`, `--chip-padding: 10px`)은 보지 않는다.
+   */
+  const PALETTE = /(^|[}\s;])\.sv-root\s*\{[^{}]*\}/g;
+  const COLOR_PROP = /(^|-)color$|^background$|^border(-(top|right|bottom|left|block|inline)(-(start|end))?)?$|^outline$|^box-shadow$|^fill$|^stroke$|^text-decoration$|^column-rule$/;
+  const COLOR_KEYWORD = new Set(['currentcolor', 'transparent', 'inherit', 'initial', 'unset', 'revert']);
+  const probe = document.createElement('div');
+  const isColor = (token: string) => {
+    probe.style.color = '';
+    probe.style.color = token;
+    return probe.style.color !== '' && !COLOR_KEYWORD.has(token.toLowerCase());
+  };
+  const literalColors = (css: string) => {
+    const outside = css.replace(PALETTE, (m) => m.replace(/--[\w-]+\s*:\s*[^;{}]+;?/g, ''));
+    const hits: string[] = [];
+    for (const [, prop, value] of outside.matchAll(/([\w-]+)\s*:\s*([^;{}]+?)\s*(?=;|\})/g)) {
+      const bad = [...value.matchAll(/[\w-]+\((?:[^()]|\([^()]*\))*\)|#[\da-f]+|[a-z][\w-]*/gi)].some(([t]) => {
+        const v = /^var\((--[\w-]+)/.exec(t);
+        if (v) return !(v[1] in ROLES) && (v[1].startsWith('--sv-') || COLOR_PROP.test(prop));
+        return isColor(t);
+      });
+      if (bad || prop.startsWith('--sv-')) hits.push(`${prop}: ${value}`);
+    }
+    return hits;
+  };
+
+  it('팔레트 블록은 라이트·다크 둘뿐이고 링크·시각은 --sv-accent를 쓴다', () => {
+    expect(viewer.match(PALETTE)).toHaveLength(2);
+    for (const sel of ['.sv-link', '.sv-time-link']) {
+      expect(block(viewer, `${sel} {`), sel).toMatch(/(^|[\s;])color:\s*var\(--sv-accent\)/);
+    }
+  });
+
+  it('팔레트 정의 밖의 색 선언은 --sv-* 변수만 쓴다(라이트·다크 모두)', () => {
+    expect(literalColors(viewer)).toEqual([]);
+  });
+
+  it('검사기는 16진수·색 이름·다른 변수·다크 블록 안 덮어쓰기를 잡고 색이 아닌 값은 넘긴다', () => {
+    const css = `.sv-root { --sv-fg: #000; } .a { color: red; } .b { border-top: 1px solid #fff; } .c { background: var(--other); }
+      @media (prefers-color-scheme: dark) { .sv-root { --sv-fg: #fff; } .sv-root .sv-link { color: rgb(1, 2, 3); } }
+      .d { color: red } .e { color: var(--sv-link); } .f { border-inline-start: 1px solid red; } .g { --sv-accent: red; }
+      .sv-root{ --sv-accent: blue; } .h { --chip-bg: #eee; } .i { box-shadow: 0 0 0 2px color-mix(in srgb, red, blue); }
+      .ok { border: 0; background: none; outline: none; box-shadow: var(--sv-focus); border-radius: 4px; color: var(--sv-fg) }
+      .ok2 { text-decoration: underline wavy; background-position: center; background-size: cover; color-scheme: light dark;
+        --chip-padding: 10px; padding: var(--chip-padding); background-image: url(x.png); border-color: currentcolor }`;
+    expect(literalColors(css)).toEqual([
+      'color: red',
+      'border-top: 1px solid #fff',
+      'background: var(--other)',
+      'color: rgb(1, 2, 3)',
+      'color: red',
+      'color: var(--sv-link)',
+      'border-inline-start: 1px solid red',
+      '--sv-accent: red',
+      '--chip-bg: #eee',
+      'box-shadow: 0 0 0 2px color-mix(in srgb, red, blue)',
+    ]);
+    expect(css.match(PALETTE)).toHaveLength(3);
+  });
 });

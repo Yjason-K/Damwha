@@ -1,4 +1,5 @@
 import { SHARE_DURATION_DAYS } from '@damwha/contracts';
+import { SHARE_LIMITS } from '@damwha/share-format';
 import { CHUNK_BYTES, MAX_PCM_BYTES } from '../src/live/live.service';
 import { APP_WORKER_PREFIX } from '../src/jobs/worker-identity';
 import { MEETING_STATUSES } from '../src/meetings/meeting-stages';
@@ -69,7 +70,20 @@ describe('DB와 같은 값', () => {
     const latest = [...list.matchAll(/'(\w+)'/g)].map((m) => m[1]).sort();
     expect([...MEETING_STATUSES].sort()).toEqual(latest);
   });
+
+  it('메모 상한은 공유 상한(SHARE_LIMITS.noteChars)과 meeting_note CHECK가 같다', () => {
+    const dir = 'be/src/database/migrations';
+    const files = readdirSync(join(REPO, dir)).filter((f) => f.endsWith('.sql')).sort();
+    // body_md(열·제약 이름)를 만지는 마지막 마이그레이션이 지금 제약이다. 제약을 지우거나 다른 철자로 바꾸면 아래 추출이 실패한다.
+    const last = files.filter((f) => /body_md/.test(read(`${dir}/${f}`))).pop()!;
+    expect(noteMaxOf(read(`${dir}/${last}`))).toBe(SHARE_LIMITS.noteChars);
+    expect(noteMaxOf('CHECK (char_length(body_md) BETWEEN 1 AND 99999)')).toBe(99999);
+  });
 });
+
+function noteMaxOf(sql: string): number {
+  return Number(extractOne(sql, /CHECK \(char_length\(body_md\) BETWEEN 1 AND (\d+)\)/));
+}
 
 describe('fe와 같은 값', () => {
   const pcm = read('fe/src/features/meeting/lib/pcm-convert.ts');

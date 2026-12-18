@@ -23,7 +23,7 @@ async function checkReadable(path: string): Promise<Date> {
   }
 }
 
-/** 전사·요약 모델이 아직 안 받아졌는지. 조회 실패는 경고를 못 낼 뿐 업로드를 막지 않는다. */
+/** 전사·요약 모델이 아직 안 받아졌는지. */
 async function modelsNotReady(ctx: Ctx): Promise<boolean> {
   try {
     const { models } = await ctx.client.listModels();

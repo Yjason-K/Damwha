@@ -230,7 +230,7 @@ export function registerReadTools(server: McpServer, deps: McpDeps): void {
     },
     ({ limit, cursor }) =>
       runTool(deps, async (client) => {
-        // 쿼리를 안 주면 be가 옛 배열 응답을 주므로 limit을 항상 보낸다.
+        // 쿼리를 안 주면 be가 옛 배열 응답을 준다.
         const page = await client.listMeetings(drop({ limit: limit ?? 50, cursor }));
         return ok({ next_cursor: page.next_cursor, items: page.items.map((m) => meetingListView(m)) });
       }),

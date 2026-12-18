@@ -165,7 +165,7 @@ export async function run(argv: string[], io: RunIo): Promise<number> {
     .command('mcp')
     .description('Run the stdio MCP server for coding agents')
     .action(async () => {
-      // stdout은 MCP 프레임 전용이다. 연결은 도구 호출마다 다시 확인하므로 앱이 아직 없어도 서버는 뜬다.
+      // 연결은 도구 호출마다 다시 확인하므로 앱이 아직 없어도 서버는 뜬다.
       const server = createMcpServer({
         connect,
         makeClient: createClient,

@@ -1,6 +1,7 @@
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const f = require("../dist/cjs/index.js");
+const { SHARE_DURATION_DAYS } = require("@damwha/contracts");
 
 const payload = () => ({
   v: 1,
@@ -89,16 +90,21 @@ test("isSharePayloadV1 — 선택 섹션은 없어도 되고, 있으면 모양�
 test("공유 id 규칙과 기간", () => {
   assert.match("7-AAAAAAAAAAAAAAAAAAAAAA", f.SHARE_ID_RE);
   assert.match("30-abcdefghijklmnopqrstu_", f.SHARE_ID_RE);
-  for (const bad of ["2-AAAAAAAAAAAAAAAAAAAAAA", "7-AAAA", "7_AAAAAAAAAAAAAAAAAAAAAA", "../d7/x"]) {
+  for (const bad of ["2-AAAAAAAAAAAAAAAAAAAAAA", "0-AAAAAAAAAAAAAAAAAAAAAA", "7-AAAA", "7_AAAAAAAAAAAAAAAAAAAAAA", "../d7/x"]) {
     assert.doesNotMatch(bad, f.SHARE_ID_RE);
+  }
+  // 목록 밖의 기간은 어떤 숫자든 통과하지 않는다.
+  for (let d = 0; d <= 400; d++) {
+    if (!SHARE_DURATION_DAYS.includes(d)) assert.doesNotMatch(`${d}-AAAAAAAAAAAAAAAAAAAAAA`, f.SHARE_ID_RE, String(d));
   }
   assert.equal(f.shareIdDays("1-AAAAAAAAAAAAAAAAAAAAAA"), 1);
 });
 
 test("be가 만드는 id·삭제 토큰", () => {
-  for (const d of [1, 7, 30]) {
+  for (const d of SHARE_DURATION_DAYS) {
     const id = f.newShareId(d);
     assert.match(id, f.SHARE_ID_RE);
+    assert.equal(f.SHARE_ID_RE.exec(id)?.[1], String(d));
     assert.equal(f.shareIdDays(id), d);
   }
   assert.notEqual(f.newShareId(7), f.newShareId(7));

@@ -1,10 +1,11 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { SHARE_LIMITS } from '@damwha/share-format';
 import { DatabaseService } from '../database/database.service';
 import { NotesRepository } from './notes.repository';
 import type { NoteRow } from './notes.repository';
 
 const MEETING_ID_RE = /^mtg_[1-9][0-9]*$/;
-const MAX_LENGTH = 100000;
+const MAX_LENGTH = SHARE_LIMITS.noteChars;
 
 function map(row: NoteRow) {
   return { body_md: row.body_md, updated_at: row.updated_at };

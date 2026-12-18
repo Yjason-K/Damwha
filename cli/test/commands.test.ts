@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import desktopPkg from '../../desktop/package.json';
 import type { StageState } from '../src/api-types';
-import type { DamwhaClient } from '../src/client';
+import { DamwhaClient } from '../src/client';
 import type { ConnectionResult } from '../src/connection';
 import { ApiRequestError } from '../src/errors';
 import { MESSAGES } from '../src/messages';
@@ -95,6 +95,38 @@ describe('run', () => {
     const form = upload.mock.calls[0][0];
     expect(form.get('defer_summary')).toBeNull();
     expect(form.get('defer_lens')).toBeNull();
+  });
+
+  it.each([
+    ['an API error', new ApiRequestError('boom', 500)],
+    ['a network error', new TypeError('fetch failed')],
+  ])('upload still uploads silently when the model lookup fails with %s', async (_, failure) => {
+    const upload = vi.fn(async () => ({ id: 'mtg_1' }));
+    const listModels = vi.fn(async () => {
+      throw failure;
+    });
+    const r = await exec(['upload', audio], { upload, listModels });
+    expect(r.code).toBe(0);
+    expect(listModels).toHaveBeenCalledOnce();
+    expect(upload).toHaveBeenCalledOnce();
+    expect(r.err).not.toContain(MESSAGES.en.modelsNotReady);
+  });
+
+  it.each([
+    [['meetings'], null],
+    [['meetings', '--cursor', 'c1'], 'c1'],
+  ])('%j with no --limit requests limit=100 on the wire', async (argv, cursor) => {
+    const urls: string[] = [];
+    const fetchImpl = (async (url: string) => {
+      urls.push(String(url));
+      return new Response(JSON.stringify({ items: [], next_cursor: null }), { headers: { 'content-type': 'application/json' } });
+    }) as unknown as typeof fetch;
+    const r = await exec(argv, {}, undefined, { createClient: (b) => new DamwhaClient(b, fetchImpl) });
+    expect(r.code).toBe(0);
+    expect(urls).toHaveLength(1);
+    const q = new URL(urls[0]).searchParams;
+    expect(q.get('limit')).toBe('100');
+    expect(q.get('cursor')).toBe(cursor);
   });
 
   it('upload warns when models are not ready but still uploads', async () => {
