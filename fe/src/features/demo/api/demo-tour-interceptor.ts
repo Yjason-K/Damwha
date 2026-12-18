@@ -20,7 +20,7 @@ function isRecord(v: unknown): v is Record<string, unknown> {
 }
 
 /**
- * 숨김 필터가 한 페이지를 통째로 비웠을 때 next_cursor를 따라가는 최대 횟수. 서버 페이지가
+ * 숨김 필터가 한 페이지를 통째로 비웠을 때 next_cursor를 따라가는 최대 횟수. 서버 기본 페이지가
  * 20건이라 투어 회의 항목이 한 페이지를 다 채우는 건 저장한 발언 정도인데, 커서만 남은 빈
  * 페이지를 그대로 흘리면 렌즈 대시보드는 "항목이 없어요"를 그리고 더 보기 감시자도 안 단다.
  */
@@ -59,7 +59,7 @@ export function installDemoTour(client: AxiosInstance, opts: Opts): void {
           const meeting = isRecord(it.meeting) ? it.meeting : null;
           return !isTour(it.meeting_id) && !isTour(meeting?.id);
         });
-        // `total`(렌즈 요약의 건수)은 서버가 센 값이라 숨긴 항목만큼 빼야 목록과 맞는다.
+        // `total`(렌즈 요약의 건수)은 서버가 센 값이라 숨긴 항목만큼 빼야 목록과 맞는다(이슈 237).
         const hidden = data.items.length - items.length;
         const withTotal = (d: Record<string, unknown>) =>
           typeof d.total === "number" ? { ...d, total: d.total - hidden } : d;

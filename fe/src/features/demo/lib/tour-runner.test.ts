@@ -6,6 +6,7 @@ import type { TourStep } from "./tour-steps";
 /**
  * driver.js를 통째로 가짜로 바꾼다. 러너가 넘긴 config(steps·훅)를 잡아 두고, drive/destroy
  * 호출만 기록한다. 실제 driver는 DOM 오버레이·애니메이션을 그리므로 jsdom에서 돌릴 이유가 없다.
+ * destroy는 진짜처럼 onDestroyed를 부른다 — 러너의 정리(live 구독 해제 등)가 거기 있다.
  */
 type FakeDriver = {
   drive: ReturnType<typeof vi.fn>;
@@ -15,7 +16,11 @@ type FakeDriver = {
 const drivers = vi.hoisted(() => ({ made: [] as FakeDriver[] }));
 vi.mock("driver.js", () => ({
   driver: (config: Record<string, unknown>) => {
-    const d: FakeDriver = { drive: vi.fn(), destroy: vi.fn(), config };
+    const d: FakeDriver = {
+      drive: vi.fn(),
+      destroy: vi.fn(() => (config.onDestroyed as () => void)()),
+      config,
+    };
     drivers.made.push(d);
     return d;
   },
@@ -45,16 +50,23 @@ vi.mock("../model/tour-state", () => tourState);
 
 const sim = vi.hoisted(() => ({
   phase: "idle" as "idle" | "running" | "done",
+  view: null as { stage: string } | null,
+  listener: null as (() => void) | null,
   simulationPhase: () => sim.phase,
-  simulationView: () => null,
-  subscribeSimulation: () => () => {},
+  simulationView: () => sim.view,
+  subscribeSimulation: (cb: () => void) => {
+    sim.listener = cb;
+    return () => {
+      sim.listener = null;
+    };
+  },
 }));
 vi.mock("../model/upload-simulation", () => sim);
 
 const stepsMock = vi.hoisted(() => ({
   steps: [] as TourStep[],
   buildTourSteps: vi.fn(() => stepsMock.steps),
-  stageNarration: () => "",
+  stageNarration: (stage: string) => `narr:${stage}`,
   PROCESSING_FOOTNOTE: "",
 }));
 vi.mock("./tour-steps", () => stepsMock);
@@ -95,6 +107,7 @@ beforeEach(() => {
   drivers.made.length = 0;
   document.body.innerHTML = "";
   sim.phase = "idle";
+  sim.view = null;
   vi.spyOn(console, "warn").mockImplementation(() => {});
 });
 
@@ -236,6 +249,104 @@ test("onNextClick: 남은 단계의 타깃이 전부 없으면 투어를 끝낸�
   await settle();
   expect(d.destroy).toHaveBeenCalled();
   expect(tourRunner.isActive()).toBe(false);
+});
+
+test("onNextClick: 준비 중에 투어가 끝나면 낡은 driver는 drive되지 않는다", async () => {
+  mount("a");
+  let release!: () => void;
+  const gate = new Promise<void>((r) => (release = r));
+  stepsMock.steps = [
+    step("a"),
+    step("b", {
+      prepare: async () => {
+        await gate;
+        mount("b");
+      },
+    }),
+  ];
+  tourRunner.start(qc);
+  await settle();
+  const d = latest();
+  hook<(el: unknown, s: { data: { index: number } }) => void>(d, "onNextClick")(
+    undefined,
+    { data: { index: 0 } },
+  );
+  await settle();
+  tourRunner.stop();
+  release();
+  await settle();
+  expect(d.drive).toHaveBeenCalledTimes(1);
+  expect(d.drive).toHaveBeenCalledWith(0);
+});
+
+test("onNextClick: 준비 중에 투어가 재시작되면 낡은 driver는 넘어가지 않고 새 투어는 살아 있다", async () => {
+  mount("a");
+  let release!: () => void;
+  const gate = new Promise<void>((r) => (release = r));
+  stepsMock.steps = [
+    step("a"),
+    step("b", {
+      prepare: async () => {
+        await gate;
+        mount("b");
+      },
+    }),
+  ];
+  tourRunner.start(qc);
+  await settle();
+  const old = latest();
+  hook<(el: unknown, s: { data: { index: number } }) => void>(
+    old,
+    "onNextClick",
+  )(undefined, { data: { index: 0 } });
+  await settle();
+  tourRunner.start(qc);
+  const fresh = latest();
+  await settle();
+  release();
+  await settle();
+  expect(old.drive).toHaveBeenCalledTimes(1);
+  expect(old.drive).toHaveBeenCalledWith(0);
+  expect(tourRunner.isActive()).toBe(true);
+  expect(fresh.drive).toHaveBeenCalledTimes(1);
+  expect(fresh.drive).toHaveBeenCalledWith(0);
+});
+
+test("live 단계: 팝오버 설명이 시뮬레이션을 따라가고, 도는 동안 '다음' 버튼을 잠근다", async () => {
+  mount("proc");
+  stepsMock.steps = [step("proc", { live: true })];
+  tourRunner.start(qc);
+  await settle();
+  const steps = latest().config.steps as Array<{
+    popover: { onPopoverRender?: (p: unknown) => void };
+  }>;
+  const popover = {
+    description: document.createElement("div"),
+    nextButton: document.createElement("button"),
+  };
+
+  sim.phase = "running";
+  steps[0].popover.onPopoverRender?.(popover);
+  expect(popover.description.textContent).toContain("narr:queued");
+  expect(popover.nextButton.disabled).toBe(true);
+
+  sim.view = { stage: "vad" };
+  sim.listener?.();
+  expect(popover.description.textContent).toContain("narr:vad");
+  expect(popover.nextButton.disabled).toBe(true);
+
+  sim.view = { stage: "stt" };
+  sim.listener?.();
+  expect(popover.description.textContent).toContain("narr:stt");
+  expect(popover.nextButton.disabled).toBe(true);
+
+  sim.phase = "done";
+  sim.listener?.();
+  expect(popover.description.textContent).toContain("처리가 끝났어요");
+  expect(popover.nextButton.disabled).toBe(false);
+
+  tourRunner.stop();
+  expect(sim.listener).toBeNull();
 });
 
 test("준비 중에 start가 다시 불리면 낡은 driver는 drive되지 않는다", async () => {

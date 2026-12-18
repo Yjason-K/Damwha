@@ -26,7 +26,7 @@ import { MergeSpeakerDialog } from "./merge-speaker-dialog";
 
 type SpeakerRowProps = {
   speaker: SpeakerItem;
-  /** 아바타 틴트(1–8, 목록 등장 순서 기준). */
+  /** 아바타 틴트 — 화자 목록 순번(1부터). 8색으로 접는 것은 Avatar다. */
   tint: number;
   /** 이 행의 미리듣기가 재생 중인지 — 재생은 목록이 하나로 관리한다. */
   playing: boolean;
@@ -48,7 +48,6 @@ function PlayIcon({ playing }: { playing: boolean }) {
   );
 }
 
-/** ISO 문자열 → "2026.07.03" 표시용. */
 function formatDate(iso: string): string {
   return iso.slice(0, 10).replaceAll("-", ".");
 }

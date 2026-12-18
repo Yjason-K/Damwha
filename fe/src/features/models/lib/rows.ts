@@ -46,11 +46,7 @@ export function awaitingDownload(r: ModelRow): boolean {
   return r.installed === "no" && r.downloading === null && !hasActiveJob(r);
 }
 
-/**
- * 행의 상태 문구. 받아 둔 모델은 단어 없이 **용량만** 보인다 — "받음" 같은 상태어를 매 줄 되풀이하지 않고,
- * 단어는 예외 상태(일부만 받음·받는 중·대기·지우는 중·확인 중)에만 남긴다. 안 받은 모델은 받기 전 추정치라
- * "약 X"이고(크기를 모르면 "안 받음"), 화면이 `awaitingDownload`로 흐리게 그린다.
- */
+/** 받아 둔 모델에는 "받음" 같은 상태어를 매 줄 되풀이하지 않는다 — 단어는 예외 상태에만 남긴다. */
 export function statusText(r: ModelRow): string {
   if (r.downloading) {
     const { bytesDone, bytesTotal } = r.downloading;
@@ -58,8 +54,8 @@ export function statusText(r: ModelRow): string {
     const pct = Math.floor((bytesDone / bytesTotal) * 100);
     return `받는 중 ${pct}% · ${formatBytes(bytesDone)} / ${formatBytes(bytesTotal)}`;
   }
-  // (D2 최종 리뷰) downloading이 없어도(예: CPU 백엔드는 진행률을 안 준다) job이 대기·진행
-  // 중이면 그 사실을 문구로 남긴다 — 안 그러면 "안 받음"/"확인 중"에 그대로 굳어 보인다.
+  // 바이트 진행률이 없는 구간(대기 중, 진행 보고가 없는 받기 경로)도 있다 — job 문구가 없으면
+  // "안 받음"/"확인 중"에 그대로 굳어 보인다.
   if (r.job !== null && hasActiveJob(r)) {
     if (r.job.type === "delete_model") return "지우는 중";
     return r.job.status === "queued" ? "받기 대기 중" : "받는 중";
@@ -82,8 +78,7 @@ export function isVisibleByDefault(r: ModelRow): boolean {
     r.installed === "yes" ||
     r.installed === "partial" ||
     r.downloading !== null ||
-    // (D2 최종 리뷰) 대기·진행 중인 받기·삭제 job이 있으면 "모든 모델 보기"를 접어도 이 행은
-    // 계속 보인다 — 안 그러면 진행 중인 작업이 화면에서 사라진 것처럼 보인다.
+    // 안 그러면 진행 중인 받기·삭제가 화면에서 사라진 것처럼 보인다.
     hasActiveJob(r) ||
     // 고정 역할(화자 분리·화자 식별·검색 임베딩)은 inUseFor 태그와 무관하게 늘 보인다 —
     // 이 셋은 항상 필요한 모델이라 "확인 중"이어도 숨기지 않는다.
@@ -99,13 +94,13 @@ export interface SummaryLine {
   label: string;
   value: string;
   status: string;
-  /** (D2) 전사·요약·렌즈 줄이 대응하는 행 — 안 받았으면 카드가 여기 "미리 받기"를 붙인다. */
+  /** 전사·요약·렌즈 줄이 대응하는 행 — 안 받았으면 카드가 여기 "미리 받기"를 붙인다. */
   row?: ModelRow;
 }
 
 /** 요약 줄의 상태 — 안 받은 모델은 "처음 쓸 때 받아요"를 덧붙인다(옆에 "미리 받기"가 붙는다). */
 function inUseStatus(r: ModelRow): string {
-  // (D2 최종 리뷰) 이미 받기 job이 대기·진행 중이면 statusText의 job 문구("받기 대기 중"/"받는 중")를
+  // 이미 받기 job이 대기·진행 중이면 statusText의 job 문구("받기 대기 중"/"받는 중")를
   // 그대로 보인다 — 안 그러면 이미 받고 있다는 사실을 감추고 아직 시작 안 한 것처럼 읽힌다.
   if (awaitingDownload(r)) {
     return r.approxBytes
@@ -183,7 +178,6 @@ export function summaryLines(view: ModelsView, pick?: ModelPick): SummaryLine[] 
       row: r,
     });
   }
-  // "요약"이 "렌즈 추출"보다 먼저 오게 — 같은 우선순위 안에서는 카탈로그 순서.
   const rank = (label: string) => (label.startsWith("요약") ? 0 : 1);
   const head = lines.slice(0, stt ? 1 : 0);
   const rest = lines.slice(stt ? 1 : 0).sort((a, b) => rank(a.label) - rank(b.label));

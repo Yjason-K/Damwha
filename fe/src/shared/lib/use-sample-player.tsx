@@ -3,7 +3,6 @@ import * as React from "react";
 /** 샘플 한 개의 최대 길이(초). 화자를 알아보기엔 충분하고, 목록에서 듣기엔 짧다. */
 export const SAMPLE_MAX_SECONDS = 8;
 
-/** 재생할 한 구간 — 오디오 URL과 초 단위 시작/끝. */
 export type SamplePlay = { url: string; start: number; end: number };
 
 /** 미디어 프래그먼트 — 브라우저가 start에서 시작해 end에서 스스로 멈춘다. */
@@ -21,7 +20,6 @@ export function sampleSrc({ url, start, end }: SamplePlay): string {
 export function useSamplePlayer() {
   const audioRef = React.useRef<HTMLAudioElement>(null);
   const [playingId, setPlayingId] = React.useState<string | null>(null);
-  /** 재생 중인 샘플의 시작점 — timeupdate에서 경과 시간을 계산할 기준. */
   const startRef = React.useRef(0);
   const [elapsed, setElapsed] = React.useState(0);
 

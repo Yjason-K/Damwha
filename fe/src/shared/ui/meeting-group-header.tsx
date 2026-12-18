@@ -2,7 +2,7 @@ import { Link } from "react-router";
 
 import { cn } from "@/shared/lib/utils";
 
-/** ISO 문자열 → "2026.08.21"(로컬 성분). 업로드가 로컬 시각을 UTC로 보내므로 대칭적으로 되돌린다. */
+/** 업로드가 로컬 시각을 UTC로 보내므로 로컬 성분으로 대칭적으로 되돌린다. */
 function localDate(iso: string): string {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return iso;

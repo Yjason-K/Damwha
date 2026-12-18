@@ -4,12 +4,6 @@ import { cva, type VariantProps } from "class-variance-authority";
 import { cn } from "@/shared/lib/utils";
 import { FOCUS_WITHIN_RING } from "./field-styles";
 
-/**
- * Input — ported from Timbre `forms/Input`.
- * Optional label / hint / error wiring, left icon and trailing slot.
- * Focus is driven by CSS `focus-within` (no JS state); errors set
- * `aria-invalid` + `aria-describedby`.
- */
 const inputBox = cva(
   "box-border flex w-full items-center gap-2 rounded-sm border bg-card text-foreground transition-[color,background-color,border-color,box-shadow] duration-[80ms] ease-[cubic-bezier(0.4,0,0.2,1)] [&_svg]:size-[15px] [&_svg]:shrink-0",
   {

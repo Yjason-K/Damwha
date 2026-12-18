@@ -3,7 +3,6 @@ import { cva, type VariantProps } from "class-variance-authority";
 
 import { cn } from "@/shared/lib/utils";
 
-/** Badge — ported from Timbre `core/Badge`. */
 const badgeVariants = cva(
   "box-border inline-flex items-center gap-[5px] whitespace-nowrap rounded-xs border border-transparent px-[7px] py-[3px] text-xs font-medium leading-none [&_svg]:size-3 [&_svg]:shrink-0",
   {

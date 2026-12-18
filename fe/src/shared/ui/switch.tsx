@@ -6,10 +6,6 @@ type SwitchProps = React.ComponentProps<"input"> & {
   label?: React.ReactNode;
 };
 
-/**
- * Switch — ported from Timbre `forms/Switch`. A native checkbox with
- * `role="switch"` behind a custom track/thumb (via the `peer` pattern).
- */
 function Switch({ className, label, disabled, ...props }: SwitchProps) {
   return (
     <label

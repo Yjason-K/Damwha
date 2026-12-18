@@ -39,9 +39,8 @@ type CheckboxProps = React.ComponentProps<"input"> & {
 };
 
 /**
- * Checkbox — ported from Timbre `forms/Checkbox`. A real native checkbox
- * (visually replaced via the `peer` pattern) so keyboard + form semantics
- * come for free. Supports `indeterminate`.
+ * A real native checkbox (visually replaced via the `peer` pattern) so
+ * keyboard + form semantics come for free. Supports `indeterminate`.
  */
 function Checkbox({
   className,

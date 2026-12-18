@@ -14,15 +14,14 @@ import {
   type SamplePlay,
 } from "@/shared/lib/use-sample-player";
 
-/** 화자 목록 아이템. */
 export type SpeakerItem = {
   id: string;
   name: string;
   status: SpeakerStatus;
   createdAt: string;
-  /** 목소리 미리듣기 구간. 들려줄 발화가 없으면 null — 버튼 자체를 숨긴다. */
+  /** 목소리 미리듣기 구간. 들려줄 발화가 없으면 null. */
   sample: SamplePlay | null;
-  /** '나'로 지정된 화자인가. 최대 한 명이고 DB가 강제한다. */
+  /** 최대 한 명 — DB 부분 유니크 인덱스(be 마이그레이션 031)가 강제한다. */
   isMe: boolean;
   /** 이 화자가 등장한 회의(최신순). 제목이 없으면 null. */
   meetings: { id: string; title: string | null }[];
@@ -63,7 +62,6 @@ function toSpeakerItem(wire: WireSpeaker): SpeakerItem {
   };
 }
 
-/** 화자 목록. pending 화자가 있으면 3초 간격 폴링. */
 export function useSpeakers(): UseQueryResult<SpeakerItem[]> {
   return useQuery({
     queryKey: ["speakers"],
@@ -76,7 +74,6 @@ export function useSpeakers(): UseQueryResult<SpeakerItem[]> {
   });
 }
 
-/** 성문 등록 — 오디오 샘플로 화자 enroll. multipart 필드명 audio/name. */
 export function useEnrollSpeaker() {
   const queryClient = useQueryClient();
   return useMutation({
@@ -169,7 +166,7 @@ export function useMergeSpeaker() {
   });
 }
 
-/** 화자 삭제 (DELETE /speakers/:id). 진행 중 enroll이 있으면 409. */
+/** 화자 삭제 (DELETE /speakers/:id). 진행 중 enroll이나 회의 처리가 있으면 409. */
 export function useDeleteSpeaker() {
   const queryClient = useQueryClient();
   return useMutation({

@@ -3,13 +3,6 @@ import * as React from "react";
 import { cn } from "@/shared/lib/utils";
 import { SPEAKER_GRID_GAP, speakerGridCols } from "./speaker-grid";
 
-/**
- * SpeakerTrack — ported from Timbre `meeting/SpeakerTrack`. One speaker's
- * lane across the meeting timeline. `segments` are {start,end} fractions
- * (0–1); `playhead` is a 0–1 fraction. Play button is keyboard-accessible;
- * clicking the lane seeks (mouse).
- */
-
 function PlayIcon() {
   return (
     <svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">

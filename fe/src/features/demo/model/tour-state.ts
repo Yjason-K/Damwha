@@ -6,9 +6,7 @@
 export const TOUR_STORAGE_KEY = "damwha.demo-tour.v1";
 
 export type TourState = {
-  /** 테스트 오디오를 올려 투어 회의가 목록에 드러난 상태. */
   uploaded: boolean;
-  /** 첫 방문 모달을 이미 봤다. */
   noticeSeen: boolean;
 };
 

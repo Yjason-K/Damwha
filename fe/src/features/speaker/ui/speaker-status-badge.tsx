@@ -1,7 +1,6 @@
 import { Badge } from "@/shared/ui/badge";
 import type { SpeakerStatus } from "@/features/meeting/api/types";
 
-/** 화자 등록 상태 → 뱃지 라벨/톤 매핑. */
 const STATUS_META: Record<
   SpeakerStatus,
   { label: string; variant: "success" | "warning" | "neutral" | "danger" }

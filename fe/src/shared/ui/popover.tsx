@@ -4,11 +4,6 @@ import { Popover as PopoverPrimitive } from "radix-ui";
 import { cn } from "@/shared/lib/utils";
 import { POPOVER_SURFACE } from "./field-styles";
 
-/**
- * Popover — shadcn Radix Popover(radix-ui)를 Damwha(Timbre) 토큰으로 재스킨.
- * Content는 Select와 동일한 popover 표면 + shadow-md + open/close 애니메이션.
- */
-
 function Popover(props: React.ComponentProps<typeof PopoverPrimitive.Root>) {
   return <PopoverPrimitive.Root data-slot="popover" {...props} />;
 }

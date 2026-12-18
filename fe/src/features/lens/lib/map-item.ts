@@ -15,7 +15,6 @@ export function mapItemView(item: LensWireItem): LensItemView {
         startMs: primaryEv.utterance.start_ms,
       }
     : null;
-  // 근거가 사라진 보존 AI 항목 → "확인 필요"(품질조건). 사용자/수정 항목은 유지.
   const source = item.source === "ai" && !primary ? "hint" : item.source;
   return {
     source,

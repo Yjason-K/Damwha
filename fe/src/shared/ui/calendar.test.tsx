@@ -16,8 +16,7 @@ test("특정 일 클릭 시 로컬 자정 Date로 onChange 호출", () => {
   expect(d.getFullYear()).toBe(2026);
   expect(d.getMonth()).toBe(6);
   expect(d.getDate()).toBe(15);
-  expect(d.getHours()).toBe(0);
-  expect(d.getMinutes()).toBe(0);
+  expect(d.getTime()).toBe(new Date(2026, 6, 15).getTime());
 });
 
 test("다음 달 버튼으로 월 이동", () => {

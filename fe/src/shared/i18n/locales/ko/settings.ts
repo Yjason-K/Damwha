@@ -1,4 +1,3 @@
-/** 설정 화면 (pages/settings.tsx와 features/settings). */
 export const settings = {
   general: {
     title: "일반",

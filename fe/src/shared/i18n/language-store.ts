@@ -2,7 +2,7 @@ import { isUiLanguage, pickUiLanguage, type UiLanguage } from "@damwha/contracts
 
 /**
  * 화면 언어 — 첫 값을 정하고, 바뀌면 <html lang>과 구독자(i18n)에게 알리고, desktop main과 주고받는다
- * (다국어 스펙 §4). 모양은 shared/lib/theme.ts의 저장소를 따른다.
+ * (`docs/superpowers/specs/2026-09-26-i18n-ko-en-design.md` §4). 모양은 shared/lib/theme.ts의 저장소를 따른다.
  *
  * 원본이 둘이다. desktop 안에서는 main(ui-language.json)이 원본이고 이 저장소는 캐시다 — main이 준 값(show)을
  * localStorage에 적어 두어, ⌘R로 ?lang 없는 URL이 다시 떠도 같은 언어로 뜬다. 브라우저 단독에서는 localStorage가
@@ -35,16 +35,15 @@ export function resolveInitialLanguage(env: LanguageEnv): UiLanguage {
 
 /** main이 부르는 두 함수 (desktop windows/language-bridge.ts). 렌더러가 먼저 여는 채널이 아니다. */
 export interface UiLanguageBridge {
-  /** main이 확정한 값. 렌더러 밖에서 온 데이터라 모르는 값은 버린다. */
+  /** main이 확정한 값. */
   show(lang: unknown): void;
-  /** 사람이 고른 다음 값. 고를 때까지 기다린다. */
   next(): Promise<UiLanguage>;
 }
 
 export function createLanguageStore(env: LanguageEnv) {
   let language = resolveInitialLanguage(env);
   const listeners = new Set<() => void>();
-  // 대기열은 **마지막 값 하나**다. main이 묻지 않는 동안(브라우저 단독, 붙기 전) 고른 값이 쌓이면
+  // main이 묻지 않는 동안(브라우저 단독, 붙기 전) 고른 값을 다 쌓아 두면
   // 나중에 main이 옛 값들을 차례로 받아 저장·메뉴 재구성을 헛돈다.
   let queued: UiLanguage | null = null;
   const waiting: Array<(lang: UiLanguage) => void> = [];
@@ -70,7 +69,6 @@ export function createLanguageStore(env: LanguageEnv) {
       listeners.add(listener);
       return () => listeners.delete(listener);
     },
-    /** 사람이 설정에서 골랐다. */
     choose(next: UiLanguage): void {
       persist(next);
       set(next);

@@ -47,7 +47,6 @@ const SORT_LABEL: Record<MeetingListSort, string> = {
 const linkClass =
   "rounded-xs text-sm font-medium text-[color:var(--text-link)] underline-offset-2 outline-none hover:underline focus-visible:[box-shadow:var(--focus-ring)]";
 
-/** 보여 줄 페이지 번호 — 현재 페이지를 가운데 두고 최대 5개. */
 function pageWindow(page: number, last: number): number[] {
   const start = Math.max(1, Math.min(page - 2, last - 4));
   const end = Math.min(last, start + 4);
@@ -64,8 +63,9 @@ function EmptyNote({ children }: { children: React.ReactNode }) {
 
 /**
  * `/meetings`(전체)와 `/folders/:folderId`(폴더)의 카드형 회의 목록. 데이터는 사이드바와
- * 같은 `useMeetings()` 캐시이고, 거르기·정렬·페이지 나누기는 여기서 한다(스펙 §2.4).
- * 탭·정렬·페이지·페이지 크기는 URL 검색 파라미터라 회의를 열었다 돌아와도 유지된다(§2.3).
+ * 같은 `useMeetings()` 캐시이고, 거르기·정렬·페이지 나누기는 여기서 한다(folder-meeting-list 스펙 §2.4).
+ * 탭·정렬·페이지는 URL 검색 파라미터라 회의를 열었다 돌아와도 유지된다(§2.3). 페이지 크기도
+ * 나중에 같은 방식으로 붙였다.
  */
 export function MeetingListPage() {
   const { folderId } = useParams();

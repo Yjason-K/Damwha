@@ -22,7 +22,7 @@ type DeleteSpeakerDialogProps = {
   speaker: SpeakerItem;
 };
 
-/** 화자 삭제 확인 다이얼로그. 진행 중 등록이 있으면 409 메시지를 토스트로 표출. */
+/** 화자 삭제 확인 다이얼로그. 진행 중 등록이나 회의 처리가 있으면 409 메시지를 토스트로 표출. */
 export function DeleteSpeakerDialog({
   open,
   onOpenChange,

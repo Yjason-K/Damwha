@@ -23,12 +23,9 @@ import {
 } from "../lib/presets";
 
 /**
- * OverrideSection — "이번 작업만 다른 설정" 접힌 섹션. 업로드/재처리
- * dialog 공용. 열림 + 프리셋 선택 → onChange(override); 닫으면
- * onChange(undefined) (전역 설정 사용). 노출 범위는 프리셋 + 요약 모델
- * 두 노브다. 나머지 개별 노브(whisper/devices/language)는 서버 계약상
- * 가능하지만 UI에 두지 않는다 — 결과를 custom으로 만들어 혼동 여지가
- * 크다. 요약 모델은 예외로, "이번만 큰 모델로" 요구가 명확해 노출한다
+ * "이번 작업만 다른 설정"의 노출 범위는 프리셋 + 요약 모델 두 노브다. 나머지 개별 노브
+ * (whisper/devices/language)는 서버 계약상 가능하지만 UI에 두지 않는다 — 결과를 custom으로
+ * 만들어 혼동 여지가 크다. 요약 모델은 예외로, "이번만 큰 모델로" 요구가 명확해 노출한다
  * (서버는 이 경우에도 결과를 custom으로 기록한다).
  * 프리셋 목록은 의도적으로 gpu_eligible로 게이팅하지 않는다 — 제품이 Apple
  * Silicon 전용이라 비적격 환경은 미지원이며, 그 경우 서버 400을 토스트로

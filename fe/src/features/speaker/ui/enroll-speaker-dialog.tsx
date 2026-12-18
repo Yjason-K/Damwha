@@ -21,7 +21,6 @@ type EnrollSpeakerDialogProps = {
   onOpenChange: (open: boolean) => void;
 };
 
-/** 성문 등록 다이얼로그 — 이름 + 오디오 샘플로 새 화자를 enroll. */
 export function EnrollSpeakerDialog({
   open,
   onOpenChange,

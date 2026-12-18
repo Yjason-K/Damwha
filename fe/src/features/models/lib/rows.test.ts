@@ -172,8 +172,13 @@ describe("summaryLines", () => {
   test("렌즈 모델이 둘이면(BE·worker 값이 다름) 두 줄이 따로 나온다", () => {
     const lensBe = row({ role: "summary", name: "mlx-community/Qwen3.5-4B-8bit", backend: null, inUseFor: ["lens"], sizeBytes: 5_163_524_489 });
     const lensWorker = row({ role: "summary", name: "mlx-community/Qwen3.5-9B-8bit", backend: null, inUseFor: ["lens"], installed: "no", sizeBytes: null, approxBytes: 10_453_442_419 });
-    const lines = summaryLines(view([stt, lensBe, lensWorker, ...FIXED]));
-    expect(lines.filter((l) => l.label === "렌즈 추출")).toHaveLength(2);
+    const lensValues = (models: ModelRow[]) =>
+      summaryLines(view([stt, ...models, ...FIXED]))
+        .filter((l) => l.label === "렌즈 추출")
+        .map((l) => l.value);
+    // 같은 우선순위 안에서는 카탈로그(서버가 준 행) 순서 그대로
+    expect(lensValues([lensBe, lensWorker])).toEqual(["qwen3.5 4B", "qwen3.5 9B"]);
+    expect(lensValues([lensWorker, lensBe])).toEqual(["qwen3.5 9B", "qwen3.5 4B"]);
   });
 
   test("CPU 전사", () => {
