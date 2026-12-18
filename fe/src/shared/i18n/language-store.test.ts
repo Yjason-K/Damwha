@@ -77,6 +77,13 @@ test("main이 묻기 전에 여러 번 고르면 대기열에는 마지막 값 �
   expect(second).toBeNull(); // 더 쌓인 것이 없다
 });
 
+test("대기열에 남는 것은 처음 값이 아니라 마지막 값이다", async () => {
+  const s = createLanguageStore(fakeEnv());
+  s.choose("en");
+  s.choose("ko");
+  await expect(s.bridge.next()).resolves.toBe("ko");
+});
+
 test("show(main이 확정한 값): 적용하고 캐시로 저장하지만 main에게 되돌려 보내지 않는다", async () => {
   const env = fakeEnv();
   const s = createLanguageStore(env);
