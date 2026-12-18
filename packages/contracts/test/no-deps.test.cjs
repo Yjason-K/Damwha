@@ -3,7 +3,7 @@
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const { readFileSync, readdirSync } = require("node:fs");
-const { join } = require("node:path");
+const { join, relative } = require("node:path");
 const { pathToFileURL } = require("node:url");
 const ts = require("typescript");
 
@@ -16,11 +16,18 @@ test("package.json에 런타임 의존성이 없다", () => {
   }
 });
 
+/** src 아래 .ts 전부(재귀) — tsconfig가 src 트리 전체를 빌드한다. */
+const tsFiles = (dir) =>
+  readdirSync(dir, { withFileTypes: true }).flatMap((e) =>
+    e.isDirectory() ? tsFiles(join(dir, e.name)) : e.name.endsWith(".ts") ? [join(dir, e.name)] : [],
+  );
+
 test("src는 어떤 모듈도 참조하지 않는다(Node 내장 포함)", () => {
   const src = join(root, "src");
   const found = [];
-  for (const name of readdirSync(src).filter((f) => f.endsWith(".ts"))) {
-    const sf = ts.createSourceFile(name, readFileSync(join(src, name), "utf8"), ts.ScriptTarget.Latest, true);
+  for (const file of tsFiles(src)) {
+    const name = relative(src, file);
+    const sf = ts.createSourceFile(name, readFileSync(file, "utf8"), ts.ScriptTarget.Latest, true);
     const visit = (node) => {
       const at = `${name}:${sf.getLineAndCharacterOfPosition(node.getStart()).line + 1}`;
       if (ts.isImportDeclaration(node) || ts.isImportEqualsDeclaration(node)) found.push(`${at} import`);
