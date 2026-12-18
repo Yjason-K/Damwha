@@ -14,7 +14,7 @@ import type { ModelRow, ModelsView } from "../api/types";
  * 전사 장치로 고른다 — gpu→mlx, cpu→faster (서버 `models/registry.py`와 같은 규칙).
  *
  * 행이 없거나(다른 백엔드 행은 받아 둔 게 있을 때만 온다) 크기를 모르면 null — 틀린 숫자보다 안 보이는
- * 편이 낫다. 일부만 받은 모델은 남은 만큼만 센다.
+ * 편이 낫다.
  */
 export function presetDownloadNeed(
   view: ModelsView,

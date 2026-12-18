@@ -10,17 +10,11 @@ import type { ModelReadiness, ModelReadinessEntry } from "../api/types";
  * 여기 있는 것은 전부 순수 함수다 — 시각을 인자로 받아 테스트가 고정한다.
  */
 
-/**
- * 진행이 이만큼 멈춰 있으면 "받는 중"으로 쳐 주지 않는다. 앱 상태 창의 `STALL_MS`
- * (`desktop/src/services/model-readiness.ts`)와 **같은 값**이다 — 두 화면이 같은 행을 보는데
- * 기준이 다르면 한쪽은 진행 중, 다른 쪽은 중단됨을 보인다.
- */
+/** 진행이 이만큼 멈춰 있으면 "받는 중"으로 쳐 주지 않는다. */
 export const MODEL_STALL_MS = 120_000;
 
 /**
- * `model_readiness.entries[*].writer`가 검색 임베딩 서비스에 다는 이름. worker 쪽 writer는 워커
- * id라 값이 실행마다 다르고, embed만 이 고정 문자열이다 (스펙 §6.9, 판정 R-9a).
- *
+ * `model_readiness.entries[*].writer`가 검색 임베딩 서비스에 다는 이름.
  * 모델 이름(`BAAI/bge-m3`)으로 가르지 않는 이유: 그 이름은 BE의 `SEARCH_EMBEDDING_MODEL` 환경
  * 변수라 사람이 바꿀 수 있고, FE가 베껴 두면 바뀐 날 조용히 틀린다.
  */
@@ -39,8 +33,7 @@ function updatedMs(e: ModelReadinessEntry): number | null {
 export function isDownloadingModel(e: ModelReadinessEntry, now: number): boolean {
   if (e.state !== "downloading") return false;
   const at = updatedMs(e);
-  // 읽을 수 없는 시각은 "받는 중"이 아니다. 모르는 값이 진행을 **길게** 보이는 쪽으로 기울면
-  // 영영 사라지지 않는 진행 표시가 남는다.
+  // 모르는 값이 진행을 **길게** 보이는 쪽으로 기울면 영영 사라지지 않는 진행 표시가 남는다.
   return at !== null && now - at <= MODEL_STALL_MS;
 }
 
@@ -52,15 +45,12 @@ export function downloadingNow(
 }
 
 /**
- * 검색이 **키워드로만** 도는가. 검색 임베딩 서비스가 쓰는 항목이 `ready`가 아니면 그렇다 —
- * 받는 중이든, 멈췄든, 실패했든 그 모델 없이는 의미 검색이 안 된다.
- *
  * 행이 없으면 거짓이다. "아직 아무도 아무것도 안 받았다"는 **모른다**는 뜻이고(모델이 이미
  * 캐시에 있으면 worker는 아무것도 쓰지 않는다), 모르는 것을 "안 된다"로 말하면 멀쩡한 검색에
  * 경고가 상시로 붙는다.
  *
- * 시각을 보지 않는다 — 받는 중이든 멈췄든 실패했든 답은 같다. 무진행 판정이 필요한 곳은
- * "지금 받는 중"을 말하는 `downloadingNow` 쪽이다.
+ * 시각을 보지 않는다 — 받는 중이든 멈췄든 실패했든 그 모델 없이는 의미 검색이 안 된다. 무진행
+ * 판정이 필요한 곳은 "지금 받는 중"을 말하는 `downloadingNow` 쪽이다.
  */
 export function searchIsKeywordOnly(readiness: ModelReadiness | undefined): boolean {
   return (readiness?.entries ?? []).some(
@@ -68,10 +58,6 @@ export function searchIsKeywordOnly(readiness: ModelReadiness | undefined): bool
   );
 }
 
-/**
- * 받는 중 한 줄. **`bytesTotal`이 0이면 퍼센트를 지어내지 않는다** (스펙 §6.9) — 모르는 총량으로
- * 계산한 0%는 영영 0%다.
- */
 export function modelProgressLabel(e: ModelReadinessEntry): string {
   if (e.bytesTotal <= 0) return e.key;
   const pct = Math.min(100, Math.floor((e.bytesDone / e.bytesTotal) * 100));

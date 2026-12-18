@@ -59,9 +59,8 @@ export const PRESET_ORDER: PresetName[] = ["light", "standard", "quality"];
 export const PRESET_META_REVISION = "2026-08-12.3";
 
 /**
- * 라벨은 Record로 둔다 — `@damwha/contracts`에 모델이 하나 늘면 여기서 컴파일이
- * 깨진다. 배열이던 시절에는 목록만 늘고 셀렉트에는 안 나타나도 조용했다.
- * 표시 순서는 카탈로그 순서를 그대로 따른다.
+ * 라벨을 Record로 두는 이유 — 배열이던 시절에는 `@damwha/contracts`에 모델이 늘어도 셀렉트에는
+ * 안 나타난 채 조용했다.
  */
 const WHISPER_MODEL_LABELS: Record<WhisperModel, string> = {
   tiny: "tiny — 가장 빠름, 낮은 정확도",
@@ -90,10 +89,7 @@ export const SUMMARY_MODEL_OPTIONS: { value: SummaryModel; label: string }[] =
     label: SUMMARY_MODEL_LABELS[value],
   }));
 
-/**
- * 모델 카드(`features/models`)가 쓰는 짧은 이름 — 셀렉트 라벨의 " — " 앞부분이다. 라벨 Record를
- * 베끼지 않으려고 여기서 파생한다. 카탈로그 밖(렌즈 env 값 등)은 repo id의 마지막 조각이다.
- */
+/** 라벨 Record를 베끼지 않으려고 셀렉트 라벨에서 파생한다. 렌즈 env 값처럼 카탈로그 밖 이름도 온다. */
 export function modelShortLabel(role: string, name: string): string {
   const label =
     role === "stt"
@@ -121,9 +117,9 @@ export function isSttLanguage(value: string): value is SttLanguage {
 }
 
 /**
- * 저장된 값이 카탈로그 밖이면 그 값을 목록 끝에 얹는다. 서버는 읽기만 관대하고
- * 쓰기는 카탈로그로 조이는데(BE `processing-config.ts`), 얹지 않으면 셀렉트가
- * 빈칸으로 보여 사용자가 무엇이 걸려 있는지 모른 채 다른 언어로 덮어쓰게 된다.
+ * 서버는 읽기만 관대하고 쓰기는 카탈로그로 조인다(BE `processing-config.ts`). 카탈로그 밖
+ * 저장값을 얹지 않으면 셀렉트가 빈칸으로 보여 사용자가 무엇이 걸려 있는지 모른 채 다른 언어로
+ * 덮어쓰게 된다.
  */
 export function sttLanguageOptions(
   current: string,

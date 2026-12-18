@@ -7,7 +7,7 @@
  * 네 enum은 BE와 값이 정확히 같아야 하는 것들이라 `@damwha/contracts`가 갖는다.
  * 예전에는 여기에 손으로 베껴 뒀고, 2026-08-12 요약 카탈로그가 Ollama 태그에서
  * HF repo id로 바뀌었을 때 FE만 옛 값을 계속 보내 `PUT /settings/processing`이
- * `Invalid input` 400만 뱉었다. 이제 어긋나면 컴파일이 깨진다.
+ * `Invalid input` 400만 뱉었다.
  */
 export type {
   PresetName,
@@ -46,10 +46,10 @@ export type ModelReadinessEntry = {
   key: string;
   state: "downloading" | "ready" | "failed";
   bytesDone: number;
-  /** 모르는 구간은 0이다 — 그때는 퍼센트를 보이지 않는다. */
+  /** 모르면 0이다. */
   bytesTotal: number;
   startedAt: string | null;
-  /** ISO8601. 무진행("중단됨") 판정의 유일한 근거다. */
+  /** ISO8601. */
   updatedAt: string | null;
   /** 어느 프로세스가 받는가 — 검색 임베딩은 `"embed"`, 나머지는 워커 id다. */
   writer: string;
@@ -96,8 +96,7 @@ export type ProcessingSettingsUpdate =
 
 /**
  * job 한정 오버라이드 — 업로드 multipart `processing` 필드(JSON 문자열) /
- * 재처리 body. 개별 필드(language 포함)가 하나라도 있으면 서버가 preset을
- * custom으로 기록한다.
+ * 재처리 body.
  */
 export type ProcessingOverride = {
   preset?: PresetName;

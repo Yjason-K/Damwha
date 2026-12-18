@@ -220,8 +220,6 @@ export function ProcessingSettingsForm() {
     setSaved(fromConfig(settings.data));
   }
 
-  // 폼이 생긴 뒤에는 배경 재조회가 실패해도 편집 중인 값을 지우지 않는다 —
-  // 오류 화면은 아직 한 번도 받지 못했을 때만 보인다.
   if (form === null) {
     if (settings.isError) {
       return (
@@ -248,13 +246,10 @@ export function ProcessingSettingsForm() {
 
   const dirty = saved === null || !sameForm(form, saved);
   const caps = capabilities.data;
-  // 보수적 기본값(리뷰 #3): 조회 전/실패 시 GPU 불허 — 로딩 중엔 GPU 관련
-  // 컨트롤(프리셋 카드 + GPU 스위치)을 잠시 비활성화한다.
   const capsReady = capabilities.isSuccess;
   const gpuEligible = caps?.gpu_eligible === true;
   const presetsDisabled = !capsReady || !gpuEligible;
-  // GPU 스위치 비대칭 규칙(리뷰 #4): 켜기(cpu→gpu)는 비적격 시 차단하되,
-  // 이미 gpu인 기존 값을 cpu로 끄는 것은 항상 허용 (옮겨온 DB 등 복구 경로).
+  // 이미 gpu인 값을 cpu로 끄는 길은 비적격이어도 열어 둔다 — 옮겨온 DB 등 복구 경로(리뷰 #4).
   const gpuSwitchDisabled = (current: Device) =>
     !capsReady || (!gpuEligible && current === "cpu");
 

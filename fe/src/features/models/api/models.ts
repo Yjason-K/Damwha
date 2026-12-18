@@ -35,7 +35,6 @@ function body(k: ModelKey) {
     : { role: k.role, name: k.name, backend: k.backend };
 }
 
-/** 받기·삭제·취소 공통: 성공하면 `["models"]`을 무효화해 새 job·상태를 즉시 반영한다. */
 function useModelMutation<T>(fn: (v: T) => Promise<unknown>) {
   const qc = useQueryClient();
   return useMutation({

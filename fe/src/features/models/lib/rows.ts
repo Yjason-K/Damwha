@@ -46,11 +46,7 @@ export function awaitingDownload(r: ModelRow): boolean {
   return r.installed === "no" && r.downloading === null && !hasActiveJob(r);
 }
 
-/**
- * 행의 상태 문구. 받아 둔 모델은 단어 없이 **용량만** 보인다 — "받음" 같은 상태어를 매 줄 되풀이하지 않고,
- * 단어는 예외 상태(일부만 받음·받는 중·대기·지우는 중·확인 중)에만 남긴다. 안 받은 모델은 받기 전 추정치라
- * "약 X"이고(크기를 모르면 "안 받음"), 화면이 `awaitingDownload`로 흐리게 그린다.
- */
+/** 받아 둔 모델에는 "받음" 같은 상태어를 매 줄 되풀이하지 않는다 — 단어는 예외 상태에만 남긴다. */
 export function statusText(r: ModelRow): string {
   if (r.downloading) {
     const { bytesDone, bytesTotal } = r.downloading;
@@ -58,8 +54,7 @@ export function statusText(r: ModelRow): string {
     const pct = Math.floor((bytesDone / bytesTotal) * 100);
     return `받는 중 ${pct}% · ${formatBytes(bytesDone)} / ${formatBytes(bytesTotal)}`;
   }
-  // (D2 최종 리뷰) downloading이 없어도(예: CPU 백엔드는 진행률을 안 준다) job이 대기·진행
-  // 중이면 그 사실을 문구로 남긴다 — 안 그러면 "안 받음"/"확인 중"에 그대로 굳어 보인다.
+  // CPU 백엔드는 진행률을 안 준다 — job 상태를 문구로 남기지 않으면 "안 받음"/"확인 중"에 그대로 굳어 보인다.
   if (r.job !== null && hasActiveJob(r)) {
     if (r.job.type === "delete_model") return "지우는 중";
     return r.job.status === "queued" ? "받기 대기 중" : "받는 중";
@@ -82,8 +77,6 @@ export function isVisibleByDefault(r: ModelRow): boolean {
     r.installed === "yes" ||
     r.installed === "partial" ||
     r.downloading !== null ||
-    // (D2 최종 리뷰) 대기·진행 중인 받기·삭제 job이 있으면 "모든 모델 보기"를 접어도 이 행은
-    // 계속 보인다 — 안 그러면 진행 중인 작업이 화면에서 사라진 것처럼 보인다.
     hasActiveJob(r) ||
     // 고정 역할(화자 분리·화자 식별·검색 임베딩)은 inUseFor 태그와 무관하게 늘 보인다 —
     // 이 셋은 항상 필요한 모델이라 "확인 중"이어도 숨기지 않는다.
