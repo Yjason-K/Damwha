@@ -68,9 +68,9 @@ it('메모의 raw HTML과 javascript: 링크는 살아나지 않는다', () => {
 });
 
 it('메모 링크는 http(s)만 살린다 — react-markdown 기본 변환이 통과시키는 mailto:·상대 경로도 링크가 아니다', () => {
-  const payload = { ...full(), note: { body_md: '[메일](mailto:a@example.com) [상대](/s/x) [안전](https://example.com)' } };
+  const payload = { ...full(), note: { body_md: '[메일](mailto:a@example.com) [상대](/s/x) [보안](https://example.com) [평문](http://example.org)' } };
   const { container } = render(<ShareDocument payload={payload} lang="ko" expiresAt="2026-10-16T00:00:00.000Z" />);
-  expect([...container.querySelectorAll('a')].map((a) => a.getAttribute('href'))).toEqual(['https://example.com']);
+  expect([...container.querySelectorAll('a')].map((a) => a.getAttribute('href'))).toEqual(['https://example.com', 'http://example.org']);
   expect(screen.getByText('메일').tagName).toBe('SPAN');
 });
 
