@@ -36,9 +36,10 @@ export function isApiError(error: unknown): error is ApiError {
 const DISK_FULL_STATUS = 507;
 /**
  * 507 DISK_FULL 응답(`be/src/storage/disk-full.filter.ts`) → 화면 문구.
- * `desktop/src/diagnostics/causes.ts`의 `diskFull`이 정한 모양을 따른다 — 그 파일의
- * 머리 주석이 사본을 금하므로 다른 모양을 새로 짓지 않는다. 업로드 시점에는 "필요한 용량"을
- * 알 수 없어 `needed`가 null로 온다(같은 필터, 모델 다운로드 경로는 안다). 안내 문장은 `desktop/src/windows/shell-hints.ts:78`의 diskFull 안내와 같은 어구
+ * 원인 문장은 `desktop/src/diagnostics/causes.ts`의 `diskFull` 모양을 따른다 — 그쪽 `diskFull`
+ * 주석이 이 함수를 같은 모양으로 짓는 짝으로 적고, `match`가 이 문구를 같은 원인으로 알아본다.
+ * 업로드 시점에는 "필요한 용량"을 알 수 없어 `needed`가 null로 온다(같은 필터, 모델 다운로드
+ * 경로는 안다). 안내 문장은 `desktop/src/windows/shell-hints.ts`의 diskFull 안내와 같은 어구
  * ("다른 파일을 정리해 공간을 만든 뒤")로 시작하되, 복구 동작이 데스크톱은 "서비스 다시 시작",
  * 여기는 "다시 올리기"로 갈린다.
  */
@@ -55,7 +56,8 @@ export const apiClient = axios.create({
   headers: { "Content-Type": "application/json" },
 });
 
-// 데스크톱 표식 빌드: 런타임 base와 연결 오류 재전송. 정규화보다 **먼저** 건다(이슈 122 스펙 §6).
+// 데스크톱 표식 빌드: 런타임 base와 연결 오류 재전송. 정규화보다 **먼저** 건다
+// (이슈 122, `docs/superpowers/specs/2026-11-30-issue-122-stable-ui-origin-design.md` §6).
 if (env.desktopApi) installDesktopApiBase(apiClient, apiBase);
 
 apiClient.interceptors.response.use(
@@ -104,8 +106,9 @@ apiClient.interceptors.response.use(
   },
 );
 
-// 공개 데모 빌드(VITE_DEMO_MODE=true)에서만: GET 외 요청을 서버에 보내기 전에 끊고 토스트 한 번.
-// 보호 장치는 API의 DemoReadOnlyGuard다 — 이건 optimistic update 깜빡임을 막는 UX 층(설계 §3.6).
+// 공개 데모 빌드(VITE_DEMO_MODE=true)에서만: 읽기가 아닌 요청(GET·HEAD·OPTIONS와 POST /search 밖)을
+// 서버에 보내기 전에 끊고 토스트 한 번. 보호 장치는 API의 DemoReadOnlyGuard다 — 이건 optimistic
+// update 깜빡임을 막는 UX 층(`docs/superpowers/specs/2026-09-01-public-demo-deployment-design.md` §3.6).
 if (env.demoMode) {
   installDemoReadOnly(apiClient, () =>
     toast({

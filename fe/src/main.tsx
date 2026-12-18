@@ -21,7 +21,7 @@ languageStore.start();
 
 const root = createRoot(document.getElementById("root")!);
 
-// 데스크톱 앱(이슈 122): 첫 요청 전에 API base를 받는다. 30초 안에 못 받으면 문구만 띄운다.
+// 데스크톱 앱(이슈 122): 첫 요청 전에 API base를 받는다.
 void (async () => {
   if (env.desktopApi) {
     // 30초 안에 못 받으면 문구를 띄우고 계속 기다린다 — API가 늦게 준비돼도 다시 불러오지 않고 이어진다.

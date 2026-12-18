@@ -28,13 +28,6 @@ const TourNavigationGuard = React.lazy(() =>
   })),
 );
 
-/**
- * 2열 2행 그리드로,
- * col 1/row 1은 LeftNav, col 2/row 1은 <Outlet/>이 채운다. row 2는 회의 뷰가
- * PlayerBar를 col-span-2로 놓을 때만 높이를 갖는다(그 외에는 0으로 접힘).
- * CommandBar는 Radix Dialog Portal이라 그리드 항목이 되지 않는다.
- */
-
 const SINCE_OPTIONS: { value: SearchSince; label: string }[] = [
   { value: "7d", label: "최근 7일" },
   { value: "30d", label: "최근 30일" },
@@ -63,6 +56,11 @@ function highlight(text: string, q: string): React.ReactNode {
   );
 }
 
+/**
+ * 2열 2행 그리드. col 1/row 1은 LeftNav, col 2/row 1은 <Outlet/>이 채운다. row 2는 회의 뷰가
+ * PlayerBar를 col-span-2로 놓을 때만 높이를 갖는다(그 외에는 0으로 접힘).
+ * CommandBar는 Radix Dialog Portal이라 그리드 항목이 되지 않는다.
+ */
 export function AppShell() {
   const navigate = useNavigate();
   const [filter, setFilter] = React.useState<MeetingFilter>("recent");
@@ -102,8 +100,9 @@ export function AppShell() {
     folderId: activeFolder,
     since: cmdSince,
   });
-  // 검색이 왜 키워드로만 도는지 (Phase 4 스펙 §6.9). 임베딩 모델이 없으면 의미 검색이 서지
-  // 않는데, 그 말을 안 하면 사용자는 검색이 나빠졌다고 읽는다.
+  // 검색이 왜 키워드로만 도는지 알린다(모델 준비 상태 계약:
+  // `docs/superpowers/specs/2026-09-16-electron-phase-4-embedded-python-runtime-design.md` §6.9).
+  // 임베딩 모델이 없으면 의미 검색이 서지 않는데, 그 말을 안 하면 사용자는 검색이 나빠졌다고 읽는다.
   const { data: settings } = useProcessingSettings();
   const keywordOnly = searchIsKeywordOnly(settings?.modelReadiness);
 
@@ -118,8 +117,8 @@ export function AppShell() {
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
-  // 팔레트 열기 진입점은 레일의 검색 필드 하나다. 여는 것만 노출해(토글 아님)
-  // 열림/닫힘 소유권은 셸에 남긴다.
+  // 레일의 검색 필드에는 여는 것만 노출해(토글 아님) 열림/닫힘 소유권은 셸에 남긴다.
+  // ⌘K는 셸이 직접 토글한다.
   const openSearch = () => setCmdOpen(true);
 
   const q = cmdQuery.trim();
@@ -148,7 +147,8 @@ export function AppShell() {
   }));
 
   // '회의' 그룹은 제목이 질의에 매칭되는 회의다. 발언 그룹으로 이미 나온 회의는
-  // 다시 싣지 않는다. 필터는 목록 데이터로 가릴 수 있는 태그·폴더만 적용한다.
+  // 다시 싣지 않는다. 목록 데이터로는 태그·폴더만 가릴 수 있어, 화자·기간 필터가 걸리면
+  // 이 그룹을 만들지 않는다.
   const meetingItems: CommandItem[] = [];
   const seenMeetings = new Set<string>(grouped.map((g) => g.meetingId));
   const pushMeeting = (id: string, title: string) => {

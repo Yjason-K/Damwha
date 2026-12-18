@@ -2,7 +2,7 @@ import { isUiLanguage, pickUiLanguage, type UiLanguage } from "@damwha/contracts
 
 /**
  * 화면 언어 — 첫 값을 정하고, 바뀌면 <html lang>과 구독자(i18n)에게 알리고, desktop main과 주고받는다
- * (다국어 스펙 §4). 모양은 shared/lib/theme.ts의 저장소를 따른다.
+ * (`docs/superpowers/specs/2026-09-26-i18n-ko-en-design.md` §4). 모양은 shared/lib/theme.ts의 저장소를 따른다.
  *
  * 원본이 둘이다. desktop 안에서는 main(ui-language.json)이 원본이고 이 저장소는 캐시다 — main이 준 값(show)을
  * localStorage에 적어 두어, ⌘R로 ?lang 없는 URL이 다시 떠도 같은 언어로 뜬다. 브라우저 단독에서는 localStorage가

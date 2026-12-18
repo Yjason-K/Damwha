@@ -1,7 +1,7 @@
 import { env } from "@/shared/config/env";
 
 /**
- * 데스크톱 앱의 API base (이슈 122, 스펙 2026-11-30 §6). 화면은 `damwha://app`에서 뜨고 API 포트는 재시작마다 바뀔 수 있어,
+ * 데스크톱 앱의 API base (이슈 122, `docs/superpowers/specs/2026-11-30-issue-122-stable-ui-origin-design.md` §6). 화면은 `damwha://app`에서 뜨고 API 포트는 재시작마다 바뀔 수 있어,
  * main이 주는 `damwha://app/__api`를 **계속** 본다 — 요청 실패에만 기대면 요청이 없는 화면(완료된 회의·목록)은 재시작을 모른다.
  */
 export interface ApiInfoResponse {
@@ -137,7 +137,8 @@ export function createApiBase(deps: ApiBaseDeps) {
     },
 
     /**
-     * 이미 더 일찍 터질 타이머가 있으면 그대로 둔다 — 실패가 1초보다 촘촘히 이어질 때 확인을 계속 뒤로 미루면 새 base를 영영 못 받는다.
+     * 이미 더 일찍 터질 타이머가 있으면 그대로 둔다 — 실패가 1초보다 촘촘히 이어질 때
+     * 확인을 계속 뒤로 미루면 새 base를 영영 못 받는다.
      */
     reportConnectionError(): void {
       setReconnecting(true);
@@ -147,8 +148,8 @@ export function createApiBase(deps: ApiBaseDeps) {
     },
 
     /**
-     * 연결 오류가 난 GET·HEAD를 다시 보낼지. 같은 base·instance의 200은 한 번은 넘긴다 — 감독자가
-     * 죽음을 알아채기 전의 옛 값일 수 있다.
+     * 연결 오류가 난 GET·HEAD를 다시 보낼지. 같은 base·instance의 200을 한 번 넘기는 것은
+     * 감독자의 늦은 장애 감지를 응답 횟수로 추정하는 우회다(이슈 240).
      */
     waitForNewBase(usedBase: string): Promise<boolean> {
       if (info !== null && info.base !== usedBase) return Promise.resolve(true);
