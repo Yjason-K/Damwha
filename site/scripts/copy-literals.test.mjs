@@ -36,9 +36,12 @@ function split(text) {
 function rendered(e) {
   if (ts.isParenthesizedExpression(e)) return rendered(e.expression);
   if (ts.isStringLiteral(e) || ts.isNoSubstitutionTemplateLiteral(e)) return [e.text];
-  if (ts.isTemplateExpression(e)) return [e.head.text, ...e.templateSpans.map((s) => s.literal.text)];
+  if (ts.isTemplateExpression(e)) {
+    return [e.head.text, ...e.templateSpans.flatMap((s) => [...rendered(s.expression), s.literal.text])];
+  }
   if (ts.isConditionalExpression(e)) return [...rendered(e.whenTrue), ...rendered(e.whenFalse)];
-  if (ts.isBinaryExpression(e) && [ts.SyntaxKind.AmpersandAmpersandToken, ts.SyntaxKind.BarBarToken, ts.SyntaxKind.QuestionQuestionToken].includes(e.operatorToken.kind)) {
+  const joins = [ts.SyntaxKind.AmpersandAmpersandToken, ts.SyntaxKind.BarBarToken, ts.SyntaxKind.QuestionQuestionToken, ts.SyntaxKind.PlusToken];
+  if (ts.isBinaryExpression(e) && joins.includes(e.operatorToken.kind)) {
     return [...rendered(e.left), ...rendered(e.right)];
   }
   return [];
@@ -135,9 +138,9 @@ describe(".astro에 사용자에게 보이는 리터럴 문구가 없다", () =>
       'aria-label="Home"',
       "{Yes}",
     ]);
-    const fm = `import { getDictionary } from "../i18n";\nconst t = getDictionary(lang);\nconst c = t.cliPage;\nconst rows = [[c.a, "https://x.dev"], ["Install manually", c.b], ["Source", "https://y.dev"], [\`Install now\`, c.d], [lang === "en" ? c.e : "Get it", c.f]];\nconst o = { id: "faq", title: c.t, lede: "Read this" };`;
+    const fm = `import { getDictionary } from "../i18n";\nconst t = getDictionary(lang);\nconst c = t.cliPage;\nconst rows = [[c.a, "https://x.dev"], ["Install manually", c.b], ["Source", "https://y.dev"], [\`Install now\`, c.d], [lang === "en" ? c.e : "Get it", c.f], [c.g + " (recommended)", c.h], [\`\${ok ? c.i : "Try it"}\`, c.j]];\nconst o = { id: "faq", title: c.t, lede: "Read this" };`;
     const r = frontmatterHits(fm);
     expect(r.dict.sort()).toEqual(["c", "t"]);
-    expect(r.hits).toEqual(["[Install manually]", "[Source]", "[Install now]", "[Get it]", "lede: Read this"]);
+    expect(r.hits).toEqual(["[Install manually]", "[Source]", "[Install now]", "[Get it]", "[ (recommended)]", "[Try it]", "lede: Read this"]);
   });
 });
