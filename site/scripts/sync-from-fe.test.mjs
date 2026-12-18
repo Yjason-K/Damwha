@@ -70,3 +70,67 @@ describe("syncFromFe", () => {
     }
   });
 });
+
+// 독립 파서: 블록 시작부터 중괄호 깊이를 센다. CSS 주석은 건너뛴다(주석 안 `}`에 끊기지 않는다).
+function declsOf(css, selector) {
+  const start = css.search(new RegExp(`^${selector.replace(".", "\\.")}\\s*\\{`, "m"));
+  expect(start, selector).toBeGreaterThanOrEqual(0);
+  let i = css.indexOf("{", start) + 1;
+  let depth = 1;
+  let body = "";
+  while (depth > 0) {
+    if (i >= css.length) throw new Error(`${selector} 블록이 닫히지 않는다`);
+    if (css.startsWith("/*", i)) {
+      const end = css.indexOf("*/", i + 2);
+      if (end < 0) throw new Error("닫히지 않은 주석");
+      i = end + 2;
+      continue;
+    }
+    const c = css[i++];
+    if (c === "{") depth++;
+    else if (c === "}") depth--;
+    if (depth > 0) body += c;
+  }
+  const out = new Map();
+  for (const m of body.matchAll(/(--[a-z0-9-]+)\s*:\s*([^;]+);/g)) {
+    expect(out.has(m[1]), `${selector} ${m[1]} 중복`).toBe(false);
+    out.set(m[1], m[2].trim());
+  }
+  return out;
+}
+
+describe("실제 fe 토큰과 사이트", () => {
+  const real = () => readFileSync(new URL("../../fe/src/index.css", import.meta.url), "utf8");
+
+  it.each([":root", ".dark"])("추출은 fe %s 블록의 선언을 빠짐없이 그대로 가져온다", (selector) => {
+    const src = real();
+    expect(declsOf(extractTokenBlocks(src), selector)).toEqual(declsOf(src, selector));
+  });
+
+  it("site.css @theme inline은 전부 fe :root 토큰 하나를 가리킨다", () => {
+    const site = readFileSync(new URL("../src/styles/site.css", import.meta.url), "utf8");
+    const theme = declsOf(site, "@theme inline");
+    expect(Object.fromEntries(theme)).toEqual({
+      "--color-app": "var(--surface-app)",
+      "--color-card": "var(--surface-card)",
+      "--color-sunken": "var(--surface-sunken)",
+      "--color-ink": "var(--text-primary)",
+      "--color-ink-2": "var(--text-secondary)",
+      "--color-ink-3": "var(--text-muted)",
+      "--color-line": "var(--border-subtle)",
+      "--color-line-2": "var(--border-default)",
+      "--color-solid": "var(--accent-solid)",
+      "--color-solid-hover": "var(--accent-solid-hover)",
+      "--color-on-solid": "var(--text-on-accent)",
+      "--color-mint-bg": "var(--accent-bg)",
+      "--color-mint-text": "var(--accent-text)",
+      "--color-link": "var(--text-link)",
+    });
+    const root = declsOf(real(), ":root");
+    for (const [name, value] of theme) {
+      const ref = /^var\((--[a-z0-9-]+)\)$/.exec(value);
+      expect(ref, `${name}: ${value}`).not.toBeNull();
+      expect(root.has(ref[1]), `${name} → ${ref[1]}`).toBe(true);
+    }
+  });
+});
