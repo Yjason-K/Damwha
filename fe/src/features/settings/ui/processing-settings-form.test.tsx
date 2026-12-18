@@ -155,6 +155,20 @@ test("capabilities 로딩 전에는 프리셋 카드가 비활성이다 (보수�
   expect((standard as HTMLButtonElement).disabled).toBe(true);
 });
 
+test("capabilities 로딩 전에는 GPU 스위치도 잠긴다 — 이미 gpu인 값을 끄는 것까지", async () => {
+  vi.spyOn(apiClient, "get").mockImplementation(async (url) => {
+    if (url === "/settings/processing")
+      return { data: { ...CONFIG, preset: "custom", preset_revision: null } } as never;
+    return new Promise(() => {}) as never; // capabilities 영구 pending
+  });
+  renderForm();
+  fireEvent.click(await screen.findByRole("button", { name: /고급 설정/ }));
+  const sttSwitch = screen.getByRole("switch", {
+    name: /전사.*GPU/,
+  }) as HTMLInputElement;
+  expect(sttSwitch.disabled).toBe(true);
+});
+
 test("고급에서 요약 모델을 바꾸면 custom으로 전환된다", async () => {
   mockApi();
   renderForm();
