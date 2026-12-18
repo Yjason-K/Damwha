@@ -3,7 +3,6 @@ import { readFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 
-/** desktop이 API 준비 후 <userData>/api.json에 쓰는 내용 (spec §2.5). */
 export interface ApiFile {
   port: number;
   app_pid: number;
@@ -41,16 +40,10 @@ function parseApiFile(raw: string | null): ApiFile | null {
     ) {
       return v as ApiFile;
     }
-  } catch {
-    // 반쯤 쓴 파일 등은 없는 것으로 본다.
-  }
+  } catch {}
   return null;
 }
 
-/**
- * 연결 상태를 판정한다 (spec §2.5). DAMWHA_API_URL(dev)이 있으면 포트 파일을 보지 않고
- * health만 확인한다. 아니면 api.json + app_pid 생존 + health의 nonce 일치가 모두 맞아야 ok다.
- */
 export async function resolveConnection(deps: ConnectionDeps): Promise<ConnectionResult> {
   const override = deps.env.DAMWHA_API_URL;
   if (override) {
@@ -65,13 +58,12 @@ export async function resolveConnection(deps: ConnectionDeps): Promise<Connectio
   if (!(await deps.isDamwhaPid(file.app_pid))) return { kind: 'not_running' };
 
   const baseUrl = `http://127.0.0.1:${file.port}/api`;
-  const health = await deps.fetchHealth(baseUrl);
   // 연결 거부·health 실패·nonce 불일치(다른 프로세스나 이전 인스턴스)는 모두 준비 중이다.
+  const health = await deps.fetchHealth(baseUrl);
   if (!health || health.instance !== file.instance) return { kind: 'starting' };
   return { kind: 'ok', baseUrl };
 }
 
-/** 명령을 돌려 stdout을 준다. 실패(종료 코드·시간 초과)는 null. 테스트가 갈아끼운다. */
 export type Exec = (cmd: string, args: string[]) => Promise<string | null>;
 
 const run: Exec = (cmd, args) =>
@@ -82,11 +74,10 @@ const run: Exec = (cmd, args) =>
 /**
  * CLI·MCP 프로세스도 Contents/MacOS/Damwha다 — 런처가 번들의 Damwha 바이너리를 ELECTRON_RUN_AS_NODE로 다시 쓴다.
  * 그래서 이름(`pgrep -x Damwha`, comm에 "Damwha")으로는 앱과 CLI가 구별되지 않고, MCP 서버 하나만 떠 있어도
- * "앱이 뜨는 중"으로 읽힌다. argv에 damwha.cjs가 있으면 CLI다.
+ * "앱이 뜨는 중"으로 읽힌다. argv에 damwha.cjs가 있으면 CLI다. 앱이 기동 표식을 남겨 argv 추정을 없애는 것은 이슈 247.
  */
 export const isCliProcess = (args: string): boolean => args.includes('damwha.cjs');
 
-/** 설치된 앱 본체(Damwha.app의 메인 실행 파일)인가. Helper·CLI·이름만 비슷한 앱은 아니다. */
 export const isAppProcess = (args: string): boolean =>
   /\/Damwha\.app\/Contents\/MacOS\/Damwha(?: |$)/.test(args) && !isCliProcess(args);
 
@@ -133,7 +124,6 @@ async function readFileOrNull(p: string): Promise<string | null> {
   }
 }
 
-/** 실제 환경에 묶은 기본 의존성. */
 export function defaultConnectionDeps(env: NodeJS.ProcessEnv = process.env): ConnectionDeps {
   return {
     env,

@@ -12,15 +12,13 @@ export interface AppDeps {
   store: DiskStore;
   config: ShareConfig;
   now: () => Date;
-  /** 뷰어 빌드 산출물(dist/viewer). 빌드가 없으면 null(뷰어 라우트 404). */
   viewerDir: string | null;
-  /** 한 줄 로그. 메서드·경로·상태만 — 본문과 Authorization·교체 토큰은 넘기지 않는다. */
+  /** 한 줄 로그. 본문과 Authorization·교체 토큰은 넘기지 않는다(spec selfhost-v2 §2.4). */
   log?: (line: string) => void;
 }
 export interface RequestInfo {
   ip: string;
 }
-/** 제한·쿼터를 셀 키(clientKey — IPv6는 /64). */
 type Client = string;
 
 const DAY_MS = 86_400_000;
@@ -39,7 +37,7 @@ export function createApp(deps: AppDeps) {
   const clientDaily = new ClientDailyBudget(config.ipDailyMaxUploads, config.ipDailyMaxBytes);
   const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1']);
 
-  /** 개발용 만료 단축은 로컬 Host에서만 — Tunnel을 거친 요청의 Host는 공개 도메인이다. production은 readConfig가 이미 null로 둔다. */
+  /** 로컬 Host로 가르는 이유: Tunnel을 거친 요청의 Host는 공개 도메인이다. */
   function ttlMs(req: Request, days: number): number {
     if (config.devExpirySeconds !== null && LOCAL_HOSTS.has(new URL(req.url).hostname)) return config.devExpirySeconds * 1000;
     return days * DAY_MS;
@@ -49,8 +47,8 @@ export function createApp(deps: AppDeps) {
   const replacing = new Set<string>();
   /**
    * 저장 중인 id → 삭제 토큰 해시. 메타는 저장이 끝나야 생기므로, 그 사이 온 DELETE에 404를 주면 be는 철회
-   * 완료로 확정하고 토큰을 지운다 — 뒤늦게 저장이 끝나 암호문이 남는다(이슈 #78). 그래서 409로 답해 be가 나중에
-   * 다시 지우게 한다.
+   * 완료로 확정하고 토큰을 지운다 — 뒤늦게 저장이 끝나 암호문이 남는다(이슈 78). 그래서 409로 답해 be가 나중에
+   * 다시 지우게 한다. id별 생성·철회 프로토콜은 이슈 247.
    */
   const creating = new Map<string, string>();
 
@@ -66,14 +64,13 @@ export function createApp(deps: AppDeps) {
     }
     const existing = await store.head(id);
     if (existing) {
-      // 같은 id·토큰의 재시도(응답을 잃은 be)는 이미 된 일이다. 토큰이 다르면 남의 id다.
       if (sameHash(sha256(deleteToken), existing.token_hash)) {
         return json(200, { id, expires_at: existing.expires_at, replaced: false });
       }
       return json(409, { code: 'ID_TAKEN' });
     }
     // 확인과 등록 사이에 await가 없어 이 프로세스 안에서는 원자적이다. 위 head 결과는 그 사이 낡을 수 있지만
-    // be는 같은 id를 한 번만 올린다.
+    // be는 같은 id를 한 번만 올린다(이슈 247).
     if (creating.has(id)) return json(409, { code: 'CREATE_IN_PROGRESS' });
     creating.set(id, sha256(deleteToken));
     try {
@@ -92,8 +89,8 @@ export function createApp(deps: AppDeps) {
     if (replacing.has(replaceId)) return json(409, { code: 'REPLACE_IN_PROGRESS' });
     replacing.add(replaceId);
     try {
-      // 기존 공유의 토큰이 맞는지 **먼저** 본다 — 틀리면 아무것도 만들지 않는다.
       const old = await store.head(replaceId);
+      // 기존 공유의 토큰이 맞는지 **먼저** 본다 — 틀리면 아무것도 만들지 않는다(spec selfhost-v2 §2.4).
       if (old && !sameHash(sha256(replaceToken), old.token_hash)) return json(403, { code: 'BAD_TOKEN' });
       return await save(req, now, client, { id, deleteToken, days, replaceId: old ? replaceId : null });
     } finally {
@@ -136,8 +133,9 @@ export function createApp(deps: AppDeps) {
       try {
         await store.delete(a.replaceId);
       } catch (e) {
-        // 기존 공유를 못 지웠으면 새 공유도 남기지 않는다. 이때 기존 링크도 이미 막혔을 수 있다 —
-        // 메타를 먼저 지우기 때문이다. 실패는 "닫히는 쪽"이다(spec selfhost-v2 §2.4).
+        // 기존 공유를 못 지웠으면 새 공유도 남기지 않아야 한다. 지금은 새 공유 삭제마저 실패하면 그 실패를 삼키고
+        // 쿼터를 돌려준다(이슈 246). 이때 기존 링크도 이미 막혔을 수 있다 — 메타를 먼저 지우기 때문이다.
+        // 실패는 "닫히는 쪽"이어야 한다(spec selfhost-v2 §2.4). 두 메타 삭제가 모두 실패하면 두 링크가 다 열려 있다.
         await store.delete(a.id).catch(() => undefined);
         release();
         throw e;

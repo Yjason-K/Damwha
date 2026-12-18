@@ -6,7 +6,6 @@ import { printJson, printLine } from '../output';
 import { buildUploadForm, parseUploadOptions, resolveFolderId } from '../upload-options';
 import { waitForMeeting, WaitAbortedError } from '../wait';
 
-/** commander가 camelCase로 준 값과 `--no-*`의 부정형(`summary: false`)을 parseUploadOptions 모양으로 옮긴다. */
 export function toRawUploadOptions(opts: Record<string, unknown>): Record<string, unknown> {
   const { summary, lens, wait: _wait, json: _json, ...rest } = opts;
   return { ...rest, 'no-summary': summary === false, 'no-lens': lens === false };
@@ -23,7 +22,6 @@ async function checkReadable(path: string): Promise<Date> {
   }
 }
 
-/** 전사·요약 모델이 아직 안 받아졌는지. */
 async function modelsNotReady(ctx: Ctx): Promise<boolean> {
   try {
     const { models } = await ctx.client.listModels();
@@ -76,7 +74,7 @@ export async function upload(ctx: Ctx, file: string, rawOpts: Record<string, unk
     return 0;
   } catch (e) {
     if (!(e instanceof WaitAbortedError)) throw e;
-    // 안내 출력은 run()이 한다 — status fetch가 걸려 이 경로를 못 타는 경우와 같은 자리에서 처리하려고.
+    // 안내 출력은 run()이 한다 — status fetch가 걸려 이 경로를 못 타는 경우와 같은 자리에서 처리하려고(이슈 247).
     return 0;
   }
 }

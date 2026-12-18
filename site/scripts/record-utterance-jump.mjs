@@ -1,6 +1,7 @@
 // 라이브 데모에서 발화 점프를 녹화하고 mp4·webm·포스터로 인코딩한다(스펙 §7).
 //   pnpm site record --lang ko [--width 1440]
-// 2026-09-27 확인: networkidle은 오지 않는다(폴링·오디오). load 뒤 고정 대기를 쓴다.
+// 2026-09-27 확인: networkidle은 오지 않는다(폴링·오디오). 앵커를 기다리고, 남은 waitForTimeout은 스펙 §7의
+// 연출 간격이다(고정 대기 교체는 이슈 247).
 // Playwright headless 페이지는 visibilityState가 visible이라 TanStack 폴링이 멈추지 않는다.
 import { execFileSync } from "node:child_process";
 import { mkdirSync, readdirSync, rmSync, statSync } from "node:fs";
@@ -15,7 +16,7 @@ const QUERY = "인지적 부채"; // docs/images/2026-09-20/README.md app-02와 
 const LANDING = /\/meetings\/mtg_6\?u=/; // 같은 README의 web-03 도착지
 const MAX_BYTES = 2 * 1024 * 1024;
 
-// pnpm이 `--`를 그대로 넘기는 경우가 있어 걸러 낸다(worker:test 인자 전달 사고와 같은 종류).
+// pnpm이 `--`를 그대로 넘기는 경우가 있어 걸러 낸다(worker:test 인자 전달 사고와 같은 종류, 이슈 247).
 const { values } = parseArgs({
   args: process.argv.slice(2).filter((a) => a !== "--"),
   options: { lang: { type: "string", default: "ko" }, width: { type: "string", default: "1440" } },

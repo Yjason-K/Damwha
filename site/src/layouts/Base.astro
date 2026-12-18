@@ -1,5 +1,5 @@
 ---
-// <head>의 모든 SEO 요소(스펙 §6.1)와 다크 모드·폰트. 페이지는 lang과 release만 넘긴다.
+// <head>의 모든 SEO 요소(스펙 §6.1)와 다크 모드·폰트.
 import "@fontsource-variable/inter";
 import "@fontsource/geist-mono/400.css";
 import interLatin from "@fontsource-variable/inter/files/inter-latin-wght-normal.woff2?url";
@@ -14,7 +14,6 @@ interface Props {
   noindex?: boolean;
   /** 로캘 루트 아래 경로("cli/"). 주면 canonical·hreflang이 그 페이지를 가리킨다. */
   path?: string;
-  /** 이 페이지만의 title·description. 없으면 랜딩의 것. */
   meta?: { title: string; description: string };
 }
 const { lang, release, noindex = false, path, meta } = Astro.props;

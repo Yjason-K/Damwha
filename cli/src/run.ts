@@ -23,7 +23,7 @@ const intArg = (v: string): number => {
   return Number(v);
 };
 
-/** 실패를 한 줄 메시지와 종료 코드로 바꾼다. 스택은 절대 내보내지 않는다. */
+/** 실패를 한 줄 메시지와 종료 코드로 바꾼다. 스택은 내보내지 않는다(be 오류 문장 안의 줄바꿈은 그대로 나간다). */
 function report(e: unknown, lang: Lang, io: RunIo): number {
   const err = (line: string) => printLine(io.stderr, line);
   if (e instanceof UsageError) {
@@ -64,7 +64,6 @@ export async function run(argv: string[], io: RunIo): Promise<number> {
 
   let code = 0;
   const state: Ctx['state'] = {};
-  /** 연결을 확인하고 명령을 돌린다. 모든 실패는 report()로 모인다. */
   const act =
     (fn: (ctx: Ctx, ...args: any[]) => Promise<number>) =>
     async (...args: any[]) => {
@@ -175,7 +174,7 @@ export async function run(argv: string[], io: RunIo): Promise<number> {
       await serveStdio(server);
     });
 
-  // Ctrl-C는 걸린 fetch가 있어도 바로 끝내야 한다. --wait 중이면 기다리기만 멈춘 것이라 0, 그 밖에는 130.
+  // Ctrl-C는 걸린 fetch가 있어도 바로 끝내야 한다. 취소가 모든 경로에 닿지 않아 명령과 경쟁시킨다(이슈 247).
   const interrupted = new Promise<void>((resolve) => {
     if (io.signal?.aborted) resolve();
     else io.signal?.addEventListener('abort', () => resolve(), { once: true });

@@ -1,16 +1,14 @@
 import { SHARE_DURATION_DAYS, type ShareDurationDays } from '@damwha/contracts';
 import { toBase64Url } from './base64url.js';
 
-/** 봉투(압축·암호화 뒤) 상한. be는 업로드 전에, 공유 서버는 본문을 읽으면서 강제한다. */
 export const SHARE_MAX_ENVELOPE_BYTES = 5 * 1024 * 1024;
 
 /**
- * 복호화한 공유본의 상한 (#129). 누구나 업로드할 수 있으므로 봉투 상한만으로는 받는 사람의 탭을 지키지 못한다 — 5MiB
- * gzip이 수백 MiB로 풀리고, 작은 JSON에도 렌더할 항목이 수십만 개 들어간다. 뷰어는 넘으면 거절하고, be는 같은 한도로
- * 생성 전에 막는다(413). 4시간 회의가 JSON 1~2MiB·발화 수천 개라 실제 회의에는 넉넉하다.
+ * 복호화한 공유본의 상한 (이슈 129). 누구나 업로드할 수 있으므로 봉투 상한만으로는 받는 사람의 탭을 지키지 못한다 — 5MiB
+ * gzip이 수백 MiB로 풀리고, 작은 JSON에도 렌더할 항목이 수십만 개 들어간다. 4시간 회의가 JSON 1~2MiB·발화 수천
+ * 개라 실제 회의에는 넉넉하다.
  */
 export const SHARE_LIMITS = {
-  /** 풀린 JSON의 UTF-8 바이트. */
   plainBytes: 16 * 1024 * 1024,
   speakers: 1_000,
   topics: 100,
@@ -27,6 +25,7 @@ export const SHARE_LIMITS = {
  */
 export const SHARE_ID_RE = new RegExp(`^(${SHARE_DURATION_DAYS.join('|')})-[A-Za-z0-9_-]{22}$`);
 
+// 접두를 검사하지 않고 캐스트한다 — 호출부가 SHARE_ID_RE로 먼저 거른다(이슈 247).
 export function shareIdDays(id: string): ShareDurationDays {
   return Number(id.slice(0, id.indexOf('-'))) as ShareDurationDays;
 }
