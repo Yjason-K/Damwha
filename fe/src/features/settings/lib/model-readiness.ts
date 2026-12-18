@@ -11,7 +11,10 @@ import type { ModelReadiness, ModelReadinessEntry } from "../api/types";
  * 여기 있는 것은 전부 순수 함수다 — 시각을 인자로 받아 테스트가 고정한다.
  */
 
-/** 진행이 이만큼 멈춰 있으면 "받는 중"으로 쳐 주지 않는다. */
+/**
+ * 진행이 이만큼 멈춰 있으면 "받는 중"으로 쳐 주지 않는다. 앱 상태 창과 같은 행을 본다 — 기준이
+ * 다르면 한쪽만 중단으로 보인다. 스펙 §6.9가 읽는 쪽에 적은 "5분"과 달리 지금은 두 화면 모두 120초다.
+ */
 export const MODEL_STALL_MS = 120_000;
 
 /**
@@ -59,6 +62,7 @@ export function searchIsKeywordOnly(readiness: ModelReadiness | undefined): bool
   );
 }
 
+// 모르는 총량으로 계산한 0%는 영영 0%다 (스펙 §6.9).
 export function modelProgressLabel(e: ModelReadinessEntry): string {
   if (e.bytesTotal <= 0) return e.key;
   const pct = Math.min(100, Math.floor((e.bytesDone / e.bytesTotal) * 100));

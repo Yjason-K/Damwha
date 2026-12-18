@@ -54,7 +54,8 @@ export function statusText(r: ModelRow): string {
     const pct = Math.floor((bytesDone / bytesTotal) * 100);
     return `받는 중 ${pct}% · ${formatBytes(bytesDone)} / ${formatBytes(bytesTotal)}`;
   }
-  // CPU 백엔드는 진행률을 안 준다 — job 상태를 문구로 남기지 않으면 "안 받음"/"확인 중"에 그대로 굳어 보인다.
+  // 바이트 진행률이 없는 구간(대기 중, 진행 보고가 없는 받기 경로)도 있다 — job 문구가 없으면
+  // "안 받음"/"확인 중"에 그대로 굳어 보인다.
   if (r.job !== null && hasActiveJob(r)) {
     if (r.job.type === "delete_model") return "지우는 중";
     return r.job.status === "queued" ? "받기 대기 중" : "받는 중";
@@ -77,6 +78,7 @@ export function isVisibleByDefault(r: ModelRow): boolean {
     r.installed === "yes" ||
     r.installed === "partial" ||
     r.downloading !== null ||
+    // 안 그러면 진행 중인 받기·삭제가 화면에서 사라진 것처럼 보인다.
     hasActiveJob(r) ||
     // 고정 역할(화자 분리·화자 식별·검색 임베딩)은 inUseFor 태그와 무관하게 늘 보인다 —
     // 이 셋은 항상 필요한 모델이라 "확인 중"이어도 숨기지 않는다.

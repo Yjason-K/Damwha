@@ -3,7 +3,7 @@ import { hasActiveJob } from "./rows";
 
 /**
  * 모델 행의 버튼과 오류 문구 (모델 다운로드 관리 스펙 §6.4). 디스크 부족만 worker 문구를 그대로
- * 보인다 — 남은·필요 용량이 거기 있다.
+ * 보인다 — 사전 검사 문구에는 남은·필요 용량이, 받는 도중 찬 경우엔 그 사실이 들어 있다.
  */
 export type RowActionKind = "download" | "redownload" | "cancel" | "delete" | null;
 

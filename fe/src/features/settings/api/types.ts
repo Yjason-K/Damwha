@@ -97,7 +97,8 @@ export type ProcessingSettingsUpdate =
 
 /**
  * job 한정 오버라이드 — 업로드 multipart `processing` 필드(JSON 문자열) /
- * 재처리 body.
+ * 재처리 body. 개별 필드가 하나라도 있으면 — language만이어도 — 서버가 preset을 custom으로
+ * 기록한다(be `resolve-processing.ts`). 전역 설정 PUT은 preset과 language를 함께 받는 것과 다르다.
  */
 export type ProcessingOverride = {
   preset?: PresetName;

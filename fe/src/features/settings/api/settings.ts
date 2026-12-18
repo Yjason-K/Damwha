@@ -70,9 +70,9 @@ export function useUpdateProcessingSettings() {
 }
 
 /**
- * 머신 스펙 감지 결과. 세션 중 바뀌지 않는 값이라 한 번만 읽으려는 것이지만 지금은 아니다(이슈 238):
- * worker가 실측을 보고하기 전의 첫 조회에는 API가 platform 추정값을 주고, staleTime Infinity라
- * 그 뒤의 worker 보고(API 30초 캐시)를 놓친다.
+ * 머신 스펙 감지 결과. worker 실측이 늦게 도착하면 같은 세션에서도 응답이 바뀔 수 있다 — 보고 전에는
+ * API가 platform 추정값을 주고 30초 캐시가 지나야 worker 보고로 넘어간다. 지금은 staleTime Infinity라
+ * 첫 조회의 추정값이 남을 수 있다(이슈 238).
  */
 export function useCapabilities(): UseQueryResult<Capabilities> {
   return useQuery({
