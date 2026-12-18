@@ -112,9 +112,9 @@ function stdoutWriters(sf: ts.SourceFile): string[] {
     if (ts.isPropertyAccessExpression(n) && n.name.text === 'stdout' && n.expression.getText() === 'process') {
       found.push(`${where(sf, n)} process.stdout`);
     }
-    // `import { stdout } from 'node:process'`, `import * as p from 'process'` 같은 우회도 막는다.
-    if (ts.isImportDeclaration(n) && /^(node:)?process$/.test((n.moduleSpecifier as ts.StringLiteral).text)) {
-      found.push(`${where(sf, n)} import from process`);
+    // `import { stdout } from 'node:process'`, `import { log } from 'node:console'` 같은 우회도 막는다.
+    if (ts.isImportDeclaration(n) && /^(node:)?(process|console)$/.test((n.moduleSpecifier as ts.StringLiteral).text)) {
+      found.push(`${where(sf, n)} import from ${(n.moduleSpecifier as ts.StringLiteral).text}`);
     }
     // `const { stdout } = process`
     if (ts.isVariableDeclaration(n) && ts.isObjectBindingPattern(n.name) && n.initializer?.getText() === 'process') {
@@ -181,10 +181,11 @@ describe('stdout guard (MCP stdout is frames only)', () => {
       "process.stdout.write('x');",
       "import { stdout } from 'node:process';",
       "import * as p from 'process';",
+      "import { log } from 'node:console';",
       'const { stdout: out } = process;',
       "console.error('ok'); console.warn('ok');",
     ].join('\n');
     const hits = stdoutWriters(ts.createSourceFile(join(SRC, 'x.ts'), src, ts.ScriptTarget.Latest, true));
-    expect(hits).toHaveLength(8);
+    expect(hits).toHaveLength(9);
   });
 });
