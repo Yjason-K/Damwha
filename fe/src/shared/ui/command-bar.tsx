@@ -6,7 +6,7 @@ import { Button } from "@/shared/ui/button";
 import { Kbd } from "@/shared/ui/kbd";
 
 /**
- * ⌘K command palette backed by Radix Dialog (focus trap, ESC, aria-modal, focus return) with a
+ * ⌘K command palette backed by Radix Dialog (focus trap, ESC, background aria-hidden) with a
  * proper combobox + listbox: the input keeps focus while ↑/↓ move the active
  * option via aria-activedescendant, Enter selects.
  */

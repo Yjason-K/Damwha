@@ -38,8 +38,8 @@ const DISK_FULL_STATUS = 507;
  * 507 DISK_FULL 응답(`be/src/storage/disk-full.filter.ts`) → 화면 문구.
  * 원인 문장은 `desktop/src/diagnostics/causes.ts`의 `diskFull` 모양을 따른다 — 그쪽 `diskFull`
  * 주석이 이 함수를 같은 모양으로 짓는 짝으로 적고, `match`가 이 문구를 같은 원인으로 알아본다.
- * 업로드 시점에는 "필요한 용량"을 알 수 없어 `needed`가 null로 온다(같은 필터, 모델 다운로드
- * 경로는 안다). 안내 문장은 `desktop/src/windows/shell-hints.ts`의 diskFull 안내와 같은 어구
+ * 이 필터는 업로드만 맡아 `needed`가 늘 null이다 — 필요한 용량은 모델 다운로드 사전 점검이 worker
+ * job 오류로 따로 알린다. 안내 문장은 `desktop/src/windows/shell-hints.ts`의 diskFull 안내와 같은 어구
  * ("다른 파일을 정리해 공간을 만든 뒤")로 시작하되, 복구 동작이 데스크톱은 "서비스 다시 시작",
  * 여기는 "다시 올리기"로 갈린다.
  */

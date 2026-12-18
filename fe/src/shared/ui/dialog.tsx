@@ -3,7 +3,7 @@ import { Dialog as DialogPrimitive } from "radix-ui";
 
 import { cn } from "@/shared/lib/utils";
 
-// 포커스 가두기·ESC·aria-modal·labelledby/describedby는 Radix가 맡는다.
+// 포커스 가두기·ESC·배경 aria-hidden·labelledby/describedby는 Radix가 맡는다.
 
 function XIcon() {
   return (

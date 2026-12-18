@@ -64,7 +64,8 @@ function EmptyNote({ children }: { children: React.ReactNode }) {
 /**
  * `/meetings`(전체)와 `/folders/:folderId`(폴더)의 카드형 회의 목록. 데이터는 사이드바와
  * 같은 `useMeetings()` 캐시이고, 거르기·정렬·페이지 나누기는 여기서 한다(folder-meeting-list 스펙 §2.4).
- * 탭·정렬·페이지·페이지 크기는 URL 검색 파라미터라 회의를 열었다 돌아와도 유지된다(§2.3).
+ * 탭·정렬·페이지는 URL 검색 파라미터라 회의를 열었다 돌아와도 유지된다(§2.3). 페이지 크기도
+ * 나중에 같은 방식으로 붙였다.
  */
 export function MeetingListPage() {
   const { folderId } = useParams();
