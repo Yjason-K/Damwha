@@ -171,6 +171,47 @@ def test_live_banner_stale_threshold_is_three_heartbeats():
     assert stale_ms == interval * 3 * 1000
 
 
+def _stt_branches(fn: ast.FunctionDef) -> tuple[set[str], set[str]]:
+    """`if m.devices.stt == "gpu":` 분기의 참·거짓 쪽에서 만드는 클래스 이름."""
+    ifs = [
+        n
+        for n in ast.walk(fn)
+        if isinstance(n, ast.If) and ast.unparse(n.test) == "m.devices.stt == 'gpu'"
+    ]
+    assert len(ifs) == 1, f"{fn.name}: stt gpu 분기 {len(ifs)}개"
+
+    def made(body: list[ast.stmt]) -> set[str]:
+        mod = ast.Module(body=body, type_ignores=[])
+        return {
+            c.func.id
+            for c in ast.walk(mod)
+            if isinstance(c, ast.Call)
+            and isinstance(c.func, ast.Name)
+            and c.func.id.endswith("Whisper")
+        }
+
+    return made(ifs[0].body), made(ifs[0].orelse)
+
+
+def test_stt_backend_matches_contracts_stt_backend_for():
+    rule = extract_one(
+        _ts(CONTRACTS_TS),
+        r"export function sttBackendFor\(stt: Device\): SttBackend \{"
+        r"\s*return (stt === '\w+' \? '\w+' : '\w+');",
+    )
+    device, gpu_backend, other_backend = re.fullmatch(
+        r"stt === '(\w+)' \? '(\w+)' : '(\w+)'", rule
+    ).groups()
+    assert device == "gpu"
+    backend_class = {"mlx": "MlxWhisper", "faster": "FasterWhisper"}
+    tree = ast.parse((WORKER_PKG / "models" / "registry.py").read_text(encoding="utf-8"))
+    fns = {n.name: n for n in tree.body if isinstance(n, ast.FunctionDef)}
+    for name in ("build_models", "build_live_models"):
+        gpu, other = _stt_branches(fns[name])
+        assert gpu == {backend_class[gpu_backend]}, name
+        assert other == {backend_class[other_backend]}, name
+
+
 def test_fe_pcm_constants_match_audio_source():
     pcm = _ts("fe/src/features/meeting/lib/pcm-convert.ts")
     assert int(extract_one(pcm, r"export const SR = (\d+);")) == source.SR
