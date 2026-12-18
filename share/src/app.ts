@@ -72,7 +72,7 @@ export function createApp(deps: AppDeps) {
       }
       return json(409, { code: 'ID_TAKEN' });
     }
-    // head와 등록 사이에 await가 없다 — 프로세스 하나에서 원자적이다.
+    // 등록은 이 프로세스의 메모리에만 있다.
     if (creating.has(id)) return json(409, { code: 'CREATE_IN_PROGRESS' });
     creating.set(id, sha256(deleteToken));
     try {

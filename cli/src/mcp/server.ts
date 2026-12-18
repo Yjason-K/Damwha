@@ -26,8 +26,7 @@ export function createMcpServer(deps: McpDeps): McpServer {
 }
 
 /**
- * stdio로 서빙하고 연결이 닫힐 때까지 기다린다. stdout은 프로토콜 프레임 전용이라
- * 진단은 stderr로만 낸다.
+ * stdio로 서빙하고 연결이 닫힐 때까지 기다린다.
  */
 export async function serveStdio(server: McpServer): Promise<void> {
   const transport = new StdioServerTransport();

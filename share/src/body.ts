@@ -1,4 +1,3 @@
-/** 본문을 읽으면서 상한을 강제한다 — Content-Length를 속이거나 생략해도 상한 너머는 메모리에 담지 않는다. */
 export async function readLimited(req: Request, max: number): Promise<Uint8Array<ArrayBuffer> | 'too_large'> {
   const declared = Number(req.headers.get('Content-Length'));
   if (Number.isFinite(declared) && declared > max) return 'too_large';
