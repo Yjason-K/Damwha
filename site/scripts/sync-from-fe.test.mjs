@@ -73,8 +73,10 @@ describe("syncFromFe", () => {
 
 // 독립 파서: 블록 시작부터 중괄호 깊이를 센다. CSS 주석은 건너뛴다(주석 안 `}`에 끊기지 않는다).
 function declsOf(css, selector) {
-  const start = css.search(new RegExp(`^${selector.replace(".", "\\.")}\\s*\\{`, "m"));
-  expect(start, selector).toBeGreaterThanOrEqual(0);
+  // 같은 선택자 블록이 둘이면 뒤 블록이 앞을 덮는다. 하나만 있어야 비교가 뜻을 가진다.
+  const opens = [...css.matchAll(new RegExp(`^${selector.replace(".", "\\.")}\\s*\\{`, "gm"))];
+  expect(opens.length, `${selector} 블록 수`).toBe(1);
+  const start = opens[0].index;
   let i = css.indexOf("{", start) + 1;
   let depth = 1;
   let body = "";

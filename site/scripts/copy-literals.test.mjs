@@ -101,13 +101,14 @@ function frontmatterHits(frontmatter) {
   const hits = [];
   const visit = (n) => {
     if (ts.isArrayLiteralExpression(n) && checked(n)) {
-      for (const e of n.elements) if (ts.isStringLiteral(e) && isCopy(e.text)) hits.push(`[${e.text}]`);
+      for (const e of n.elements) for (const s of rendered(e)) if (isCopy(s)) hits.push(`[${s}]`);
     }
     if (ts.isObjectLiteralExpression(n) && checked(n)) {
       for (const p of n.properties) {
-        if (!ts.isPropertyAssignment(p) || !ts.isStringLiteral(p.initializer)) continue;
+        if (!ts.isPropertyAssignment(p)) continue;
         const key = p.name.getText(sf).replace(/^["']|["']$/g, "");
-        if (!NON_COPY_KEYS.has(key) && !key.startsWith("@") && isCopy(p.initializer.text)) hits.push(`${key}: ${p.initializer.text}`);
+        if (NON_COPY_KEYS.has(key) || key.startsWith("@")) continue;
+        for (const s of rendered(p.initializer)) if (isCopy(s)) hits.push(`${key}: ${s}`);
       }
     }
     ts.forEachChild(n, visit);
@@ -134,9 +135,9 @@ describe(".astro에 사용자에게 보이는 리터럴 문구가 없다", () =>
       'aria-label="Home"',
       "{Yes}",
     ]);
-    const fm = `import { getDictionary } from "../i18n";\nconst t = getDictionary(lang);\nconst c = t.cliPage;\nconst rows = [[c.a, "https://x.dev"], ["Install manually", c.b], ["Source", "https://y.dev"]];\nconst o = { id: "faq", title: c.t, lede: "Read this" };`;
+    const fm = `import { getDictionary } from "../i18n";\nconst t = getDictionary(lang);\nconst c = t.cliPage;\nconst rows = [[c.a, "https://x.dev"], ["Install manually", c.b], ["Source", "https://y.dev"], [\`Install now\`, c.d], [lang === "en" ? c.e : "Get it", c.f]];\nconst o = { id: "faq", title: c.t, lede: "Read this" };`;
     const r = frontmatterHits(fm);
     expect(r.dict.sort()).toEqual(["c", "t"]);
-    expect(r.hits).toEqual(["[Install manually]", "[Source]", "lede: Read this"]);
+    expect(r.hits).toEqual(["[Install manually]", "[Source]", "[Install now]", "[Get it]", "lede: Read this"]);
   });
 });
