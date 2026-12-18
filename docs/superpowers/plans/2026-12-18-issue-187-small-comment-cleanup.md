@@ -8,20 +8,20 @@
 - 코드 반복(A)과 이미 강제된 규칙 문장(B✓)은 지우고, 낡은 주석(D⚠)은 고친다.
 
 **Architecture:**
-- 패키지를 넘는 대조는 상대 쪽 기존 테스트에 붙인다: be `test/structure.spec.ts`, desktop `tests/contracts/peers.test.ts`, worker `tests/test_structure.py`, site `scripts/sync-from-fe.test.mjs`. 새 대조 파일은 만들지 않는다.
+- 패키지를 넘는 대조는 상대 쪽 기존 테스트에 붙인다: be `test/structure.spec.ts`, desktop `tests/contracts/peers.test.ts`, worker `tests/test_structure.py`, site `scripts/sync-from-fe.test.mjs`. 새 대조 파일은 만들지 않는다. 패키지 안 동작 테스트는 새 파일을 허용한다(`cli/test/mcp-stdio.test.ts`, `packages/contracts/test/no-deps.test.cjs`, `site/scripts/og-titles.test.mjs`). fe 동의 문구 테스트는 fe 안 규칙(fe 사전 ↔ contracts 상수 import)이라 기존 `fe/src/features/share/api/share.test.tsx` 옆 새 파일로 둔다.
 - PR 둘을 순서대로 머지한다: 검사와 동작 같은 코드 이전 → 주석 정리.
 
 **Tech Stack:** Node 22, TypeScript, vitest(cli·share·share-view·site), `node --test`(contracts·share-format, `*.test.cjs`·`*.test.mjs`), MCP TypeScript SDK, Astro 7, esbuild, jest(be, Testcontainers Postgres), pytest(worker).
 
 **Spec:** `docs/superpowers/specs/2026-12-18-issue-187-small-comment-cleanup-design.md`
-- plan 리뷰: codex 1회(15건, 전부 반영).
+- plan 리뷰: codex 2회(15건·12건, 전부 반영). 2차에서 나온 `server.ts:19` 결함은 #245에 더했다.
 - 분류표는 `docs/superpowers/reports/2026-12-18-issue-187-small-audit/`의 `s1.md`~`s3.md`와 `codex-small.md`의 합집합이다.
 
 ## Global Constraints
 
 - PR 1이 바꾸는 제품 코드는 둘뿐이다: `packages/share-format/src/constants.ts`의 `SHARE_ID_RE` 생성, be `notes.service.ts`의 `MAX_LENGTH` import. 둘 다 값이 같아 동작이 같다. 변경 전 코드에서도 통과하는 테스트를 먼저 쓴다(spec §4.3). **`shareIdDays`는 바꾸지 않는다.**
 - PR 2는 주석만 바꾼다. 예외는 테스트만 담은 별도 커밋이다(spec §4.4). `share/.env.example:2`는 측정 밖이지만 고친다.
-- 결함 자리(#245·#246)는 주석을 코드 쪽에 맞추지 않는다. "그래야 하지만 지금은 아니다(이슈 245)"로 고친다. 분류표가 B✓로 적었어도 B✓ 삭제보다 결함 주석이 앞선다(spec §2): `cli/src/api-types.ts` `text`, `cli/src/messages.ts:5`, `cli/src/mcp/untrusted.ts:37-39`, `share/src/limits.ts:25-27`, `share/src/app.ts:138-140`.
+- 결함 자리(#245·#246)는 주석을 코드 쪽에 맞추지 않는다. "그래야 하지만 지금은 아니다(이슈 245)"로 고친다. 분류표가 B✓로 적었어도 B✓ 삭제보다 결함 주석이 앞선다(spec §2): `cli/src/api-types.ts` `text`, `cli/src/messages.ts:5`, `cli/src/mcp/untrusted.ts:37-39`, `cli/src/mcp/server.ts:16-17`(url 외 키, #245 코멘트), `share/src/limits.ts:25-27`, `share/src/app.ts:138-140`.
 - #247 자리도 PR 1에서 블록째 지우지 않는다. 검사가 대신하는 **규칙 문장만** 지우고 호환·구조 이유는 PR 2가 이슈 번호를 달도록 남긴다: `cli/src/commands/meetings.ts:5`, `cli/src/mcp/tools.ts:233`, `share/src/app.ts:50-53,75`, `packages/share-view/src/styles.css:1-7`. `pr1-map.md`에 겹치는 문장을 표시한 뒤 지운다.
 - 검사를 더할 때마다 일부러 위반을 넣어 실패를 본 뒤 되돌린다. 그 변경과 실패 메시지를 PR 본문에 적는다(spec §4.2). 되돌리기는 `$SP/fe187/mutate.py`(파일 하나를 바꿔 명령을 돌리고 원문을 다시 쓴다)를 쓴다. 없으면 python으로 원문을 저장했다가 다시 쓴다. `git checkout`·`git stash`는 쓰지 않는다.
 - **위반 표**: 검사(테스트 이름)마다 `대상 파일 / 바꾼 내용 / 실패한 단언`을 `pr1-violations.md`에 한 줄씩 남긴다. 아래 각 Task의 위반 목록은 최소이고, 독립 단언이 더 있으면 그것도 위반을 넣는다.
@@ -31,7 +31,7 @@
 - 명령(spec §6):
   - 패키지: `pnpm cli lint`·`build`·`test`(**build 먼저** — stdio 테스트가 `cli/dist/damwha.cjs`를 띄운다. 변이를 넣거나 되돌릴 때마다 다시 build), `pnpm --filter damwha-share run typecheck`, `pnpm share:test`, `pnpm --filter @damwha/contracts test`, `pnpm --filter @damwha/share-format test`, `pnpm --filter @damwha/share-view run typecheck`·`test`, `pnpm --filter damwha-site test`·`check`.
   - 상대: `pnpm --filter damwha-be exec jest test/structure.spec.ts test/cli-upload-contract.spec.ts`(메모·share-format을 바꾸면 `test/notes.e2e-spec.ts test/share-client.spec.ts test/shares.e2e-spec.ts test/shares-lifecycle.e2e-spec.ts` 추가), `pnpm --filter damwha-desktop exec vitest run tests/contracts/peers.test.ts tests/i18n/locale.test.ts`, `uv run --directory be/worker pytest tests/test_structure.py tests/test_model_specs.py`, `pnpm --filter damwha-fe exec vitest run src/features/share`.
-  - `pnpm desktop exec`·`pnpm be exec`는 쓰지 않는다. 새로 더한 테스트 이름이 러너 출력에 나오는지 본다. contracts·share-format 새 테스트는 `test/*.test.cjs`로 이름 짓는다.
+  - `pnpm desktop exec`·`pnpm be exec`는 쓰지 않는다. 새로 더한 테스트 이름이 러너 출력에 나오는지 본다: vitest `--reporter=verbose`, jest `--verbose`, pytest `-v`, `node --test`는 기본 출력. 이름을 위반 표 옆에 적는다. contracts·share-format 새 테스트는 `test/*.test.cjs`로 이름 짓는다.
   - contracts·share-format을 바꾸면, 그리고 변이를 되돌린 뒤에도, 그 패키지를 다시 빌드하고 나서 상대 테스트를 돌린다.
 - 커밋 메시지는 한국어로 쓰고 끝에 `Refs #187`과 세션 줄을 단다. PR base는 `dev`, 본문은 `Refs #187`(Closes 금지). 머지는 사용자 지시로만 한다.
 - 분류표 줄 번호는 `4de64b7e` 기준이다. 내용으로 찾는다.
@@ -61,7 +61,7 @@
 ### Task 1: 기록 커밋과 B 행 재확인
 
 - [ ] `$SP/small/`을 작업 디렉터리로 쓴다. 대응표 `pr1-map.md`, 위반 기록 `pr1-violations.md`를 여기 둔다.
-- [ ] `dev`에서 분기한다. `docs/issue-187-small-audit`의 커밋 셋(`2f1085c5` 분류표, `ce6fa025` spec, 이 plan 커밋)을 cherry-pick한다.
+- [ ] `dev`에서 분기한다. `docs/issue-187-small-audit`의 커밋을 순서대로 cherry-pick한다: `2f1085c5`(분류표) `ce6fa025`(spec) `cf610344`(plan) `6fa9c1bf`(plan 1차 반영)과 그 뒤 plan 반영 커밋 전부(`git log --oneline 4de64b7e..origin/docs/issue-187-small-audit`로 확인).
 - [ ] B 14행 + 부가 B 후보(spec §5 PR 1 "배정만 하는 것" 포함)를 `pr1-map.md` 표로 뽑는다. 열: 출처(`s*.md:줄`), 위치, 규칙, 처리(검사·이전·D·이슈), 근거.
 - [ ] 행마다 상대 테스트를 grep해 이미 지켜지는 것을 B✓로 다시 적는다.
 - [ ] `sttBackendFor`(`packages/contracts/src/index.ts:83-85`, gpu→mlx 그 밖 faster) ↔ worker `models/registry.py:24-29`(stt `gpu`면 `MlxWhisper`, 아니면 `FasterWhisper`): 같다. Task 2 대상으로 적는다.
@@ -80,26 +80,26 @@
 
 ### Task 3: CSS·문구·의존성 규칙
 
-**Files:** Modify `packages/share-view/src/share-document.test.tsx`(또는 옆에 `styles.test.ts`), `site/scripts/sync-from-fe.test.mjs`, Create `site/scripts/og-titles.test.mjs`, Create `packages/contracts/test/no-deps.test.cjs`, Create `fe/src/features/share/consent-version.test.ts`
+**Files:** Modify `packages/share-view/src/share-document.test.tsx`(새 파일 없이 여기에), `site/scripts/sync-from-fe.test.mjs`, Create `site/scripts/og-titles.test.mjs`, Create `packages/contracts/test/no-deps.test.cjs`, Create `fe/src/features/share/consent-version.test.ts`
 
 - [ ] **Step 1 (share-view 색):** `packages/share-view/src/styles.css`와 `fe/src/index.css`를 읽는다. `--sv-*` 여덟 역할 각각에 대응하는 fe 의미 토큰 표(역할 → 토큰 이름)를 테스트에 둔다. fe 쪽 값은 `var(--x)` 별칭을 재귀로 풀어 라이트(`:root`)·다크(`.dark`가 덮은 원시 척도 + 물려받은 별칭)로 각각 구한다. 포커스 링은 합성값 전체를 비교한다. 빠진 역할·중복 선언은 실패. 지금 값이 다르면 그 역할은 대조하지 않고 `pr1-map.md`에 이슈 후보로.
-- [ ] **Step 2 (site `@theme`):** `sync-from-fe.test.mjs`에 `site/src/styles/site.css`의 `@theme inline` 선언 집합 전체를 기대값으로 둔다. 모든 값이 `var(--x)` 하나이고, `--x`가 sync한 fe `:root`에 정확히 하나 있다. 같은 파일에 `sync-from-fe.mjs`의 추출이 실제 `fe/src/index.css`의 **`:root`와 `.dark` 두 블록 전체**를 뽑는지 케이스: 테스트 안의 독립 파서(중괄호 깊이를 세는 방식)로 두 원본 블록의 `이름→값` 맵을 만들고 추출 결과와 같아야 한다. 중복 이름은 실패. 위반: `.dark` 뒤쪽 선언 하나 삭제, 최소 개수 뒤에 이른 `}` 삽입.
-- [ ] **Step 3 (동의 버전):** `consent-version.test.ts`에 `const CONSENT_HASHES: Record<number, string> = { 1: '<sha256>' }`. 해시 입력은 `JSON.stringify([[locale, key, value], …])` — ko·en `share` 사전 `dialog` 객체의 `notice`·`consent`·`transcriptWarning`·`transcriptAck`를 locale·key 순으로 정렬한 튜플 목록. 테스트: `CONSENT_HASHES[SHARE_CONSENT_VERSION]`이 있고 현재 해시와 같다. 이름: `"동의 문구를 바꾸면 SHARE_CONSENT_VERSION을 올리고 표에 행을 더한다"`. 옛 행을 고치지 않는 것은 테스트로 강제하지 못한다(같은 커밋에서 문구와 해시를 함께 바꾸면 통과). 이것은 리뷰 규칙으로 남기고 테스트 파일 머리 주석(D)과 PR 본문에 적는다. 버전 올림 절차에는 contracts의 `share.test.cjs:21-23`(버전 1 고정)도 함께 고친다고 적는다.
-- [ ] **Step 4 (contracts 의존성 없음):** `no-deps.test.cjs`: `package.json`의 `dependencies`·`peerDependencies`·`optionalDependencies`가 없거나 비었다. `src/**/*.ts`를 패키지 devDependency `typescript`로 파싱해 import 선언, `export … from`, `import()` 식, `import x = require()`, `require()` 호출이 하나도 없다. `require('../dist/cjs')`와 `import('../dist/esm/index.js')`가 둘 다 열린다.
+- [ ] **Step 2 (site `@theme`):** `sync-from-fe.test.mjs`에 `site/src/styles/site.css`의 `@theme inline` 선언 집합 전체를 기대값으로 둔다. 모든 값이 `var(--x)` 하나이고, `--x`가 sync한 fe `:root`에 정확히 하나 있다. 같은 파일에 `sync-from-fe.mjs`의 추출이 실제 `fe/src/index.css`의 **`:root`와 `.dark` 두 블록 전체**를 뽑는지 케이스: 테스트 안의 독립 파서(중괄호 깊이를 세는 방식)로 두 원본 블록의 `이름→값` 맵을 만들고 추출 결과와 같아야 한다. 중복 이름은 실패. 독립 파서는 CSS 주석을 건너뛰고 블록 끝까지 중괄호 균형을 검증한다. 위반은 양쪽을 함께 바꾸지 않게 한다: (1) **추출 결과**에서 `.dark` 마지막 선언을 지운다(`sync-from-fe.mjs`의 반환값을 테스트 안에서 바꾸거나 추출 함수에 한 줄 변이), (2) fe `.dark` 40번째 선언 뒤 CSS 주석 안에 `}`를 넣는다(추출 정규식은 거기서 끊기고 독립 파서는 주석을 건너뛴다).
+- [ ] **Step 3 (동의 버전):** `consent-version.test.ts`에 `const CONSENT_HASHES: Record<number, string> = { 1: '<sha256>' }`. 해시 입력은 `JSON.stringify([[locale, key, value], …])` — ko·en `share` 사전 `dialog` 객체의 `notice`·`consent`·`transcriptWarning`·`transcriptAck`를 locale·key 순으로 정렬한 튜플 목록. 테스트: `CONSENT_HASHES[SHARE_CONSENT_VERSION]`이 있고 현재 해시와 같다. 이름: `"동의 문구를 바꾸면 SHARE_CONSENT_VERSION을 올리고 표에 행을 더한다(표는 행을 더하기만 한다)"`. 옛 행을 고치지 않는 것은 테스트로 강제하지 못한다(같은 커밋에서 문구와 해시를 함께 바꾸면 통과). 이것은 리뷰 규칙으로 남기고 테스트 파일 머리 주석(D)과 PR 본문에 적는다. 버전 올림 절차에는 버전 1을 박아 둔 곳도 함께 고친다고 적는다: contracts `share.test.cjs:21-23`, be `test/shares.e2e-spec.ts:20`·`test/shares-lifecycle.e2e-spec.ts:18`, fe `features/share/api/share.test.tsx:43`(옛 버전 거절 케이스는 그대로 둔다). 테스트 이름에 "표는 행을 더하기만 한다"도 넣는다(spec §5).
+- [ ] **Step 4 (contracts 의존성 없음):** `no-deps.test.cjs`: `package.json`의 `dependencies`·`peerDependencies`·`optionalDependencies`가 없거나 비었다. `src/**/*.ts`를 패키지 devDependency `typescript`로 파싱해 import 선언, `export … from`, `import()` 식, `typeof import()`(`ts.isImportTypeNode`), `import x = require()`, `require()` 호출이 하나도 없다. 진입점은 패키지 자기 참조로 연다: `require('@damwha/contracts')`와 `await import('@damwha/contracts')`가 대표 export(`SHARE_DURATION_DAYS`·`pickUiLanguage`)를 내놓는다. `require('../dist/cjs')`와 `import('../dist/esm/index.js')`가 둘 다 열린다.
 - [ ] **Step 5 (OG 제목):** `og-titles.test.mjs`: `make-og.mjs`의 `TITLES`(정규식으로 뽑는다) == site i18n `en`·`ko`의 `hero.title`. `site/vitest.config.ts`의 include에 맞는 이름인지 확인한다.
-- [ ] **Step 6:** 위반(share-view 다크 값 하나, site 선언 하나를 `#fff`로, 동의 문구 한 글자, contracts에 `import 'node:fs'`·`export * from 'node:fs'`·`void import('node:fs')` 각각, `optionalDependencies` 추가, `TITLES` 한 글자)으로 FAIL을 보고 되돌린다.
+- [ ] **Step 6:** 위반(share-view 다크 값 하나, site 선언 하나를 `#fff`로, 동의 문구 한 글자, contracts에 `import 'node:fs'`·`export * from 'node:fs'`·`void import('node:fs')`·`type X = typeof import('./index')` 각각, `optionalDependencies` 추가 — 소스 변이 중에는 빌드가 TS2307로 먼저 실패하므로 깨끗한 빌드를 한 번 해 둔 뒤 `packages/contracts`에서 `node --test test/no-deps.test.cjs`만 돌려 AST 단언의 실패를 기록하고, 되돌린 뒤 패키지 테스트 전체 — `TITLES` 한 글자)으로 FAIL을 보고 되돌린다.
 - [ ] **Step 7:** 패키지별 커밋 다섯(`test(share-view): …`, `test(site): …` 둘, `test(fe): 공유 동의 문구와 버전을 함께 고정한다`, `test(contracts): …`).
 
 ### Task 4: cli 동작 테스트
 
 **Files:** Modify `cli/test/mcp-complete-lens.test.ts`, `cli/test/commands.test.ts`, `cli/test/mcp-tools.test.ts`, Create `cli/test/mcp-stdio.test.ts`
 
-- [ ] **Step 1 (stdout = 프레임):** `mcp-stdio.test.ts`가 번들 경로를 `new URL('../dist/damwha.cjs', import.meta.url)`로 풀고 `spawn(process.execPath, [bundle, 'mcp'])`로 띄운다. 앱 없이도 서버는 뜬다(`run.ts:168`). `HOME`은 임시 디렉터리. 번들이 없으면 `beforeAll`에서 "먼저 `pnpm cli build`" 메시지로 실패한다(CI는 `pnpm build` 뒤 test, `.github/workflows/ci.yml:32-35`).
+- [ ] **Step 1 (stdout = 프레임):** `mcp-stdio.test.ts`가 번들 경로를 `fileURLToPath(new URL('../dist/damwha.cjs', import.meta.url))`로 풀고 `spawn(process.execPath, [bundle, 'mcp'])`로 띄운다. 앱 없이도 서버는 뜬다(`run.ts:168`). `HOME`은 임시 디렉터리. 번들이 없으면 `beforeAll`에서 "먼저 `pnpm cli build`" 메시지로 실패한다(CI는 `pnpm build` 뒤 test, `.github/workflows/ci.yml:32-35`).
   - 순서: initialize(id 1, capabilities `{ elicitation: { form: {} } }`)를 보내고 **id 1의 성공 응답**을 기다린다 → `notifications/initialized` → `tools/list`(id 2)를 보내고 **id 2의 성공 응답에 `complete_lens`가 있음**을 기다린다(`tools/list_changed` 알림이 사이에 와도 된다) → stdin을 닫고 종료 코드 0.
-  - stdout의 모든 줄이 SDK `JSONRPCMessageSchema`로 파싱된다. stderr는 자유(진단 `damwha-mcp: elicitation supported…`는 stderr다, `server.ts:23`).
+  - stdout의 모든 줄이 SDK `JSONRPCMessageSchema`(`@modelcontextprotocol/sdk/types.js`)로 파싱된다. stderr는 자유(진단 `damwha-mcp: elicitation supported…`는 stderr다, `server.ts:23`).
   - 10초 제한, `afterEach`에서 자식 프로세스를 죽인다.
-  - 보조 구조 검사: `cli/src/mcp/**`와 `run.ts`의 `mcp` 액션(`:164-175`)에 `console.log`·`console.info`·`process.stdout`·`io.stdout`이 없다. `console.error`는 허용한다.
-- [ ] **Step 2 (URL 전용 클라이언트):** `mcp-complete-lens.test.ts`의 픽스처가 클라이언트 capabilities를 응답 핸들러와 따로 받게 한다(지금은 없음 또는 `{}`만 고른다, `:32-53`. SDK는 `{}`를 `{ form: {} }`로 본다). `{ elicitation: { url: {} } }`로 initialize를 마친 뒤 `tools/list`에 읽기 도구는 있고 `complete_lens`는 없다. 양성 대조로 `{ elicitation: { form: {} } }`는 `complete_lens`가 있다. 위반은 `server.ts:19`의 url 조건만 지운다.
+  - 보조 구조 검사: `cli/src/**`(`main.ts` 제외) 전체에 stdout으로 쓰는 `console.log`·`console.info`·`console.debug`·`console.table`·`console.dir`과 `process.stdout`이 없다. `io.stdout`은 MCP가 닿는 파일(`mcp/**`, `client.ts`, `connection.ts`, `run.ts`의 `mcp` 액션 `:164-175`)에서만 금지한다(일반 명령은 정당하게 쓴다). `console.error`·`console.warn`은 허용한다. 위반에 `client.ts` `request()` 안 `console.log`를 더한다.
+- [ ] **Step 2 (URL 전용 클라이언트):** `mcp-complete-lens.test.ts`의 픽스처가 클라이언트 capabilities를 응답 핸들러와 따로 받게 한다(지금은 없음 또는 `{}`만 고른다, `:32-53`. SDK는 `{}`를 `{ form: {} }`로 본다). `{ elicitation: { url: {} } }`로 initialize를 마친 뒤 `tools/list`에 읽기 도구는 있고 `complete_lens`는 없다. 양성 대조로 `{ elicitation: { form: {} } }`는 `complete_lens`가 있다. 위반은 `server.ts:19`의 url 조건만 지운다. `{ url: {}, extra: {} }`는 지금 `complete_lens`가 열린다(#245 코멘트의 결함). 이 테스트에 넣지 않고 주석도 그 한정을 남긴다(PR 1에서 등록 조건을 바꾸지 않는다).
 - [ ] **Step 3 (기본 limit, 실제 URL):** fetch를 가로채(`client.test.ts:18-26` 방식) 무인자 `meetings` 명령의 요청 URL에 `limit=100`, 무인자 `list_meetings` 도구의 요청 URL에 `limit=50`.
 - [ ] **Step 4 (모델 조회 실패):** `commands.test.ts`에 `listModels`가 reject → `listModels` 호출 1회, 업로드 요청 1회, stderr에 준비 경고 없음, exit 0.
 - [ ] **Step 5:** 위반(MCP 경로에 `process.stdout.write('x\n')` — 넣은 뒤 다시 build, `server.ts:19`의 url 조건 제거, `client.listMeetings`가 query를 버림, 업로드 전 `listModels` 예외를 다시 던짐)으로 FAIL을 보고 되돌린다.
@@ -109,8 +109,8 @@
 
 **Files:** Modify `share/test/app.test.ts`
 
-- [ ] **Step 1 (동시 생성):** `holdPut()`을 파일 범위로 옮기고(지금은 삭제 묶음 안, `app.test.ts:145,165-177`) **첫 `store.put`만** 붙잡게 바꾼다(둘째부터는 바로 통과). 첫 POST(본문 A)의 쓰기가 붙잡힌 동안 같은 id·토큰의 둘째 POST(본문 B)가 `409`, `code: 'CREATE_IN_PROGRESS'` → 풀면 첫 응답 201 → 같은 id·토큰으로 본문 B 재전송은 200이고 저장된 바이트는 A다. 게이트는 `finally`에서 풀고 남은 요청을 모두 await한다(위반 때 교착 대신 단언 실패가 나게).
-- [ ] **Step 2 (스트림 상한):** 이 테스트만의 요청을 만든다: `new Request(url, { method: 'POST', headers, body: stream, duplex: 'half' } as RequestInit)`, 본문은 `new ReadableStream({ pull, cancel }, { highWaterMark: 0 })`이고 청크마다 새 스트림을 쓴다(Node 22는 스트림 본문에 `duplex`가 필요하고, 기본 큐 전략은 미리 당긴다). 상한을 넘기는 청크까지 정확히 N번 당기고 그 뒤로는 당기지 않는다, `cancel`이 불렸다, 413, 저장 디렉터리가 비었다. `Content-Length`를 작게 속인 경우도 같다. 상한과 정확히 같은 크기는 따로 201.
+- [ ] **Step 1 (동시 생성):** `holdPut()`을 파일 범위로 옮기고(지금은 삭제 묶음 안, `app.test.ts:145,165-177`) **첫 `store.put`만** 붙잡게 바꾼다(둘째부터는 바로 통과). 첫 POST(본문 A)의 쓰기가 붙잡힌 동안 같은 id·토큰의 둘째 POST(본문 B)가 `409`, `code: 'CREATE_IN_PROGRESS'` → 풀면 첫 응답 201 → 같은 id·토큰으로 본문 B 재전송은 200이고 저장된 바이트는 A다. 게이트는 `finally`에서 풀고 남은 요청을 모두 await한다(위반 때 교착 대신 단언 실패가 나게). 둘째 케이스: 첫 POST의 **본문 읽기 중**(`put` 전, 본문 스트림의 `pull`을 붙잡는다)에 같은 id POST가 이미 `409 CREATE_IN_PROGRESS`다 — 등록이 원자적이라는 주석(`app.ts:75`)의 근거. 위반: `creating.set`을 `store.put` 직전으로 옮긴다.
+- [ ] **Step 2 (스트림 상한):** 이 테스트만의 요청을 만든다: `new Request(url, { method: 'POST', headers, body: stream, duplex: 'half' } as RequestInit)`, 본문은 **요청마다 새, 유한한** `new ReadableStream({ pull, cancel }, { highWaterMark: 0 })`이다(Node 22는 스트림 본문에 `duplex`가 필요하고, 기본 큐 전략은 미리 당긴다). 청크는 `max − 1`, `1`, `1`, 표지 청크 하나 순으로 내고 그다음 pull에서 닫는다. 정확히 세 번 당기고(넷째 표지 청크는 당기지 않는다), `cancel`이 불렸다, 413, 저장 디렉터리가 비었다. `Content-Length`를 작게 속인 경우도 같다. 상한과 정확히 같은 크기는 따로 201.
 - [ ] **Step 3:** 위반(`app.ts:77` `creating.set` 제거, `readLimited`가 끝까지 읽은 뒤 크기 비교)으로 FAIL을 보고 되돌린다. 위반에서 타임아웃이 아니라 단언 실패가 나는지 본다.
 - [ ] **Step 4:** 커밋: `test(share): 같은 id 동시 생성과 스트림 본문 상한을 테스트로 고정한다`.
 
