@@ -207,9 +207,23 @@ def test_stt_backend_matches_contracts_stt_backend_for():
     tree = ast.parse((WORKER_PKG / "models" / "registry.py").read_text(encoding="utf-8"))
     fns = {n.name: n for n in tree.body if isinstance(n, ast.FunctionDef)}
     for name in ("build_models", "build_live_models"):
-        gpu, other = _stt_branches(fns[name])
+        fn = fns[name]
+        gpu, other = _stt_branches(fn)
         assert gpu == {backend_class[gpu_backend]}, name
         assert other == {backend_class[other_backend]}, name
+        # 고른 transcriber가 반환 모델에 그대로 들어가야 한다. 분기 밖 재대입은 위 대조를 헛돌린다.
+        assigns = [
+            n
+            for n in ast.walk(fn)
+            if isinstance(n, ast.Assign)
+            and any(isinstance(t, ast.Name) and t.id == "transcriber" for t in n.targets)
+        ]
+        assert len(assigns) == 2, f"{name}: transcriber 대입 {len(assigns)}개"
+        ret = [n for n in fn.body if isinstance(n, ast.Return)]
+        assert len(ret) == 1 and isinstance(ret[0].value, ast.Call), name
+        kw = {k.arg: k.value for k in ret[0].value.keywords}
+        assert isinstance(kw.get("transcriber"), ast.Name), name
+        assert kw["transcriber"].id == "transcriber", name
 
 
 def test_fe_pcm_constants_match_audio_source():
