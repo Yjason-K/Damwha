@@ -171,6 +171,10 @@ def test_live_banner_stale_threshold_is_three_heartbeats():
     assert stale_ms == interval * 3 * 1000
 
 
+def _names(target: ast.expr, name: str) -> bool:
+    return any(isinstance(t, ast.Name) and t.id == name for t in ast.walk(target))
+
+
 def _stt_branches(fn: ast.FunctionDef) -> tuple[set[str], set[str]]:
     """`if m.devices.stt == "gpu":` 분기의 참·거짓 쪽에서 만드는 클래스(`모듈.원래 이름`).
 
@@ -187,7 +191,7 @@ def _stt_branches(fn: ast.FunctionDef) -> tuple[set[str], set[str]]:
     def made(body: list[ast.stmt]) -> set[str]:
         mod = ast.Module(body=body, type_ignores=[])
         bound = {
-            (a.asname or a.name): f"{n.module}.{a.name}"
+            (a.asname or a.name): f"{'.' * n.level}{n.module}.{a.name}"
             for n in ast.walk(mod)
             if isinstance(n, ast.ImportFrom)
             for a in n.names
@@ -197,7 +201,7 @@ def _stt_branches(fn: ast.FunctionDef) -> tuple[set[str], set[str]]:
             for c in ast.walk(mod)
             if isinstance(c, ast.Call)
             and isinstance(c.func, ast.Name)
-            and c.func.id.endswith("Whisper")
+            and (c.func.id in bound or c.func.id.endswith("Whisper"))
         }
 
     return made(ifs[0].body), made(ifs[0].orelse)
@@ -213,7 +217,7 @@ def test_stt_backend_matches_contracts_stt_backend_for():
         r"stt === '(\w+)' \? '(\w+)' : '(\w+)'", rule
     ).groups()
     assert device == "gpu"
-    backend_class = {"mlx": "whisper_mlx.MlxWhisper", "faster": "whisper_faster.FasterWhisper"}
+    backend_class = {"mlx": ".whisper_mlx.MlxWhisper", "faster": ".whisper_faster.FasterWhisper"}
     tree = ast.parse((WORKER_PKG / "models" / "registry.py").read_text(encoding="utf-8"))
     fns = {n.name: n for n in tree.body if isinstance(n, ast.FunctionDef)}
     for name in ("build_models", "build_live_models"):
@@ -225,8 +229,8 @@ def test_stt_backend_matches_contracts_stt_backend_for():
         assigns = [
             n
             for n in ast.walk(fn)
-            if isinstance(n, ast.Assign)
-            and any(isinstance(t, ast.Name) and t.id == "transcriber" for t in n.targets)
+            if (isinstance(n, ast.Assign) and any(_names(t, "transcriber") for t in n.targets))
+            or (isinstance(n, (ast.AnnAssign, ast.AugAssign)) and _names(n.target, "transcriber"))
         ]
         assert len(assigns) == 2, f"{name}: transcriber 대입 {len(assigns)}개"
         ret = [n for n in fn.body if isinstance(n, ast.Return)]
