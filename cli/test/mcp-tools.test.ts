@@ -33,7 +33,10 @@ const text = (r: any): string => r.content[0].text;
 const json = (r: any) => JSON.parse(text(r));
 
 describe('list_meetings default limit', () => {
-  it('no limit argument requests limit=50 on the wire', async () => {
+  it.each([
+    [{}, null],
+    [{ cursor: 'c1' }, 'c1'],
+  ])('arguments %j without limit request limit=50 on the wire', async (args, cursor) => {
     const urls: string[] = [];
     const fetchImpl = (async (url: string) => {
       urls.push(String(url));
@@ -48,10 +51,11 @@ describe('list_meetings default limit', () => {
     const client = new Client({ name: 't', version: '0' }, { capabilities: {} });
     const [a, b] = InMemoryTransport.createLinkedPair();
     await Promise.all([server.connect(a), client.connect(b)]);
-    const r = await client.callTool({ name: 'list_meetings', arguments: {} });
+    const r = await client.callTool({ name: 'list_meetings', arguments: args });
     expect(r.isError).toBeFalsy();
     expect(urls).toHaveLength(1);
     expect(new URL(urls[0]).searchParams.get('limit')).toBe('50');
+    expect(new URL(urls[0]).searchParams.get('cursor')).toBe(cursor);
   });
 });
 

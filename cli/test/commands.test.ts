@@ -97,10 +97,13 @@ describe('run', () => {
     expect(form.get('defer_lens')).toBeNull();
   });
 
-  it('upload still uploads silently when the model lookup fails', async () => {
+  it.each([
+    ['an API error', new ApiRequestError('boom', 500)],
+    ['a network error', new TypeError('fetch failed')],
+  ])('upload still uploads silently when the model lookup fails with %s', async (_, failure) => {
     const upload = vi.fn(async () => ({ id: 'mtg_1' }));
     const listModels = vi.fn(async () => {
-      throw new ApiRequestError('boom', 500);
+      throw failure;
     });
     const r = await exec(['upload', audio], { upload, listModels });
     expect(r.code).toBe(0);
@@ -109,16 +112,21 @@ describe('run', () => {
     expect(r.err).not.toContain(MESSAGES.en.modelsNotReady);
   });
 
-  it('meetings with no --limit requests limit=100 on the wire', async () => {
+  it.each([
+    [['meetings'], null],
+    [['meetings', '--cursor', 'c1'], 'c1'],
+  ])('%j with no --limit requests limit=100 on the wire', async (argv, cursor) => {
     const urls: string[] = [];
     const fetchImpl = (async (url: string) => {
       urls.push(String(url));
       return new Response(JSON.stringify({ items: [], next_cursor: null }), { headers: { 'content-type': 'application/json' } });
     }) as unknown as typeof fetch;
-    const r = await exec(['meetings'], {}, undefined, { createClient: (b) => new DamwhaClient(b, fetchImpl) });
+    const r = await exec(argv, {}, undefined, { createClient: (b) => new DamwhaClient(b, fetchImpl) });
     expect(r.code).toBe(0);
     expect(urls).toHaveLength(1);
-    expect(new URL(urls[0]).searchParams.get('limit')).toBe('100');
+    const q = new URL(urls[0]).searchParams;
+    expect(q.get('limit')).toBe('100');
+    expect(q.get('cursor')).toBe(cursor);
   });
 
   it('upload warns when models are not ready but still uploads', async () => {

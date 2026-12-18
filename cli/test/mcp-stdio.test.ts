@@ -1,5 +1,5 @@
 import { spawn, type ChildProcess } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, readdirSync, statSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -16,15 +16,18 @@ describe('damwha mcp over stdio', () => {
   beforeAll(() => {
     if (!existsSync(bundle)) throw new Error(`${bundle}이 없다 — 먼저 \`pnpm cli build\``);
   });
+  const homes: string[] = [];
   afterEach(() => {
     child?.kill('SIGKILL');
     child = undefined;
+    for (const h of homes.splice(0)) rmSync(h, { recursive: true, force: true });
   });
 
   it('writes only JSON-RPC frames to stdout through initialize, tools/list and a tool call', async () => {
     // 앱이 없는 HOME — 도구 호출은 연결 실패 결과를 돌려준다.
     const home = mkdtempSync(join(tmpdir(), 'damwha-mcp-'));
-    const proc = spawn(process.execPath, [bundle, 'mcp'], { env: { PATH: process.env.PATH, HOME: home }, stdio: 'pipe' });
+    homes.push(home);
+    const proc = spawn(process.execPath, [bundle, 'mcp'], { env: { PATH: process.env.PATH, HOME: home }, stdio: ['pipe', 'pipe', 'ignore'] });
     child = proc;
     let buf = '';
     const lines: string[] = [];
@@ -48,7 +51,8 @@ describe('damwha mcp over stdio', () => {
     });
     const send = (m: unknown) => proc.stdin!.write(`${JSON.stringify(m)}\n`);
     const reply = (id: number) => new Promise<any>((resolve) => waiters.push({ id, resolve }));
-    const exited = new Promise<number | null>((resolve) => proc.on('exit', (code) => resolve(code)));
+    // 'exit'는 stdout이 다 비워지기 전에 올 수 있다. 'close'는 stdio가 닫힌 뒤다.
+    const exited = new Promise<number | null>((resolve) => proc.on('close', (code) => resolve(code)));
 
     const init = reply(1);
     send({
@@ -107,6 +111,14 @@ function stdoutWriters(sf: ts.SourceFile): string[] {
     }
     if (ts.isPropertyAccessExpression(n) && n.name.text === 'stdout' && n.expression.getText() === 'process') {
       found.push(`${where(sf, n)} process.stdout`);
+    }
+    // `import { stdout } from 'node:process'`, `import * as p from 'process'` 같은 우회도 막는다.
+    if (ts.isImportDeclaration(n) && /^(node:)?process$/.test((n.moduleSpecifier as ts.StringLiteral).text)) {
+      found.push(`${where(sf, n)} import from process`);
+    }
+    // `const { stdout } = process`
+    if (ts.isVariableDeclaration(n) && ts.isObjectBindingPattern(n.name) && n.initializer?.getText() === 'process') {
+      found.push(`${where(sf, n)} destructure process`);
     }
     ts.forEachChild(n, visit);
   };
@@ -167,9 +179,12 @@ describe('stdout guard (MCP stdout is frames only)', () => {
       'const c = console; c.log(1);',
       "console['log'](1);",
       "process.stdout.write('x');",
+      "import { stdout } from 'node:process';",
+      "import * as p from 'process';",
+      'const { stdout: out } = process;',
       "console.error('ok'); console.warn('ok');",
     ].join('\n');
     const hits = stdoutWriters(ts.createSourceFile(join(SRC, 'x.ts'), src, ts.ScriptTarget.Latest, true));
-    expect(hits).toHaveLength(5);
+    expect(hits).toHaveLength(8);
   });
 });
