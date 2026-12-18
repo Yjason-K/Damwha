@@ -103,12 +103,10 @@ function toDriveStep(step: TourStep, index: number): DriveStep {
       liveCleanup?.();
       targetClickCleanup?.();
     },
-    // index는 advance()가 다음 단계를 찾을 때 쓴다.
     data: { index },
   };
 }
 
-/** i번째 단계부터 prepare→타깃 확인을 반복해 실제로 보여줄 단계 인덱스를 찾는다. -1이면 끝. */
 async function resolveFrom(i: number): Promise<number> {
   for (let idx = i; idx < steps.length; idx++) {
     const step = steps[idx];

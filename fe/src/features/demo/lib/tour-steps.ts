@@ -10,13 +10,11 @@ import {
 
 export type TourStep = {
   id: string;
-  /** data-tour 값. */
   target: string;
   title: string;
   description: string;
   side?: "top" | "right" | "bottom" | "left";
   align?: "start" | "center" | "end";
-  /** 이 단계를 하이라이트하기 전에 화면을 준비한다(라우트 이동·모달 열기·탭 전환). */
   prepare?: () => Promise<void>;
   /** 시뮬레이션 진행을 description에 반영하고 done 전엔 "다음"을 막는다. */
   live?: boolean;

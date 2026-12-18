@@ -41,7 +41,6 @@ export function useLensList(filters: LensFilters) {
   });
 }
 
-/** 회의 목록 위 요약 카드가 보여 주는 항목 수. 나머지는 `모두 보기`의 대시보드가 맡는다. */
 export const LENS_OVERVIEW_LIMIT = 2;
 
 /**

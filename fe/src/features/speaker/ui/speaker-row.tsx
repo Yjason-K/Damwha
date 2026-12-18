@@ -48,7 +48,6 @@ function PlayIcon({ playing }: { playing: boolean }) {
   );
 }
 
-/** ISO 문자열 → "2026.07.03" 표시용. */
 function formatDate(iso: string): string {
   return iso.slice(0, 10).replaceAll("-", ".");
 }

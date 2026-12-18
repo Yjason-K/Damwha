@@ -14,7 +14,6 @@ import {
   type SamplePlay,
 } from "@/shared/lib/use-sample-player";
 
-/** 화자 목록 아이템. */
 export type SpeakerItem = {
   id: string;
   name: string;
@@ -63,7 +62,6 @@ function toSpeakerItem(wire: WireSpeaker): SpeakerItem {
   };
 }
 
-/** 화자 목록. pending 화자가 있으면 3초 간격 폴링. */
 export function useSpeakers(): UseQueryResult<SpeakerItem[]> {
   return useQuery({
     queryKey: ["speakers"],
@@ -76,7 +74,6 @@ export function useSpeakers(): UseQueryResult<SpeakerItem[]> {
   });
 }
 
-/** 성문 등록 — 오디오 샘플로 화자 enroll. multipart 필드명 audio/name. */
 export function useEnrollSpeaker() {
   const queryClient = useQueryClient();
   return useMutation({

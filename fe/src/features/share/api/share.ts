@@ -41,7 +41,6 @@ function isKnownError(code: string): code is KnownShareError {
   return (KNOWN_ERRORS as readonly string[]).includes(code);
 }
 
-/** be가 붙인 code → `share` 사전의 키. */
 export function shareErrorKey(error: unknown): ShareErrorKey {
   return isApiError(error) && error.code && isKnownError(error.code) ? `errors.${error.code}` : "errors.generic";
 }

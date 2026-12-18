@@ -12,17 +12,12 @@ import {
 } from "@/shared/ui/select";
 import type { LensCompletionStatus, LensFilters } from "../model/types";
 
-/**
- * LensFilterBar — 렌즈 대시보드 필터 바. 완료 상태는 BE 단일값 제약이라
- * 열림/완료 세그먼트로, 기한은 due_at 기준 from~to DatePicker, 화자/회의는
- * Select(전체 옵션 포함)로 고른다.
- */
-
 type Props = {
   filters: LensFilters;
   onChange: (patch: Partial<LensFilters>) => void;
 };
 
+// 완료 상태는 BE가 한 값만 받아 열림/완료 세그먼트로 고른다.
 const COMPLETION_ITEMS: [LensCompletionStatus, string][] = [
   ["open", "열림"],
   ["done", "완료"],
