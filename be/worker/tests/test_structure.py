@@ -7,6 +7,7 @@ worker 쪽 값은 import해서 쓰고, 상대(be·contracts·fe)는 소스에서
 from __future__ import annotations
 
 import ast
+import importlib
 import inspect
 import re
 import sys
@@ -171,73 +172,85 @@ def test_live_banner_stale_threshold_is_three_heartbeats():
     assert stale_ms == interval * 3 * 1000
 
 
-def _names(target: ast.expr, name: str) -> bool:
-    return any(isinstance(t, ast.Name) and t.id == name for t in ast.walk(target))
-
-
-def _stt_branches(fn: ast.FunctionDef) -> tuple[set[str], set[str]]:
-    """`if m.devices.stt == "gpu":` 분기의 참·거짓 쪽에서 만드는 클래스(`모듈.원래 이름`).
-
-    이름만 보면 `from .whisper_faster import FasterWhisper as MlxWhisper`를 놓치므로
-    분기 안 import로 푼다.
-    """
-    ifs = [
-        n
-        for n in ast.walk(fn)
-        if isinstance(n, ast.If) and ast.unparse(n.test) == "m.devices.stt == 'gpu'"
-    ]
-    assert len(ifs) == 1, f"{fn.name}: stt gpu 분기 {len(ifs)}개"
-
-    def made(body: list[ast.stmt]) -> set[str]:
-        mod = ast.Module(body=body, type_ignores=[])
-        bound = {
-            (a.asname or a.name): f"{'.' * n.level}{n.module}.{a.name}"
-            for n in ast.walk(mod)
-            if isinstance(n, ast.ImportFrom)
-            for a in n.names
-        }
-        return {
-            bound.get(c.func.id, f"?.{c.func.id}")
-            for c in ast.walk(mod)
-            if isinstance(c, ast.Call)
-            and isinstance(c.func, ast.Name)
-            and (c.func.id in bound or c.func.id.endswith("Whisper"))
-        }
-
-    return made(ifs[0].body), made(ifs[0].orelse)
-
-
-def test_stt_backend_matches_contracts_stt_backend_for():
+def _stt_rule() -> dict[str, str]:
+    """contracts `sttBackendFor`의 규칙(장치 → 백엔드)을 읽는다."""
     rule = extract_one(
         _ts(CONTRACTS_TS),
         r"export function sttBackendFor\(stt: Device\): SttBackend \{"
         r"\s*return (stt === '\w+' \? '\w+' : '\w+');",
     )
-    device, gpu_backend, other_backend = re.fullmatch(
-        r"stt === '(\w+)' \? '(\w+)' : '(\w+)'", rule
-    ).groups()
+    device, on, off = re.fullmatch(r"stt === '(\w+)' \? '(\w+)' : '(\w+)'", rule).groups()
     assert device == "gpu"
-    backend_class = {"mlx": ".whisper_mlx.MlxWhisper", "faster": ".whisper_faster.FasterWhisper"}
-    tree = ast.parse((WORKER_PKG / "models" / "registry.py").read_text(encoding="utf-8"))
-    fns = {n.name: n for n in tree.body if isinstance(n, ast.FunctionDef)}
-    for name in ("build_models", "build_live_models"):
-        fn = fns[name]
-        gpu, other = _stt_branches(fn)
-        assert gpu == {backend_class[gpu_backend]}, name
-        assert other == {backend_class[other_backend]}, name
-        # 고른 transcriber가 반환 모델에 그대로 들어가야 한다. 분기 밖 재대입은 위 대조를 헛돌린다.
-        assigns = [
-            n
-            for n in ast.walk(fn)
-            if (isinstance(n, ast.Assign) and any(_names(t, "transcriber") for t in n.targets))
-            or (isinstance(n, (ast.AnnAssign, ast.AugAssign)) and _names(n.target, "transcriber"))
-        ]
-        assert len(assigns) == 2, f"{name}: transcriber 대입 {len(assigns)}개"
-        ret = [n for n in fn.body if isinstance(n, ast.Return)]
-        assert len(ret) == 1 and isinstance(ret[0].value, ast.Call), name
-        kw = {k.arg: k.value for k in ret[0].value.keywords}
-        assert isinstance(kw.get("transcriber"), ast.Name), name
-        assert kw["transcriber"].id == "transcriber", name
+    return {"gpu": on, "cpu": off}
+
+
+@pytest.mark.parametrize("builder", ["build_models", "build_live_models"])
+@pytest.mark.parametrize("stt", ["gpu", "cpu"])
+def test_stt_backend_matches_contracts_stt_backend_for(monkeypatch, builder, stt):
+    """빌더를 실제로 불러 반환 모델의 transcriber가 contracts 규칙의 백엔드인지 본다.
+
+    무거운 모델 모듈은 가짜로 바꿔 끼운다 — registry는 CI에서 실제 모델을 import하지 않는다.
+    """
+    made = {}
+
+    def fake(module: str, cls: str) -> None:
+        def init(self, *a, **k):
+            made.setdefault(module, 0)
+            made[module] += 1
+
+        mod = type(sys)(f"damwha_worker.models.{module}")
+        setattr(mod, cls, type(cls, (), {"__init__": init, "backend": module}))
+        monkeypatch.setitem(sys.modules, mod.__name__, mod)
+
+    fake("whisper_mlx", "MlxWhisper")
+    fake("whisper_faster", "FasterWhisper")
+    fake("ecapa_embed", "EcapaEmbedder")
+    fake("pyannote_diar", "PyannoteDiarizer")
+    silero = type(sys)("damwha_worker.models.silero_vad")
+    silero.SileroVAD = silero.StreamingSileroVAD = type("Vad", (), {})
+    monkeypatch.setitem(sys.modules, silero.__name__, silero)
+    device = type(sys)("damwha_worker.models.device")
+    device.torch_device = lambda d: d
+    monkeypatch.setitem(sys.modules, device.__name__, device)
+    # 가짜에 묶인 registry가 다음 테스트로 새지 않게,
+    # 끝나면 import 전 상태(모듈·패키지 속성)로 되돌린다.
+    import damwha_worker.models as models_pkg
+
+    name = "damwha_worker.models.registry"
+    monkeypatch.setitem(sys.modules, name, None)
+    monkeypatch.delitem(sys.modules, name)
+    monkeypatch.setattr(models_pkg, "registry", None, raising=False)
+    monkeypatch.delattr(models_pkg, "registry")
+    registry = importlib.import_module(name)
+
+    process = {
+        "schema_version": 5,
+        "meeting_id": "mtg_1",
+        "audio_key": "meetings/x/original.wav",
+        "processing_version": 0,
+        "reprocess": False,
+        "models": {
+            "whisper_model": "large-v3-turbo",
+            "language": "ko",
+            "devices": {"diarization": "cpu", "stt": stt},
+            "preset": "standard",
+            "preset_revision": None,
+            "summary_model": "mlx-community/Qwen3.5-4B-8bit",
+            "diarization": {"model": "d", "min_speakers": None, "max_speakers": None},
+            "embedding": {"model": "speechbrain/spkrec-ecapa-voxceleb", "dimension": 192},
+        },
+        "identify": {"threshold": 0.8, "suggest_threshold": 0.6},
+        "followups": {"lens": True, "summary": True},
+    }
+    settings = type("S", (), {"hf_token": None, "diarization_model_dir": None})()
+    payload = process if builder == "build_models" else {"process": process}
+    models = getattr(registry, builder)(payload, settings)
+
+    want = {"mlx": "whisper_mlx", "faster": "whisper_faster"}[_stt_rule()[stt]]
+    assert getattr(models.transcriber, "backend", None) == want
+    assert made.get(want) == 1
+    other = ({"whisper_mlx", "whisper_faster"} - {want}).pop()
+    assert other not in made
 
 
 def test_fe_pcm_constants_match_audio_source():
@@ -475,3 +488,8 @@ def test_parent_light_modules_import_only_the_standard_library(module, relative_
             for name in names:
                 top = name.split(".")[0]
                 assert top == "__future__" or top in sys.stdlib_module_names, f"{module}: {name}"
+
+
+def test_zz_registry_not_left_imported():
+    """위 STT 테스트가 가짜 모듈에 묶인 registry를 남기지 않는다."""
+    assert "damwha_worker.models.registry" not in sys.modules
