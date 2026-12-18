@@ -93,6 +93,10 @@ test("공유 id 규칙과 기간", () => {
   for (const bad of ["2-AAAAAAAAAAAAAAAAAAAAAA", "0-AAAAAAAAAAAAAAAAAAAAAA", "7-AAAA", "7_AAAAAAAAAAAAAAAAAAAAAA", "../d7/x"]) {
     assert.doesNotMatch(bad, f.SHARE_ID_RE);
   }
+  // 목록 밖의 기간은 어떤 숫자든 통과하지 않는다.
+  for (let d = 0; d <= 400; d++) {
+    if (!SHARE_DURATION_DAYS.includes(d)) assert.doesNotMatch(`${d}-AAAAAAAAAAAAAAAAAAAAAA`, f.SHARE_ID_RE, String(d));
+  }
   assert.equal(f.shareIdDays("1-AAAAAAAAAAAAAAAAAAAAAA"), 1);
 });
 
