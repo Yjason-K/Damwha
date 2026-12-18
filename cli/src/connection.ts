@@ -58,6 +58,7 @@ export async function resolveConnection(deps: ConnectionDeps): Promise<Connectio
   if (!(await deps.isDamwhaPid(file.app_pid))) return { kind: 'not_running' };
 
   const baseUrl = `http://127.0.0.1:${file.port}/api`;
+  // 연결 거부·health 실패·nonce 불일치(다른 프로세스나 이전 인스턴스)는 모두 준비 중이다.
   const health = await deps.fetchHealth(baseUrl);
   if (!health || health.instance !== file.instance) return { kind: 'starting' };
   return { kind: 'ok', baseUrl };

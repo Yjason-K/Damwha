@@ -40,6 +40,7 @@ export type WhisperModel = (typeof WHISPER_MODELS)[number];
 export const PRESET_NAMES = ['light', 'standard', 'quality'] as const;
 export type PresetName = (typeof PRESET_NAMES)[number];
 
+/** Per-stage device request. `gpu` never falls back to `cpu` — see be/CLAUDE.md. */
 export const DEVICES = ['cpu', 'gpu'] as const;
 export type Device = (typeof DEVICES)[number];
 

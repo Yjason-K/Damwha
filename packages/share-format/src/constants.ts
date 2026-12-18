@@ -19,7 +19,10 @@ export const SHARE_LIMITS = {
   noteChars: 100_000,
 } as const;
 
-/** `<기간>-<22자 base64url>`. 기간을 앞에 두면 로그·디렉터리에서 한눈에 보인다. */
+/**
+ * `<기간>-<22자 base64url>`. 22자는 16바이트(128비트) 난수다. 공유 서버는 이 정규식을 통과한 id만 파일 이름으로
+ * 쓴다 — 경로 탈출 문자가 들어갈 자리가 없다. 기간을 앞에 두면 로그·디렉터리에서 한눈에 보인다.
+ */
 export const SHARE_ID_RE = new RegExp(`^(${SHARE_DURATION_DAYS.join('|')})-[A-Za-z0-9_-]{22}$`);
 
 // 접두를 검사하지 않고 캐스트한다 — 호출부가 SHARE_ID_RE로 먼저 거른다(이슈 247).
@@ -27,6 +30,7 @@ export function shareIdDays(id: string): ShareDurationDays {
   return Number(id.slice(0, id.indexOf('-'))) as ShareDurationDays;
 }
 
+/** 삭제 토큰 = 32바이트 난수의 base64url(43자). 공유 서버는 SHA-256 해시만 저장한다. */
 export const DELETE_TOKEN_RE = /^[A-Za-z0-9_-]{43}$/;
 
 /**

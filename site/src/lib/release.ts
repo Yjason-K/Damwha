@@ -1,5 +1,6 @@
 // 빌드 때 GitHub 최신 릴리스를 한 번 읽는다(스펙 §3.7). 자산 이름에 버전이 들어 있어
-// releases/latest/download/<고정이름> 링크를 쓸 수 없기 때문이다.
+// releases/latest/download/<고정이름> 링크를 쓸 수 없기 때문이다. 어떤 실패도 빌드를 멈추지 않는다 —
+// 버튼이 릴리스 페이지를 가리키고 버전 표기가 빠질 뿐이다.
 export const RELEASES_PAGE = "https://github.com/Yjason-K/Damwha/releases/latest";
 const API = "https://api.github.com/repos/Yjason-K/Damwha/releases/latest";
 const DMG = /^Damwha-.+-arm64\.dmg$/;

@@ -24,7 +24,9 @@ async function toError(res: Response): Promise<ApiRequestError> {
     if (Array.isArray(body.message)) message = body.message.join(', ');
     else if (typeof body.message === 'string') message = body.message;
     if (typeof body.code === 'string') code = body.code;
-  } catch {}
+  } catch {
+    // JSON이 아닌 본문(프록시 오류 등)은 상태 코드만 남긴다.
+  }
   return new ApiRequestError(message, res.status, code);
 }
 
@@ -41,6 +43,7 @@ export class DamwhaClient {
     const url = `${this.baseUrl}${path}${qs.size ? `?${qs}` : ''}`;
     const res = await this.fetchImpl(url, this.signal ? { ...init, signal: this.signal } : init);
     if (!res.ok) throw await toError(res);
+    // 응답 모양은 검사하지 않고 캐스트한다(이슈 247).
     return (await res.json()) as T;
   }
 

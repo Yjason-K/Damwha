@@ -4,6 +4,7 @@ import { SHARE_ID_RE } from '@damwha/share-format';
 
 export interface ShareMeta {
   expires_at: string;
+  /** 삭제 토큰의 SHA-256(hex). 원문은 저장하지 않는다. */
   token_hash: string;
   size: number;
   created_at: string;
@@ -11,6 +12,7 @@ export interface ShareMeta {
 
 const ORPHAN_AGE_MS = 3_600_000;
 
+/** 총 용량 상한에 닿아 저장하지 않았다 (이슈 106 DCS-2). */
 export class StorageFullError extends Error {
   constructor() {
     super('share storage is full');
@@ -22,7 +24,7 @@ const isMissing = (e: unknown) => (e as NodeJS.ErrnoException).code === 'ENOENT'
 /**
  * 공유본 하나 = `shares/<id>.bin`(봉투) + `shares/<id>.json`(메타). 봉투를 먼저 쓰고 메타를 나중에 쓰며(둘 다
  * 임시 파일 → rename), 지울 때는 메타를 먼저 지운다. 그래서 쓰다 죽거나 지우다 죽어도 읽기 경로에 반쯤 된 공유가
- * 보이지 않는다.
+ * 보이지 않는다. 파일 이름은 SHARE_ID_RE를 통과한 id만 쓴다(경로 탈출 차단).
  *
  * 총 용량은 봉투(`.bin`) 바이트로 센다 — 메타는 수백 바이트라 뺀다. 프로세스 하나가 유일한 쓰는 쪽이라는 전제다.
  */
@@ -50,6 +52,7 @@ export class DiskStore {
   async put(id: string, body: Uint8Array, meta: ShareMeta): Promise<void> {
     const bin = this.path(id, 'bin');
     const json = this.path(id, 'json');
+    // 확인과 차감 사이에 await가 없다 — 동시 저장이 몰려도 상한을 넘지 않는다.
     if (this.usedBytes + body.byteLength > this.maxBytes) throw new StorageFullError();
     this.usedBytes += body.byteLength;
     try {
@@ -63,12 +66,16 @@ export class DiskStore {
       await writeFile(`${json}.tmp`, JSON.stringify(meta));
       await rename(`${json}.tmp`, json);
     } catch (e) {
+      // 메타가 없으니 공유는 없다 — 봉투를 남기면 같은 id의 재시도가 용량을 두 번 센다.
       await this.removeBin(bin).catch(() => undefined);
       throw e;
     }
   }
 
-  /** 해석할 수 없는 메타의 쌍을 바로 지워도 된다 — 메타는 임시 파일 → rename으로만 생기므로 쓰는 중일 수 없다(이슈 106). */
+  /**
+   * 해석할 수 없는 메타는 쓰는 중인 메타가 아니다 — 메타는 임시 파일 → rename으로만 생긴다(이슈 106). 그 쌍을 지우는
+   * 것은 id별 작업을 직렬화하지 않아 다른 세대의 파일에 닿을 수 있다(이슈 247).
+   */
   private async readMeta(id: string): Promise<ShareMeta | null | 'corrupt'> {
     let text: string;
     try {

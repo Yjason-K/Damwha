@@ -71,6 +71,7 @@ function meetingListView(m: Record<string, unknown>): Record<string, unknown> {
     folder_id: m.folder_id,
     status: m.status,
     ...(has(m, 'duration_ms') && { duration_ms: m.duration_ms }),
+    // be 목록 행에는 folder_name이 없어 이 분기는 지금 죽어 있다(이슈 247).
     ...untrusted({ title: m.title ?? null, ...(has(m, 'folder_name') && { folder_name: m.folder_name }) }),
   };
 }
@@ -376,7 +377,8 @@ const ELICIT_TIMEOUT_MS = 10 * 60 * 1000;
 
 /**
  * 완료 처리는 되돌리기 어려운 쓰기라 확인 창에서 accept가 올 때만 한다 — 사람이 눌렀는지는 알 수 없다 (spec C2, §2.3).
- * 확인 창은 elicitation으로만 띄울 수 있어, 이 도구는 그걸 지원하는 클라이언트에만 등록한다.
+ * 창에 보이는 문장은 에이전트 인자가 아니라 API에서 다시 읽은 값으로 만든다.
+ * 확인 창은 elicitation으로만 띄울 수 있어, 이 도구는 form을 지원하는 클라이언트에만 등록해야 한다(예외는 이슈 245).
  */
 export function registerCompleteLens(server: McpServer, deps: McpDeps): void {
   server.registerTool(

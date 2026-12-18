@@ -7,7 +7,7 @@ export interface ShareConfig {
   uploadsEnabled: boolean;
   dailyMaxUploads: number;
   dailyMaxBytes: number;
-  /** 클라이언트별 일일 업로드 쿼터. 기본값은 전역 상한의 10%다 (이슈 106 DCS-1). */
+  /** 클라이언트별 일일 업로드 쿼터. 기본값끼리는 전역 상한의 10%다(따로 정한다) (이슈 106 DCS-1). */
   ipDailyMaxUploads: number;
   ipDailyMaxBytes: number;
   totalMaxBytes: number;

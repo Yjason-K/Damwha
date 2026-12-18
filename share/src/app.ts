@@ -13,6 +13,7 @@ export interface AppDeps {
   config: ShareConfig;
   now: () => Date;
   viewerDir: string | null;
+  /** 한 줄 로그. 본문과 Authorization·교체 토큰은 넘기지 않는다(spec selfhost-v2 §2.4). */
   log?: (line: string) => void;
 }
 export interface RequestInfo {
@@ -67,7 +68,8 @@ export function createApp(deps: AppDeps) {
       }
       return json(409, { code: 'ID_TAKEN' });
     }
-    // 위 head 결과는 등록 전에 낡을 수 있지만 be는 같은 id를 한 번만 올린다(이슈 247).
+    // 확인과 등록 사이에 await가 없어 이 프로세스 안에서는 원자적이다. 위 head 결과는 그 사이 낡을 수 있지만
+    // be는 같은 id를 한 번만 올린다(이슈 247).
     if (creating.has(id)) return json(409, { code: 'CREATE_IN_PROGRESS' });
     creating.set(id, sha256(deleteToken));
     try {
@@ -82,6 +84,7 @@ export function createApp(deps: AppDeps) {
     if (replaceId === null) return save(req, now, client, { id, deleteToken, days, replaceId: null });
     const replaceToken = req.headers.get('X-Replace-Token') ?? '';
     if (!SHARE_ID_RE.test(replaceId) || replaceToken === '') return json(400, { code: 'BAD_REPLACE' });
+    // 확인과 등록 사이에 await가 없다 — 프로세스 하나에서 원자적이다.
     if (replacing.has(replaceId)) return json(409, { code: 'REPLACE_IN_PROGRESS' });
     replacing.add(replaceId);
     try {
@@ -130,7 +133,7 @@ export function createApp(deps: AppDeps) {
       } catch (e) {
         // 기존 공유를 못 지웠으면 새 공유도 남기지 않아야 한다. 지금은 새 공유 삭제마저 실패하면 그 실패를 삼키고
         // 쿼터를 돌려준다(이슈 246). 이때 기존 링크도 이미 막혔을 수 있다 — 메타를 먼저 지우기 때문이다.
-        // 실패는 "닫히는 쪽"이다(spec selfhost-v2 §2.4).
+        // 실패는 "닫히는 쪽"이어야 한다(spec selfhost-v2 §2.4). 두 메타 삭제가 모두 실패하면 두 링크가 다 열려 있다.
         await store.delete(a.id).catch(() => undefined);
         release();
         throw e;
