@@ -1,0 +1,142 @@
+// 문구는 src/i18n/en.ts·ko.ts에만 둔다(README). .astro에 사용자에게 보이는 단어를 직접 쓰면 한쪽 언어에만
+// 나타난다. 템플릿은 TSX로, 프론트매터는 TS로 읽어 보이는 자리의 리터럴을 찾는다.
+import { readdirSync, readFileSync, statSync } from "node:fs";
+import { join, relative } from "node:path";
+import { fileURLToPath } from "node:url";
+import ts from "typescript";
+import { describe, expect, it } from "vitest";
+
+const SRC = fileURLToPath(new URL("../src", import.meta.url));
+const WORD = /\p{L}{2,}/u;
+/** 번역하지 않는 이름. */
+const BRAND = ["Damwha", "담화"];
+/** 프론트매터 객체에서 문구가 아닌 값의 키(JSON-LD 분류값, 앵커 id). */
+const NON_COPY_KEYS = new Set(["id", "operatingSystem", "applicationCategory"]);
+const VISIBLE_ATTRS = new Set(["aria-label", "alt", "title", "placeholder"]);
+
+const isCopy = (s) => WORD.test(BRAND.reduce((acc, b) => acc.replaceAll(b, ""), s)) && !/^https?:\/\//.test(s);
+
+function astroFiles(dir = SRC) {
+  return readdirSync(dir).flatMap((n) => {
+    const p = join(dir, n);
+    return statSync(p).isDirectory() ? astroFiles(p) : p.endsWith(".astro") ? [p] : [];
+  });
+}
+
+function split(text) {
+  const m = /^---\n([\s\S]*?)\n---\n/.exec(text);
+  const template = (m ? text.slice(m[0].length) : text)
+    .replace(/<!--[\s\S]*?-->/g, "")
+    .replace(/<!doctype[^>]*>/gi, "")
+    .replace(/<(script|style)\b[\s\S]*?<\/\1>/g, "");
+  return { frontmatter: m ? m[1] : "", template };
+}
+
+/** 식이 그대로 렌더될 때 화면에 나가는 리터럴(조건식 가지, &&·||·?? 피연산자, 괄호). */
+function rendered(e) {
+  if (ts.isParenthesizedExpression(e)) return rendered(e.expression);
+  if (ts.isStringLiteral(e) || ts.isNoSubstitutionTemplateLiteral(e)) return [e.text];
+  if (ts.isTemplateExpression(e)) return [e.head.text, ...e.templateSpans.map((s) => s.literal.text)];
+  if (ts.isConditionalExpression(e)) return [...rendered(e.whenTrue), ...rendered(e.whenFalse)];
+  if (ts.isBinaryExpression(e) && [ts.SyntaxKind.AmpersandAmpersandToken, ts.SyntaxKind.BarBarToken, ts.SyntaxKind.QuestionQuestionToken].includes(e.operatorToken.kind)) {
+    return [...rendered(e.left), ...rendered(e.right)];
+  }
+  return [];
+}
+
+function templateHits(template) {
+  const sf = ts.createSourceFile("t.tsx", `<>${template}</>`, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+  expect(sf.parseDiagnostics.map((d) => d.messageText)).toEqual([]);
+  const hits = [];
+  const visit = (n) => {
+    if (ts.isJsxText(n) && isCopy(n.text)) hits.push(`text ${n.text.trim()}`);
+    if (ts.isJsxExpression(n) && n.expression && (ts.isJsxElement(n.parent) || ts.isJsxFragment(n.parent))) {
+      for (const s of rendered(n.expression)) if (isCopy(s)) hits.push(`{${s}}`);
+    }
+    if (ts.isJsxAttribute(n) && VISIBLE_ATTRS.has(n.name.getText(sf)) && n.initializer) {
+      const init = n.initializer;
+      const values = ts.isStringLiteral(init) ? [init.text] : init.expression ? rendered(init.expression) : [];
+      for (const s of values) if (isCopy(s)) hits.push(`${n.name.getText(sf)}="${s}"`);
+    }
+    ts.forEachChild(n, visit);
+  };
+  visit(sf);
+  return hits;
+}
+
+/** 사전 값을 담는 배열·객체(원소나 속성 값에 사전 참조가 있는 것)의 문자열 리터럴. 사전 변수는 이름으로 찾지 않고 흐름으로 찾는다. */
+function frontmatterHits(frontmatter) {
+  const sf = ts.createSourceFile("f.ts", frontmatter, ts.ScriptTarget.Latest, true);
+  const dict = new Set();
+  const rootOf = (e) => {
+    while (ts.isPropertyAccessExpression(e) || ts.isElementAccessExpression(e)) e = e.expression;
+    return ts.isIdentifier(e) ? e.text : null;
+  };
+  const fromDict = (e) => {
+    if (!e) return false;
+    if (ts.isCallExpression(e) && ts.isIdentifier(e.expression) && e.expression.text === "getDictionary") return true;
+    if (ts.isObjectLiteralExpression(e)) return e.properties.some((p) => ts.isSpreadAssignment(p) && fromDict(p.expression));
+    return dict.has(rootOf(e));
+  };
+  // Props의 Dictionary 타입 멤버(`t: Dictionary`)는 Astro.props에서 구조 분해된다.
+  const typed = new Set();
+  const collect = (n) => {
+    if (ts.isPropertySignature(n) && n.type?.getText(sf) === "Dictionary") typed.add(n.name.getText(sf));
+    if (ts.isVariableDeclaration(n)) {
+      if (ts.isIdentifier(n.name) && fromDict(n.initializer)) dict.add(n.name.text);
+      if (ts.isObjectBindingPattern(n.name) && n.initializer?.getText(sf) === "Astro.props") {
+        for (const el of n.name.elements) if (typed.has(el.name.getText(sf))) dict.add(el.name.getText(sf));
+      }
+    }
+    ts.forEachChild(n, collect);
+  };
+  collect(sf);
+  collect(sf); // 선언 순서와 무관하게 별칭 사슬을 한 번 더 푼다.
+
+  const holds = (n) =>
+    (ts.isArrayLiteralExpression(n) && n.elements.some((e) => fromDict(e))) ||
+    (ts.isObjectLiteralExpression(n) && n.properties.some((p) => ts.isPropertyAssignment(p) && fromDict(p.initializer)));
+  // 표의 한 행을 통째로 리터럴로 바꿔도 옆 행이 사전을 담으면 같은 표다.
+  const checked = (n) => holds(n) || (ts.isArrayLiteralExpression(n.parent) && n.parent.elements.some(holds));
+  const hits = [];
+  const visit = (n) => {
+    if (ts.isArrayLiteralExpression(n) && checked(n)) {
+      for (const e of n.elements) if (ts.isStringLiteral(e) && isCopy(e.text)) hits.push(`[${e.text}]`);
+    }
+    if (ts.isObjectLiteralExpression(n) && checked(n)) {
+      for (const p of n.properties) {
+        if (!ts.isPropertyAssignment(p) || !ts.isStringLiteral(p.initializer)) continue;
+        const key = p.name.getText(sf).replace(/^["']|["']$/g, "");
+        if (!NON_COPY_KEYS.has(key) && !key.startsWith("@") && isCopy(p.initializer.text)) hits.push(`${key}: ${p.initializer.text}`);
+      }
+    }
+    ts.forEachChild(n, visit);
+  };
+  visit(sf);
+  return { hits, dict: [...dict] };
+}
+
+describe(".astro에 사용자에게 보이는 리터럴 문구가 없다", () => {
+  const files = astroFiles();
+
+  it("site/src의 .astro를 모두 훑는다", () => {
+    expect(files.length).toBeGreaterThanOrEqual(20);
+  });
+
+  it.each(files.map((f) => [relative(SRC, f), f]))("%s", (_, f) => {
+    const { frontmatter, template } = split(readFileSync(f, "utf8"));
+    expect([...templateHits(template), ...frontmatterHits(frontmatter).hits]).toEqual([]);
+  });
+
+  it("검사기는 태그 텍스트·보이는 속성·식·사전 배열 리터럴을 잡고 브랜드명·URL·클래스는 넘긴다", () => {
+    expect(templateHits(`<p>Install now</p><a aria-label="Home">{t.x}</a><b>{ok ? "Yes" : t.no}</b><i class="text-sm">Damwha ·</i>`)).toEqual([
+      "text Install now",
+      'aria-label="Home"',
+      "{Yes}",
+    ]);
+    const fm = `import { getDictionary } from "../i18n";\nconst t = getDictionary(lang);\nconst c = t.cliPage;\nconst rows = [[c.a, "https://x.dev"], ["Install manually", c.b], ["Source", "https://y.dev"]];\nconst o = { id: "faq", title: c.t, lede: "Read this" };`;
+    const r = frontmatterHits(fm);
+    expect(r.dict.sort()).toEqual(["c", "t"]);
+    expect(r.hits).toEqual(["[Install manually]", "[Source]", "lede: Read this"]);
+  });
+});
