@@ -94,7 +94,8 @@ function declsOf(css, selector) {
     if (depth > 0) body += c;
   }
   const out = new Map();
-  for (const m of body.matchAll(/(--[a-z0-9-]+)\s*:\s*([^;]+);/g)) {
+  // 블록 끝 선언은 세미콜론이 없어도 된다.
+  for (const m of body.matchAll(/(--[a-z0-9-]+)\s*:\s*([^;]+?)\s*(?:;|$)/g)) {
     expect(out.has(m[1]), `${selector} ${m[1]} 중복`).toBe(false);
     out.set(m[1], m[2].trim());
   }

@@ -7,7 +7,8 @@ import ts from "typescript";
 import { describe, expect, it } from "vitest";
 
 const SRC = fileURLToPath(new URL("../src", import.meta.url));
-const WORD = /\p{L}{2,}/u;
+/** 한글은 한 글자(`홈`)도 문구다. */
+const WORD = /\p{Script=Hangul}|\p{L}{2,}/u;
 /** 번역하지 않는 이름. */
 const BRAND = ["Damwha", "담화"];
 /** 프론트매터 객체에서 문구가 아닌 값의 키(JSON-LD 분류값, 앵커 id). */
@@ -32,33 +33,56 @@ function split(text) {
   return { frontmatter: m ? m[1] : "", template };
 }
 
-/** 식이 그대로 렌더될 때 화면에 나가는 리터럴(조건식 가지, &&·||·?? 피연산자, 괄호). */
-function rendered(e) {
-  if (ts.isParenthesizedExpression(e)) return rendered(e.expression);
+/** 식이 그대로 렌더될 때 화면에 나가는 리터럴(조건식 가지, &&·||·?? 피연산자, 괄호, 프론트매터 const를 거친 이름). */
+function rendered(e, consts = new Map()) {
+  const r = (x) => rendered(x, consts);
+  if (ts.isIdentifier(e) && consts.has(e.text)) {
+    const init = consts.get(e.text);
+    consts.delete(e.text); // 자기 참조 순환을 막는다.
+    try {
+      return r(init);
+    } finally {
+      consts.set(e.text, init);
+    }
+  }
+  if (ts.isParenthesizedExpression(e)) return r(e.expression);
   if (ts.isStringLiteral(e) || ts.isNoSubstitutionTemplateLiteral(e)) return [e.text];
   if (ts.isTemplateExpression(e)) {
-    return [e.head.text, ...e.templateSpans.flatMap((s) => [...rendered(s.expression), s.literal.text])];
+    return [e.head.text, ...e.templateSpans.flatMap((s) => [...r(s.expression), s.literal.text])];
   }
-  if (ts.isConditionalExpression(e)) return [...rendered(e.whenTrue), ...rendered(e.whenFalse)];
+  if (ts.isConditionalExpression(e)) return [...r(e.whenTrue), ...r(e.whenFalse)];
   const joins = [ts.SyntaxKind.AmpersandAmpersandToken, ts.SyntaxKind.BarBarToken, ts.SyntaxKind.QuestionQuestionToken, ts.SyntaxKind.PlusToken];
   if (ts.isBinaryExpression(e) && joins.includes(e.operatorToken.kind)) {
-    return [...rendered(e.left), ...rendered(e.right)];
+    return [...r(e.left), ...r(e.right)];
   }
   return [];
 }
 
-function templateHits(template) {
+/** 프론트매터 최상위 `const 이름 = 식`. 템플릿의 `{이름}`이 리터럴로 풀리는지 볼 때 쓴다. */
+function constsOf(frontmatter) {
+  const sf = ts.createSourceFile("f.ts", frontmatter, ts.ScriptTarget.Latest, true);
+  const out = new Map();
+  for (const st of sf.statements) {
+    if (!ts.isVariableStatement(st) || !(st.declarationList.flags & ts.NodeFlags.Const)) continue;
+    for (const d of st.declarationList.declarations) if (ts.isIdentifier(d.name) && d.initializer) out.set(d.name.text, d.initializer);
+  }
+  return out;
+}
+
+function templateHits(template, consts = new Map()) {
+  const rendered_ = (e) => rendered(e, consts);
   const sf = ts.createSourceFile("t.tsx", `<>${template}</>`, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
-  expect(sf.parseDiagnostics.map((d) => d.messageText)).toEqual([]);
+  // 이 검사기는 템플릿을 TSX로 읽는다. Astro에선 되지만 TSX에선 안 되는 글자(텍스트 속 `>`·`{`)는 `&gt;`·`{"{"}`로 쓴다.
+  expect(sf.parseDiagnostics.map((d) => ts.flattenDiagnosticMessageText(d.messageText, "\n")), "템플릿을 TSX로 읽지 못했다").toEqual([]);
   const hits = [];
   const visit = (n) => {
     if (ts.isJsxText(n) && isCopy(n.text)) hits.push(`text ${n.text.trim()}`);
     if (ts.isJsxExpression(n) && n.expression && (ts.isJsxElement(n.parent) || ts.isJsxFragment(n.parent))) {
-      for (const s of rendered(n.expression)) if (isCopy(s)) hits.push(`{${s}}`);
+      for (const s of rendered_(n.expression)) if (isCopy(s)) hits.push(`{${s}}`);
     }
     if (ts.isJsxAttribute(n) && VISIBLE_ATTRS.has(n.name.getText(sf)) && n.initializer) {
       const init = n.initializer;
-      const values = ts.isStringLiteral(init) ? [init.text] : init.expression ? rendered(init.expression) : [];
+      const values = ts.isStringLiteral(init) ? [init.text] : init.expression ? rendered_(init.expression) : [];
       for (const s of values) if (isCopy(s)) hits.push(`${n.name.getText(sf)}="${s}"`);
     }
     ts.forEachChild(n, visit);
@@ -129,7 +153,7 @@ describe(".astro에 사용자에게 보이는 리터럴 문구가 없다", () =>
 
   it.each(files.map((f) => [relative(SRC, f), f]))("%s", (_, f) => {
     const { frontmatter, template } = split(readFileSync(f, "utf8"));
-    expect([...templateHits(template), ...frontmatterHits(frontmatter).hits]).toEqual([]);
+    expect([...templateHits(template, constsOf(frontmatter)), ...frontmatterHits(frontmatter).hits]).toEqual([]);
   });
 
   it("검사기는 태그 텍스트·보이는 속성·식·사전 배열 리터럴을 잡고 브랜드명·URL·클래스는 넘긴다", () => {
@@ -138,6 +162,8 @@ describe(".astro에 사용자에게 보이는 리터럴 문구가 없다", () =>
       'aria-label="Home"',
       "{Yes}",
     ]);
+    const consts = constsOf(`const heading = "Install manually";\nconst label = ok ? t.a : "홈";\nconst n = 3;`);
+    expect(templateHits(`<h2>{heading}</h2><a title={label}>{n}</a>`, consts)).toEqual(["{Install manually}", 'title="홈"']);
     const fm = `import { getDictionary } from "../i18n";\nconst t = getDictionary(lang);\nconst c = t.cliPage;\nconst rows = [[c.a, "https://x.dev"], ["Install manually", c.b], ["Source", "https://y.dev"], [\`Install now\`, c.d], [lang === "en" ? c.e : "Get it", c.f], [c.g + " (recommended)", c.h], [\`\${ok ? c.i : "Try it"}\`, c.j]];\nconst o = { id: "faq", title: c.t, lede: "Read this" };`;
     const r = frontmatterHits(fm);
     expect(r.dict.sort()).toEqual(["c", "t"]);
