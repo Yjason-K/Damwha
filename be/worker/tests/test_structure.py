@@ -172,7 +172,11 @@ def test_live_banner_stale_threshold_is_three_heartbeats():
 
 
 def _stt_branches(fn: ast.FunctionDef) -> tuple[set[str], set[str]]:
-    """`if m.devices.stt == "gpu":` 분기의 참·거짓 쪽에서 만드는 클래스 이름."""
+    """`if m.devices.stt == "gpu":` 분기의 참·거짓 쪽에서 만드는 클래스(`모듈.원래 이름`).
+
+    이름만 보면 `from .whisper_faster import FasterWhisper as MlxWhisper`를 놓치므로
+    분기 안 import로 푼다.
+    """
     ifs = [
         n
         for n in ast.walk(fn)
@@ -182,8 +186,14 @@ def _stt_branches(fn: ast.FunctionDef) -> tuple[set[str], set[str]]:
 
     def made(body: list[ast.stmt]) -> set[str]:
         mod = ast.Module(body=body, type_ignores=[])
+        bound = {
+            (a.asname or a.name): f"{n.module}.{a.name}"
+            for n in ast.walk(mod)
+            if isinstance(n, ast.ImportFrom)
+            for a in n.names
+        }
         return {
-            c.func.id
+            bound.get(c.func.id, f"?.{c.func.id}")
             for c in ast.walk(mod)
             if isinstance(c, ast.Call)
             and isinstance(c.func, ast.Name)
@@ -203,7 +213,7 @@ def test_stt_backend_matches_contracts_stt_backend_for():
         r"stt === '(\w+)' \? '(\w+)' : '(\w+)'", rule
     ).groups()
     assert device == "gpu"
-    backend_class = {"mlx": "MlxWhisper", "faster": "FasterWhisper"}
+    backend_class = {"mlx": "whisper_mlx.MlxWhisper", "faster": "whisper_faster.FasterWhisper"}
     tree = ast.parse((WORKER_PKG / "models" / "registry.py").read_text(encoding="utf-8"))
     fns = {n.name: n for n in tree.body if isinstance(n, ast.FunctionDef)}
     for name in ("build_models", "build_live_models"):
