@@ -116,10 +116,7 @@ function ProcessingBanner({
   const retryAt = status?.retry?.next_attempt_at ?? null;
   const retryMs =
     retryAt === null ? null : new Date(retryAt).getTime() - statusUpdatedAt;
-  // 다운로드 문구가 이긴다. 그쪽은 stageLabel과 **독립된 span**이라(아래 downloading 분기),
-  // 여기서 막지 않으면 "재시도 대기"와 "모델을 받는 중"이 같이 뜬다.
   const showRetry = downloading.length === 0 && retryMs !== null && retryMs > 0;
-  // 훅은 아래 failed 분기보다 앞에 있어야 한다.
   const stageElapsedMs = useStageElapsed(
     status === undefined
       ? "loading"
@@ -184,9 +181,8 @@ function ProcessingBanner({
   // 재시도 대기 중에 null이라 대신 쓸 수 없다. 코드 한 토큰만 붙인다 — 배너는 한 줄이다.
   const retryErrorCode = status?.retry?.error?.code ?? null;
   const retryInterruptions = status?.retry?.interruptions ?? 0;
-  // 재시도 대기가 stage보다 앞선다 (Phase 6b-3 스펙 §6.2). requeue는 stage를 지우지 않으므로
-  // stage를 먼저 쓰면 전사 도중의 일시 실패가 재시도 대기 내내 "전사 중"으로 보였다.
-  // 다운로드 문구는 여전히 이긴다 — showRetry가 이미 그 조건을 담고 있다.
+  // requeue는 stage를 지우지 않으므로 stage를 먼저 쓰면 전사 도중의 일시 실패가 재시도 대기
+  // 내내 "전사 중"으로 보였다 (Phase 6b-3 스펙 §6.2).
   const stageLabel = showRetry
     ? `재시도 대기 · ${status!.retry!.failures}/${status!.retry!.max_attempts}회차 · 약 ${Math.max(1, Math.round(retryMs! / 60000))}분 뒤${retryErrorCode ? ` · 마지막 오류: ${retryErrorCode}` : ""}${retryInterruptions > 0 ? ` · 중단 ${retryInterruptions}회` : ""}`
     : status?.stage
@@ -221,7 +217,7 @@ function ProcessingBanner({
       </span>
       <span className="text-[color:var(--text-secondary)]">
         {stageLabel}
-        {/* requeue는 progress를 지우지 않는다 — 재시도 대기 문구가 이겼으면 옛 진행률을 덧붙이지 않는다. */}
+        {/* requeue는 progress를 지우지 않아, 재시도 대기 중의 진행률은 옛 시도의 값이다. */}
         {!showRetry && pct != null ? ` · ${pct}%` : ""}
         {elapsedLabel}
       </span>
@@ -331,8 +327,7 @@ function MeetingView({ meetingId, speed, onSpeed }: MeetingViewProps) {
   const [tab, setTab] = React.useState("summary");
   const [playing, setPlaying] = React.useState(false);
   const [pos, setPos] = React.useState(0);
-  // 재생 시각(ms). pos는 <audio>.duration 기준 비율이라 매핑된 totalSeconds로
-  // 되돌리면 소수점 차이만큼 밀린다 — 발언 블록 판정은 이 값으로만 한다.
+  // pos는 <audio>.duration 기준 비율이라 매핑된 totalSeconds로 되돌리면 소수점 차이만큼 밀린다.
   const [timeMs, setTimeMs] = React.useState(0);
   const [audioDuration, setAudioDuration] = React.useState(0);
   const [metaReady, setMetaReady] = React.useState(false);
@@ -496,11 +491,6 @@ function MeetingView({ meetingId, speed, onSpeed }: MeetingViewProps) {
     );
   };
 
-  // metaReady를 deps에 두는 이유: 첫 렌더에는 meeting이 없어 <audio>도 없고,
-  // 배속은 회의를 건너 유지되므로(부모 소유) 1×가 아닌 값으로 새 회의에 들어올
-  // 수 있다. speed만 보면 값이 그대로라 effect가 다시 돌지 않아 새 엘리먼트에
-  // 반영되지 않는다 — 엘리먼트가 준비되는 시점을 뜻하는 metaReady가 뒤집힐 때
-  // 한 번 더 돌게 한다.
   React.useEffect(() => {
     const a = audioRef.current;
     if (a) a.playbackRate = speed;
@@ -547,9 +537,6 @@ function MeetingView({ meetingId, speed, onSpeed }: MeetingViewProps) {
     return source ? source.startMs : null;
   }, [activeId, meeting]);
 
-  // seek은 오디오 준비 여부와 대상 시각이 모두 갖춰졌을 때 판정한다. 이미 열린
-  // 회의에서 `?u=`만 바뀌는 경로(검색·전사 클릭)는 오디오가 재로드되지 않으므로
-  // onLoadedMetadata만으로는 놓친다.
   React.useEffect(() => {
     if (targetStartMs == null || !metaReady || totalSeconds <= 0) return;
     const fraction = Math.min(1, targetStartMs / 1000 / totalSeconds);
@@ -561,8 +548,6 @@ function MeetingView({ meetingId, speed, onSpeed }: MeetingViewProps) {
     setTimeMs(targetStartMs);
   }, [targetStartMs, metaReady, totalSeconds]);
 
-  // historical 가드: 재처리 등으로 회의가 로드된 뒤에도 `?u=`가 가리키는
-  // 발언(원본 발화 id 포함)을 찾을 수 없으면 안내 토스트를 띄우고 u를 없앤다.
   // 캐시된 meeting이 stale한 채 백그라운드 재조회가 진행 중일 때 false
   // negative(아직 갱신 전 데이터로 오판)를 막기 위해 isFetching이 꺼졌을 때만
   // 판정한다. 히스토리에 남기면 뒤로가기로 무효한 u가 되살아나 토스트가
@@ -580,13 +565,9 @@ function MeetingView({ meetingId, speed, onSpeed }: MeetingViewProps) {
     }
   }, [activeId, meeting, meetingFetching, toast, setSearchParams]);
 
-  // 회의 안에서의 발언 점프. 두 가지를 함께 처리한다.
-  // 1) 이미 활성인 발언을 다시 누르면 `?u=`가 그대로라 위 seek effect의 deps가
-  //    바뀌지 않아 아무 일도 일어나지 않는다. "여기서 다시 듣기"가 죽지 않도록
-  //    이 경우만 재생 위치를 직접 옮긴다(리렌더 없이 오디오만 건드린다).
-  // 2) 새 발언으로의 이동은 replace다. 하이라이트는 회의 안의 일시적 상태라
-  //    히스토리 단위가 아니고, push하면 점프 횟수만큼 뒤로가기를 눌러야 회의를
-  //    벗어난다(같은 URL이 쌓여 뒤로가기가 고장 난 것처럼 보인다).
+  // 이미 활성인 발언을 다시 누르면 `?u=`가 그대로라 seek effect가 다시 돌지 않는다.
+  // 하이라이트는 회의 안의 일시적 상태라 히스토리 단위가 아니다 — push하면 점프 횟수만큼
+  // 뒤로가기를 눌러야 회의를 벗어난다.
   const jumpTo = (uid: string) => {
     if (uid === activeId) {
       if (targetStartMs != null && totalSeconds > 0)
@@ -596,9 +577,6 @@ function MeetingView({ meetingId, speed, onSpeed }: MeetingViewProps) {
     setSearchParams({ u: uid }, { replace: true });
   };
 
-  // 플레이바의 이전/다음 발언. 현재 재생 시각 기준으로 블록을 고르고 jumpTo로
-  // 넘겨 하이라이트·seek·히스토리(replace)를 한 경로로 처리한다. 대상이 없으면
-  // null → 버튼 비활성.
   const playingId = meeting
     ? currentUtterance(meeting.utterances, timeMs)
     : null;
@@ -609,9 +587,8 @@ function MeetingView({ meetingId, speed, onSpeed }: MeetingViewProps) {
     ? adjacentUtterance(meeting.utterances, timeMs, "next")
     : null;
 
-  // 재생 단축키: Space 재생/정지, ←/→ 10초 이동. 플레이바가 떠 있을 때만 받는다.
-  // 입력란·버튼 같은 조작 요소에 포커스가 있으면 양보한다 — 버튼 위 Space는
-  // 그 버튼을 누르므로 여기서 또 토글하면 두 번 뒤집힌다.
+  // 조작 요소에 포커스가 있으면 양보한다 — 버튼 위 Space는 그 버튼을 누르므로 여기서 또
+  // 토글하면 두 번 뒤집힌다.
   const playerReady = Boolean(
     meeting && meeting.tracks.length > 0 && totalSeconds > 0,
   );
@@ -806,7 +783,6 @@ function MeetingView({ meetingId, speed, onSpeed }: MeetingViewProps) {
         // normalized.flac을 쓰고 나면 그 URL이 다른 파일(크기·타입 모두)을
         // 내려준다. 업로드 직후 원본 기준으로 붙은 <audio>는 src가 그대로라
         // 재로드하지 않아 완료 후 재생이 안 되고, 새로고침해야만 살아났다.
-        // 상태 전이마다 엘리먼트를 새로 만들어 강제로 다시 로드한다.
         <audio
           key={meeting.status}
           ref={audioRef}
