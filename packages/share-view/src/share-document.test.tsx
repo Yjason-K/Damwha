@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { render, screen, within } from '@testing-library/react';
 import type { SharePayloadV1 } from '@damwha/share-format';
 import { ShareDocument } from './share-document';
@@ -101,4 +102,75 @@ it('제목이 없으면 대체 제목, 하단에 스냅샷 안내', () => {
   render(<ShareDocument payload={{ ...full(), meeting: { ...full().meeting, title: null } }} lang="ko" expiresAt={null} />);
   expect(screen.getByRole('heading', { level: 1, name: '제목 없는 대화' })).toBeInTheDocument();
   expect(screen.getByText('보낸 사람이 공유한 시점의 내용이에요.')).toBeInTheDocument();
+});
+
+// 뷰어는 fe CSS를 import할 수 없어 색을 옮겨 적는다. 옮긴 값이 fe 토큰과 같은지, 그 색을 실제로 쓰는지 본다.
+describe('styles.css 색은 fe 의미 토큰과 같다', () => {
+  const read = (rel: string) => readFileSync(new URL(rel, import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+  const viewer = read('./styles.css');
+  const fe = read('../../../fe/src/index.css');
+
+  /** `open`으로 시작하는 블록의 본문. 중괄호 깊이를 세고, 정확히 하나여야 한다. */
+  const block = (css: string, open: string): string => {
+    const at = css.indexOf(open);
+    expect(at, open).toBeGreaterThanOrEqual(0);
+    expect(css.indexOf(open, at + 1), `${open} 중복`).toBe(-1);
+    let depth = 0;
+    for (let i = css.indexOf('{', at); i < css.length; i++) {
+      if (css[i] === '{') depth++;
+      else if (css[i] === '}' && --depth === 0) return css.slice(css.indexOf('{', at) + 1, i);
+    }
+    throw new Error(`${open} 블록이 닫히지 않는다`);
+  };
+  const props = (body: string): Record<string, string> => {
+    const out: Record<string, string> = {};
+    for (const m of body.matchAll(/(--[\w-]+)\s*:\s*([^;]+);/g)) {
+      expect(out[m[1]], `${m[1]} 중복`).toBeUndefined();
+      out[m[1]] = m[2].trim();
+    }
+    return out;
+  };
+  const resolve = (vars: Record<string, string>, value: string, depth = 0): string => {
+    expect(depth, value).toBeLessThan(10);
+    return value.replace(/var\((--[\w-]+)\)/g, (_, name: string) => {
+      expect(vars[name], name).toBeDefined();
+      return resolve(vars, vars[name], depth + 1);
+    });
+  };
+
+  const ROLES: Record<string, string> = {
+    '--sv-bg': '--surface-card',
+    '--sv-fg': '--text-primary',
+    '--sv-muted': '--text-secondary',
+    '--sv-border': '--border-default',
+    '--sv-chip': '--surface-sunken',
+    '--sv-accent': '--accent-text',
+    '--sv-accent-bg': '--accent-bg',
+    '--sv-focus': '--focus-ring',
+  };
+  const MEDIA = '@media (prefers-color-scheme: dark) {';
+  const themes = () => {
+    const media = block(viewer, MEDIA);
+    const feLight = props(block(fe, ':root {'));
+    return {
+      // 라이트 .sv-root는 다크 미디어 블록을 걷어낸 나머지에서 찾는다.
+      light: { sv: props(block(viewer.replace(media, ''), '.sv-root {')), fe: feLight },
+      // 다크는 원시 척도만 덮고 의미 별칭은 :root에서 물려받는다.
+      dark: { sv: props(block(media, '.sv-root {')), fe: { ...feLight, ...props(block(fe, '.dark {')) } },
+    };
+  };
+
+  it.each(['light', 'dark'] as const)('%s: --sv-* 여덟 역할이 fe 토큰을 끝까지 푼 값과 같다', (theme) => {
+    const { sv, fe: feVars } = themes()[theme];
+    expect(Object.keys(sv).sort()).toEqual(Object.keys(ROLES).sort());
+    for (const [role, token] of Object.entries(ROLES)) {
+      expect(sv[role], role).toBe(resolve(feVars, `var(${token})`));
+    }
+  });
+
+  it('팔레트 정의 밖의 선언은 색을 리터럴로 쓰지 않는다', () => {
+    const outside = viewer.replace(block(viewer, MEDIA), '').replace(/--[\w-]+\s*:\s*[^;]+;/g, '');
+    const literal = [...outside.matchAll(/([\w-]+)\s*:\s*([^;{}]*(?:#[0-9a-fA-F]{3,8}\b|rgba?\(|hsla?\(|oklch\()[^;{}]*);/g)];
+    expect(literal.map((m) => `${m[1]}: ${m[2]}`)).toEqual([]);
+  });
 });
