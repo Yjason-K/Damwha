@@ -5,6 +5,7 @@ import { APP_WORKER_PREFIX } from "../../src/config/config";
 import { VITE_ORIGIN } from "../../src/dev/vite-origin";
 import { CAUSES } from "../../src/diagnostics/causes";
 import { STARTUP_FAILED } from "../../src/diagnostics/stderr";
+import { UI_LANGUAGE_FILE } from "../../src/config/ui-language-store";
 import { PACKAGED_PYTHON_IN_REPO } from "../../src/process/runtime-paths";
 import { migrationCheckSkipped, pendingMigrations } from "../../src/services/api";
 import { API_FILE_FIELDS, type ApiFile } from "../../src/services/api-file";
@@ -87,6 +88,11 @@ describe("be·fe·cli·빌드 설정과 맞춰야 하는 값", () => {
     const desktop = Object.fromEntries(API_FILE_FIELDS.map((k) => [k, typeof sample[k]]));
     expect(cli).toEqual(desktop);
     expect(Object.keys(sample).sort()).toEqual([...API_FILE_FIELDS].sort());
+  });
+
+  it("CLI는 앱이 쓰는 화면 언어 파일을 같은 이름으로 읽는다", () => {
+    const name = extractOne(readPeerCode("cli/src/messages.ts"), /readFile\(join\(userDataDir, '([^']+)'\)/, "cli 언어 파일");
+    expect(name).toBe(UI_LANGUAGE_FILE);
   });
 
   it("fe의 업로드 디스크 부족 문구를 앱의 diskFull 원인이 알아본다", () => {
