@@ -16,10 +16,10 @@ test("package.json에 런타임 의존성이 없다", () => {
   }
 });
 
-/** src 아래 .ts 전부(재귀) — tsconfig가 src 트리 전체를 빌드한다. */
+/** src 아래 .ts·.mts·.cts 전부(재귀) — tsconfig가 src 트리 전체를 빌드한다. */
 const tsFiles = (dir) =>
   readdirSync(dir, { withFileTypes: true }).flatMap((e) =>
-    e.isDirectory() ? tsFiles(join(dir, e.name)) : e.name.endsWith(".ts") ? [join(dir, e.name)] : [],
+    e.isDirectory() ? tsFiles(join(dir, e.name)) : /\.[cm]?ts$/.test(e.name) ? [join(dir, e.name)] : [],
   );
 
 test("src는 어떤 모듈도 참조하지 않는다(Node 내장 포함)", () => {
