@@ -54,8 +54,9 @@ function mockApi(config = CONFIG, caps = CAPS) {
   });
 }
 
-function renderForm() {
-  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+function renderForm(
+  qc = new QueryClient({ defaultOptions: { queries: { retry: false } } }),
+) {
   return render(
     <QueryClientProvider client={qc}>
       <ProcessingSettingsForm />
@@ -158,16 +159,43 @@ test("capabilities 로딩 전에는 프리셋 카드가 비활성이다 (보수�
 test("capabilities 로딩 전에는 GPU 스위치도 잠긴다 — 이미 gpu인 값을 끄는 것까지", async () => {
   vi.spyOn(apiClient, "get").mockImplementation(async (url) => {
     if (url === "/settings/processing")
-      return { data: { ...CONFIG, preset: "custom", preset_revision: null } } as never;
+      return {
+        data: { ...CONFIG, preset: "custom", preset_revision: null },
+      } as never;
     return new Promise(() => {}) as never; // capabilities 영구 pending
   });
   renderForm();
   fireEvent.click(await screen.findByRole("button", { name: /고급 설정/ }));
-  const sttSwitch = screen.getByRole("switch", {
-    name: /전사.*GPU/,
-  }) as HTMLInputElement;
-  expect(sttSwitch.disabled).toBe(true);
+  expectGpuSwitchesLocked();
 });
+
+test("capabilities 조회가 실패해도 GPU 프리셋과 스위치는 잠긴 채다", async () => {
+  vi.spyOn(apiClient, "get").mockImplementation(async (url) => {
+    if (url === "/settings/processing")
+      return {
+        data: { ...CONFIG, preset: "custom", preset_revision: null },
+      } as never;
+    throw new Error("capabilities down");
+  });
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  renderForm(qc);
+  const standard = await screen.findByRole("radio", { name: /표준/ });
+  fireEvent.click(screen.getByRole("button", { name: /고급 설정/ }));
+  await waitFor(() =>
+    expect(qc.getQueryState(["capabilities"])?.status).toBe("error"),
+  );
+  expect((standard as HTMLButtonElement).disabled).toBe(true);
+  expectGpuSwitchesLocked();
+});
+
+/** 두 GPU 스위치가 각자 같은 잠금 규칙을 쓰는지 — 이미 gpu인 값을 끄는 것까지 막는다. */
+function expectGpuSwitchesLocked() {
+  for (const name of ["화자 분리 GPU 사용", "전사 GPU 사용"]) {
+    const sw = screen.getByRole("switch", { name }) as HTMLInputElement;
+    expect(sw.checked).toBe(true);
+    expect(sw.disabled).toBe(true);
+  }
+}
 
 test("고급에서 요약 모델을 바꾸면 custom으로 전환된다", async () => {
   mockApi();
@@ -465,11 +493,9 @@ test("이 설정으로 쓰는 모델은 저장 전에도 고른 프리셋을 따
 
 test("요약 언어는 프리셋과 무관하다 — 바꿔도 프리셋이 유지되고, 저장하면 함께 보낸다", async () => {
   mockApi();
-  const put = vi
-    .spyOn(apiClient, "put")
-    .mockResolvedValue({
-      data: { ...CONFIG, summary_language: "en" },
-    } as never);
+  const put = vi.spyOn(apiClient, "put").mockResolvedValue({
+    data: { ...CONFIG, summary_language: "en" },
+  } as never);
   renderForm();
   await screen.findByRole("radio", { name: /표준/ });
 

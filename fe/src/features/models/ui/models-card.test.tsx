@@ -108,7 +108,13 @@ test("목록은 기본으로 사용 중·받은 것만, 펼치면 나머지", as
   expect(within(list).getAllByText("사용 중").length).toBeGreaterThan(0);
   fireEvent.click(screen.getByRole("button", { name: "모든 모델 보기" }));
   expect(within(list).getByText("large-v3")).toBeTruthy();
-  expect(within(list).getByText("약 3.1 GB")).toBeTruthy();
+  // 안 받은 모델의 상태는 흐리게, 받아 둔 모델은 보통 보조색으로
+  expect(within(list).getByText("약 3.1 GB").className).toContain(
+    "--text-muted",
+  );
+  expect(within(list).getByText("5.2 GB").className).toContain(
+    "--text-secondary",
+  );
   expect(screen.getByRole("button", { name: "접기" })).toBeTruthy();
 });
 
