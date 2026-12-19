@@ -35,9 +35,7 @@ class EcapaEmbedder:
         )
         # 마지막으로 로드한 파형 캐시. align의 임베딩 판정자가 같은 파일로 짧은 스팬마다
         # embed를 부르는데, 매번 전체 파일을 디코딩하지 않기 위함이다. 캐시는 경로로만
-        # 맞춘다 — live_session은 클립마다 `seg_<seq>.wav`를 새로 써서 넘기고, 클립이
-        # 실패해 seq가 안 오르면 같은 경로에 다른 내용이 오고, 이 캐시가 앞 클립의 파형을
-        # 돌려준다 (#234).
+        # 맞추므로, 호출자는 내용이 다른 파일을 같은 경로로 넘기면 안 된다.
         self._audio_cache: tuple[str, object, int] | None = None
 
     def embed(self, wav_path: str, segments: list[DiarSegment]) -> list[list[float] | None]:

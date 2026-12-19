@@ -2,6 +2,7 @@ import os
 import queue
 import threading
 import time
+import wave
 
 import pytest
 
@@ -219,6 +220,19 @@ def test_skip_reseeds_segmenter_position(conn, tmp_path):
     assert rows[0]["start_ms"] >= 600_000, "건너뛴 뒤의 발화가 건너뛰기 전 시각으로 기록됐다"
 
 
+def test_skip_before_the_first_frame_seeds_segmenter_position(conn, tmp_path):
+    """worker가 늦게 잡으면 소스는 첫 프레임을 내기 전에 건너뛴다 (이슈 226)."""
+    mid, job = _claimed(conn)
+    _seal(conn, job, FRAME_BYTES * 15)
+    src = GrowingFileSource([b"\x01" * FRAME_BYTES] * 15, skip_after=0, skip_to_ms=600_000)
+    models = _models(vad=FakeStreamingVAD({0: [("start", 0)], 12: [("end", 0)]}))
+    _run(conn, tmp_path, job, _payload(mid), models, src)
+    rows = conn.execute(
+        "SELECT start_ms, end_ms FROM live_utterance WHERE meeting_id=%s", (mid,)
+    ).fetchall()
+    assert rows == [{"start_ms": 600_000, "end_ms": 600_000 + 13 * 32}]
+
+
 def test_does_not_write_the_audio_file(conn, tmp_path):
     """워커는 이제 reader다. 파일을 만들거나 쓰지 않는다."""
     mid, job = _claimed(conn)
@@ -424,6 +438,50 @@ def test_one_clip_failure_is_tolerated_and_counter_resets(conn, tmp_path):
         "SELECT count(*) c FROM live_utterance WHERE meeting_id=%s", (mid,)
     ).fetchone()
     assert row["c"] == 1
+
+
+def test_clip_after_a_failed_insert_is_identified_by_its_own_audio(conn, tmp_path, monkeypatch):
+    """임베딩까지 마친 클립이 저장에 실패해도 다음 클립은 자기 파형으로 판정한다 (이슈 234)."""
+    first, second = [1.0] + [0.0] * 191, [0.0, 1.0] + [0.0] * 190
+
+    class PathCachingEmbedder:
+        """EcapaEmbedder처럼 마지막 파형을 경로로만 기억한다."""
+
+        def __init__(self):
+            self._cache = (None, b"")
+
+        def embed(self, wav_path, segments):
+            if self._cache[0] != wav_path:
+                with wave.open(wav_path, "rb") as w:
+                    self._cache = (wav_path, w.readframes(1))
+            return [first if self._cache[1] == b"\x01\x01" else second]
+
+    seed_voiceprint(conn, speaker_id=seed_speaker(conn, name="앞사람"), embedding=first)
+    sid = seed_speaker(conn, name="뒷사람")
+    seed_voiceprint(conn, speaker_id=sid, embedding=second)
+    real_insert = db.insert_live_utterance
+    inserts = []
+
+    def _fail_once(*args, **kwargs):
+        inserts.append(kwargs["seq"])
+        if len(inserts) == 1:
+            raise RuntimeError("db blip")
+        return real_insert(*args, **kwargs)
+
+    monkeypatch.setattr(db, "insert_live_utterance", _fail_once)
+    mid, job = _claimed(conn)
+    _seal(conn, job, FRAME_BYTES * 64)
+    events = {0: [("start", 0)], 15: [("end", 0)], 30: [("start", 0)], 45: [("end", 0)]}
+    src = GrowingFileSource([b"\x01" * FRAME_BYTES] * 16 + [b"\x02" * FRAME_BYTES] * 48)
+    models = _models(embedder=PathCachingEmbedder(), vad=FakeStreamingVAD(events))
+
+    assert _run(conn, tmp_path, job, _payload(mid), models, src) == "committed"
+
+    assert inserts == [0, 0]
+    rows = conn.execute(
+        "SELECT seq, speaker_id FROM live_utterance WHERE meeting_id=%s", (mid,)
+    ).fetchall()
+    assert rows == [{"seq": 0, "speaker_id": sid}]
 
 
 def test_source_failure_propagates_as_worker_error(conn, tmp_path):

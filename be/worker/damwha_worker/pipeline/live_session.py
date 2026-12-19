@@ -138,7 +138,7 @@ def run_live_session(
     meeting_id = payload.meeting_id
     ctx = f"job={job_id} meeting={meeting_id}"
     enter_stage(conn, job_id, worker_id, "capture", 0, shutdown_event)
-    # 이름이 input_state인 이유: 아래 루프의 `state`는 seq/failures를 담는 별개의 dict다.
+    # 이름이 input_state인 이유: 아래 루프의 `state`는 seq/clips/failures를 담는 별개의 dict다.
     input_state = db.get_live_input_state(conn, job_id, worker_id)
     if input_state.signal == "lost":
         log.info("%s live_session lost ownership before capture", ctx)
@@ -154,16 +154,19 @@ def run_live_session(
     capture = Capture(source, q, stop_poll_seconds=stop_poll_seconds)
     segmenter = LiveSegmenter(models.vad)
     tmpdir = tempfile.TemporaryDirectory(prefix="damwha-live-")
-    state = {"seq": 0, "failures": 0}
+    state = {"seq": 0, "clips": 0, "failures": 0}
     started = clock()
     last_poll = started
-    next_pos_ms: int | None = None
+    next_pos_ms = FRAME_MS
     stop_seen_at: float | None = None
     stop_reason: str | None = None
     log.info("%s live_session capture start", ctx)
 
     def handle(seg: Segment) -> None:
-        clip = os.path.join(tmpdir.name, f"seg_{state['seq']}.wav")
+        # seq는 저장에 성공해야 오르므로 경로에 쓰지 않는다. EcapaEmbedder는 파형을 경로로만
+        # 기억해서, 경로가 겹치면 실패한 앞 클립의 목소리로 화자를 판정한다.
+        clip = os.path.join(tmpdir.name, f"clip_{state['clips']}.wav")
+        state["clips"] += 1
         try:
             _write_clip(clip, seg.pcm)
             words = models.transcriber.transcribe(clip, payload.process.models.language)
@@ -238,11 +241,9 @@ def run_live_session(
             if item is not _NO_FRAME:
                 pos_ms, pcm = item
                 # 소스가 건너뛰었으면 세그먼터의 절대 위치를 다시 심는다. 이 프레임의 끝이
-                # pos_ms이므로 시작은 pos_ms - FRAME_MS다 (설계 §6.1). 첫 프레임은 next_pos_ms가
-                # 아직 없으므로(None) 건너뛰기로 취급하지 않는다 — 그렇지 않으면 세션마다 첫
-                # 프레임에서 스퓨리어스 skip_to(0)이 걸린다. 소스가 첫 프레임 전에 이미 건너뛰었으면
-                # 그 오프셋을 놓쳐 미리보기 시각이 앞당겨진다 (#226).
-                if next_pos_ms is not None and pos_ms != next_pos_ms:
+                # pos_ms이므로 시작은 pos_ms - FRAME_MS다 (설계 §6.1). worker가 늦게 잡으면
+                # 소스가 첫 프레임 전에 이미 건너뛰어 있다.
+                if pos_ms != next_pos_ms:
                     segmenter.skip_to(pos_ms - FRAME_MS)
                 next_pos_ms = pos_ms + FRAME_MS
                 for seg in segmenter.push(pcm):
