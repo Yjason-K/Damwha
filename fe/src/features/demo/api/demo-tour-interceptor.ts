@@ -26,12 +26,30 @@ function isRecord(v: unknown): v is Record<string, unknown> {
  */
 const MAX_REFILL_HOPS = 10;
 
-type HopConfig = AxiosRequestConfig & { demoTourHop?: number };
+type TourConfig = AxiosRequestConfig & {
+  demoTourHop?: number;
+  /** 투어 회의의 건수를 묻는 요청. 숨김을 적용하지 않는다. */
+  demoTourCount?: boolean;
+};
 
 function withCursor(url: string, cursor: string): string {
   const u = new URL(url, "http://demo.local");
   u.searchParams.set("cursor", cursor);
   return `${u.pathname}${u.search}`;
+}
+
+/** 같은 필터에 걸리는 투어 회의의 렌즈 항목 수. 받은 페이지 밖의 항목은 서버만 셀 수 있다. */
+async function countTourLenses(client: AxiosInstance, url: string, tour: string): Promise<number> {
+  const u = new URL(url, "http://demo.local");
+  const only = u.searchParams.get("meeting_id");
+  if (only && only !== tour) return 0;
+  u.searchParams.set("meeting_id", tour);
+  u.searchParams.set("limit", "1");
+  u.searchParams.delete("cursor");
+  const { data } = await client.get<{ total: number }>(`${u.pathname}${u.search}`, {
+    demoTourCount: true,
+  } as TourConfig);
+  return data.total;
 }
 
 /**
@@ -47,6 +65,7 @@ export function installDemoTour(client: AxiosInstance, opts: Opts): void {
     const method = (res.config.method ?? "get").toLowerCase();
     const path = pathOf(res);
     const data: unknown = res.data;
+    if ((res.config as TourConfig).demoTourCount) return res;
 
     if (!opts.isUploaded()) {
       if (method === "get" && path === "/meetings" && Array.isArray(data)) {
@@ -59,20 +78,22 @@ export function installDemoTour(client: AxiosInstance, opts: Opts): void {
           const meeting = isRecord(it.meeting) ? it.meeting : null;
           return !isTour(it.meeting_id) && !isTour(meeting?.id);
         });
-        // `total`(렌즈 요약의 건수)은 서버가 센 값이라 숨긴 항목만큼 빼야 목록과 맞는다(이슈 237).
-        const hidden = data.items.length - items.length;
-        const withTotal = (d: Record<string, unknown>) =>
-          typeof d.total === "number" ? { ...d, total: d.total - hidden } : d;
         const cursor = data.next_cursor;
-        const hop = (res.config as HopConfig).demoTourHop ?? 0;
+        const hop = (res.config as TourConfig).demoTourHop ?? 0;
+        // `total`(렌즈 요약의 건수)은 서버가 센 값이라 투어 회의 몫을 빼야 목록과 맞는다. 페이지와
+        // 무관한 값이므로 첫 요청에서만 구하고, 재충전한 페이지에는 그 값을 씌운다.
+        const total =
+          hop === 0 && typeof data.total === "number"
+            ? { total: data.total - (await countTourLenses(client, res.config.url ?? path, tour)) }
+            : {};
         if (items.length === 0 && typeof cursor === "string" && cursor && hop < MAX_REFILL_HOPS) {
           // 다음 페이지를 같은 클라이언트로 받는다 — 이 인터셉터가 다시 걸려 필터·재충전이 이어진다.
           const next = await client.get(withCursor(res.config.url ?? path, cursor), {
             demoTourHop: hop + 1,
-          } as HopConfig);
-          res.data = isRecord(next.data) ? withTotal(next.data) : next.data;
+          } as TourConfig);
+          res.data = isRecord(next.data) ? { ...next.data, ...total } : next.data;
         } else {
-          res.data = withTotal({ ...data, items });
+          res.data = { ...data, items, ...total };
         }
       }
       return res;

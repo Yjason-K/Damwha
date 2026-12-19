@@ -58,16 +58,49 @@ test("업로드 전: POST /search·GET /lenses·GET /saved-utterances에서 투�
   expect((await u.get("/saved-utterances")).data.items).toEqual([{ meeting: { id: "mtg_5" } }]);
 });
 
-test("업로드 전: GET /lenses의 total에서도 숨긴 투어 회의 항목을 뺀다", async () => {
-  const l = client({
-    items: [{ meeting_id: TOUR }, { meeting_id: "mtg_5" }],
-    next_cursor: null,
-    total: 5,
+/** 서버처럼 필터에 맞는 항목 전체를 `total`로 세고 limit만큼만 돌려주는 /lenses. */
+function lensServer(meetingIds: string[]) {
+  const urls: string[] = [];
+  const adapter = vi.fn(async (config) => {
+    urls.push(config.url);
+    const q = new URL(config.url, "http://api.test").searchParams;
+    const only = q.get("meeting_id");
+    const hits = meetingIds.filter((id) => !only || id === only);
+    const from = Number(q.get("cursor") ?? 0);
+    const to = from + Number(q.get("limit") ?? 20);
+    const data = {
+      items: hits.slice(from, to).map((meeting_id) => ({ meeting_id })),
+      next_cursor: to < hits.length ? String(to) : null,
+      total: hits.length,
+    };
+    return { data, status: 200, statusText: "OK", headers: {}, config };
   });
-  install(l);
-  const { data } = await l.get("/lenses?kind=decision&limit=2");
-  expect(data.items).toEqual([{ meeting_id: "mtg_5" }]);
-  expect(data.total).toBe(4);
+  return { c: axios.create({ baseURL: "http://api.test/api", adapter }), urls };
+}
+
+test.each([
+  ["받은 페이지 밖에만 있을 때", ["mtg_5", "mtg_5", TOUR, TOUR, "mtg_6"], 3],
+  ["받은 페이지 안팎에 걸칠 때", [TOUR, "mtg_5", TOUR, "mtg_6"], 2],
+  ["첫 페이지를 통째로 채워 재충전할 때", [TOUR, TOUR, TOUR, "mtg_5", "mtg_6"], 2],
+  ["투어 회의 항목이 없을 때", ["mtg_5", "mtg_6", "mtg_6"], 3],
+])("업로드 전: GET /lenses의 total에서 투어 회의 항목을 모두 뺀다 — %s", async (_name, ids, total) => {
+  const { c, urls } = lensServer(ids);
+  install(c);
+  const { data } = await c.get("/lenses?kind=decision&completion_status=open&limit=2&folder_id=fld_1");
+  expect(data.total).toBe(total);
+  expect(data.items.every((it: { meeting_id: string }) => it.meeting_id !== TOUR)).toBe(true);
+  // 건수는 목록과 같은 조건으로, 재충전 횟수와 무관하게 한 번만 묻는다.
+  const counts = urls.filter((u) => u.includes(`meeting_id=${TOUR}`));
+  expect(counts).toHaveLength(1);
+  expect(counts[0]).toContain("kind=decision&completion_status=open");
+  expect(counts[0]).toContain("folder_id=fld_1");
+});
+
+test("업로드 전: 다른 회의로 좁힌 GET /lenses의 total은 그대로다", async () => {
+  const { c, urls } = lensServer(["mtg_5", TOUR]);
+  install(c);
+  expect((await c.get("/lenses?kind=action&meeting_id=mtg_5")).data.total).toBe(1);
+  expect(urls).toHaveLength(1);
 });
 
 test("업로드 전: GET /saved-utterances/ids와 GET /meetings/:id는 건드리지 않는다", async () => {

@@ -420,13 +420,20 @@ test("끝내기(onDoneClick)는 투어를 멈추고 첫 화면으로 돌려놓�
 test("재시작하면 투어 회의를 다시 숨기고 목록 캐시를 무효화한다", async () => {
   mount("a");
   stepsMock.steps = [step("a")];
+  vi.mocked(qc.invalidateQueries).mockClear();
   tourRunner.start(qc);
   await settle();
   const keys = (
     qc.invalidateQueries as ReturnType<typeof vi.fn>
   ).mock.calls.map((c) => (c[0] as { queryKey: unknown[] }).queryKey[0]);
   expect(keys).toEqual(
-    expect.arrayContaining(["meetings", "lenses", "saved-utterances"]),
+    expect.arrayContaining([
+      "meetings",
+      "lenses",
+      "lens-overview",
+      "saved-utterances",
+      "search",
+    ]),
   );
   expect(stepsMock.buildTourSteps).toHaveBeenLastCalledWith(
     expect.objectContaining({ hasUpload: true, searchQuery: "프롬프트" }),

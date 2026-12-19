@@ -149,11 +149,13 @@ async function advance(from: number) {
 export const tourRunner = {
   start(queryClient: QueryClient): void {
     tourRunner.stop();
-    // 재시작: 투어 회의를 다시 숨긴다(투어 설계 §4.5, 이슈 237).
+    // 재시작: 투어 회의를 다시 숨긴다(투어 설계 §4.5). 투어 회의가 실릴 수 있는 캐시를 모두 무효화한다.
     writeTourState({ uploaded: false });
     void queryClient.invalidateQueries({ queryKey: ["meetings"] });
     void queryClient.invalidateQueries({ queryKey: ["lenses"] });
+    void queryClient.invalidateQueries({ queryKey: ["lens-overview"] });
     void queryClient.invalidateQueries({ queryKey: ["saved-utterances"] });
+    void queryClient.invalidateQueries({ queryKey: ["search"] });
 
     advancing = false; // 이전 투어의 in-flight prepare가 새 투어를 잠그지 않게
     steps = buildTourSteps({
