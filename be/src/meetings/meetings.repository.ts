@@ -82,7 +82,8 @@ const LIST_SELECT = `SELECT m.*, ${meetingTagsJson('m')} AS tags,
                 ORDER BY (li.completion_status = 'done'), li.created_at, li.id LIMIT 1
               ) AS preview_action,
               (SELECT ms.segments -> 0 -> 'bullets' ->> 0 FROM meeting_summary ms
-                WHERE ms.meeting_id = m.id AND ms.status = 'done'
+                WHERE ms.meeting_id = m.id AND ms.processing_version = m.processing_version
+                  AND ms.status = 'done'
               ) AS preview_summary
          FROM meeting m`;
 
