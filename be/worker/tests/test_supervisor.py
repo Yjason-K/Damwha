@@ -132,6 +132,32 @@ def test_supervisor_spawns_child_when_job_queued(conn, pg_url, monkeypatch):
     assert len(spawns) == 1
 
 
+def test_supervisor_does_not_spawn_after_shutdown_during_peek(conn, pg_url, monkeypatch):
+    # 종료 신호가 peek와 spawn 사이에 오면 전달받을 자식이 아직 없다. 그때 띄운 자식은
+    # 신호를 모른 채 job을 끝까지 돈다 (이슈 188).
+    _enqueue_index(conn)
+    shutdown = threading.Event()
+    real_now = db.db_now
+
+    def _signal_during_query(c):
+        shutdown.set()
+        return real_now(c)
+
+    monkeypatch.setattr(db, "db_now", _signal_during_query)
+    spawned = []
+
+    run_supervisor(
+        _peek_settings(),
+        shutdown,
+        connect_fn=lambda: db.connect(pg_url),
+        spawn_fn=lambda: spawned.append(1) or _StubProc(0),
+        child_holder={"proc": None, "count": 0},
+    )
+
+    assert shutdown.is_set()
+    assert spawned == []
+
+
 def test_supervisor_no_spawn_when_queue_empty(conn, pg_url):
     shutdown = threading.Event()
     spawns = []
