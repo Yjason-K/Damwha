@@ -366,6 +366,17 @@ describe('meetings management (PATCH / DELETE)', () => {
       expect((await listRow(empty)).preview_summary).toBeNull();
     });
 
+    it('preview_summary ignores a summary left over from before a reprocess', async () => {
+      const segments = [{ title: '도입', bullets: ['옛 문장'] }];
+      const mid = await addMeeting();
+      await addSummary(mid, 'done', segments);
+      expect((await listRow(mid)).preview_summary).toBe('옛 문장');
+
+      // 요약이 다시 만들어지지 않으면 옛 행이 done으로 남는다 (이슈 216).
+      await db.pool.query('UPDATE meeting SET processing_version = processing_version + 1 WHERE id=$1', [mid]);
+      expect((await listRow(mid)).preview_summary).toBeNull();
+    });
+
     it('keeps the list ordered by created_at DESC', async () => {
       const older = await addMeeting();
       await db.pool.query(`UPDATE meeting SET created_at = now() - interval '1 day' WHERE id=$1`, [older]);

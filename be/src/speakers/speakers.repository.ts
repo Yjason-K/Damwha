@@ -26,12 +26,14 @@ export interface SpeakerWithSample extends SpeakerRow {
 //   status='ok'  — silence/transcribe_failed 구간은 들려줄 소리가 없다.
 //   m.status='done' — 처리 중 회의의 오디오는 워커가 os.replace로 갈아치운다.
 //                     그 파일을 겨눈 미리듣기는 재생 도중 끊긴다.
+//   processing_version — 재처리 전 발화는 지금은 다른 사람의 구간일 수 있다.
 const SAMPLE_LATERAL = `
   LEFT JOIN LATERAL (
     SELECT u.meeting_id, u.start_ms, u.end_ms
       FROM utterance u
       JOIN meeting m ON m.id = u.meeting_id
      WHERE u.speaker_id = s.id AND u.status = 'ok' AND m.status = 'done'
+       AND u.processing_version = m.processing_version
      ORDER BY (u.end_ms - u.start_ms) DESC, u.id
      LIMIT 1
   ) smp ON true`;
