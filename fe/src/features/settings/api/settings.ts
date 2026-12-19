@@ -71,8 +71,8 @@ export function useUpdateProcessingSettings() {
 
 /**
  * 머신 스펙 감지 결과. worker 실측이 늦게 도착하면 같은 세션에서도 응답이 바뀔 수 있다 — 보고 전에는
- * API가 platform 추정값을 주고 30초 캐시가 지나야 worker 보고로 넘어간다. 지금은 staleTime Infinity라
- * 첫 조회의 추정값이 남을 수 있다(이슈 238).
+ * API가 platform 추정값을 주고 30초 캐시가 지나야 worker 보고로 넘어간다. 그래서 같은 간격으로 낡은
+ * 값으로 보고, 설정을 다시 열거나 창으로 돌아올 때 다시 묻는다.
  */
 export function useCapabilities(): UseQueryResult<Capabilities> {
   return useQuery({
@@ -83,6 +83,6 @@ export function useCapabilities(): UseQueryResult<Capabilities> {
       );
       return data;
     },
-    staleTime: Infinity,
+    staleTime: 30_000,
   });
 }

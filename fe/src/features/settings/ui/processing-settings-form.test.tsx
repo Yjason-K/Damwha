@@ -113,6 +113,34 @@ test("이름 프리셋 저장은 이름+언어+요약 언어만 보낸다", asyn
   );
 });
 
+test("worker 실측이 추정과 다르면 설정을 다시 열 때 폼이 따라간다", async () => {
+  // API는 worker 보고 전에 추정값을 주고, 30초 캐시가 지나야 실측으로 넘어간다.
+  vi.useFakeTimers({ toFake: ["Date"] });
+  try {
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    mockApi();
+    const first = renderForm(qc);
+    await waitFor(() =>
+      expect(
+        screen.getByRole("radio", { name: /표준/ }).hasAttribute("disabled"),
+      ).toBe(false),
+    );
+    first.unmount();
+
+    mockApi(CONFIG, { ...CAPS, gpu_eligible: false, recommended_preset: null });
+    vi.setSystemTime(Date.now() + 31_000);
+    renderForm(qc);
+
+    await waitFor(() =>
+      expect(
+        screen.getByRole("radio", { name: /표준/ }).hasAttribute("disabled"),
+      ).toBe(true),
+    );
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
 test("gpu_eligible=false: 프리셋 카드 비활성 + 경고, gpu→cpu 끄기는 허용", async () => {
   // 현재 값이 gpu/gpu인 custom 설정 — 비지원 환경에서도 CPU로 끌 수 있어야 함
   mockApi(
