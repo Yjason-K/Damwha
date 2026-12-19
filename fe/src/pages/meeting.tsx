@@ -430,8 +430,8 @@ function MeetingView({ meetingId, speed, onSpeed }: MeetingViewProps) {
   // 건드리지 않는다 — 그 슬롯은 live-session.ts가 실패 토스트용으로 쓰고 있어서,
   // 이 화면이 마운트돼 있지 않을 때도(다른 회의를 보는 중) 실패가 계속 보고돼야 한다.
   // subscribeLiveStatus로 별도 구독만 걸고 뗀다.
-  // 결함: 종료 성공으로 clearLiveCapture한 뒤에도 마지막 failed 스냅샷이 state에 남아, 마무리
-  // 중 worker가 죽으면 배너가 stale 분기의 녹음 취소 대신 실패 분기를 보인다 (이슈 236).
+  // 종료 성공으로 clearLiveCapture한 뒤에도 마지막 failed 스냅샷은 state에 남는다 — 마무리
+  // 중에도 배너가 중단 사유를 계속 보여준다.
   const [recorderStatus, setRecorderStatus] =
     React.useState<RecorderStatus | null>(null);
   React.useEffect(() => {

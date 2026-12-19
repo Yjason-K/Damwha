@@ -203,13 +203,15 @@ async function stubMicAndStartRecorder(
   meetingId: string,
   { holdBegin = false }: { holdBegin?: boolean } = {},
 ) {
+  const track = new EventTarget();
   const stream = {
     getTracks: () => [{ stop: vi.fn() }],
-    getAudioTracks: () => [{ addEventListener: vi.fn() }],
+    getAudioTracks: () => [track],
   };
+  const getUserMedia = vi.fn().mockResolvedValue(stream);
   Object.defineProperty(navigator, "mediaDevices", {
     configurable: true,
-    value: { getUserMedia: vi.fn().mockResolvedValue(stream) },
+    value: { getUserMedia },
   });
   // Worklet은 ready/begun/flushed ACK로만 말한다 (설계 §7) — 이 스텁이 그 셋을 답한다.
   const port = {
@@ -244,7 +246,12 @@ async function stubMicAndStartRecorder(
   const capture = await prepareLiveRecorder();
   const begun = beginLiveCapture(capture, meetingId);
   if (!holdBegin) await begun;
-  return { ...capture, emit, begun };
+  // 레코더는 끊긴 뒤 마이크를 다시 연다 — 남은 입력이 없어야 실패로 멈춘다.
+  const endDevice = () => {
+    getUserMedia.mockRejectedValue(new Error("no input device"));
+    track.dispatchEvent(new Event("ended"));
+  };
+  return { ...capture, emit, begun, endDevice };
 }
 
 let getSpy: { mock: { calls: unknown[][] } };
@@ -576,6 +583,50 @@ test("마무리 중에 워커 신호가 끊기면 취소 배너로 넘어간다"
   expect(
     await screen.findByRole("button", { name: "녹음 취소" }),
   ).toBeInTheDocument();
+});
+
+// 이슈 236: 종료가 레코더를 정리한 뒤에도 화면에는 마지막 실패 사유가 남는다. 그 사유가
+// 신호 끊김을 가리면 새로고침해야만 취소할 수 있다.
+test("캡처가 실패한 녹음을 종료한 뒤 워커 신호가 끊겨도 녹음을 취소할 수 있다", async () => {
+  const capture = await stubMicAndStartRecorder("m1");
+  const post = vi.spyOn(apiClient, "post").mockImplementation((async (
+    url: string,
+  ) => {
+    if (url === "/meetings/m1/live/stop") {
+      live = {
+        ...live,
+        stop_requested_at: new Date().toISOString(),
+        heartbeat_at: new Date(Date.now() - 5 * 60_000).toISOString(),
+      };
+      return {
+        status: 200,
+        data: { meeting_id: "m1", job_id: "job_1", outcome: "stopping" },
+      };
+    }
+    return { data: { meeting_id: "m1", job_id: "job_1", status: "failed" } };
+  }) as never);
+  renderAt("/meetings/m1");
+  await screen.findByRole("button", { name: "종료" });
+  act(() => {
+    capture.endDevice();
+  });
+  // 같은 문구의 토스트도 뜨므로 종료 버튼이 든 배너로 좁힌다.
+  await waitFor(() =>
+    expect(
+      screen.getByRole("button", { name: "종료" }).closest("[role=alert]"),
+    ).toHaveTextContent("녹음이 중단됐어요"),
+  );
+  fireEvent.click(screen.getByRole("button", { name: "종료" }));
+
+  fireEvent.click(
+    await screen.findByRole(
+      "button",
+      { name: "녹음 취소" },
+      { timeout: 3_000 },
+    ),
+  );
+  await waitFor(() => expect(post).toHaveBeenCalledWith("/meetings/m1/cancel"));
+  expect(getLiveRecorder("m1")).toBeUndefined();
 });
 
 test("녹음 중 화면이 렌더 중 깨져도 셸과 녹음 종료 버튼이 남고, 종료하면 stop을 보낸다", async () => {
