@@ -300,8 +300,8 @@ class SearchEmbedding(BaseModel):
     model: str
     # Mirrors the zod contract (IndexMeetingPayloadSchema) and the 005 DB CHECK:
     # reject a mis-dimensioned index job at the contract boundary rather than letting it
-    # die on the DB constraint. The rejection is meant to be PERMANENT, but `classify`
-    # has no branch for it yet, so it retries as uncategorized TRANSIENT (#227).
+    # die on the DB constraint. `dispatch` turns the rejection into a PERMANENT
+    # `invalid_payload`.
     dimension: Literal[1024]
 
 
