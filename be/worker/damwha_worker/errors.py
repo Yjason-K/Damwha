@@ -49,6 +49,7 @@ FFMPEG_TIMEOUT = "ffmpeg_timeout"
 UNSUPPORTED_FORMAT = "unsupported_format"
 PROBE_FAILED = "probe_failed"
 UNSUPPORTED_PAYLOAD_VERSION = "unsupported_payload_version"
+INVALID_PAYLOAD = "invalid_payload"
 SAMPLE_TOO_SHORT = "sample_too_short"
 GPU_UNAVAILABLE = "gpu_unavailable"
 # 라이브 세션 (설계 §8). 둘 다 PERMANENT — 끊긴 녹음은 이어 붙일 수 없다.

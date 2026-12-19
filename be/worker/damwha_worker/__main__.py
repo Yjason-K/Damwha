@@ -214,6 +214,10 @@ def run_supervisor(
                 break
             continue
 
+        # 위 쿼리 도중 온 종료 신호는 전달받을 자식이 없었다. 여기서 띄우면 새 자식은 신호를
+        # 모른 채 job을 끝까지 돈다.
+        if shutdown.is_set():
+            break
         proc = spawn_fn()
         # spawn과 holder 할당 사이 시그널이 오면 자식에 SIGTERM이 전달되지 않아
         # 자식이 stage-boundary 없이 job을 끝까지 실행한다(부모는 대기). 창은

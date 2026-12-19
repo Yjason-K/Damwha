@@ -16,7 +16,7 @@ class RaisingTextEmbedder:
 
 def _index_payload(mid):
     # handle_job이 dispatch 전에 parse_payload로 검증하므로 유효 payload가 필수다
-    # (기본 {} → IndexMeetingPayload 검증 실패 → 의도한 경로 전에 TRANSIENT로 터짐).
+    # (기본 {} → IndexMeetingPayload 검증 실패 → 의도한 경로 전에 invalid_payload로 끝남).
     return {
         "schema_version": 1,
         "meeting_id": str(mid),
@@ -57,6 +57,44 @@ def test_index_permanent_failure_fails_job_only(conn, tmp_path):
         conn.execute("SELECT status FROM meeting WHERE id=%s", (mid,)).fetchone()["status"]
         == "done"
     )
+
+
+def test_invalid_payload_fails_on_first_attempt(conn, tmp_path):
+    # 같은 payload는 다시 해석해도 같은 이유로 실패한다 — 재시도 예산을 쓰지 않는다 (이슈 227).
+    mid = seed_meeting(conn, status="done", processing_version=0)
+    payload = _index_payload(mid)
+    payload["search_embedding"]["dimension"] = 768
+    jid = seed_job(conn, type="index_meeting", meeting_id=mid, payload=payload, max_attempts=5)
+    job = db.claim(conn, "w1")
+
+    out = handle_job(conn, job, Storage(str(tmp_path)), "w1")
+
+    assert out == "failed"
+    row = conn.execute("SELECT status, attempts, error FROM job WHERE id=%s", (jid,)).fetchone()
+    assert (row["status"], row["attempts"]) == ("failed", 1)
+    assert (row["error"]["code"], row["error"]["kind"]) == ("invalid_payload", "PERMANENT")
+
+
+def test_value_error_inside_a_handler_still_requeues(conn, tmp_path):
+    # PERMANENT는 payload 해석에만 붙는다. 실행 중의 ValueError는 원인을 모르므로 재시도한다.
+    class ValueErrorEmbedder:
+        def embed_texts(self, texts):
+            raise ValueError("boom")
+
+    mid = seed_meeting(conn, status="done", processing_version=0)
+    conn.execute(
+        "INSERT INTO utterance(meeting_id,diar_label,start_ms,end_ms,text,status,"
+        "order_index,processing_version) "
+        "VALUES (%s,'SPEAKER_00',0,1000,'안녕','ok',0,0)",
+        (mid,),
+    )
+    job = _claimed_index_job(conn, mid)
+
+    out = handle_job(
+        conn, job, Storage(str(tmp_path)), "w1", build_text_embedder=ValueErrorEmbedder
+    )
+
+    assert out == "requeued"
 
 
 def test_index_transient_failure_requeues(conn, tmp_path):

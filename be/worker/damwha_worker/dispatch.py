@@ -2,8 +2,8 @@ import logging
 import threading
 
 from . import db
-from .contracts import parse_payload
-from .errors import ErrorKind, ShutdownRequested, classify
+from .contracts import UnsupportedPayloadVersion, parse_payload
+from .errors import INVALID_PAYLOAD, ErrorKind, ShutdownRequested, WorkerError, classify
 from .jobs import JobContext, handler_for, no_llm_server
 from .storage import Storage
 
@@ -19,6 +19,17 @@ def failures(job: dict) -> int:
     return job["attempts"] - job["interruptions"]
 
 
+def _parse(job: dict):
+    """같은 payload는 다시 해석해도 같은 이유로 실패하므로 PERMANENT다. `classify`가 아니라
+    여기서 가르는 이유: handler 실행 중의 ValueError까지 재시도를 잃으면 안 된다."""
+    try:
+        return parse_payload(job["type"], job["payload"])
+    except UnsupportedPayloadVersion:
+        raise
+    except ValueError as exc:  # pydantic.ValidationError 포함
+        raise WorkerError(INVALID_PAYLOAD, str(exc), ErrorKind.PERMANENT) from exc
+
+
 def run_job(conn, job: dict, ctx: JobContext) -> str:
     """job 1건 처리. 성공/실패/반납 어느 쪽이든 outcome 문자열로 끝난다 — handler 실행 중의
     예외는 밖으로 나가지 않는다. `on_failure`·`on_shutdown`이 던지는 예외(그 순간의 DB 오류 등)는
@@ -29,7 +40,7 @@ def run_job(conn, job: dict, ctx: JobContext) -> str:
     try:
         if ctx.shutdown_event is not None and ctx.shutdown_event.is_set():
             raise ShutdownRequested("shutdown requested before dispatch")
-        payload = parse_payload(job["type"], job["payload"])
+        payload = _parse(job)
         return handler.run(conn, job, payload, ctx)
     except ShutdownRequested:
         return handler.on_shutdown(conn, job, ctx)
