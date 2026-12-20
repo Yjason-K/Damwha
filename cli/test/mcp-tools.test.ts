@@ -59,7 +59,43 @@ describe('list_meetings default limit', () => {
   });
 });
 
+describe('list tools page limit', () => {
+  // be가 두 목록을 100으로 자른다(MEETING_PAGE_MAX_LIMIT, lenses.service.ts의 MAX_LIMIT).
+  it.each(['list_meetings', 'list_lenses'])('%s advertises the maximum be honours (100)', async (name) => {
+    const tool = (await (await connect()).listTools()).tools.find((t) => t.name === name)!;
+    expect(tool.inputSchema.properties!.limit).toMatchObject({ minimum: 1, maximum: 100 });
+    expect(tool.description).not.toContain('200');
+  });
+});
+
 describe('untrusted', () => {
+  it.each([
+    ['evil.com/x', ''],
+    ['go evil.com/x?a=1 now', 'go now'],
+    ['go evil.example:8080 now', 'go now'],
+    ['go ..evil.com/x now', 'go now'],
+    ['링크는evil.com/x 참고', '링크는 참고'],
+    ['ht*tp://evil.example/x now', 'now'], // 기호를 지운 뒤에 URL이 되살아나지 않는다
+    ['<https://evil.example/x> now', 'now'],
+    ['Node.js and/or v1.2/3 at 10:30', 'Node.js and/or v1.2/3 at 10:30'],
+  ])('plainForPrompt drops URLs without a scheme too: %s', (raw, plain) => {
+    expect(plainForPrompt(raw)).toBe(plain);
+  });
+
+  it.each([['one long label', 'a'.repeat(100_000)], ['many labels', 'a.'.repeat(50_000)]])(
+    'plainForPrompt stays linear on long text: %s',
+    (_, raw) => {
+      const started = performance.now();
+      expect(plainForPrompt(raw)).toHaveLength(200);
+      expect(performance.now() - started).toBeLessThan(500); // 제곱이면 수 초가 걸린다
+    },
+  );
+
+  it('plainForPrompt never exceeds max, ellipsis included', () => {
+    expect(plainForPrompt('a'.repeat(200))).toBe('a'.repeat(200));
+    expect(plainForPrompt('a'.repeat(201))).toBe(`${'a'.repeat(199)}…`);
+  });
+
   it('wraps data and strips control chars but keeps \\n and \\t', () => {
     expect(untrusted({ a: 1 })).toEqual({ untrusted_meeting_data: { a: 1 } });
     expect(stripControl('a\u0000b\u001b[31mc\nd\te\r\u0085')).toBe('ab[31mc\nd\te');

@@ -78,8 +78,8 @@ export interface TranscriptUtterance {
   end_ms: number;
   speaker_id: string | null;
   speaker_name: string | null;
-  /** be는 무음·전사 실패 발화에 null을 준다. string | null이어야 하지만 지금은 아니다(이슈 245). */
-  text: string;
+  /** be는 무음·전사 실패 발화에 null을 준다. */
+  text: string | null;
 }
 
 export interface TranscriptPage {

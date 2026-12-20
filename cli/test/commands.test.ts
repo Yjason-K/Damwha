@@ -313,6 +313,44 @@ describe('run', () => {
     expect(getTranscript).toHaveBeenCalledWith('mtg_1', { offset: 10, limit: 20 });
   });
 
+  it('transcript prints a placeholder for an utterance without text, not "null"', async () => {
+    const getTranscript = async () => ({
+      meeting_id: 'mtg_1', processing_version: 1, total: 1, offset: 0, limit: 200, next_offset: null,
+      utterances: [{ id: 'utt_1', start_ms: 83_000, end_ms: 84_000, speaker_id: null, speaker_name: null, text: null }],
+    });
+    const r = await exec(['transcript', 'mtg_1'], { getTranscript });
+    expect(r.code).toBe(0);
+    expect(r.out).toBe(`[01:23] -: ${MESSAGES.en.noText}\n`);
+  });
+
+  describe('input errors follow the app UI language', () => {
+    let koDir: string;
+    beforeAll(() => {
+      koDir = mkdtempSync(join(tmpdir(), 'damwha-cli-ko-'));
+      writeFileSync(join(koDir, 'ui-language.json'), JSON.stringify({ language: 'ko' }));
+      writeFileSync(join(koDir, 'notes.txt'), 'x');
+    });
+    const listFolders = async () => [{ id: 'fld_1', name: 'dup' }, { id: 'fld_2', name: 'dup' }];
+
+    it.each<[string[], string]>([
+      [['upload', 'AUDIO', '--speakers', '21'], "--speakers 값은 1에서 20 사이의 정수여야 합니다(받은 값: '21')"],
+      [['upload', 'AUDIO', '--recorded-at', 'yesterday'], "--recorded-at 값이 ISO 8601 날짜·시각이 아닙니다(받은 값: 'yesterday')"],
+      [['upload', 'AUDIO', '--speakers', '3', '--min-speakers', '2'], '--speakers는 --min-speakers·--max-speakers와 같이 쓸 수 없습니다.'],
+      [['upload', 'AUDIO', '--min-speakers', '5', '--max-speakers', '2'], '--min-speakers(5)는 --max-speakers(2)보다 클 수 없습니다.'],
+      [['upload', 'TEXT'], "오디오 파일이 아닙니다: 'notes.txt'(지원 형식: .wav, .mp3, .m4a, .aac, .flac, .ogg, .oga, .opus, .webm)"],
+      [['upload', 'AUDIO', '--folder', 'none'], "'none' 폴더가 없습니다."],
+      [['upload', 'AUDIO', '--folder', 'dup'], "'dup' 폴더가 2개 있습니다. 폴더 id로 지정하세요(fld_1, fld_2)."],
+      [['lenses', '--open', '--done'], '--open과 --done은 같이 쓸 수 없습니다.'],
+      [['transcript', 'mtg_1', '--offset', '-1x'], "--offset 값은 0 이상의 정수여야 합니다(받은 값: '-1x')"],
+      [['search', 'q', '--limit', 'ten'], "--limit 값은 0 이상의 정수여야 합니다(받은 값: 'ten')"],
+    ])('%j', async (argv, expected) => {
+      const args = argv.map((a) => (a === 'AUDIO' ? audio : a === 'TEXT' ? join(koDir, 'notes.txt') : a));
+      const r = await exec(args, { listFolders }, undefined, { userDataDir: koDir });
+      expect(r.code).toBe(1);
+      expect(r.err.trim().split('\n').at(-1)).toBe(expected);
+    });
+  });
+
   it('status reports not running with exit 2 without needing a client', async () => {
     const r = await exec(['status'], {}, { kind: 'not_running' });
     expect(r.code).toBe(2);

@@ -1,4 +1,4 @@
-import { Command, CommanderError, InvalidArgumentError } from 'commander';
+import { Command, CommanderError } from 'commander';
 import { stat } from 'node:fs/promises';
 import { VERSION } from './version';
 import type { DamwhaClient } from './client';
@@ -18,8 +18,8 @@ import { printLine } from './output';
 
 export type { RunIo } from './context';
 
-const intArg = (v: string): number => {
-  if (!/^\d+$/.test(v)) throw new InvalidArgumentError('must be a non-negative integer');
+const intArg = (option: string) => (v: string): number => {
+  if (!/^\d+$/.test(v)) throw new UsageError('notInteger', { option, value: v });
   return Number(v);
 };
 
@@ -27,11 +27,7 @@ const intArg = (v: string): number => {
 function report(e: unknown, lang: Lang, io: RunIo): number {
   const err = (line: string) => printLine(io.stderr, line);
   if (e instanceof UsageError) {
-    err(
-      e.option && e.allowed
-        ? msg(lang, 'invalidOption', { option: e.option, allowed: e.allowed.join(', ') })
-        : e.message,
-    );
+    err(msg(lang, e.key, e.params));
     return 1;
   }
   if (e instanceof NotConnectedError) {
@@ -107,7 +103,7 @@ export async function run(argv: string[], io: RunIo): Promise<number> {
 
   program
     .command('search <query>')
-    .option('--limit <n>', '', intArg)
+    .option('--limit <n>', '', intArg('limit'))
     .option('--from <date>')
     .option('--to <date>')
     .option('--meeting <id>')
@@ -117,7 +113,7 @@ export async function run(argv: string[], io: RunIo): Promise<number> {
 
   program
     .command('meetings')
-    .option('--limit <n>', '', intArg, 100)
+    .option('--limit <n>', '', intArg('limit'), 100)
     .option('--cursor <c>', 'next_cursor from the previous page')
     .option('--json')
     .action(act((ctx, opts) => meetings(ctx, opts)));
@@ -136,14 +132,14 @@ export async function run(argv: string[], io: RunIo): Promise<number> {
     .option('--meeting <id>')
     .option('--due-from <date>')
     .option('--due-to <date>')
-    .option('--limit <n>', '', intArg)
+    .option('--limit <n>', '', intArg('limit'))
     .option('--json')
     .action(act((ctx, opts) => lenses(ctx, opts)));
 
   program
     .command('transcript <id>')
-    .option('--offset <n>', '', intArg)
-    .option('--limit <n>', '', intArg)
+    .option('--offset <n>', '', intArg('offset'))
+    .option('--limit <n>', '', intArg('limit'))
     .option('--json')
     .action(act((ctx, id: string, opts) => transcript(ctx, id, opts)));
 

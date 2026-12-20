@@ -42,9 +42,9 @@ describe('buildUploadForm', () => {
     const e = await audioPart(name).catch((x: unknown) => x);
     expect(e).toBeInstanceOf(UsageError);
     expect((e as UsageError).message).toBe(
-      `not an audio file: '${name}' (supported: .wav, .mp3, .m4a, .aac, .flac, .ogg, .oga, .opus, .webm)`,
+      `Not an audio file: '${name}' (supported: .wav, .mp3, .m4a, .aac, .flac, .ogg, .oga, .opus, .webm)`,
     );
-    expect((e as UsageError).option).toBeUndefined();
+    expect((e as UsageError).key).toBe('notAudio');
   });
 
   it('--speakers 3 -> speakers {"min":3,"max":3}', async () => {
@@ -96,8 +96,8 @@ describe('parseUploadOptions', () => {
       try { parseUploadOptions({ preset: 'turbo' }); } catch (e) { return e; }
     })() as UsageError;
     expect(err).toBeInstanceOf(UsageError);
-    expect(err.option).toBe('preset');
-    expect(err.allowed).toEqual(['light', 'standard', 'quality']);
+    expect(err.key).toBe('invalidOption');
+    expect(err.params).toEqual({ option: 'preset', allowed: 'light, standard, quality' });
   });
 
   it('speakers together with min/max -> UsageError', () => {

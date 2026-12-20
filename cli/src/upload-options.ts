@@ -52,7 +52,7 @@ function pickEnum<T extends string>(
   const v = pickString(raw, kebab);
   if (v === undefined) return undefined;
   if (!(allowed as readonly string[]).includes(v)) {
-    throw new UsageError(`--${kebab}: invalid value '${v}'`, kebab, allowed);
+    throw new UsageError('invalidOption', { option: kebab, allowed: allowed.join(', ') });
   }
   return v as T;
 }
@@ -63,7 +63,7 @@ function pickCount(raw: Record<string, unknown>, kebab: string): number | undefi
   const s = String(v).trim();
   const n = Number(s);
   if (!/^\d+$/.test(s) || n < 1 || n > 20) {
-    throw new UsageError(`--${kebab}: must be an integer from 1 to 20 (got '${s}')`, kebab);
+    throw new UsageError('notCount', { option: kebab, value: s });
   }
   return n;
 }
@@ -83,9 +83,7 @@ export function parseUploadOptions(raw: Record<string, unknown>): UploadOptions 
   const recordedAt = pickString(raw, 'recorded-at');
   if (recordedAt !== undefined) {
     const t = Date.parse(recordedAt);
-    if (Number.isNaN(t)) {
-      throw new UsageError(`--recorded-at: not an ISO 8601 date-time ('${recordedAt}')`, 'recorded-at');
-    }
+    if (Number.isNaN(t)) throw new UsageError('notDateTime', { option: 'recorded-at', value: recordedAt });
     opts.recordedAt = new Date(t).toISOString();
   }
 
@@ -107,10 +105,10 @@ export function parseUploadOptions(raw: Record<string, unknown>): UploadOptions 
   const min = pickCount(raw, 'min-speakers');
   const max = pickCount(raw, 'max-speakers');
   if (both !== undefined && (min !== undefined || max !== undefined)) {
-    throw new UsageError('--speakers cannot be combined with --min-speakers/--max-speakers', 'speakers');
+    throw new UsageError('speakersConflict');
   }
   if (min !== undefined && max !== undefined && min > max) {
-    throw new UsageError(`--min-speakers (${min}) must be <= --max-speakers (${max})`, 'min-speakers');
+    throw new UsageError('speakersRange', { min, max });
   }
   if (both !== undefined) opts.speakers = { min: both, max: both };
   else if (min !== undefined || max !== undefined) {
@@ -176,11 +174,7 @@ function audioTypeOf(filePath: string): string {
   const ext = extname(filePath).toLowerCase();
   const type = AUDIO_TYPES[ext];
   if (type === undefined) {
-    // 파일은 옵션이 아니라 위치 인자라 invalidOption(--{option}) 문구를 쓰지 않는다.
-    // 그래서 이 오류는 지금 번역되지 않는다(이슈 245).
-    throw new UsageError(
-      `not an audio file: '${basename(filePath)}' (supported: ${Object.keys(AUDIO_TYPES).join(', ')})`,
-    );
+    throw new UsageError('notAudio', { name: basename(filePath), supported: Object.keys(AUDIO_TYPES).join(', ') });
   }
   return type;
 }
@@ -206,12 +200,9 @@ export async function resolveFolderId(
 ): Promise<string> {
   if (FOLDER_ID.test(folder)) return folder;
   const hits = (await client.listFolders()).filter((f) => f.name === folder);
-  if (hits.length === 0) throw new UsageError(`--folder: no folder named '${folder}'`, 'folder');
+  if (hits.length === 0) throw new UsageError('folderNotFound', { name: folder });
   if (hits.length > 1) {
-    throw new UsageError(
-      `--folder: ${hits.length} folders are named '${folder}'; use an id instead (${hits.map((f) => f.id).join(', ')})`,
-      'folder',
-    );
+    throw new UsageError('folderAmbiguous', { name: folder, count: hits.length, ids: hits.map((f) => f.id).join(', ') });
   }
   return hits[0].id;
 }

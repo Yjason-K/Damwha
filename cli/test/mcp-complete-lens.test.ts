@@ -191,10 +191,11 @@ describe('complete_lens', () => {
     expect((await without.client.listTools()).tools.map((t) => t.name)).not.toContain('complete_lens');
   });
 
-  // form이 없으면 확인 창을 띄울 수 없다. `{ url: {}, extra: {} }`처럼 url 밖의 키가 더 있으면 지금은
-  // 열린다(이슈 245) — 그 경우는 여기서 고정하지 않는다.
+  // form이 없으면 확인 창을 띄울 수 없다. 빈 객체는 SDK가 form으로 읽는다(위 테스트).
   it.each([
     ['url only', false, { url: {} }],
+    ['url and an unknown key', false, { url: {}, extra: {} }],
+    ['url and form', true, { url: {}, form: {} }],
     ['form', true, { form: {} }],
   ])('elicitation %s: complete_lens listed = %s', async (_, listed, elicitation) => {
     const server = createMcpServer({
