@@ -417,7 +417,6 @@ def test_stt_filter_log_counts_repetition_words(caplog):
 
 def test_faster_whisper_runs_int8_on_cpu(monkeypatch):
     # gpu STT는 mlx-whisper가 맡는다 — faster-whisper는 cpu(int8) 경로 하나뿐이다.
-    # test_offline_load.py는 huggingface_hub이 없는 CI venv에서 통째로 skip되므로 여기 둔다.
     seen = []
     fake_fw = types.ModuleType("faster_whisper")
 
