@@ -24,7 +24,7 @@ SHARED_STATE_ENV = "DAMWHA_SHARED_STATE"
 
 
 def shared_state_enabled() -> bool:
-    """공유 행 세 키의 쓰기를 켤지 (#228). `DAMWHA_SHARED_STATE`가 `off`일 때만 끈다 (스펙 §6.9).
+    """공유 행 세 키를 쓰고 읽을지. `DAMWHA_SHARED_STATE`가 `off`일 때만 끈다 (스펙 §6.9).
 
     데스크톱 앱은 외부 DB 모드에서 `off`, 내장 DB 모드에서 `on`을 넣는다(R-4c). 이 변수가 없는
     웹 흐름(`pnpm worker`)은 켬이라 기존 보고 동작이 그대로다. `0`·`false` 같은 다른 어휘는
