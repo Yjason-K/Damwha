@@ -21,7 +21,7 @@ export async function resolveMeSpeakerId(client: Pick<DamwhaClient, 'listSpeaker
 }
 
 export async function lenses(ctx: Ctx, opts: LensesOpts): Promise<number> {
-  if (opts.open && opts.done) throw new UsageError('--open and --done cannot be combined');
+  if (opts.open && opts.done) throw new UsageError('openDoneConflict');
   const q: LensQuery = {};
   if (opts.kind) q.kind = opts.kind;
   if (opts.open) q.completion_status = 'open';

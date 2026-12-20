@@ -42,5 +42,5 @@ export const lensLine = (l: LensItem, lang: Lang) => {
 export const searchLine = (r: SearchResult, lang: Lang) =>
   `${r.meetingId}  ${date(r.recordedAt)}  ${mmss(r.startMs)}  ${r.speaker?.name ?? '-'}: ${r.text}  (${titleOf(r.meetingTitle, lang)})`;
 
-export const utteranceLine = (u: TranscriptUtterance) =>
-  `[${mmss(u.start_ms)}] ${u.speaker_name ?? '-'}: ${u.text}`;
+export const utteranceLine = (u: TranscriptUtterance, lang: Lang) =>
+  `[${mmss(u.start_ms)}] ${u.speaker_name ?? '-'}: ${u.text ?? msg(lang, 'noText')}`;
