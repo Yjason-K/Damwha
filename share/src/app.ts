@@ -108,10 +108,12 @@ export function createApp(deps: AppDeps) {
     if (body === 'too_large') return json(413, { code: 'TOO_LARGE' });
     if (body.byteLength === 0) return json(400, { code: 'EMPTY' });
 
+    // 본문을 읽는 사이 자정을 넘길 수 있어 시각을 다시 읽는다 — 요청 시작 시각으로 예약하면 새 날 카운터가 비워진다.
+    const reservedAt = deps.now();
     // 전역을 먼저 예약한다 — 클라이언트 쿼터 항목이 전역 상한 안에서만 생긴다.
-    const ticket = daily.reserve(body.byteLength, now);
+    const ticket = daily.reserve(body.byteLength, reservedAt);
     if (!ticket) return json(503, { code: 'DAILY_CAP' });
-    const clientTicket = clientDaily.reserve(client, body.byteLength, now);
+    const clientTicket = clientDaily.reserve(client, body.byteLength, reservedAt);
     if (!clientTicket) {
       daily.release(ticket);
       return json(429, { code: 'DAILY_IP_CAP' });
@@ -133,11 +135,10 @@ export function createApp(deps: AppDeps) {
       try {
         await store.delete(a.replaceId);
       } catch (e) {
-        // 기존 공유를 못 지웠으면 새 공유도 남기지 않아야 한다. 지금은 새 공유 삭제마저 실패하면 그 실패를 삼키고
-        // 쿼터를 돌려준다(이슈 246). 이때 기존 링크도 이미 막혔을 수 있다 — 메타를 먼저 지우기 때문이다.
+        // 기존 공유를 못 지웠으면 새 공유도 남기지 않는다. 새 공유 삭제마저 실패하면 파일이 남으므로 쿼터를 돌려주지
+        // 않는다. 이때 기존 링크도 이미 막혔을 수 있다 — 메타를 먼저 지우기 때문이다.
         // 실패는 "닫히는 쪽"이어야 한다(spec selfhost-v2 §2.4). 두 메타 삭제가 모두 실패하면 두 링크가 다 열려 있다.
-        await store.delete(a.id).catch(() => undefined);
-        release();
+        await store.delete(a.id).then(release, () => undefined);
         throw e;
       }
     }

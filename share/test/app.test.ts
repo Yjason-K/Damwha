@@ -311,6 +311,34 @@ describe('교체 (spec selfhost-v2 §2.4)', () => {
     expect((await get(app, fresh.id)).status).toBe(410);
   });
 
+  it('기존 공유도 새 공유도 못 지우면 500이고 일일 상한을 돌려주지 않는다 — 새 공유가 디스크에 남아 있다', async () => {
+    const app = makeApp({ dailyMaxUploads: 2 });
+    const old = await upload(app);
+    const realDelete = store.delete.bind(store);
+    store.delete = async () => {
+      throw new Error('EBUSY');
+    };
+    const fresh = await upload(app, { headers: replaceHeaders(old) });
+    store.delete = realDelete;
+    expect(fresh.res.status).toBe(500);
+    expect(jsonFiles()).toContain(`${fresh.id}.json`);
+    const next = await upload(app);
+    expect(next.res.status).toBe(503);
+    expect(await next.res.json()).toEqual({ code: 'DAILY_CAP' });
+  });
+
+  it('기존 공유를 못 지웠지만 새 공유는 지웠으면 일일 상한을 돌려준다', async () => {
+    const app = makeApp({ dailyMaxUploads: 2 });
+    const old = await upload(app);
+    const realDelete = store.delete.bind(store);
+    store.delete = async (id) => {
+      if (id === old.id) throw new Error('EBUSY');
+      return realDelete(id);
+    };
+    expect((await upload(app, { headers: replaceHeaders(old) })).res.status).toBe(500);
+    expect((await upload(app)).res.status).toBe(201);
+  });
+
   it('교체 헤더 형식이 틀리면 400', async () => {
     expect((await upload(makeApp(), { headers: { 'X-Replace-Id': '../x', 'X-Replace-Token': 't' } })).res.status).toBe(400);
     expect((await upload(makeApp(), { headers: { 'X-Replace-Id': newShareId(7) } })).res.status).toBe(400);

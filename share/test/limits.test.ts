@@ -109,6 +109,44 @@ describe('서비스 전체 일일 상한', () => {
     expect((await post(app)).status).toBe(201);
   });
 
+  it.each([
+    ['전역', { dailyMaxUploads: 1 }, 503],
+    ['IP별', { ipDailyMaxUploads: 1 }, 429],
+  ])('자정 전에 시작한 느린 업로드가 새 날의 %s 카운터를 비우지 않는다 — 예약하는 날로 센다', async (_, over, capped) => {
+    const app = makeApp(over);
+    clock = new Date('2026-10-09T23:59:59.000Z');
+    let pulled!: () => void;
+    let resume!: () => void;
+    const pulledP = new Promise<void>((r) => (pulled = r));
+    const gate = new Promise<void>((r) => (resume = r));
+    const body = new ReadableStream<Uint8Array>(
+      {
+        async pull(c) {
+          pulled();
+          await gate;
+          c.enqueue(new Uint8Array(100).fill(1));
+          c.close();
+        },
+      },
+      { highWaterMark: 0 },
+    );
+    const slow = app.fetch(
+      new Request('https://damwha-share.example/api/shares', {
+        method: 'POST',
+        headers: { 'X-Share-Days': '7', 'X-Share-Id': newShareId(7), 'X-Delete-Token': newDeleteToken() },
+        body,
+        duplex: 'half',
+      } as RequestInit),
+      { ip: '203.0.113.9' },
+    );
+    await pulledP;
+    clock = new Date('2026-10-10T00:00:01.000Z');
+    expect((await post(app)).status).toBe(201); // 새 날 상한을 다 썼다
+    resume();
+    expect((await slow).status).toBe(capped);
+    expect((await post(app)).status).toBe(capped);
+  });
+
   it('저장에 실패한 업로드는 상한을 쓰지 않는다', async () => {
     const app = makeApp({ dailyMaxUploads: 1 });
     const put = store.put.bind(store);
