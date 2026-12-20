@@ -82,6 +82,24 @@ describe('untrusted', () => {
     expect(plainForPrompt(raw)).toBe(plain);
   });
 
+  it.each([
+    ['[a[b](https://evil.example/x) c', 'ab c'],
+    ['[a](b)[c](d) e)', 'ac e'],
+    ['[open](evil(1) now)', 'open now'],
+    ['[a](not closed', 'anot closed'],
+  ])('plainForPrompt keeps only the link label: %s', (raw, plain) => {
+    expect(plainForPrompt(raw)).toBe(plain);
+  });
+
+  it.each([['open brackets', '['.repeat(100_000)], ['unclosed links', '[]('.repeat(50_000)]])(
+    'plainForPrompt stays linear on broken links: %s',
+    (_, raw) => {
+      const started = performance.now();
+      expect(plainForPrompt(`${raw} 제목`)).toBe('제목');
+      expect(performance.now() - started).toBeLessThan(500); // 제곱이면 수 초가 걸린다
+    },
+  );
+
   it.each([['one long label', 'a'.repeat(100_000)], ['many labels', 'a.'.repeat(50_000)]])(
     'plainForPrompt stays linear on long text: %s',
     (_, raw) => {

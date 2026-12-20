@@ -32,6 +32,15 @@ export function untrusted<T>(data: T): { untrusted_meeting_data: T } {
 }
 
 /**
+ * `[글](주소)`를 글만 남긴다. 닫히지 않은 링크가 이어져도 제곱으로 느려지지 않게, 글에서 `[`를 빼고 마지막 `)`까지만
+ * 본다 — 그러면 자리마다 끝까지 다시 읽지 않는다(이슈 260).
+ */
+function linkLabels(s: string): string {
+  const end = s.lastIndexOf(')') + 1;
+  return s.slice(0, end).replace(/\[([^[\]]*)\]\([^)]*\)/g, '$1') + s.slice(end);
+}
+
+/**
  * 사람이 보는 확인 창에 회의 문자열을 넣을 때 쓴다. 마크다운·링크로 창을 꾸미거나 줄바꿈으로
  * 가짜 항목을 끼워 넣지 못하게 기호·URL·제어 문자·bidi·폭 0 문자를 지우고 공백을 한 칸으로 줄인 뒤 `…`까지 max자로 자른다.
  * 기호를 URL보다 먼저 지운다 — 나중에 지우면 `ht*tp://…`가 URL로 되살아난다. 스킴 없는 주소는 경로나 포트가 붙은 것만
@@ -39,10 +48,7 @@ export function untrusted<T>(data: T): { untrusted_meeting_data: T } {
  * 제목에는 길이 제한이 없어, 주소 패턴은 글자 묶음의 첫 자리에서만 시작해 긴 글에서도 제곱으로 느려지지 않게 한다.
  */
 export function plainForPrompt(s: string | null | undefined, max = 200): string {
-  const plain = stripControl(s)
-    .replace(INVISIBLE, '')
-    .replace(LINE_SEP, ' ')
-    .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
+  const plain = linkLabels(stripControl(s).replace(INVISIBLE, '').replace(LINE_SEP, ' '))
     .replace(/[*_`#>~|\[\]()<>\\]/g, '')
     .replace(/(?:https?|ftp|file):\/\/\S*|www\.\S+|(?<![a-z0-9.-])[a-z0-9.-]*\.[a-z]{2,}(?::\d|[/?])\S*/gi, '')
     .replace(/\s+/g, ' ')
