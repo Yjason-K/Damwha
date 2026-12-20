@@ -112,3 +112,32 @@ describe('loadEnv SEARCH_EMBEDDING_DIM', () => {
     expect(loadEnv().SEARCH_EMBEDDING_DIM).toBe(1024);
   });
 });
+
+describe('loadEnv identification thresholds', () => {
+  const saved = { ...process.env };
+  beforeEach(() => {
+    process.env = { ...saved, DATABASE_URL: 'postgres://u:p@localhost:5432/d' };
+    delete process.env.IDENTIFY_THRESHOLD;
+    delete process.env.IDENTIFY_SUGGEST_THRESHOLD;
+  });
+  afterAll(() => {
+    process.env = saved;
+  });
+
+  it('rejects a suggest threshold above the bind threshold at startup, naming both variables', () => {
+    process.env.IDENTIFY_THRESHOLD = '0.6';
+    process.env.IDENTIFY_SUGGEST_THRESHOLD = '0.8';
+    expect(() => loadEnv()).toThrow(/IDENTIFY_SUGGEST_THRESHOLD.*must not exceed IDENTIFY_THRESHOLD/);
+  });
+
+  it('compares against the default when only one variable is set', () => {
+    process.env.IDENTIFY_THRESHOLD = '0.5'; // 기본 suggest 0.6보다 낮다
+    expect(() => loadEnv()).toThrow(/must not exceed IDENTIFY_THRESHOLD/);
+  });
+
+  it('accepts equal thresholds, as the job payload schema does', () => {
+    process.env.IDENTIFY_THRESHOLD = '0.7';
+    process.env.IDENTIFY_SUGGEST_THRESHOLD = '0.7';
+    expect(loadEnv().IDENTIFY_SUGGEST_THRESHOLD).toBe(0.7);
+  });
+});
