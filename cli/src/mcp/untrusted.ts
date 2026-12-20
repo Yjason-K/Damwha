@@ -36,6 +36,7 @@ export function untrusted<T>(data: T): { untrusted_meeting_data: T } {
  * 가짜 항목을 끼워 넣지 못하게 기호·URL·제어 문자·bidi·폭 0 문자를 지우고 공백을 한 칸으로 줄인 뒤 `…`까지 max자로 자른다.
  * 기호를 URL보다 먼저 지운다 — 나중에 지우면 `ht*tp://…`가 URL로 되살아난다. 스킴 없는 주소는 경로나 포트가 붙은 것만
  * 지운다. `Node.js` 같은 낱말과 가를 수 없어 `evil.com`만 적힌 것은 남긴다.
+ * 제목에는 길이 제한이 없어, 주소 패턴은 글자 묶음의 첫 자리에서만 시작해 긴 글에서도 제곱으로 느려지지 않게 한다.
  */
 export function plainForPrompt(s: string | null | undefined, max = 200): string {
   const plain = stripControl(s)
@@ -43,7 +44,7 @@ export function plainForPrompt(s: string | null | undefined, max = 200): string 
     .replace(LINE_SEP, ' ')
     .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
     .replace(/[*_`#>~|\[\]()<>\\]/g, '')
-    .replace(/(?:https?|ftp|file):\/\/\S*|www\.\S+|(?:[a-z0-9-]+\.)+[a-z]{2,}(?::\d|[/?])\S*/gi, '')
+    .replace(/(?:https?|ftp|file):\/\/\S*|www\.\S+|(?<![a-z0-9.-])[a-z0-9.-]*\.[a-z]{2,}(?::\d|[/?])\S*/gi, '')
     .replace(/\s+/g, ' ')
     .trim();
   return plain.length > max ? `${plain.slice(0, max - 1)}…` : plain;

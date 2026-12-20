@@ -73,12 +73,23 @@ describe('untrusted', () => {
     ['evil.com/x', ''],
     ['go evil.com/x?a=1 now', 'go now'],
     ['go evil.example:8080 now', 'go now'],
+    ['go ..evil.com/x now', 'go now'],
+    ['링크는evil.com/x 참고', '링크는 참고'],
     ['ht*tp://evil.example/x now', 'now'], // 기호를 지운 뒤에 URL이 되살아나지 않는다
     ['<https://evil.example/x> now', 'now'],
     ['Node.js and/or v1.2/3 at 10:30', 'Node.js and/or v1.2/3 at 10:30'],
   ])('plainForPrompt drops URLs without a scheme too: %s', (raw, plain) => {
     expect(plainForPrompt(raw)).toBe(plain);
   });
+
+  it.each([['one long label', 'a'.repeat(100_000)], ['many labels', 'a.'.repeat(50_000)]])(
+    'plainForPrompt stays linear on long text: %s',
+    (_, raw) => {
+      const started = performance.now();
+      expect(plainForPrompt(raw)).toHaveLength(200);
+      expect(performance.now() - started).toBeLessThan(500); // 제곱이면 수 초가 걸린다
+    },
+  );
 
   it('plainForPrompt never exceeds max, ellipsis included', () => {
     expect(plainForPrompt('a'.repeat(200))).toBe('a'.repeat(200));
