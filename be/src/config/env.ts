@@ -79,7 +79,12 @@ const EnvSchema = z.object({
   // 공유 서버(share/, 개인 서버 + Cloudflare Tunnel)의 origin (spec selfhost-v2 §2.4·§2.7). 개발은 be/.env의
   // http://localhost:8787. 기본값이 운영 주소라 packaged 앱은 따로 넘기지 않는다 — desktop은 상속 env의 값을 지운다.
   SHARE_API_URL: z.string().default('https://damwha-share.0kimjae.dev').superRefine(validatedBy(parseShareApiUrl)),
-});
+})
+  // job payload 스키마와 worker가 같은 순서를 요구한다. 여기서 막지 않으면 API는 뜨고 회의 처리만 매번 실패한다.
+  .refine((e) => e.IDENTIFY_SUGGEST_THRESHOLD <= e.IDENTIFY_THRESHOLD, {
+    path: ['IDENTIFY_SUGGEST_THRESHOLD'],
+    message: 'IDENTIFY_SUGGEST_THRESHOLD must not exceed IDENTIFY_THRESHOLD',
+  });
 
 export type Env = z.infer<typeof EnvSchema>;
 export function loadEnv(): Env {

@@ -1157,6 +1157,28 @@ def test_cache_first_still_runs_after_an_unrelated_failure(conn, clean, hook_db,
     assert seen == [True]
 
 
+def test_cache_first_ignores_the_shared_row_when_shared_state_is_off(
+    conn, clean, hook_db, stub_download, monkeypatch
+):
+    """외부 DB는 앱이 소유하지 않는다 — 연결을 열지 않고, 다른 배포가 남긴 `failed`도 따르지
+    않는다 (#228)."""
+    downloads.install_hf_progress_hook("w1")
+    core.merge_model_readiness(
+        conn, "org/m", {"state": "failed", "error": "model_download_failed: stalled"}, "other"
+    )
+    monkeypatch.setenv("DAMWHA_SHARED_STATE", "off")
+
+    seen = []
+
+    def load(*, local_files_only):
+        seen.append(local_files_only)
+        return "loaded"
+
+    assert downloads.load_cache_first("org/m", load) == "loaded"
+    assert hook_db == []
+    assert seen == [True]
+
+
 def test_cache_first_runs_normally_without_a_hook(conn, clean):
     """훅이 없는 프로세스(테스트·스크립트)는 읽을 행도 연결도 없다 — 지금 동작 그대로."""
     seen = []
