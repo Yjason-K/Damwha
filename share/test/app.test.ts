@@ -53,6 +53,26 @@ const del = (app: App, id: string, token?: string) =>
   app.fetch(new Request(`${ORIGIN}/api/shares/${id}`, { method: 'DELETE', headers: token === undefined ? {} : { Authorization: `Bearer ${token}` } }), IP);
 type Created = { id: string; expires_at: string; replaced: boolean };
 
+/** 첫 store.head를 결과를 읽은 뒤 멈춘다. release()로 이어 간다. */
+function holdFirstHead() {
+  const realHead = store.head.bind(store);
+  let entered!: () => void;
+  let release!: () => void;
+  const at = new Promise<void>((r) => (entered = r));
+  const gate = new Promise<void>((r) => (release = r));
+  let calls = 0;
+  store.head = async (id) => {
+    const first = ++calls === 1;
+    const meta = await realHead(id);
+    if (first) {
+      entered();
+      await gate;
+    }
+    return meta;
+  };
+  return { entered: at, release };
+}
+
 /** 첫 store.put 진입 직후 멈춘다(둘째부터는 바로 통과). release()로 실제 저장을 이어 간다. */
 function holdPut() {
   const realPut = store.put.bind(store);
@@ -211,6 +231,45 @@ describe('삭제', () => {
     expect((await del(app, id, newDeleteToken())).status).toBe(403);
     hold.release();
     expect((await creating).res.status).toBe(201);
+  });
+
+  it('POST가 기존 공유를 확인하는 동안 온 삭제도 409다 (이슈 261)', async () => {
+    const app = makeApp();
+    const hold = holdFirstHead();
+    const id = newShareId(7);
+    const token = newDeleteToken();
+    const creating = upload(app, { id, token });
+    await hold.entered;
+    const early = await del(app, id, token);
+    hold.release();
+    expect((await creating).res.status).toBe(201);
+    expect(early.status).toBe(409);
+    expect((await del(app, id, token)).status).toBe(204);
+  });
+
+  it('삭제가 "없음"을 읽은 직후 저장이 끝나도 404가 아니라 409다 (이슈 261)', async () => {
+    const app = makeApp();
+    const put = holdPut();
+    const id = newShareId(7);
+    const token = newDeleteToken();
+    const creating = upload(app, { id, token });
+    await put.entered;
+    const head = holdFirstHead();
+    const racing = del(app, id, token);
+    await head.entered;
+    put.release();
+    expect((await creating).res.status).toBe(201);
+    head.release();
+    expect((await racing).status).toBe(409);
+    expect((await del(app, id, token)).status).toBe(204);
+  });
+
+  it('이미 있는 id를 다른 토큰으로 올려 409가 나가도 진행 중 표시가 남지 않는다', async () => {
+    const app = makeApp();
+    const { id, token } = await upload(app);
+    expect((await upload(app, { id })).res.status).toBe(409);
+    expect((await del(app, id, token)).status).toBe(204);
+    expect((await del(app, id, token)).status).toBe(404);
   });
 
   it('저장이 실패하면 진행 중 표시가 풀려 이후 삭제는 다시 404다', async () => {
@@ -448,35 +507,21 @@ describe('같은 id 동시 생성', () => {
     expect((await first).status).toBe(201);
   });
 
-  it('두 요청이 head를 함께 지나도 하나만 만들고 다른 하나는 409, store.put은 한 번', async () => {
+  it('첫 POST가 기존 공유를 확인하는 중이어도 같은 id의 둘째 POST는 409, store.put은 한 번', async () => {
     const app = makeApp();
-    const realHead = store.head.bind(store);
-    let arrived = 0;
-    let bothArrived!: () => void;
-    const both = new Promise<void>((r) => (bothArrived = r));
-    let release!: () => void;
-    const gate = new Promise<void>((r) => (release = r));
-    store.head = async (...args) => {
-      const meta = await realHead(...args);
-      if (++arrived === 2) bothArrived();
-      await gate;
-      return meta;
-    };
-    const hold = holdPut();
-    hold.release();
+    const head = holdFirstHead();
+    const put = holdPut();
+    put.release();
     const id = newShareId(7);
     const token = newDeleteToken();
-    const a = upload(app, { id, token });
-    const b = upload(app, { id, token });
-    try {
-      await both;
-    } finally {
-      release();
-      await Promise.allSettled([a, b]);
-    }
-    const statuses = [(await a).res.status, (await b).res.status].sort();
-    expect(statuses).toEqual([201, 409]);
-    expect(hold.calls()).toBe(1);
+    const first = upload(app, { id, token });
+    await head.entered;
+    const second = await upload(app, { id, token });
+    head.release();
+    expect((await first).res.status).toBe(201);
+    expect(second.res.status).toBe(409);
+    expect(await second.res.json()).toEqual({ code: 'CREATE_IN_PROGRESS' });
+    expect(put.calls()).toBe(1);
   });
 });
 

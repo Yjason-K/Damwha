@@ -62,18 +62,18 @@ export function createApp(deps: AppDeps) {
     if (!SHARE_ID_RE.test(id) || shareIdDays(id) !== days || !DELETE_TOKEN_RE.test(deleteToken)) {
       return json(400, { code: 'BAD_ID' });
     }
-    const existing = await store.head(id);
-    if (existing) {
-      if (sameHash(sha256(deleteToken), existing.token_hash)) {
-        return json(200, { id, expires_at: existing.expires_at, replaced: false });
-      }
-      return json(409, { code: 'ID_TAKEN' });
-    }
-    // 확인과 등록 사이에 await가 없어 이 프로세스 안에서는 원자적이다. 위 head 결과는 그 사이 낡을 수 있지만
-    // be는 같은 id를 한 번만 올린다(이슈 247).
+    // 확인과 등록 사이에 await가 없어 이 프로세스 안에서는 원자적이다. 저장소를 보기 전에 등록한다 — 그 사이 온
+    // DELETE도 진행 중으로 보아야 한다(이슈 261).
     if (creating.has(id)) return json(409, { code: 'CREATE_IN_PROGRESS' });
     creating.set(id, sha256(deleteToken));
     try {
+      const existing = await store.head(id);
+      if (existing) {
+        if (sameHash(sha256(deleteToken), existing.token_hash)) {
+          return json(200, { id, expires_at: existing.expires_at, replaced: false });
+        }
+        return json(409, { code: 'ID_TAKEN' });
+      }
       return await createNew(req, now, client, id, deleteToken, days);
     } finally {
       creating.delete(id);
@@ -158,10 +158,11 @@ export function createApp(deps: AppDeps) {
     if (!SHARE_ID_RE.test(id)) return json(404, { code: 'NOT_FOUND' });
     const auth = req.headers.get('Authorization') ?? '';
     const token = auth.startsWith('Bearer ') ? auth.slice('Bearer '.length) : '';
+    const before = creating.get(id);
     const meta = await store.head(id);
     if (!meta) {
-      // head 다음에 본다 — head를 기다리는 사이 시작된 저장도 잡는다.
-      const pending = creating.get(id);
+      // head 앞뒤로 본다 — 기다리는 사이 시작된 저장도, 그 사이 끝난 저장(head는 이미 "없음"을 읽었다)도 잡는다(이슈 261).
+      const pending = creating.get(id) ?? before;
       if (pending === undefined) return json(404, { code: 'NOT_FOUND' });
       if (!token || !sameHash(sha256(token), pending)) return json(403, { code: 'BAD_TOKEN' });
       return json(409, { code: 'CREATE_IN_PROGRESS' });
