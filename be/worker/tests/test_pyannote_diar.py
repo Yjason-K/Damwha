@@ -1,3 +1,5 @@
+import pytest
+
 from damwha_worker.models.base import DiarSegment
 from damwha_worker.models.pyannote_diar import PyannoteDiarizer
 
@@ -280,3 +282,85 @@ def test_metrics_env_disables_pyannote_telemetry(monkeypatch):
     metrics = pytest.importorskip("pyannote.audio.telemetry.metrics")
     monkeypatch.setenv("PYANNOTE_METRICS_ENABLED", "false")
     assert metrics.is_metrics_enabled() is False
+
+
+# ── 청크 프레임 공유 ────────────────────────────────────────────────
+# pyannote는 10초 청크 하나를 화자 슬롯마다(community-1은 3개) 임베딩 모델에 통째로 다시
+# 넣는다. ResNet 프레임은 파형만의 함수고 슬롯마다 다른 것은 풀링 가중치뿐이다.
+
+
+class _FrameModel:
+    """`forward`와 `forward_frames`+`forward_embedding`이 같은 값을 내는 가짜 임베딩 모델."""
+
+    def __init__(self):
+        self.frame_rows: list[int] = []
+        self.plain_calls = 0
+        self.marker = "delegated"
+
+    def forward_frames(self, waveforms):
+        self.frame_rows.append(waveforms.shape[0])
+        return waveforms * 2.0
+
+    def forward_embedding(self, frames, weights=None):
+        return (frames.squeeze(1) * weights).sum(dim=1, keepdim=True)
+
+    def __call__(self, waveforms, weights=None):
+        self.plain_calls += 1
+        if weights is None:
+            return waveforms.sum(dim=(1, 2)).unsqueeze(1)
+        return self.forward_embedding(waveforms * 2.0, weights=weights)
+
+
+def _slot_batch(torch):
+    # 청크 a가 3슬롯, 청크 b가 2슬롯 — 배치 경계가 청크 중간을 자른 모양.
+    a = torch.tensor([[1.0, 2.0, 3.0]])
+    b = torch.tensor([[4.0, 5.0, 6.0]])
+    waveforms = torch.stack([a, a, a, b, b])
+    weights = torch.tensor(
+        [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 0.0], [1.0, 1.0, 0.0], [0.0, 0.0, 1.0]]
+    )
+    return waveforms, weights
+
+
+def test_shared_chunk_frames_runs_each_chunk_once_and_matches_plain_forward():
+    torch = pytest.importorskip("torch")
+    from damwha_worker.models.pyannote_diar import SharedChunkFrames
+
+    waveforms, weights = _slot_batch(torch)
+    model = _FrameModel()
+    expected = model(waveforms, weights=weights)
+
+    out = SharedChunkFrames(model)(waveforms, weights=weights)
+
+    assert model.frame_rows == [2]  # 5행이 아니라 서로 다른 청크 2개만 통과한다
+    assert torch.equal(out, expected)
+
+
+def test_shared_chunk_frames_delegates_unweighted_calls_and_attributes():
+    torch = pytest.importorskip("torch")
+    from damwha_worker.models.pyannote_diar import SharedChunkFrames
+
+    waveforms, _ = _slot_batch(torch)
+    model = _FrameModel()
+    shared = SharedChunkFrames(model)
+
+    shared(waveforms)
+
+    assert model.plain_calls == 1 and model.frame_rows == []
+    assert shared.marker == "delegated"
+
+
+def test_share_chunk_frames_leaves_embedders_without_frame_split_alone():
+    from damwha_worker.models.pyannote_diar import share_chunk_frames
+
+    class _Embedding:
+        model_ = object()
+
+    class _Pipe:
+        _embedding = _Embedding()
+
+    pipe = _Pipe()
+    original = pipe._embedding.model_
+    share_chunk_frames(pipe)
+    assert pipe._embedding.model_ is original
+    share_chunk_frames(object())  # 임베딩 단계가 없는 파이프라인도 그대로 둔다

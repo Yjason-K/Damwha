@@ -1,4 +1,4 @@
-// be 응답에서 CLI·MCP가 쓰는 최소 필드만 옮긴 타입. be가 바뀌면 여기를 맞춘다.
+// be 응답에서 CLI·MCP가 쓰는 최소 필드만 손으로 옮긴 타입. be가 바뀌면 여기를 맞춘다(타입 공유는 이슈 247).
 
 export type LensKind = string;
 export type StageState = 'pending' | 'queued' | 'running' | 'done' | 'failed' | 'skipped';
@@ -39,7 +39,7 @@ export interface LensPage {
   total: number;
 }
 
-/** due_from/due_to는 렌즈 due_at 범위다. API 쿼리로는 date_from/date_to가 된다. */
+/** due_from/due_to는 렌즈 due_at 범위다. */
 export interface LensQuery {
   kind?: LensKind;
   meeting_id?: string;
@@ -65,7 +65,6 @@ export interface MeetingPage {
   next_cursor: string | null;
 }
 
-/** GET /meetings/:id — 발화·요약·태그 등 본문 필드는 호출부가 쓰는 만큼만 좁힌다. */
 export interface MeetingDetail {
   id: string;
   title: string | null;
@@ -79,7 +78,8 @@ export interface TranscriptUtterance {
   end_ms: number;
   speaker_id: string | null;
   speaker_name: string | null;
-  text: string;
+  /** be는 무음·전사 실패 발화에 null을 준다. */
+  text: string | null;
 }
 
 export interface TranscriptPage {
@@ -142,7 +142,6 @@ export interface Folder {
   [key: string]: unknown;
 }
 
-/** GET /models — upload의 준비 경고가 읽는 필드만. */
 export interface ModelInfo {
   models: { role: string; name: string; inUseFor: string[]; installed: 'yes' | 'no' | 'partial' | 'unknown' }[];
   [key: string]: unknown;

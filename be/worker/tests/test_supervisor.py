@@ -6,6 +6,8 @@ import sys
 import threading
 from types import SimpleNamespace
 
+import pytest
+
 from damwha_worker import __main__ as m
 from damwha_worker import db
 from damwha_worker.__main__ import run_single_job, run_supervisor
@@ -128,6 +130,32 @@ def test_supervisor_spawns_child_when_job_queued(conn, pg_url, monkeypatch):
         child_holder={"proc": None, "count": 0},
     )
     assert len(spawns) == 1
+
+
+def test_supervisor_does_not_spawn_after_shutdown_during_peek(conn, pg_url, monkeypatch):
+    # 종료 신호가 peek와 spawn 사이에 오면 전달받을 자식이 아직 없다. 그때 띄운 자식은
+    # 신호를 모른 채 job을 끝까지 돈다 (이슈 188).
+    _enqueue_index(conn)
+    shutdown = threading.Event()
+    real_now = db.db_now
+
+    def _signal_during_query(c):
+        shutdown.set()
+        return real_now(c)
+
+    monkeypatch.setattr(db, "db_now", _signal_during_query)
+    spawned = []
+
+    run_supervisor(
+        _peek_settings(),
+        shutdown,
+        connect_fn=lambda: db.connect(pg_url),
+        spawn_fn=lambda: spawned.append(1) or _StubProc(0),
+        child_holder={"proc": None, "count": 0},
+    )
+
+    assert shutdown.is_set()
+    assert spawned == []
 
 
 def test_supervisor_no_spawn_when_queue_empty(conn, pg_url):
@@ -604,3 +632,172 @@ def test_supervisor_reclaims_its_own_running_job_at_startup(conn, pg_url, monkey
     row = conn.execute("SELECT status, locked_by FROM job WHERE id=%s", (jid,)).fetchone()
     assert row["status"] == "queued"
     assert row["locked_by"] is None
+
+
+# ── #104 WK-1: 자식 크래시의 원인 기록 ──────────────────────────────────────────
+
+
+def test_describe_exit_names_signal_or_code():
+    assert m.describe_exit(-9) == {
+        "code": "worker_crashed",
+        "message": "worker process was terminated by SIGKILL",
+        "exit_code": -9,
+        "signal": "SIGKILL",
+    }
+    assert m.describe_exit(1) == {
+        "code": "worker_crashed",
+        "message": "worker process exited with code 1",
+        "exit_code": 1,
+        "signal": None,
+    }
+    # 모르는 시그널 번호에도 던지지 않는다.
+    unknown = m.describe_exit(-999)
+    assert unknown["signal"] is None and "signal 999" in unknown["message"]
+
+
+def _run_once_with(pg_url, monkeypatch, spawn):
+    shutdown = threading.Event()
+    monkeypatch.setattr(shutdown, "wait", lambda t: (shutdown.set(), True)[1])
+    run_supervisor(
+        _peek_settings(),
+        shutdown,
+        connect_fn=lambda: db.connect(pg_url),
+        spawn_fn=spawn,
+        child_holder={"proc": None, "count": 0},
+    )
+
+
+def test_supervisor_records_the_crash_on_the_job_its_child_claimed(conn, pg_url, monkeypatch):
+    mid = seed_meeting(conn, status="processing")
+    jid = seed_job(conn, meeting_id=mid, attempts=0, max_attempts=5)
+    conn.execute("UPDATE meeting SET current_job_id=%s WHERE id=%s", (jid, mid))
+
+    def _spawn():
+        # 자식이 claim한 뒤 SIGKILL로 죽은 것처럼.
+        conn.execute(
+            "UPDATE job SET status='running', locked_by='w1', locked_at=now(), "
+            "attempts=attempts+1, stage='stt' WHERE id=%s",
+            (jid,),
+        )
+        return _StubProc(-9)
+
+    _run_once_with(pg_url, monkeypatch, _spawn)
+    row = conn.execute(
+        "SELECT status, interruptions, error, next_attempt_at > now() AS later "
+        "FROM job WHERE id=%s",
+        (jid,),
+    ).fetchone()
+    assert row["status"] == "queued" and row["interruptions"] == 1
+    assert row["later"] is True
+    assert row["error"] == {
+        "code": "worker_crashed",
+        "message": "worker process was terminated by SIGKILL",
+        "exit_code": -9,
+        "signal": "SIGKILL",
+        "stage": "stt",
+    }
+
+
+def test_supervisor_crash_before_claim_leaves_older_orphans_without_a_cause(
+    conn, pg_url, monkeypatch
+):
+    """자식이 claim 전에 죽었다면 원인을 붙일 job이 없다 — 앞서 남은 고아는 기본 회수로만."""
+    mid = seed_meeting(conn, status="processing")
+    seed_job(conn, type="index_meeting", meeting_id=mid, payload={"schema_version": 1})
+    holder = {}
+
+    def _spawn():
+        # 앞선 회수가 실패해 남아 있던 고아(spawn 전 시각에 잠김)를 흉내 낸다.
+        holder["orphan"] = seed_job(
+            conn,
+            meeting_id=mid,
+            status="running",
+            locked_by="w1",
+            attempts=1,
+            max_attempts=5,
+            locked_minutes_ago=5,
+        )
+        return _StubProc(1)
+
+    _run_once_with(pg_url, monkeypatch, _spawn)
+    row = conn.execute(
+        "SELECT status, error, next_attempt_at FROM job WHERE id=%s", (holder["orphan"],)
+    ).fetchone()
+    assert row["status"] == "queued"
+    assert row["error"] is None and row["next_attempt_at"] is None
+
+
+def test_supervisor_falls_back_to_plain_reclaim_when_crash_reclaim_fails(
+    conn, pg_url, monkeypatch
+):
+    """크래시 회수가 일시 오류로 실패해도 job을 running에 두지 않는다 — 원인 없이라도 되돌린다."""
+    mid = seed_meeting(conn, status="processing")
+    jid = seed_job(conn, meeting_id=mid, attempts=0, max_attempts=5)
+
+    def _boom(*a, **k):
+        raise RuntimeError("transient")
+
+    monkeypatch.setattr(m.db, "reap_crashed_child", _boom)
+
+    def _spawn():
+        conn.execute(
+            "UPDATE job SET status='running', locked_by='w1', locked_at=now(), "
+            "attempts=attempts+1 WHERE id=%s",
+            (jid,),
+        )
+        return _StubProc(-9)
+
+    _run_once_with(pg_url, monkeypatch, _spawn)
+    row = conn.execute("SELECT status, locked_by FROM job WHERE id=%s", (jid,)).fetchone()
+    assert row["status"] == "queued" and row["locked_by"] is None
+
+
+def test_run_single_job_propagates_a_connect_failure(pg_url, tmp_path):
+    # 자식은 재접속하지 않는다 — 예외가 나가 nonzero로 끝나야 부모가 backoff한다.
+    calls = []
+
+    def connect():
+        calls.append(1)
+        raise OSError("db down")
+
+    with pytest.raises(OSError, match="db down"):
+        run_single_job(
+            _settings_stub(pg_url),
+            Storage(str(tmp_path)),
+            threading.Event(),
+            connect_fn=connect,
+            build_models_fn=lambda payload, settings: None,
+            build_embedder_fn=lambda payload, settings: FakeEmbedder(),
+            build_text_embedder_fn=lambda settings: FakeTextEmbedder(),
+        )
+    assert len(calls) == 1
+
+
+def test_supervisor_does_not_treat_a_child_exit_during_shutdown_as_a_crash(
+    conn, pg_url, monkeypatch
+):
+    # 핸들러 설치 전 SIGTERM으로 죽은 자식은 nonzero지만 정상 종료 경로다.
+    mid = seed_meeting(conn, status="done", processing_version=0)
+    conn.execute(
+        "INSERT INTO job(type, meeting_id, payload) VALUES('index_meeting', %s, %s)",
+        (mid, '{"schema_version": 1}'),
+    )
+    shutdown = threading.Event()
+    waits = []
+    monkeypatch.setattr(shutdown, "wait", lambda t: (waits.append(t), True)[1])
+    reaped = []
+    monkeypatch.setattr(m, "_reap_crashed_child", lambda *a: reaped.append(a))
+
+    def _spawn():
+        shutdown.set()
+        return _StubProc(-15)
+
+    run_supervisor(
+        _peek_settings(),
+        shutdown,
+        connect_fn=lambda: db.connect(pg_url),
+        spawn_fn=_spawn,
+        child_holder={"proc": None, "count": 0},
+    )
+    assert waits == []
+    assert reaped == []

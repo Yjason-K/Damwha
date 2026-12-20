@@ -13,8 +13,6 @@ import { MeetingRow, MeetingsRepository } from '../meetings/meetings.repository'
 export const ORPHAN_SECONDS = 90;
 
 /**
- * 버려진 producer를 봉인한다.
- *
  * 기존 reaper로는 이것을 볼 수 없다. reapStale의 CTE는 job.locked_at staleness만 보는데
  * tail 대기 중인 워커는 heartbeat를 계속 뛴다 — 워커 생존은 브라우저 생존의 증거가 아니다.
  *
@@ -102,9 +100,7 @@ export class LiveOrphanService {
     // 후보 질의가 이미 걸렀지만, 그 사이 재claim됐을 수 있다.
     if (job.status === 'running') return false;
     const bytes = this.bigint(job.sealed_bytes, 'sealed_bytes');
-    // 0바이트 봉인은 스위퍼가 낸 것만이 아니다 — 사용자가 시작 직후 종료를 누르면
-    // stop이 running job을 0에서 봉인하고 워커에게 맡긴다. 그 워커가 죽으면 여기
-    // 온다. 넘길 녹음이 없으므로 finalize가 아니라 닫아야 한다. 그냥 두면 회의가
+    // 0바이트 봉인에는 넘길 녹음이 없으므로 finalize가 아니라 닫아야 한다. 그냥 두면 회의가
     // 영원히 recording이고 부분 유일 인덱스가 다음 녹음을 전부 막는다.
     if (bytes === 0) return await this.closeEmpty(c, job, meeting.id);
     return await this.liveService.finalizeByApi(c, job, meeting, bytes);
@@ -128,7 +124,6 @@ export class LiveOrphanService {
           if (!job || !meeting || meeting.status !== 'recording'
               || meeting.current_job_id !== job.id) return false;
 
-          // ④ 이미 봉인이면 producer 시각을 보지 않는다.
           if (job.sealed_bytes !== null) return await this.recoverSealed(c, job, meeting);
 
           // ② 미봉인이면 잠금을 얻은 지금의 DB 시계로 생존 조건을 다시 본다. 후보 조회와
@@ -139,7 +134,7 @@ export class LiveOrphanService {
           // 오래됐다. 봉인 길이는 **확정 경계**다 — 파일 길이가 아니다 (설계 §3.4).
           // 크래시가 남긴 미확정 꼬리를 정본으로 인정하지 않으려면 먼저 잘라내야 한다.
           if (job.committed_bytes === null) {
-            // 024 이전에 만들어져 지금도 살아 있는 세션. 확정 경계가 없으니 봉인할 길이도
+            // 024 이전에 만들어져 지금도 살아 있는 세션(#215). 확정 경계가 없으니 봉인할 길이도
             // 없고, 파일 길이로 역산하지 않는다 (설계 §3.2).
             return await this.closeIoFailure(
               c, job, meeting.id, 'this live session predates the committed byte boundary');
@@ -163,7 +158,7 @@ export class LiveOrphanService {
           });
           // running인 동안만 워커가 stop_requested_at을 보고 스스로 finalize한다. 그 외
           // (queued·failed)는 이 job을 끝낼 워커가 없으므로 API가 맡는다 — failed는 reaper가
-          // 워커를 잃었다고 판정한 job이다.
+          // 워커를 잃었다고 판정했거나 워커가 미리보기 실패로 스스로 내린 job이다.
           if (job.status !== 'running') {
             await this.liveService.finalizeByApi(c, job, meeting, bytes);
           }

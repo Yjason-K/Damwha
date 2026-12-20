@@ -15,7 +15,6 @@ export interface WaitOptions {
   signal: AbortSignal;
 }
 
-/** Ctrl-C로 기다리기만 멈췄다. 서버 처리는 계속된다. */
 export class WaitAbortedError extends Error {
   constructor() {
     super('wait aborted');

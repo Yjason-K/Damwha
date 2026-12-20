@@ -3,8 +3,10 @@ import * as React from "react";
 import { formatClock } from "@/features/meeting/api/mappers";
 import { Icon } from "@/features/meeting/ui/icons";
 import { useSpeakers } from "@/features/speaker/api/speakers";
+import { isDemoBlocked } from "@/shared/api/demo-read-only";
 import { MeetingGroupHeader } from "@/shared/ui/meeting-group-header";
 import { Utterance } from "@/shared/ui/utterance";
+import { toast } from "@/shared/ui/use-toast";
 import type { SavedUtterance } from "../api/types";
 import {
   useRemoveSavedUtterance,
@@ -42,7 +44,7 @@ export function SavedUtteranceDashboard() {
   );
   const groups = React.useMemo(() => groupByMeeting(items), [items]);
 
-  // 화자 tint는 회의 상세와 같은 규칙 — 화자 목록 순번(1..n)에 색을 맞춘다.
+  // 화자 tint는 렌즈 대시보드와 같은 화자 목록 순번(1..n)이다 — 회의 상세(발화 등장 순)와는 다르다.
   const speakerTint = React.useMemo(() => {
     const index = new Map<string, number>();
     (speakers.data ?? []).forEach((s, i) => index.set(s.id, i + 1));
@@ -133,7 +135,18 @@ export function SavedUtteranceDashboard() {
                       savedBadge={false}
                       savePending={remove.isPending}
                       onSaveToggle={() =>
-                        item.utteranceId && remove.mutate(item.utteranceId)
+                        remove.mutate(
+                          { id: item.id, utteranceId: item.utteranceId },
+                          {
+                            onError: (err) => {
+                              if (isDemoBlocked(err)) return;
+                              toast({
+                                variant: "error",
+                                title: "저장한 발언을 바꾸지 못했어요.",
+                              });
+                            },
+                          },
+                        )
                       }
                       to={
                         item.utteranceId

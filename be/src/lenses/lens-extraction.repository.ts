@@ -85,7 +85,6 @@ export class LensExtractionRepository {
     return rows[0]?.job_id ?? null;
   }
 
-  /** 취소 — 진행 중(queued/running) run만 failed로 닫는다. */
   async markRunCancelled(exec: Queryable, runId: string, error: object): Promise<boolean> {
     const { rowCount } = await exec.query(
       `UPDATE lens_extraction_run SET status='failed', error=$2::jsonb, finished_at=now()
@@ -119,10 +118,13 @@ export class LensExtractionRepository {
     failed: { meeting_id: string; title: string | null }[];
   }> {
     const { rows } = await exec.query<{ running: number; failed: unknown }>(
+      // failed는 회의의 **현재** processing_version에서 마지막 실행만 본다 (이슈 118) — 재처리로
+      // 대체된 버전의 실패는 띄우지 않는다. running은 버전과 무관하게 실제로 도는 실행을 모두 센다.
       `WITH latest AS (
-         SELECT DISTINCT ON (meeting_id) meeting_id, status
-         FROM lens_extraction_run
-         ORDER BY meeting_id, created_at DESC, id DESC
+         SELECT DISTINCT ON (r.meeting_id) r.meeting_id, r.status
+         FROM lens_extraction_run r
+         JOIN meeting cur ON cur.id = r.meeting_id AND r.processing_version = cur.processing_version
+         ORDER BY r.meeting_id, r.created_at DESC, r.id DESC
        )
        SELECT
          (SELECT count(*)::int FROM lens_extraction_run

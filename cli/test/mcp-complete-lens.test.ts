@@ -190,4 +190,28 @@ describe('complete_lens', () => {
     const without = await setup({}, null);
     expect((await without.client.listTools()).tools.map((t) => t.name)).not.toContain('complete_lens');
   });
+
+  // form이 없으면 확인 창을 띄울 수 없다. 빈 객체는 SDK가 form으로 읽는다(위 테스트).
+  it.each([
+    ['url only', false, { url: {} }],
+    ['url and an unknown key', false, { url: {}, extra: {} }],
+    ['url and form', true, { url: {}, form: {} }],
+    ['form', true, { form: {} }],
+  ])('elicitation %s: complete_lens listed = %s', async (_, listed, elicitation) => {
+    const server = createMcpServer({
+      connect: async () => ({ kind: 'ok', baseUrl: 'http://h/api' }),
+      makeClient: () => ({}) as DamwhaClient,
+      lang: async () => 'en',
+      stat: async () => null,
+    });
+    const client = new Client({ name: 't', version: '0' }, { capabilities: { elicitation } });
+    const [a, b] = InMemoryTransport.createLinkedPair();
+    await Promise.all([server.connect(a), client.connect(b)]);
+    const names = async () => (await client.listTools()).tools.map((t) => t.name);
+    if (listed) await vi.waitFor(async () => expect(await names()).toContain('complete_lens'));
+    else {
+      expect(await names()).toContain('list_meetings');
+      expect(await names()).not.toContain('complete_lens');
+    }
+  });
 });

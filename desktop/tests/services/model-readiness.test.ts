@@ -2,9 +2,11 @@ import { describe, expect, it } from "vitest";
 import {
   downloadInProgress,
   parseModelReadiness,
+  readinessErrorMessage,
   STALL_MS,
   type ReadinessEntry,
 } from "../../src/services/model-readiness";
+import { readPeer } from "../contracts/peer";
 
 /** worker가 쓰는 고정 정밀도 UTC 문자열 (db/core.py의 `_ISO_FORMAT`). */
 function iso(ms: number): string {
@@ -145,5 +147,33 @@ describe("downloadInProgress", () => {
   it("says no when an unreadable timestamp left the entry at 0", () => {
     const e = parseModelReadiness({ entries: { m: row({ updated_at: null, writer: "embed" }) } });
     expect(downloadInProgress(e, "embed", now, STALL_MS)).toBe(false);
+  });
+});
+
+describe("readinessErrorMessage — worker code constants", () => {
+  // be/worker/damwha_worker/errors.py의 `NAME = "value"` 상수(따옴표는 어느 쪽이든). 화면은 이 값을 머리로 알아보고 뗀다.
+  const constants = new Map(
+    [...readPeer("be/worker/damwha_worker/errors.py").matchAll(/^([A-Z][A-Z0-9_]*)\s*=\s*(["'])(.*?)\2/gm)].map(
+      (m) => [m[1], m[3]] as const,
+    ),
+  );
+  const strip = (code: string) => readinessErrorMessage(`${code}: disk is full`);
+
+  it("finds the worker's code constants — an empty list would make the checks below vacuous", () => {
+    expect(constants.size).toBeGreaterThan(10);
+    expect(constants.get("MODEL_DOWNLOAD_FAILED")).toBe("model_download_failed");
+    // 이름으로 찾는다 — 따옴표만 바꿔 추출에서 빠지면 아래 it.fails가 고친 척 뒤집힌다.
+    expect(constants.has("DISK_FULL")).toBe(true);
+  });
+
+  // DISK_FULL = "DISK_FULL"은 유일한 대문자 값이다 — be API·job 행·fe가 같은 값을 쓰는 계약이라 worker 쪽을 바꾸지 않고
+  // 화면이 대문자 코드도 알아본다 (#189-8).
+  it("strips every worker code, DISK_FULL included, from the head of the error", () => {
+    const leftovers = [...constants].filter(([, code]) => strip(code) !== "disk is full").map(([name]) => name);
+    expect(leftovers).toEqual([]);
+  });
+
+  it("still keeps a sentence whose first word only looks like a code", () => {
+    for (const error of ["Something: went wrong", "ValueError: bad", "Disk_Full: x"]) expect(readinessErrorMessage(error)).toBe(error);
   });
 });

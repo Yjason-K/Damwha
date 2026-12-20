@@ -1,5 +1,5 @@
 import { ArgumentsHost, Catch, Logger } from '@nestjs/common';
-import { BaseExceptionFilter, HttpAdapterHost } from '@nestjs/core';
+import { BaseExceptionFilter } from '@nestjs/core';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
@@ -16,8 +16,7 @@ import { UPLOAD_TEMP_FILENAME_KEY } from './upload-options';
  * 이 시점에는 meeting·job 행이 아직 없다. 그래서 여기서 정리할 DB 상태도 없다 —
  * 지워야 할 것은 multer가 남긴 임시 파일뿐이다.
  *
- * **`BaseExceptionFilter`를 상속한다.** 이 앱에는 전역 예외 필터가 하나도 없어서(app.module.ts의
- * providers에 APP_FILTER가 없다) 이것이 유일한 필터가 된다. 필터 안에서 `throw`하면 Nest가
+ * **`BaseExceptionFilter`를 상속한다.** 이 앱의 전역 예외 필터는 이것 하나다(app.module.ts의 APP_FILTER). 필터 안에서 `throw`하면 Nest가
  * 그것을 **다시 처리하지 않는다** — ENOSPC가 아닌 모든 오류의 응답이 사라진다. 기본 동작은
  * `super.catch()`로 넘겨야 보존된다.
  *
@@ -31,44 +30,17 @@ import { UPLOAD_TEMP_FILENAME_KEY } from './upload-options';
  * (쓰기가 시작되기 **전**, 그래서 ENOSPC보다 항상 먼저) `req[UPLOAD_TEMP_FILENAME_KEY]`에
  * 그 요청의 임시 파일명을 심어 두고, 여기서 그걸 읽어 `os.tmpdir()`과 합쳐 경로를
  * 되살린다 — 이름이 `crypto.randomUUID()`로 유일해서 다른 요청의 파일을 지울 일이 없다.
+ * 2MB 장치를 채워 실패시킨 업로드에서 임시 파일이 남지 않음을 확인했다.
  *
- * 리뷰 라운드 1(Important 1, Ruling R15): 처음엔 브리프의 `.path` 기반 코드를 그대로
- * 옮겼는데, 위 실측으로 그게 **이 필터가 존재하는 바로 그 시나리오에서 절대 안 도는
- * 죽은 코드**라는 게 드러났다 — 디스크가 찬 채 실패한 업로드마다 `dw-upload-*`가
- * `os.tmpdir()`에 쌓이는 채로 방치될 뻔했다. 요청 스코프 방식으로 바꾸고, 같은 2MB
- * 장치로 파일이 실제로 안 남는 것까지 재확인했다(task-8-report.md 참고).
- *
- * **생성자가 `HttpAdapterHost` 그 자체를 받아 `this.httpAdapterHost`에 저장한다 —
- * `.httpAdapter` 값을 미리 꺼내 저장하지 않는다.** `app.module.ts`의 `useFactory`는
- * `NestFactory.create()`(운영)에서는 문제없이 동작하지만, 이 프로젝트의 모든 e2e
- * 스펙이 쓰는 `Test.createTestingModule({...}).compile()`은 다르다 — `compile()`
- * 안에서 프로바이더(이 팩토리 포함)가 먼저 만들어지고, `container.setHttpAdapter(...)`는
- * 그 뒤 `TestingModule.createNestApplication()`이 불릴 때에야 실행된다
- * (`@nestjs/testing`의 `testing-module.builder.js`/`testing-module.js` 확인). 그래서
- * 생성 시점에 `host.httpAdapter`를 한 번 읽어 저장하면 **영원히 `undefined`가 찍힌다** —
- * `meetings.e2e-spec.ts`로 실측: 이 필터를 그렇게 구현한 채 붙이면 ENOSPC가 아닌
- * 예외(예: 404 테스트)가 `super.catch()`로 위임될 때 `applicationRef`가 `undefined`라
- * `applicationRef.isHeadersSent(...)`에서 죽고, 그 예외가 응답을 내보내는 코드 경로
- * 안에서 나서 응답이 영영 안 나간다 — supertest는 응답을 무한정 기다리고, 스위트
- * 전체가 멈춘 것처럼 보인다(브리프가 준 컨트롤러 목록의 모든 e2e 스펙이 한 번쯤은
- * 404/400 같은 비-ENOSPC 예외를 던진다). `HttpAdapterHost` 인스턴스 자체를 들고 있으면
- * `catch()` 시점에 `this.httpAdapterHost.httpAdapter`를 그때그때 다시 읽으므로,
- * `createNestApplication()`이 나중에 그 값을 채워도 반영된다 — 운영·테스트 양쪽 다
- * 안전하다. `BaseExceptionFilter.httpAdapterHost`는 `.d.ts`에서 `readonly`이지만
- * 런타임에는 그냥 평범한 필드라 여기서 대입해도 안전하다(타입만 캐스트로 피한다).
+ * **`useClass`로 등록한다.** `BaseExceptionFilter`는 `httpAdapterHost`를 프로퍼티 주입으로 받고 `catch()`마다
+ * `.httpAdapter`를 다시 읽는다. e2e의 `compile()`은 어댑터를 `createNestApplication()`에서야 채우므로, 생성 시점에
+ * 어댑터 값을 꺼내 두면 비-ENOSPC 위임이 응답 없이 멈춘다 — 처음 구현이 `meetings.e2e-spec.ts`에서 그렇게 멈췄다.
  */
 const INSUFFICIENT_STORAGE = 507;
 
 @Catch()
 export class DiskFullFilter extends BaseExceptionFilter {
   private readonly log = new Logger(DiskFullFilter.name);
-
-  constructor(adapterHost?: HttpAdapterHost) {
-    super();
-    if (adapterHost) {
-      (this as unknown as { httpAdapterHost: HttpAdapterHost }).httpAdapterHost = adapterHost;
-    }
-  }
 
   catch(exception: unknown, host: ArgumentsHost): void {
     if (!isNoSpace(exception)) {
@@ -110,7 +82,6 @@ function isNoSpace(e: unknown): boolean {
   return code(e) === 'ENOSPC' || code((e as { cause?: unknown }).cause) === 'ENOSPC';
 }
 
-/** 요청 스코프에 심어 둔 파일명으로 되살린다 — 예외의 `.path`는 실제 ENOSPC엔 없다(위 주석). */
 function tempFileOf(host: ArgumentsHost): string | null {
   try {
     const req = host.switchToHttp().getRequest<Record<string, unknown>>();

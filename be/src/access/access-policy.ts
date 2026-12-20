@@ -4,9 +4,7 @@
  * 형식이 틀린 항목을 조용히 버리면 "설정했는데 403"이 되므로 throw한다 — 기동 실패가 낫다.
  */
 export interface AccessPolicy {
-  /** 같은 origin 말고 /api를 부를 수 있는 Origin. 정확히 일치. */
   readonly allowedOrigins: ReadonlySet<string>;
-  /** loopback 셋 말고 허용할 Host 이름(소문자, 포트 없음). */
   readonly allowedHosts: ReadonlySet<string>;
 }
 
@@ -19,8 +17,15 @@ function splitList(raw: string): string[] {
   return raw.split(',').map((s) => s.trim()).filter((s) => s !== '');
 }
 
+/**
+ * 패키지된 데스크톱 앱의 화면 origin (이슈 122). 화면은 이 커스텀 스킴에서 뜨고 API를 http로 직접 부른다.
+ * Node URL은 비특수 스킴의 origin을 "null"로 주므로 아래 일반 규칙으로는 받을 수 없다 — 정확히 이 문자열만 예외다.
+ */
+export const DESKTOP_APP_ORIGIN = 'damwha://app';
+
 export function parseAllowedOrigins(raw: string): string[] {
   return splitList(raw).map((item) => {
+    if (item === DESKTOP_APP_ORIGIN) return item;
     let origin: string;
     try {
       origin = new URL(item).origin;

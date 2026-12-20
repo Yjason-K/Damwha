@@ -197,7 +197,7 @@ def main() -> int:
         from damwha_worker.models.whisper_faster import FasterWhisper
 
         t0 = time.perf_counter()
-        words = FasterWhisper("large-v3", device="cpu").transcribe(args.wav, args.language, spans)
+        words = FasterWhisper("large-v3").transcribe(args.wav, args.language, spans)
         report(
             "faster",
             " ".join(w.text for w in words),

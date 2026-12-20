@@ -7,22 +7,19 @@ import { embeddedDatabaseUrl, pgLayout } from "../services/postgres/layout";
 import type { LaunchContext } from "../services/types";
 import type { UiLanguage } from "../i18n/locale";
 
-/** 자식 API에 넣을 환경변수. 값은 항상 문자열이다. */
 export type ApiEnv = Record<string, string>;
 
 export interface LoadedConfig {
   env: ApiEnv;
-  /** config.json을 이번 실행에서 만들었으면 true */
   created: boolean;
   /** 화면에 보일 경고. 사람이 적은 값을 앱이 쓰지 않았을 때. */
   warning?: string;
   /** 로그에만 남기는 사실. 사람이 고른 적 없는 옛 기본값을 무시한 것처럼, 화면에 띄우면 할 일 없는 안내가 되는 것. */
   notes: string[];
-  /** 저장소 체크아웃. dev만 읽는다 — packaged는 무시한다 (repo-root.ts의 resolveRepoRoot, Phase 4 스펙 §6.3). */
+  /** 저장소 체크아웃 (repo-root.ts의 resolveRepoRoot, Phase 4 스펙 §6.3). */
   repoRoot?: string;
-  /** 앱 자신의 도구 탐색에 앞세울 디렉터리. 기본 목록을 이긴다 (process/executables.ts). 자식 PATH에는 가지 않는다. */
+  /** 앱 자신의 도구 탐색에 앞세울 디렉터리. 기본 목록을 이긴다 (process/executables.ts). */
   extraPath: string[];
-  /** 감독자를 만들 때 한 번 정한다. 실행 중에는 바꾸지 않고 재적용기가 보고만 한다 (Phase 3 스펙 §6.1). */
   databaseMode: DatabaseMode;
 }
 
@@ -32,7 +29,7 @@ export type DatabaseMode = { kind: "embedded" } | { kind: "external"; url: strin
 /** Phase 1·2의 defaultConfig가 첫 실행 config.json에 적던 값. 이 값과 문자 그대로 같으면 사람이 고른 것이 아니다. */
 export const LEGACY_DATABASE_URL = "postgres://postgres:postgres@localhost:5432/damwha";
 
-/** 모드가 정하는 키. 재적용(refreshEnv)의 대상이 아니다 — 다시 켜도 파일 값으로 바뀌지 않는 값이다 (스펙 §6.6). */
+/** 모드가 정하는 키. 다시 켜도 파일 값으로 바뀌지 않는 값이다 (스펙 §6.6). */
 export const DB_ENV_KEYS = ["DATABASE_URL", "STORAGE_ROOT"] as const;
 
 export function withoutDbKeys(env: ApiEnv): ApiEnv {
@@ -40,6 +37,11 @@ export function withoutDbKeys(env: ApiEnv): ApiEnv {
   for (const key of DB_ENV_KEYS) delete out[key];
   return out;
 }
+
+/**
+ * 앱이 띄운 worker의 신분 접두사. BE가 같은 문자열로 기동 회수의 경계를 긋는다.
+ */
+export const APP_WORKER_PREFIX = "desktop-";
 
 /**
  * 이 **실행**의 worker 식별자. 모듈 로드 시 한 번만 민다. **실행마다 새 값, 실행 안에서는
@@ -54,22 +56,17 @@ export function withoutDbKeys(env: ApiEnv): ApiEnv {
  * 실행의 supervisor와 같은 id를 쥐면 같은 구멍이 실행 사이로 넓어진다(R2-6). 그래서 이 값은
  * **config.json에 적지도, 거기서 읽지도 않는다.** 한때 첫 실행이 이것을 파일에 적어 두 번째
  * 실행부터 같은 id를 다시 썼다 — "크래시 뒤 잠긴 job을 되찾으려면 id가 안정적이어야 한다"는
- * 근거였는데, 그런 경로는 없다: claim은 queued만 집고 reaper는 locked_at의 나이만 본다
- * (be/worker/damwha_worker/db/queue.py). 그 빌드가 남긴 파일의 WORKER_ID 키는 아래
+ * 근거였는데, 실행 사이에 같은 id가 필요한 경로는 없다: claim은 queued만 집고, 앞 실행이 잠근
+ * 행은 API의 기동 회수가 `desktop-` 접두사로 거두며(be/src/jobs/reaper.service.ts), id가 같은
+ * 행을 시간 조건 없이 거두는 worker의 자기 고아 회수(be/worker/damwha_worker/db/queue.py의
+ * `reap_own_orphans`)는 이번 실행의 신분만 본다. 그 빌드가 남긴 파일의 WORKER_ID 키는 아래
  * withAppOwned가 덮어 무효로 만든다 — 앱이 적었던 값이라 경고하지 않는다.
  */
-
-/**
- * 앱이 띄운 worker의 신분 접두사. BE의 `be/src/jobs/worker-identity.ts`가 같은 문자열로
- * 기동 회수의 경계를 긋는다 — 한쪽만 바꾸면 회수가 조용히 아무것도 하지 않게 된다.
- */
-export const APP_WORKER_PREFIX = "desktop-";
-
 const RUN_WORKER_ID = `${APP_WORKER_PREFIX}${randomUUID()}`;
 
 /**
  * 앱이 기본값을 갖는 키. 첫 실행의 config.json이 **그대로 이것**이다. DATABASE_URL·STORAGE_ROOT는 여기 없다 —
- * Phase 3부터 모드가 정하는 앱 소유 값이고(withDatabase), 파일에 적으면 사람에게 "고쳐도 되는 값"으로 광고된다.
+ * Phase 3부터 모드가 정하는 앱 소유 값이고(withEmbeddedDatabase), 파일에 적으면 사람에게 "고쳐도 되는 값"으로 광고된다.
  * WORKER_ID도 없다 — 위 RUN_WORKER_ID.
  */
 export function defaultConfig(_userDataDir: string): ApiEnv {
@@ -83,7 +80,6 @@ export function defaultConfig(_userDataDir: string): ApiEnv {
 const LOOPBACK = "127.0.0.1";
 
 interface AppOwnedKey {
-  /** 경고 문구의 "왜". */
   rule: string;
   /** 값을 경고에 싣지 않는다. 그 문구는 화면과 supervisor.log에 남는다. */
   secret?: true;
@@ -103,7 +99,8 @@ interface AppOwnedKey {
  *   고른 빈 포트에서 아무 서버도 띄우지 않게 해 모든 렌즈·요약 job을 죽은 포트로 보내므로 받지 않는다 —
  *   직접 띄운 서버의 탈출구는 LENS_LLM_SERVER_BIN이다.
  *
- * Map인 이유: 객체 리터럴에 `key in`을 쓰면 `toString` 같은 키가 프로토타입에서 걸린다.
+ * Map인 이유: 객체 리터럴에 `key in`을 쓰면 `toString` 같은 키가 프로토타입에서 걸린다. 검사는 두지 않는다: 사람이
+ * 그런 키를 적을 일이 없다.
  */
 const APP_OWNED_KEYS: ReadonlyMap<string, AppOwnedKey> = new Map<string, AppOwnedKey>([
   ["HOST", { rule: `앱이 ${LOOPBACK}으로 고정합니다` }],
@@ -147,8 +144,6 @@ function appOwnedWarning(key: string, owned: AppOwnedKey, value: unknown): strin
  *   없다 — 더 구체적인 변수가 있으면 그것이 이긴다.
  * - PYTHONPATH: **항상** 지운다. packaged에는 없어야 하고(§6.7의 격리), dev의 값은 appOwnedChildEnv가
  *   씻은 뒤에 다시 얹는다 — 개발자 셸의 PYTHONPATH가 저장소 경로 앞에 끼지 않게.
- *
- * config.json에 적혀 있어도 버리고 경고한다 (P4-C30).
  */
 export const STRIPPED_CHILD_ENV_KEYS: readonly string[] = [
   "PYTHONHOME",
@@ -191,7 +186,7 @@ export function llmBaseUrl(port: number): string {
 
 /**
  * 번들 python 자식에게 **앱이 주장하는** env (Phase 4 스펙 §6.3). ctx만 읽는 순수 함수다.
- * 자식 env 전체는 이것을 직접 합치지 말고 아래 childEnv로 만든다 — 합성 순서가 계약이다.
+ * 자식 env 전체는 아래 childEnv로 만든다 — 합성 순서가 계약이다.
  *
  * 담는 것:
  * - HF_HOME=<userData>/models, FFMPEG_BIN·FFPROBE_BIN=번들 ffmpeg 쌍, PYTHONPYCACHEPREFIX=<userData>/pycache
@@ -200,7 +195,8 @@ export function llmBaseUrl(port: number): string {
  *   앱은 pyannote 사용 통계 전송을 항상 끈다.
  * - PYTHONPATH=<repo>/be/worker — **dev만** (§6.7). dev인데 저장소가 없으면 던진다: PYTHONPATH 없는 dev
  *   자식은 번들에 박힌 옛 damwha_worker를 오류 없이 돌린다.
- * - DAMWHA_SHARED_STATE — 외부 DB 모드면 `off`(공유 행 두 writer를 끈다, §6.9), 아니면 `on`. 기본값도
+ * - DAMWHA_SHARED_STATE — 외부 DB 모드면 `off`(공유 행 writer — worker_capabilities·model_readiness·
+ *   model_inventory — 를 끈다, §6.9), 아니면 `on`. 기본값도
  *   on이지만 명시한다 — 개발자 셸에서 상속된 off가 내장 모드의 준비 상태 보고를 끄지 못하게.
  * - LENS_LLM_MANAGED=true — 앱이 고른 빈 포트에는 앱의 worker가 띄운 서버만 있다. false가 상속되거나
  *   ctx.env로 들어오면 worker가 서버를 띄우지 않아 모든 렌즈·요약 job이 죽은 포트를 친다.
@@ -235,8 +231,14 @@ export function appOwnedChildEnv(ctx: LaunchContext): Record<string, string> {
 }
 
 /**
- * 번들 python 자식(worker·embed)에게 주는 env **전체**. 런처는 이 함수만 부른다 — 합성을 호출하는 쪽에서
- * 다시 짜면 순서가 갈리고, 갈린 순서는 테스트가 초록인 채 dev 앱을 옛 번들 worker로 돌린다.
+ * huggingface_hub가 토큰을 찾는 env 키 셋 — 값 자체(HF_TOKEN), 옛 이름(HUGGING_FACE_HUB_TOKEN),
+ * 토큰 파일 위치(HF_TOKEN_PATH). 하나만 빼면 나머지로 셸 토큰이 그대로 새어 든다.
+ */
+export const HF_TOKEN_ENV_KEYS = ["HF_TOKEN", "HUGGING_FACE_HUB_TOKEN", "HF_TOKEN_PATH"] as const;
+
+/**
+ * 번들 python 자식(worker·embed)에게 주는 env **전체**. 합성을 호출하는 쪽에서 다시 짜면 순서가 갈리고,
+ * 갈린 순서는 테스트가 초록인 채 dev 앱을 옛 번들 worker로 돌린다.
  *
  * **합성 규칙 — 정확히 이것이다:**
  *
@@ -254,18 +256,10 @@ export function appOwnedChildEnv(ctx: LaunchContext): Record<string, string> {
  *
  * PATH는 여기서 정하지 않는다 — 런처가 번들 bin만으로 따로 준다 (스펙 §6.2).
  */
-/**
- * huggingface_hub가 토큰을 찾는 env 키 셋 — 값 자체(HF_TOKEN), 옛 이름(HUGGING_FACE_HUB_TOKEN),
- * 토큰 파일 위치(HF_TOKEN_PATH). 하나만 빼면 나머지로 셸 토큰이 그대로 새어 든다.
- */
-export const HF_TOKEN_ENV_KEYS = ["HF_TOKEN", "HUGGING_FACE_HUB_TOKEN", "HF_TOKEN_PATH"] as const;
-
 export function childEnv(
   ctx: LaunchContext,
   inherited: Record<string, string | undefined> = process.env,
 ): Record<string, string> {
-  // 상속분에서 HF 토큰 키(HF_TOKEN_ENV_KEYS)를 제거한다. 앱은 토큰을 쓰지 않는다 — 셸 토큰이 남으면
-  // 번들이 없을 때의 hub 폴백이 조용히 성공해 설치가 깨진 것을 가린다(스펙 2026-09-30 §5.1).
   const rest = { ...inherited };
   for (const key of HF_TOKEN_ENV_KEYS) delete rest[key];
   return { ...sanitizeChildEnv({ ...rest, ...ctx.env }), ...appOwnedChildEnv(ctx) };
@@ -300,9 +294,9 @@ export function nodeChildEnv(
 
 /**
  * 앱이 **자기 손으로** 얹는 값. 파일에서 오는 값을 걸러 내는 것만으로는 부족하다 —
- * be/worker/.env는 우리가 소유하지 않는 파일이고 pydantic-settings는 환경변수를 .env보다
- * 먼저 본다(스펙 §6.4 실측). 아무것도 주입하지 않으면 그쪽의 낡은 EMBED_SERVICE_HOST가
- * 이긴다. 루프백 바인딩은 앱이 **주장하는** 성질이어야 하고, 물려받는 성질이면 안 된다.
+ * python 자식의 Settings는 cwd(userData, python-launcher.ts의 launchPython)의 `.env`를 읽는데 그
+ * 파일은 앱이 만들지 않는 사람의 파일이고, pydantic-settings는 환경변수를 .env보다 먼저 본다(스펙
+ * §6.4 실측). 아무것도 주입하지 않으면 그 파일의 EMBED_SERVICE_HOST가 이긴다. 루프백 바인딩은 앱이 **주장하는** 성질이어야 하고, 물려받는 성질이면 안 된다.
  *
  * defaultConfig에는 두지 않는다. 거기 두면 첫 실행의 config.json에 적혀 사용자에게 "고쳐도
  * 되는 값"으로 광고되고, 그것이 정확히 이 결함의 절반이었다 (Task 12 리뷰 Important-1).
@@ -325,44 +319,34 @@ function withAppOwned(env: ApiEnv): ApiEnv {
  * 없으므로, 기준선에 넣는 순간 첫 재시도가 그것을 지운다 — LLM 주소가 없으면 다음 worker가
  * ValidationError로 죽는다.
  *
- * 요약 언어 기본값은 다르다 — SUMMARY_LANGUAGE는 APP_OWNED_KEYS가 아니라 config.json이 실제로 정할 수
- * 있는 키다(바로 아래 "사람이 적은 값이 이긴다"). 여기서 기준선에 넣지 않는 것은 그 값을 지키기 위해서가
- * 아니라, 파일에 없던 키를 기준선에 몰래 추가하지 않기 위해서다(파일 내용의 정직한 사본이어야 한다).
- * 그 대가는 디버깅 한정이다: 파일에 SUMMARY_LANGUAGE가 없어 이 기본값이 얹힌 채로 뜬 뒤, 사람이
- * config.json에 그 키를 새로 적어도 재시도(refreshEnv)는 얹지 못한다(prepare()가 옮긴 값과 같은 자리 —
- * 기준선과 실행 값이 이미 달라서다) — 앱을 다시 켜야 반영된다. 반대로 **이미 파일에 적어 뒀던** 값을
- * 사람이 지우면, 재시도가 그 키를 기준선과 함께 살아 있는 env에서 지운다 — 다음 worker는 재시작 전까지
- * SUMMARY_LANGUAGE 없이 뜬다. 기준선에도 파일에도 없는 키는 refreshEnv가 건드리지 않는다 — prepare()의
- * EMBED_SERVICE_URL과 같은 자리다.
+ * 요약 언어 기본값은 다르다 — SUMMARY_LANGUAGE는 config.json이 실제로 정할 수 있는 키다(바로 아래 "사람이
+ * 적은 값이 이긴다"). 기준선은 파일의 정직한 사본이어야 하므로 거기 넣지 않고 `defaults`로 따로 돌려준다 —
+ * 재적용(refreshEnv)은 파일에 없는 키의 기준을 `defaults`로 보고, 파일에서 사라진 키를 `defaults`로 되돌린다.
+ * 그래서 기본값으로 뜬 뒤 새로 적은 값도, 적어 둔 값을 지운 것도 재시도에 반영된다(#192).
  */
 export function launchEnv(
   cfg: LoadedConfig,
   llmPort: number,
   deviceLanguage: UiLanguage,
-): { env: ApiEnv; baseline: ApiEnv } {
+): { env: ApiEnv; baseline: ApiEnv; defaults: ApiEnv } {
   const env: ApiEnv = { ...cfg.env, LENS_LLM_BASE_URL: llmBaseUrl(llmPort) };
   // 요약 언어의 기기 기본값 (다국어 스펙 §5.4). 저장된 처리 설정에 요약 언어가 없을 때만 API가 쓴다 — 그래서
   // 사람이 고르기 전에는 기기 언어를 따른다. 화면 언어의 저장값이 아니라 **OS 언어**다: 두 설정은 독립이다.
   // config.json에 사람이 적은 값이 있으면 그것이 이긴다(디버깅). 기준선에는 넣지 않는다 — LLM 주소와 같은 자리.
-  if (env.SUMMARY_LANGUAGE === undefined) env.SUMMARY_LANGUAGE = deviceLanguage;
-  return { env, baseline: withoutDbKeys(cfg.env) };
+  const defaults: ApiEnv = { SUMMARY_LANGUAGE: deviceLanguage };
+  if (env.SUMMARY_LANGUAGE === undefined) env.SUMMARY_LANGUAGE = defaults.SUMMARY_LANGUAGE;
+  return { env, baseline: withoutDbKeys(cfg.env), defaults };
 }
 
-/** 파일과 실행 중인 값이 다르지만 **바꾸지 않은** 키. 앱을 다시 켜야 반영된다. */
 export interface RestartOnlyKey {
   key: string;
-  /** config.json이 지금 말하는 값. */
   file: string;
-  /** 살아 있는 감독자가 쓰고 있는 값. */
   live: string;
 }
 
 export interface EnvRefresh {
-  /** 살아 있는 env에 실제로 얹은 키. */
   changed: string[];
-  /** 파일에서 사라져 살아 있는 env에서도 지운 키. */
   removed: string[];
-  /** 파일이 바꾸라고 했지만 실행 중에는 바꿀 수 없는 키. */
   needsRestart: RestartOnlyKey[];
 }
 
@@ -392,13 +376,15 @@ export interface EnvRefresh {
  *
  * 파일에서 **사라진** 키는 살아 있는 env에서도 지운다. "파일을 다시 읽는다"가 파일과
  * 옛 값의 합집합을 뜻하면, 키를 지운 사용자에게는 화면의 그 문장이 여전히 거짓이다
- * (재리뷰 §4-8).
+ * (재리뷰 §4-8). 단 `defaults`에 있는 키(launchEnv의 기기 기본값)는 지우지 않고 기본값으로 되돌리고,
+ * 파일에 없을 때의 기준도 기본값이다(#192).
  */
 export function refreshEnv(
   current: ApiEnv,
   baseline: ApiEnv,
   fresh: ApiEnv,
   restartOnly: readonly string[],
+  defaults: ApiEnv = {},
 ): EnvRefresh {
   const changed: string[] = [];
   const removed: string[] = [];
@@ -426,11 +412,12 @@ export function refreshEnv(
       }
       continue;
     }
-    // prepare()가 옮긴 값은 파일이 이긴다고 볼 수 없다.
-    if (current[key] !== baseline[key]) continue;
+    // prepare()가 옮긴 값은 파일이 이긴다고 볼 수 없다. 파일에 없던 키의 기준은 기본값이다.
+    if (current[key] !== (baseline[key] ?? defaults[key])) continue;
+    // 기준선은 실제 값이 그대로여도 파일을 따른다 — 기본값과 같은 값을 적은 경우다.
+    baseline[key] = value;
     if (current[key] === value) continue;
     current[key] = value;
-    baseline[key] = value;
     changed.push(key);
   }
 
@@ -440,8 +427,16 @@ export function refreshEnv(
     if (restartOnly.includes(key)) continue;
     // 파일의 침묵이 prepare()가 옮긴 값을 지우지는 못한다. 위 갱신 규칙과 같은 기준이다.
     if (current[key] !== baseline[key]) continue;
-    delete current[key];
     delete baseline[key];
+    const fallback = defaults[key];
+    if (fallback !== undefined) {
+      if (current[key] !== fallback) {
+        current[key] = fallback;
+        changed.push(key);
+      }
+      continue;
+    }
+    delete current[key];
     removed.push(key);
   }
 
@@ -454,7 +449,7 @@ const APP_SETTING_KEYS = ["REPO_ROOT", "EXTRA_PATH", "DEBUG_EXTERNAL_DATABASE_UR
 
 /**
  * 예전 빌드가 읽던 설정. 파일에 남아 있으면 **로그에만** 적고 버린다 — 화면 경고가 아니다. 지금 앱에는 그 값으로
- * 할 일이 없어, 화면에 띄우면 할 일 없는 안내가 된다. 자식 env로 흘리지도 않는다.
+ * 할 일이 없어, 화면에 띄우면 할 일 없는 안내가 된다.
  */
 const RETIRED_SETTING_NOTES: ReadonlyMap<string, string> = new Map([
   ["DOCKER_BIN", "config.json의 DOCKER_BIN은 쓰지 않아요 — Phase 3부터 앱은 Docker를 부르지 않습니다."],
@@ -474,7 +469,6 @@ function withEmbeddedDatabase(env: ApiEnv, userDataDir: string): ApiEnv {
 export function loadConfig(userDataDir: string): LoadedConfig {
   const file = path.join(userDataDir, "config.json");
   const defaults = defaultConfig(userDataDir);
-  // 파일을 못 쓰거나 읽지 못해도 내장 모드다. 외부 모드는 사람이 명시적으로 적어야만 켜진다.
   const embedded = (): Pick<LoadedConfig, "env" | "notes" | "extraPath" | "databaseMode"> => ({
     env: withAppOwned(withEmbeddedDatabase(defaults, userDataDir)),
     notes: [],
@@ -484,8 +478,8 @@ export function loadConfig(userDataDir: string): LoadedConfig {
 
   if (!fs.existsSync(file)) {
     // 이 두 줄은 원래 try 밖이라 userData가 읽기 전용이거나 디스크가 찼을 때 그대로
-    // 던졌다. 호출부인 startOnce()는 showStatus({state:"starting"}) 직후라 그 예외가
-    // 실패 화면에 닿지 못하고 앱이 "준비 중"에 영원히 머문다. 파일을 남기지 못하는 것은
+    // 던졌고, 그때는 그 예외가 실패 화면에 닿지 못해 앱이 "준비 중"에 영원히 머물렀다(지금은
+    // app/service-lifecycle.ts의 startOnce가 실패 화면으로 보낸다). 파일을 남기지 못하는 것은
     // 기본값으로 계속 갈 수 없는 이유가 아니다 — 경고로 바꾼다.
     try {
       fs.mkdirSync(userDataDir, { recursive: true });
@@ -521,7 +515,7 @@ export function loadConfig(userDataDir: string): LoadedConfig {
       continue;
     }
     if (STRIPPED_CHILD_ENV_KEYS.includes(key)) {
-      // P4-C30. 여기서 버리지 않으면 pass-through가 그대로 ctx.env에 싣는다. 합성 규칙(appOwnedChildEnv)이
+      // P4-C30. 여기서 버리지 않으면 pass-through가 그대로 ctx.env에 싣는다. 합성 규칙(childEnv)이
       // 어차피 씻지만, 조용히 씻으면 사람은 자기가 적은 값이 왜 안 먹는지 모른다.
       warnings.push(
         `config.json의 ${key} 값은 쓰지 않아요 — 번들 Python의 실행 환경을 바꾸는 키라 앱이 넘기지 않습니다. 파일 값은 무시했습니다: ${JSON.stringify(value)}`,
@@ -534,18 +528,12 @@ export function loadConfig(userDataDir: string): LoadedConfig {
       continue;
     }
     if ((DB_ENV_KEYS as readonly string[]).includes(key)) {
-      // 모드가 정한다. 여기서는 옛 키 판정을 위해 파일 값만 기억한다.
       if (typeof value === "string") fileDb[key as (typeof DB_ENV_KEYS)[number]] = value;
       continue;
     }
     if (APP_SETTING_KEYS.includes(key)) {
       if (key === "EXTRA_PATH") {
-        // 문자열 **목록만** 받는다. 반쯤 맞는 목록을 탐색 목록 앞에 붙이면 앱의 도구 탐색이 조용히
-        // 엉뚱한 곳을 본다. 원소 타입까지 보는 이유는 섞인 배열이 Array.isArray를 통과한다는
-        // 것이다 — ["/opt/x", 3]은 searchDirs를 지나 findExecutable의 path.join(3, …)에서
-        // 던지고(그 try는 isExecutable 호출만 감싼다, process/executables.ts:44-50), 사용자는
-        // 원인이 적히지 않은 `앱을 시작하지 못했어요: The "path" argument must be of type
-        // string`을 본다.
+        // 문자열 **목록만** 받는다 — 섞인 배열(["/opt/x", 3])도 Array.isArray를 통과하므로 원소 타입까지 본다.
         if (Array.isArray(value) && value.every((v) => typeof v === "string")) {
           settings.extraPath = value as string[];
         } else {
@@ -563,7 +551,7 @@ export function loadConfig(userDataDir: string): LoadedConfig {
     }
     if (typeof value === "string") env[key] = value;
     else if (typeof value === "number" || typeof value === "boolean") env[key] = String(value);
-    // 그 밖의 타입은 무시한다. 값의 유효성은 API의 zod가 판정한다.
+    // 값의 유효성은 받는 쪽(API의 zod, worker의 pydantic)이 판정한다.
   }
 
   let databaseMode: DatabaseMode;

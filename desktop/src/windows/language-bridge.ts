@@ -2,7 +2,7 @@ import { isUiLanguage, type UiLanguage } from "../i18n/locale";
 
 /**
  * 담화 화면 안의 화면 언어 — **흐름** (다국어 스펙 §4.1). 잎(executeJavaScript·파일 쓰기·메뉴 재구성)은
- * main.ts가 주입한다. 이 파일은 electron을 import하지 않는다.
+ * main.ts가 주입한다.
  *
  * "main이 묻고 페이지가 답한다" — 렌더러 → main 채널을 만들지 않는다(Phase 2 스펙 §6.11). 페이지에서
  * 나오는 값은 main이 건 호출의 반환값뿐이다. 쓰기 직렬화는 필요 없다: 언어 변경은 멱등이고 마지막 값이
@@ -11,7 +11,7 @@ import { isUiLanguage, type UiLanguage } from "../i18n/locale";
 export const UI_LANGUAGE_ASK_SCRIPT =
   "window.__damwha_desktop?.uiLanguage ? window.__damwha_desktop.uiLanguage.next() : null";
 
-/** 값은 JSON으로만 싣는다 — 문자열을 스크립트에 이어 붙이면 따옴표 하나로 주입이 된다(status-view.ts의 renderCall과 같은 규칙). */
+/** 문자열을 스크립트에 이어 붙이면 따옴표 하나로 주입이 된다(status-view.ts의 renderCall과 같은 이유). */
 export function uiLanguageShowCall(lang: UiLanguage): string {
   return `void window.__damwha_desktop?.uiLanguage?.show(${JSON.stringify(lang)});`;
 }
@@ -21,15 +21,14 @@ export interface LanguageBridgeDeps<W> {
   alive(win: W): boolean;
   /** 기동 시 값 — 저장값 ?? 기기 언어. 처음 쓸 때 한 번 부른다(app ready 전에 부르지 않게). */
   initial(): UiLanguage;
-  /** 파일에 쓴다. 던지면 화면을 이전 값으로 되돌린다. */
+  /** 파일에 쓴다. */
   save(lang: UiLanguage): void;
-  /** 값이 실제로 바뀌었다 — 메뉴 재구성 등. */
   onChange(lang: UiLanguage): void;
   log(line: string): void;
 }
 
 export interface LanguageBridge<W> {
-  /** 담화 화면이 붙었다 — 첫 로드와 ⌘R 모두. 현재 값을 밀어 넣고 새 고리를 연다. 옛 고리는 낡는다. */
+  /** 담화 화면이 붙었다 — 첫 로드와 ⌘R 모두. */
   attach(win: W): void;
   current(): UiLanguage;
 }
@@ -60,8 +59,8 @@ export function createLanguageBridge<W>(d: LanguageBridgeDeps<W>): LanguageBridg
         if (d.alive(win)) d.log(`화면 언어 요청을 기다리지 못했어요 (${nameOf(e)}).`);
         return;
       }
-      if (gen !== page) return; // ⌘R 전 문서의 답 — 버린다
-      if (raw === null) return; // 다리가 없는 페이지
+      if (gen !== page) return;
+      if (raw === null) return;
       if (!isUiLanguage(raw)) {
         d.log(`알 수 없는 화면 언어 요청을 버렸어요 (${JSON.stringify(raw)}).`);
         continue;

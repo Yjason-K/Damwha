@@ -6,7 +6,7 @@ import { copyFileSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-// fe/src/design-tokens.test.ts와 같은 정규식이다. 블록 안에 `}`가 없다는 전제를 그 테스트가 지킨다.
+// 블록 안에 `}`가 없다고 가정한다.
 const ROOT_BLOCK = /^:root\s*\{([^}]*)\}/m;
 const DARK_BLOCK = /^\.dark\s*\{([^}]*)\}/m;
 const VAR_DECL = /^\s*--[a-z0-9-]+\s*:/gm;

@@ -34,3 +34,8 @@ test("값 없으면 placeholder 표시", () => {
   );
   expect(screen.getByText("날짜 선택")).toBeTruthy();
 });
+
+test("값은 YYYY.MM.DD로 보이고 한 자리 월·일은 0으로 채운다", () => {
+  render(<DatePicker value={new Date(2026, 0, 5)} onChange={() => {}} />);
+  expect(screen.getByText("2026.01.05")).toBeTruthy();
+});

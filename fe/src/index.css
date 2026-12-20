@@ -20,7 +20,6 @@
  * three-pane reading shell. See DESIGN.md §1/§2.
  * ============================================================ */
 :root {
-  /* --- Neutral scale (Mintlify neutral, 0 = canvas white → 12 = ink) --- */
   --gray-0: #ffffff;
   --gray-1: #fafafa;
   --gray-2: #f7f7f7;
@@ -50,7 +49,6 @@
   --accent-11: #0a6e56;
   --accent-12: #063a2e;
 
-  /* --- Semantic: success / warning / danger --- */
   --green-bg: #e6f6ea;
   --green-9: #2c8a4c;
   --green-text: #1d6537;
@@ -62,9 +60,8 @@
   --red-text: #9e2f2f;
 
   /* --- Speaker palette (8 hues): -solid / -bg / -text ---
-   * -solid carries white initials (Avatar), so every -solid clears 3.5:1
-   * against white. Hues sit >= 26 degrees apart, and none lands within
-   * 28 degrees of the accent mint. */
+   * -solid carries white initials (Avatar). In HSL the hues sit about 26 degrees or more apart,
+   * and none lands within about 28 degrees of the accent mint. */
   --spk-1-solid: #415fd7;
   --spk-1-bg: #e9edfb;
   --spk-1-text: #2f47a8;
@@ -126,8 +123,7 @@
   --border-floating: transparent;
   --text-on-floating: var(--gray-1);
   --text-on-floating-muted: var(--gray-7);
-  /* Toast icons sit on the floating surface, which is dark in BOTH themes,
-   * so the two values do not change with the theme. */
+  /* Toast icons sit on the floating surface, which is dark in BOTH themes. */
   --toast-success: #5fe3ad;
   --toast-danger: #f58c8c;
 
@@ -136,7 +132,6 @@
   --overlay-hover: rgba(10, 10, 10, 0.06);
   --surface-scrim-soft: rgba(20, 23, 28, 0.28);
 
-  /* --- Typography helpers (font sizes live in the @theme block below) --- */
   --weight-regular: 400;
   --weight-medium: 500;
   --weight-semibold: 600;
@@ -164,7 +159,6 @@
     0 0 0 1px rgba(10, 10, 10, 0.05);
   --shadow-inset: inset 0 1px 2px rgba(10, 10, 10, 0.05);
 
-  /* --- Motion --- */
   --dur-instant: 80ms;
   --dur-fast: 120ms;
   --dur-base: 160ms;
@@ -178,9 +172,9 @@
     border-color var(--dur-instant) var(--ease-standard);
   --transition-transform: transform var(--dur-fast) var(--ease-out);
 
-  /* --- Layout rails (the browse-first three-pane shell) --- */
   --rail-nav: 264px;
   --rail-insight: 420px;
+  /* --topbar-h and --content-max are unused but kept (이슈 240). */
   --topbar-h: 48px;
   --content-max: 720px;
 
@@ -227,9 +221,7 @@
  * components that reach for raw scales directly still land right.
  * Neutral black (not brand-ink blue) so speaker hues and mint stay true.
  * The primary button inverts to light ink; mint stays the signal colour.
- * Speaker -solid values are NOT redefined: they carry white initials in
- * both themes. Every value here comes from the 2026-09-25 dark-theme spec.
- * Must come after :root — same specificity, so source order decides.
+ * Every value here comes from the 2026-09-25 dark-theme spec.
  * ============================================================ */
 .dark {
   --gray-0: #18181a;
@@ -304,7 +296,6 @@
   --shadow-inset: inset 0 1px 2px rgba(0, 0, 0, 0.3);
 }
 
-/* shadcn color contract + Timbre extras → Tailwind utilities (theming-aware) */
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
@@ -333,7 +324,6 @@
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-ring: var(--sidebar-ring);
 
-  /* Timbre extras not covered by the shadcn contract */
   --color-brand: var(--accent-9);
   --color-brand-foreground: var(--text-on-accent);
 
@@ -347,7 +337,6 @@
   --color-danger-bg: var(--red-bg);
   --color-danger-text: var(--red-text);
 
-  /* Speaker palette → bg-spk-1 / text-spk-1-text / bg-spk-1-bg … (×8) */
   --color-spk-1: var(--spk-1-solid);
   --color-spk-1-bg: var(--spk-1-bg);
   --color-spk-1-text: var(--spk-1-text);

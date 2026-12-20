@@ -185,7 +185,7 @@ JSON-string 필드 / reprocess JSON body로 job별 오버라이드.)
 `lens_client.py`와 `summary_client.py`는 **OpenAI 호환 chat-completions 서버**면
 무엇이든 붙는 범용 어댑터이고, 둘은 `LENS_LLM_BASE_URL` **하나를 공유**한다
 (모델명만 각자 갖는다). Ollama 의존성은 없다 — 서버는 `mlx_lm.server` 하나만 띄운다.
-요약 모델명은 카탈로그(`src/contracts/model-catalog.ts`)로 고정돼 있고, 그 값이
+요약 모델명은 카탈로그(`@damwha/contracts`의 `SUMMARY_MODELS`)로 고정돼 있고, 그 값이
 `mlx_lm.server`가 그대로 받는 **HF repo id**다.
 
 mlx-lm은 **따로 깔지 않는다.** `mlx-lm==0.31.3`이 워커의 `models` extra에 고정돼 있고

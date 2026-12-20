@@ -1,5 +1,5 @@
 import { openAsBlob } from 'node:fs';
-import { basename } from 'node:path';
+import { basename, extname } from 'node:path';
 import {
   DEVICES,
   PRESET_NAMES,
@@ -15,8 +15,8 @@ import { UsageError } from './errors';
 
 /**
  * CLI `upload`와 MCP `upload_audio`가 같이 쓰는 업로드 옵션 (spec §2.4).
- * 열거형은 contracts에서만 가져온다 — be 업로드 파서(`ProcessingOverrideSchema`,
- * `SpeakerBoundsSchema`)와 어긋나면 API가 이유 없이 `Invalid input`만 답하기 때문이다.
+ * 열거형은 contracts에서만 가져온다 — 따로 적은 목록이 be와 어긋나 API가 필드도 허용 값도 없이
+ * `Invalid input`만 답한 사고가 있었다(2026-08 설정 union, 루트 CLAUDE.md).
  */
 export interface UploadOptions {
   title?: string;
@@ -32,7 +32,7 @@ export interface UploadOptions {
   noLens?: boolean;
 }
 
-/** CLI는 kebab-case(`stt-device`), MCP 입력은 camelCase를 줄 수 있다. 둘 다 받는다. */
+/** CLI가 다시 만든 `--no-*`는 kebab-case(`no-summary`), 나머지 CLI 값과 MCP 입력(snake_case를 옮긴 것)은 camelCase로 온다. */
 function pick(raw: Record<string, unknown>, kebab: string): unknown {
   const camel = kebab.replace(/-([a-z])/g, (_, c: string) => c.toUpperCase());
   return raw[kebab] ?? raw[camel];
@@ -52,7 +52,7 @@ function pickEnum<T extends string>(
   const v = pickString(raw, kebab);
   if (v === undefined) return undefined;
   if (!(allowed as readonly string[]).includes(v)) {
-    throw new UsageError(`--${kebab}: invalid value '${v}'`, kebab, allowed);
+    throw new UsageError('invalidOption', { option: kebab, allowed: allowed.join(', ') });
   }
   return v as T;
 }
@@ -63,7 +63,7 @@ function pickCount(raw: Record<string, unknown>, kebab: string): number | undefi
   const s = String(v).trim();
   const n = Number(s);
   if (!/^\d+$/.test(s) || n < 1 || n > 20) {
-    throw new UsageError(`--${kebab}: must be an integer from 1 to 20 (got '${s}')`, kebab);
+    throw new UsageError('notCount', { option: kebab, value: s });
   }
   return n;
 }
@@ -83,9 +83,7 @@ export function parseUploadOptions(raw: Record<string, unknown>): UploadOptions 
   const recordedAt = pickString(raw, 'recorded-at');
   if (recordedAt !== undefined) {
     const t = Date.parse(recordedAt);
-    if (Number.isNaN(t)) {
-      throw new UsageError(`--recorded-at: not an ISO 8601 date-time ('${recordedAt}')`, 'recorded-at');
-    }
+    if (Number.isNaN(t)) throw new UsageError('notDateTime', { option: 'recorded-at', value: recordedAt });
     opts.recordedAt = new Date(t).toISOString();
   }
 
@@ -107,10 +105,10 @@ export function parseUploadOptions(raw: Record<string, unknown>): UploadOptions 
   const min = pickCount(raw, 'min-speakers');
   const max = pickCount(raw, 'max-speakers');
   if (both !== undefined && (min !== undefined || max !== undefined)) {
-    throw new UsageError('--speakers cannot be combined with --min-speakers/--max-speakers', 'speakers');
+    throw new UsageError('speakersConflict');
   }
   if (min !== undefined && max !== undefined && min > max) {
-    throw new UsageError(`--min-speakers (${min}) must be <= --max-speakers (${max})`, 'min-speakers');
+    throw new UsageError('speakersRange', { min, max });
   }
   if (both !== undefined) opts.speakers = { min: both, max: both };
   else if (min !== undefined || max !== undefined) {
@@ -127,7 +125,6 @@ export function parseUploadOptions(raw: Record<string, unknown>): UploadOptions 
 
 /**
  * 파일을 뺀 텍스트 필드들. be 계약 테스트가 이 JSON을 be의 zod 스키마로 직접 검증한다.
- * 준 것만 싣는다 — `processing`이 비면 필드 자체를 빼야 앱 설정값이 그대로 쓰인다.
  */
 export function buildUploadFields(
   opts: UploadOptions,
@@ -156,6 +153,32 @@ export function buildUploadFields(
   return fields;
 }
 
+/**
+ * 확장자 → 오디오 MIME (이슈 155). 타입 없는 Blob은 multipart에서 application/octet-stream이 되고, be는 `audio/*`가
+ * 아니면 거절한다(`meetings.service.ts`의 AUDIO_MIME). 브라우저 업로드는 OS가 파일 타입을 붙여 주지만 Node는 그렇지 않다.
+ * 영상 컨테이너(.mp4 등)는 브라우저도 video/*로 보내 거절되므로 넣지 않는다. 형식 정책 공유는 이슈 247.
+ */
+const AUDIO_TYPES: Readonly<Record<string, string>> = {
+  '.wav': 'audio/wav',
+  '.mp3': 'audio/mpeg',
+  '.m4a': 'audio/mp4',
+  '.aac': 'audio/aac',
+  '.flac': 'audio/flac',
+  '.ogg': 'audio/ogg',
+  '.oga': 'audio/ogg',
+  '.opus': 'audio/ogg',
+  '.webm': 'audio/webm',
+};
+
+function audioTypeOf(filePath: string): string {
+  const ext = extname(filePath).toLowerCase();
+  const type = AUDIO_TYPES[ext];
+  if (type === undefined) {
+    throw new UsageError('notAudio', { name: basename(filePath), supported: Object.keys(AUDIO_TYPES).join(', ') });
+  }
+  return type;
+}
+
 export async function buildUploadForm(
   filePath: string,
   opts: UploadOptions,
@@ -165,7 +188,7 @@ export async function buildUploadForm(
   const form = new FormData();
   for (const [k, v] of Object.entries(buildUploadFields(opts, folderId, fileMtime))) form.set(k, v);
   // openAsBlob은 파일을 메모리에 올리지 않고 읽는 시점에 스트리밍한다. 이름은 원래 파일 이름 그대로.
-  form.set('audio', await openAsBlob(filePath), basename(filePath));
+  form.set('audio', await openAsBlob(filePath, { type: audioTypeOf(filePath) }), basename(filePath));
   return form;
 }
 
@@ -177,12 +200,9 @@ export async function resolveFolderId(
 ): Promise<string> {
   if (FOLDER_ID.test(folder)) return folder;
   const hits = (await client.listFolders()).filter((f) => f.name === folder);
-  if (hits.length === 0) throw new UsageError(`--folder: no folder named '${folder}'`, 'folder');
+  if (hits.length === 0) throw new UsageError('folderNotFound', { name: folder });
   if (hits.length > 1) {
-    throw new UsageError(
-      `--folder: ${hits.length} folders are named '${folder}'; use an id instead (${hits.map((f) => f.id).join(', ')})`,
-      'folder',
-    );
+    throw new UsageError('folderAmbiguous', { name: folder, count: hits.length, ids: hits.map((f) => f.id).join(', ') });
   }
   return hits[0].id;
 }

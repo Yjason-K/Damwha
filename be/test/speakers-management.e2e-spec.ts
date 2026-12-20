@@ -239,11 +239,11 @@ describe('speakers management (DELETE)', () => {
   const addUtterance = (
     mid: string,
     sid: string,
-    o: { start: number; end: number; order: number; status?: string },
+    o: { start: number; end: number; order: number; status?: string; pv?: number },
   ) => db.pool.query(
     `INSERT INTO utterance(meeting_id,speaker_id,diar_label,start_ms,end_ms,text,status,order_index,processing_version)
-     VALUES($1,$2,'S0',$3,$4,'안녕',$5,$6,0)`,
-    [mid, sid, o.start, o.end, o.status ?? 'ok', o.order],
+     VALUES($1,$2,'S0',$3,$4,'안녕',$5,$6,$7)`,
+    [mid, sid, o.start, o.end, o.status ?? 'ok', o.order, o.pv ?? 0],
   );
   const addMeeting = async (status = 'done') => (await db.pool.query(
     `INSERT INTO meeting(audio_key,status) VALUES('k',$1) RETURNING id`, [status],
@@ -298,6 +298,26 @@ describe('speakers management (DELETE)', () => {
     const res = await request(srv()).get('/speakers').expect(200);
     expect(findSpeaker(res.body, sid)).toMatchObject({
       sample_meeting_id: done, sample_start_ms: 500, sample_end_ms: 3_500,
+    });
+  });
+
+  it('GET /speakers never samples an utterance from before a reprocess', async () => {
+    // 옛 버전 발화는 남는다. 새 버전에서 그 구간이 다른 사람으로 바뀌었으면 이 화자의
+    // 샘플로 다른 사람 목소리가 나간다 (이슈 217).
+    const mid = await addMeeting();
+    const kept = await addProvisional('Speaker_007');
+    const oldOnly = await addProvisional('Speaker_008');
+    await addUtterance(mid, kept, { start: 0, end: 20_000, order: 0 });
+    await addUtterance(mid, oldOnly, { start: 20_000, end: 30_000, order: 1 });
+    await db.pool.query('UPDATE meeting SET processing_version = 1 WHERE id=$1', [mid]);
+    await addUtterance(mid, kept, { start: 40_000, end: 43_000, order: 0, pv: 1 });
+
+    const res = await request(srv()).get('/speakers').expect(200);
+    expect(findSpeaker(res.body, kept)).toMatchObject({
+      sample_meeting_id: mid, sample_start_ms: 40_000, sample_end_ms: 43_000,
+    });
+    expect(findSpeaker(res.body, oldOnly)).toMatchObject({
+      sample_meeting_id: null, sample_start_ms: null, sample_end_ms: null,
     });
   });
 
@@ -467,6 +487,23 @@ describe('speakers management (DELETE)', () => {
       const k = res.body.find((r: { id: string }) => r.id === known);
       expect(k.meetings).toEqual([]);
       expect(k.suggestion).toBeNull();
+    });
+
+    it('409 while any process_meeting job is queued or running — persist may bind the source speaker', async () => {
+      const from = await speaker('Speaker_088', 'provisional');
+      const into = await speaker('합칠 곳', 'ready');
+      const mid = await meeting('처리 중');
+      const { rows: [job] } = await db.pool.query(
+        `INSERT INTO job(type,meeting_id,payload,status) VALUES('process_meeting',$1,'{}'::jsonb,'queued') RETURNING id`, [mid]);
+      for (const status of ['queued', 'running']) {
+        await db.pool.query(`UPDATE job SET status=$2 WHERE id=$1`, [job.id, status]);
+        const res = await request(srv()).post(`/speakers/${from}/merge`).send({ into });
+        expect(res.status).toBe(409);
+        expect(res.body.message).toContain('회의 처리가 진행 중');
+      }
+      expect((await db.pool.query('SELECT 1 FROM speaker WHERE id=$1', [from])).rowCount).toBe(1);
+      await db.pool.query(`UPDATE job SET status='done' WHERE id=$1`, [job.id]);
+      expect((await request(srv()).post(`/speakers/${from}/merge`).send({ into })).status).toBe(200);
     });
 
     it('rejects self, malformed and unknown targets, and pending targets', async () => {

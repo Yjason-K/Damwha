@@ -1,5 +1,10 @@
+"""pyannote는 models extra라 테스트 전용 venv(worker:sync:test)에는 없다 — 그때는 건너뛴다."""
+
 import io
 
+import pytest
+
+pytest.importorskip("pyannote.core")
 from damwha_worker.evaluation.diarization import (
     parse_rttm,
     score,

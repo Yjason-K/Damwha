@@ -1,8 +1,6 @@
-"""faster-whisper transcription adapter (CUDA / CPU, non-Apple-Silicon).
-
-Implements the `Transcriber` protocol. Selected when the payload's `devices.stt`
+"""Selected when the payload's `devices.stt`
 is `cpu` (mlx-whisper handles `gpu`). Runs on CPU on Apple Silicon so the light
-preset's cpu STT stays available there; kept for CUDA portability too.
+preset's cpu STT stays available there.
 """
 
 from ..pipeline.stt_repetition import drop_repetition_loops
@@ -24,10 +22,6 @@ _MODEL = {
 
 
 def _repo_id(size: str) -> str:
-    """faster-whisper가 그 크기 이름으로 받는 HF 저장소 — `model_readiness`의 key다.
-
-    풀이는 `specs.faster_repo_id` 하나가 한다(소스에서 표를 읽음, 베끼지 않음).
-    """
     from .specs import faster_repo_id
 
     return faster_repo_id(size)
@@ -52,13 +46,12 @@ def _clipped_done_ms(spans: list[SpeechSpan], position_ms: int) -> int:
 
 
 class FasterWhisper:
-    def __init__(self, whisper_model: str, device: str) -> None:
+    def __init__(self, whisper_model: str) -> None:
         from faster_whisper import WhisperModel
 
         from .downloads import load_cache_first
 
         size = _MODEL.get(whisper_model, whisper_model)
-        compute_type = "float16" if device == "cuda" else "int8"
         # 캐시 우선 (스펙 §6.6-b). `download_model`이 자기 `tqdm_class`(disabled_tqdm)를 넘기므로
         # 이 경로는 훅의 진행 보고에서 빠지고 무진행 감시도 안 붙는다(알려진 한계) — 그래서
         # 캐시 우선이 더 중요하다. 캐시가 차 있으면 네트워크 호출이 0건이라 먹통 네트워크에서도
@@ -67,8 +60,8 @@ class FasterWhisper:
             _repo_id(size),
             lambda local_files_only: WhisperModel(
                 size,
-                device="cuda" if device == "cuda" else "cpu",
-                compute_type=compute_type,
+                device="cpu",
+                compute_type="int8",
                 local_files_only=local_files_only,
             ),
         )
@@ -82,7 +75,6 @@ class FasterWhisper:
         on_progress: ProgressFn | None = None,
     ) -> list[Word]:
         if speech_spans is not None and not speech_spans:
-            # 빈 리스트 = '발화 없음' — whisper_mlx.py와 동일 방어. None만 전체 파일 전사.
             return []
 
         extra: dict = {}
@@ -103,12 +95,12 @@ class FasterWhisper:
         total_ms = sum(s.end_ms - s.start_ms for s in speech_spans) if speech_spans else 0
         words: list[Word] = []
         stock_dropped: list[str] = []
-        for segment in segments:  # generator
+        for segment in segments:
             if on_progress is not None and speech_spans:
                 on_progress(_clipped_done_ms(speech_spans, int(segment.end * 1000)), total_ms)
             seg_words = [
                 Word(
-                    text=w.word.strip(),
+                    text=w.word,
                     start_ms=int(w.start * 1000),
                     end_ms=int(w.end * 1000),
                     confidence=w.probability,
@@ -116,10 +108,9 @@ class FasterWhisper:
                 for w in segment.words or []
                 if w.word.strip()
             ]
-            # mlx 경로와 같은 상투구 환각 제거 — stt_stock_phrases 모듈 주석 참고
             kept = drop_stock_hallucination(seg_words)
             if seg_words and not kept:
-                stock_dropped.append(" ".join(w.text for w in seg_words))
+                stock_dropped.append("".join(w.text for w in seg_words).strip())
             words.extend(kept)
         # faster-whisper도 같은 upstream 로직을 물려받는다 — stt_repetition 모듈 주석 참고
         cleaned = drop_repetition_loops(words)

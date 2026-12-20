@@ -7,8 +7,8 @@ import { IntegrationsSection } from "@/features/integrations/ui/integrations-sec
 import { ModelsCard } from "@/features/models/ui/models-card";
 
 /**
- * /settings — 처리 설정. 섹션 셋(일반 · 처리 방식 · 모델)은 같은 틀을 쓴다: 카드 한 장,
- * `h2` 제목(`text-h2`), 한 줄 설명. 내 머신은 프리셋을 고르는 근거라 처리 방식 섹션 안의 한 줄이다.
+ * /settings — 처리 설정. 섹션(일반 · 처리 방식 · 모델 · 연동 · 공유 링크)은 같은 틀을 쓴다: 카드
+ * 한 장, `h2` 제목(`text-h2`), 한 줄 설명. 내 머신은 프리셋을 고르는 근거라 처리 방식 섹션 안의 한 줄이다.
  */
 export function SettingsPage() {
   return (

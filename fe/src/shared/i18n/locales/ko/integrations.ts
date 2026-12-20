@@ -1,4 +1,3 @@
-/** 설정 › CLI · MCP (features/integrations). */
 export const integrations = {
   title: "CLI · MCP",
   description: "터미널에서 damwha 명령을 쓰고, Claude Code·Codex가 담화를 도구로 부를 수 있게 연결해요.",

@@ -2,13 +2,8 @@ import * as React from "react";
 import { cva, type VariantProps } from "class-variance-authority";
 
 import { cn } from "@/shared/lib/utils";
+import { FOCUS_WITHIN_RING } from "./field-styles";
 
-/**
- * Input — ported from Timbre `forms/Input`.
- * Optional label / hint / error wiring, left icon and trailing slot.
- * Focus is driven by CSS `focus-within` (no JS state); errors set
- * `aria-invalid` + `aria-describedby`.
- */
 const inputBox = cva(
   "box-border flex w-full items-center gap-2 rounded-sm border bg-card text-foreground transition-[color,background-color,border-color,box-shadow] duration-[80ms] ease-[cubic-bezier(0.4,0,0.2,1)] [&_svg]:size-[15px] [&_svg]:shrink-0",
   {
@@ -20,8 +15,7 @@ const inputBox = cva(
       },
       invalid: {
         true: "border-[color:var(--red-9)] focus-within:[box-shadow:0_0_0_3px_var(--red-bg)]",
-        false:
-          "border-border hover:border-[color:var(--border-strong)] focus-within:border-[color:var(--border-focus)] focus-within:[box-shadow:0_0_0_3px_var(--accent-2)]",
+        false: FOCUS_WITHIN_RING,
       },
       disabled: {
         true: "cursor-not-allowed bg-[var(--gray-2)] opacity-70",

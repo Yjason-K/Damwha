@@ -1,4 +1,4 @@
-"""세 파이프라인 공통 stage 진입점: shutdown 확인 + 소유권 가드 set_stage."""
+"""여덟 job type이 모두 쓰는 stage 진입점: shutdown 확인 + 소유권 가드 set_stage."""
 
 import threading
 

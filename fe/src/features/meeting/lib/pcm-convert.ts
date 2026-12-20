@@ -1,8 +1,7 @@
-/** 워커의 audio/source.py와 같은 값이어야 한다. 바꾸면 양쪽을 같이 바꾼다. */
 export const SR = 16000;
 export const FRAME_SAMPLES = 512;
 export const FRAME_BYTES = FRAME_SAMPLES * 2;
-/** 청크 하나 = 16,384샘플 = 1.024초. 고정 크기라야 서버가 파일 크기만으로 다음 오프셋을 안다. */
+/** 서버는 이 크기가 아닌 청크를 400으로 거절한다. 다음 오프셋은 파일 길이가 아니라 `job.committed_bytes`가 정한다. */
 export const CHUNK_SAMPLES = 16384;
 export const CHUNK_BYTES = CHUNK_SAMPLES * 2;
 
@@ -38,8 +37,6 @@ export class FrameAccumulator {
     return frames;
   }
 
-  /** 남은 rest를 int16로 변환해 반환하고 비운다. Worklet 종료 시 자투리(0–511샘플)를
-   *  잃지 않고 내보내는 데 쓴다 (설계 §7). */
   flush(): Int16Array<ArrayBuffer> {
     const tail = floatToInt16(this.rest);
     this.rest = new Float32Array(0);
@@ -47,11 +44,6 @@ export class FrameAccumulator {
   }
 }
 
-/**
- * 실제 샘플 수로 16,384샘플(32,768바이트)씩 청크를 낸다 — 프레임 개수가 아니다.
- * 입력 길이가 얼마든(512샘플 프레임이든 Worklet 종료 시의 1–511샘플 꼬리든) 받아서,
- * 완전한 청크가 여러 개 쌓였으면 전부 반환한다. flush는 남은 꼬리를 패딩 없이 그대로 준다.
- */
 export class ChunkAccumulator {
   private rest = new Int16Array(0);
 

@@ -120,3 +120,18 @@ describe('evaluateAccess — no Origin', () => {
     expect(allowed(decide('GET', '/', { host: 'damwha-demo.example', 'sec-fetch-site': 'cross-site', 'sec-fetch-mode': 'navigate' }))).toBe(true);
   });
 });
+
+describe('데스크톱 앱 화면 origin (이슈 122)', () => {
+  const APP = buildAccessPolicy('damwha://app', '');
+  const d = (method: string, headers: IncomingHttpHeaders) =>
+    evaluateAccess({ method, path: '/api/meetings', headers: { host: '127.0.0.1:51406', ...headers } }, APP);
+
+  it.each(['GET', 'POST', 'DELETE', 'OPTIONS'])('Origin damwha://app의 %s는 통과하고 그 Origin으로 CORS', (m) => {
+    expect(d(m, { origin: 'damwha://app', 'sec-fetch-site': 'cross-site' })).toEqual({ allow: true, corsOrigin: 'damwha://app' });
+  });
+
+  it('다른 Origin과 Origin 없는 cross-site는 지금처럼 거부', () => {
+    expect(d('POST', { origin: 'https://evil.example' }).allow).toBe(false);
+    expect(d('GET', { 'sec-fetch-site': 'cross-site' }).allow).toBe(false);
+  });
+});

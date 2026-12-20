@@ -4,16 +4,14 @@ import type { UiLanguage } from "../i18n/locale";
 
 /**
  * 회의 감지 카드의 **판정**: 어느 문구·어느 버튼을 그릴지, 어디에 둘지. 창(detect-window.ts)과 페이지
- * (shell/detect.html)는 여기서 나온 값만 다룬다. electron을 import하지 않는다.
+ * (shell/detect.html)는 여기서 나온 값만 다룬다.
  */
 
-/** 카드 창에 그리는 뷰. 알약은 따로 그린다. */
 export type CardOnlyView = Exclude<CardView, { kind: "pill" }>;
 
-/** 위쪽 여백(px). */
 const TOP_MARGIN = 12;
 
-/** 표시 영역의 위쪽 가운데. 보조 모니터는 원점(x, y)을 더해야 맞는다. */
+/** 보조 모니터는 표시 영역의 원점(x, y)을 더해야 맞는다. */
 export function detectCardBounds(
   display: { x: number; y: number; width: number },
   size: { width: number; height: number },
@@ -52,8 +50,16 @@ export function cardViewModel(view: CardOnlyView, lang: UiLanguage): CardViewMod
       };
     case "recording":
       return {
-        title: t(lang, view.micOnly ? "detect.recording.micOnly" : "detect.recording.title"),
-        detail: view.micSwitched ? t(lang, "detect.recording.micSwitched") : "",
+        title: t(
+          lang,
+          view.micOnly ? "detect.recording.micOnly" : view.stalled ? "detect.recording.stalled" : "detect.recording.title",
+        ),
+        // 지금의 정체가 지난 마이크 전환보다 앞선다 — 할 일(녹음 다시 시작)이 있는 쪽이다.
+        detail: view.stalled
+          ? t(lang, "detect.recording.stalledDetail")
+          : view.micSwitched
+            ? t(lang, "detect.recording.micSwitched")
+            : "",
         buttons: [{ label: t(lang, "detect.stop"), action: "stop", primary: false }],
       };
     case "finished":
@@ -70,13 +76,19 @@ export function cardViewModel(view: CardOnlyView, lang: UiLanguage): CardViewMod
           return { title: t(lang, "detect.empty.title"), detail: "", buttons: [] };
         case "lost":
           return { title: t(lang, "detect.lost.title"), detail: t(lang, "detect.lost.detail"), buttons: [] };
+        case "stopUnconfirmed":
+          return {
+            title: t(lang, "detect.stopUnconfirmed.title"),
+            detail: t(lang, "detect.stopUnconfirmed.detail"),
+            buttons: [],
+          };
         case "startFailed":
           return { title: t(lang, "detect.startFailed.title"), detail: "", buttons: [] };
       }
   }
 }
 
-/** 카드가 main에게 보내는 것 — 이것 하나뿐이다 (parseDetectAnswer가 강제한다). */
+/** 카드가 main에게 보내는 것. */
 export interface DetectAnswer {
   token: number;
   action: CardAction;
@@ -84,7 +96,7 @@ export interface DetectAnswer {
 
 const ACTIONS: readonly CardAction[] = ["start", "dismiss", "stop", "open"];
 
-/** 페이지가 보낸 값은 렌더러 데이터다. 모양이 맞지 않으면 null. */
+/** 페이지가 보낸 값은 렌더러 데이터다. */
 export function parseDetectAnswer(raw: unknown): DetectAnswer | null {
   if (raw === null || typeof raw !== "object" || Array.isArray(raw)) return null;
   const r = raw as { token?: unknown; action?: unknown };
@@ -96,7 +108,7 @@ export function parseDetectAnswer(raw: unknown): DetectAnswer | null {
 /** 페이지에 다음 동작을 묻는 식. 렌더러 → main 채널이 아니라 main이 건 호출의 반환값이다. */
 export const DETECT_ASK_SCRIPT = "window.__damwha_detect ? window.__damwha_detect.next() : null";
 
-/** main → 카드의 한 방향 호출문. 값은 JSON.stringify로만 싣는다 (status-view.ts renderCall과 같은 이유). */
+/** main → 카드의 한 방향 호출문. */
 export function detectRenderCall(view: CardOnlyView, model: CardViewModel): string {
   return `void window.__damwha_detect_render?.(${JSON.stringify({ token: view.token, ...model })});`;
 }

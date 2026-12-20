@@ -8,7 +8,7 @@ export type ClientState =
   | { installed: true; registration: 'none' | 'ours' | { other: string } | { error: string } };
 // error는 GET 목록에서만 나온다(`mcp get` 실패를 한 클라이언트 안에 가둔다). 설치·해제 경로는 오류를 그대로 던진다.
 
-// 설정 파일은 직접 만지지 않고 각 클라이언트 CLI만 쓴다 (spec §2.7). 인자는 고정 배열이다.
+// 등록은 각 클라이언트 CLI로만 한다 (spec §2.7). 인자는 고정 배열이다.
 const GET = ['mcp', 'get', 'damwha'];
 const addArgs = (id: ClientId, linkPath: string): string[] =>
   id === 'claude-code'
@@ -61,13 +61,15 @@ export async function registerClient(
   let previous: string | undefined;
   if (typeof state.registration === 'object' && 'other' in state.registration) {
     previous = state.registration.other;
-    // 남의 항목은 명시적 replace 없이는 건드리지 않는다.
     if (!opts.replace) throw new ConflictError(state.registration.other);
     const removed = await run(bin, removeArgs(id));
     if (removed.code !== 0) throw fail(`${id} mcp remove`, removed);
   }
-  const added = await run(bin, addArgs(id, linkPath));
   // remove는 끝났는데 add가 실패하면 이전 등록이 사라진 상태다 — 되돌릴 수 있게 이전 명령을 오류에 싣는다.
+  // 시간 초과·실행 실패는 종료 코드 없이 reject로 온다(run-command.ts). 그 경우도 같다.
+  const added = await run(bin, addArgs(id, linkPath)).catch((e: unknown) => {
+    throw new IntegrationCommandError(`${id} mcp add failed: ${e instanceof Error ? e.message : String(e)}`, previous);
+  });
   if (added.code !== 0) throw fail(`${id} mcp add`, added, previous);
   return clientState(id, bin, linkPath, run);
 }

@@ -2,7 +2,7 @@ import type { Ctx } from '../context';
 import { meetingDetailLines, meetingLine, printJson, printLine } from '../output';
 
 export async function meetings(ctx: Ctx, opts: { limit: number; cursor?: string }): Promise<number> {
-  // 쿼리가 없으면 be가 옛 배열 응답을 주므로 limit을 항상 보낸다.
+  // 쿼리가 없으면 be가 옛 배열 응답을 준다(이슈 247).
   const page = await ctx.client.listMeetings(opts.cursor ? { limit: opts.limit, cursor: opts.cursor } : { limit: opts.limit });
   if (ctx.json) printJson(ctx.io.stdout, page);
   else {

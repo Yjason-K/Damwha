@@ -1,4 +1,4 @@
-import { Command, CommanderError, InvalidArgumentError } from 'commander';
+import { Command, CommanderError } from 'commander';
 import { stat } from 'node:fs/promises';
 import { VERSION } from './version';
 import type { DamwhaClient } from './client';
@@ -18,20 +18,16 @@ import { printLine } from './output';
 
 export type { RunIo } from './context';
 
-const intArg = (v: string): number => {
-  if (!/^\d+$/.test(v)) throw new InvalidArgumentError('must be a non-negative integer');
+const intArg = (option: string) => (v: string): number => {
+  if (!/^\d+$/.test(v)) throw new UsageError('notInteger', { option, value: v });
   return Number(v);
 };
 
-/** 실패를 한 줄 메시지와 종료 코드로 바꾼다. 스택은 절대 내보내지 않는다. */
+/** 실패를 한 줄 메시지와 종료 코드로 바꾼다. 스택은 내보내지 않는다(be 오류 문장 안의 줄바꿈은 그대로 나간다). */
 function report(e: unknown, lang: Lang, io: RunIo): number {
   const err = (line: string) => printLine(io.stderr, line);
   if (e instanceof UsageError) {
-    err(
-      e.option && e.allowed
-        ? msg(lang, 'invalidOption', { option: e.option, allowed: e.allowed.join(', ') })
-        : e.message,
-    );
+    err(msg(lang, e.key, e.params));
     return 1;
   }
   if (e instanceof NotConnectedError) {
@@ -64,7 +60,6 @@ export async function run(argv: string[], io: RunIo): Promise<number> {
 
   let code = 0;
   const state: Ctx['state'] = {};
-  /** 연결을 확인하고 명령을 돌린다. 모든 실패는 report()로 모인다. */
   const act =
     (fn: (ctx: Ctx, ...args: any[]) => Promise<number>) =>
     async (...args: any[]) => {
@@ -108,7 +103,7 @@ export async function run(argv: string[], io: RunIo): Promise<number> {
 
   program
     .command('search <query>')
-    .option('--limit <n>', '', intArg)
+    .option('--limit <n>', '', intArg('limit'))
     .option('--from <date>')
     .option('--to <date>')
     .option('--meeting <id>')
@@ -118,7 +113,7 @@ export async function run(argv: string[], io: RunIo): Promise<number> {
 
   program
     .command('meetings')
-    .option('--limit <n>', '', intArg, 100)
+    .option('--limit <n>', '', intArg('limit'), 100)
     .option('--cursor <c>', 'next_cursor from the previous page')
     .option('--json')
     .action(act((ctx, opts) => meetings(ctx, opts)));
@@ -137,14 +132,14 @@ export async function run(argv: string[], io: RunIo): Promise<number> {
     .option('--meeting <id>')
     .option('--due-from <date>')
     .option('--due-to <date>')
-    .option('--limit <n>', '', intArg)
+    .option('--limit <n>', '', intArg('limit'))
     .option('--json')
     .action(act((ctx, opts) => lenses(ctx, opts)));
 
   program
     .command('transcript <id>')
-    .option('--offset <n>', '', intArg)
-    .option('--limit <n>', '', intArg)
+    .option('--offset <n>', '', intArg('offset'))
+    .option('--limit <n>', '', intArg('limit'))
     .option('--json')
     .action(act((ctx, id: string, opts) => transcript(ctx, id, opts)));
 
@@ -165,7 +160,7 @@ export async function run(argv: string[], io: RunIo): Promise<number> {
     .command('mcp')
     .description('Run the stdio MCP server for coding agents')
     .action(async () => {
-      // stdout은 MCP 프레임 전용이다. 연결은 도구 호출마다 다시 확인하므로 앱이 아직 없어도 서버는 뜬다.
+      // 연결은 도구 호출마다 다시 확인하므로 앱이 아직 없어도 서버는 뜬다.
       const server = createMcpServer({
         connect,
         makeClient: createClient,
@@ -175,7 +170,7 @@ export async function run(argv: string[], io: RunIo): Promise<number> {
       await serveStdio(server);
     });
 
-  // Ctrl-C는 걸린 fetch가 있어도 바로 끝내야 한다. --wait 중이면 기다리기만 멈춘 것이라 0, 그 밖에는 130.
+  // Ctrl-C는 걸린 fetch가 있어도 바로 끝내야 한다. 취소가 모든 경로에 닿지 않아 명령과 경쟁시킨다(이슈 247).
   const interrupted = new Promise<void>((resolve) => {
     if (io.signal?.aborted) resolve();
     else io.signal?.addEventListener('abort', () => resolve(), { once: true });

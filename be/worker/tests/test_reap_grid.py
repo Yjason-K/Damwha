@@ -123,3 +123,128 @@ def test_retry_grid_failures_and_backoff(conn, c):
         "SELECT extract(epoch FROM next_attempt_at - updated_at) AS s FROM job WHERE id=%s", (jid,)
     ).fetchone()
     assert round(float(row["s"])) == c["backoff_seconds"]
+
+
+# ── #104 WK-1: 자식 크래시 회수 — 같은 격자, 원인과 백오프가 더해진다 ─────────────────────
+
+CRASH = {
+    "code": "worker_crashed",
+    "message": "worker process was terminated by SIGKILL",
+    "exit_code": -9,
+    "signal": "SIGKILL",
+}
+
+
+def _dependent_error(conn, c, jid, mid):
+    if c["type"] == "summarize_meeting":
+        q, p = "SELECT error FROM meeting_summary WHERE job_id=%s", (jid,)
+    elif c["type"] == "extract_lenses":
+        q, p = "SELECT error FROM lens_extraction_run WHERE job_id=%s", (jid,)
+    elif c["type"] == "enroll_speaker":
+        q, p = "SELECT enrollment_error AS error FROM speaker WHERE current_job_id=%s", (jid,)
+    else:
+        q, p = "SELECT error FROM meeting WHERE id=%s", (mid,)
+    return conn.execute(q, p).fetchone()["error"]
+
+
+@pytest.mark.parametrize("c", GRID["reap"], ids=[c["name"] for c in GRID["reap"]])
+def test_reap_crashed_child_grid(conn, c):
+    """상태 전이는 기본 회수와 같고, 크래시 원인이 job(과 실패한 딸린 행)에 남는다."""
+    jid, mid = _seed(conn, c, locked_by="w1", locked_minutes_ago=0)
+    since = conn.execute("SELECT now() - interval '1 second' AS t").fetchone()["t"]
+    db.reap_crashed_child(conn, "w1", since, CRASH)
+    _check(conn, c, jid, mid)
+    row = conn.execute(
+        "SELECT error, extract(epoch FROM next_attempt_at - updated_at) AS s FROM job WHERE id=%s",
+        (jid,),
+    ).fetchone()
+    assert row["error"]["code"] == "worker_crashed"
+    assert row["error"]["signal"] == "SIGKILL" and row["error"]["exit_code"] == -9
+    assert "stage" in row["error"]
+    if c["expect"]["status"] == "queued":
+        # 중단 횟수(증가 전)로 30s·60s… — 바로 다시 돌려 같은 자리에서 또 죽지 않게.
+        assert round(float(row["s"])) == min(30 * 2 ** c["interruptions"], 900)
+    elif c["type"] == "live_session":
+        # 라이브는 회의를 실패로 만들지 않는다 — 녹음은 API가 계속 받는다.
+        assert _dependent(conn, c, jid, mid) == "recording"
+    else:
+        assert _dependent_error(conn, c, jid, mid)["code"] == "worker_crashed"
+
+
+def test_reap_crashed_child_backoff_is_capped(conn):
+    mid = seed_meeting(conn, status="processing")
+    jid = seed_job(
+        conn,
+        meeting_id=mid,
+        status="running",
+        locked_by="w1",
+        attempts=1,
+        max_attempts=5,
+        interruptions=4000,
+        max_interruptions=10_000,
+        locked_minutes_ago=0,
+    )
+    since = conn.execute("SELECT now() - interval '1 second' AS t").fetchone()["t"]
+    db.reap_crashed_child(conn, "w1", since, CRASH)
+    row = conn.execute(
+        "SELECT status, extract(epoch FROM next_attempt_at - updated_at) AS s FROM job WHERE id=%s",
+        (jid,),
+    ).fetchone()
+    assert row["status"] == "queued" and round(float(row["s"])) == 900
+
+
+def test_reap_crashed_child_touches_only_rows_claimed_after_spawn(conn):
+    """원인은 그 자식이 claim한 행에만 붙는다 — spawn 전부터 있던 고아·남의 워커 행은 그대로."""
+    mid = seed_meeting(conn, status="processing")
+    old = seed_job(
+        conn,
+        meeting_id=mid,
+        status="running",
+        locked_by="w1",
+        attempts=1,
+        max_attempts=5,
+        locked_minutes_ago=5,
+    )
+    other = seed_job(
+        conn,
+        meeting_id=mid,
+        status="running",
+        locked_by="w2",
+        attempts=1,
+        max_attempts=5,
+        locked_minutes_ago=0,
+    )
+    since = conn.execute("SELECT now() - interval '1 minute' AS t").fetchone()["t"]
+    assert db.reap_crashed_child(conn, "w1", since, CRASH) == (0, 0)
+    rows = {
+        r["id"]: r
+        for r in conn.execute(
+            "SELECT id, status, error FROM job WHERE id = ANY(%s)", ([old, other],)
+        ).fetchall()
+    }
+    assert rows[old]["status"] == "running" and rows[old]["error"] is None
+    assert rows[other]["status"] == "running"
+
+
+def test_reap_crashed_child_respects_current_job_guard(conn):
+    """밀려난 옛 job이 소진돼도 새 실행의 회의를 덮지 않는다."""
+    mid = seed_meeting(conn, status="processing")
+    jid = seed_job(
+        conn,
+        meeting_id=mid,
+        status="running",
+        locked_by="w1",
+        attempts=1,
+        max_attempts=5,
+        interruptions=2,
+        locked_minutes_ago=0,
+    )
+    newer = seed_job(conn, meeting_id=mid, status="queued")
+    conn.execute("UPDATE meeting SET current_job_id=%s WHERE id=%s", (newer, mid))
+    since = conn.execute("SELECT now() - interval '1 second' AS t").fetchone()["t"]
+    db.reap_crashed_child(conn, "w1", since, CRASH)
+    assert (
+        conn.execute("SELECT status FROM job WHERE id=%s", (jid,)).fetchone()["status"] == "failed"
+    )
+    m = conn.execute("SELECT status, error FROM meeting WHERE id=%s", (mid,)).fetchone()
+    assert m["status"] == "processing" and m["error"] is None

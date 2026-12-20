@@ -1,9 +1,4 @@
-"""STT 진행 보고 — Transcriber의 on_progress 콜백을 콘솔 로그 + job.progress로 옮긴다.
-
-Transcriber는 clip(또는 segment)을 하나 끝낼 때마다 `(done_ms, total_ms)`를 넘긴다.
-여기서 unit 카운트·퍼센트·처리속도·ETA를 파생시켜 로그로 남기고, stage 구간 안에서
-선형보간한 job.progress를 DB에 쓴다. 발화 텍스트는 절대 다루지 않는다(프라이버시).
-"""
+"""STT 진행 보고. 발화 텍스트는 받지도 다루지도 않는다(프라이버시)."""
 
 import logging
 import threading
@@ -15,8 +10,7 @@ from ..errors import ShutdownRequested
 
 log = logging.getLogger("damwha_worker")
 
-# clip 하나마다 로그 한 줄 + UPDATE 한 번이면 긴 회의(수백 clip)에서 과하다 —
-# 최소 간격을 두고, 첫 호출과 마지막 unit은 간격과 무관하게 항상 보고한다.
+# clip 하나마다 로그 한 줄 + UPDATE 한 번이면 긴 회의(수백 clip)에서 과하다.
 _MIN_INTERVAL_SECONDS = 2.0
 
 
@@ -48,8 +42,7 @@ class SttProgressReporter:
         self._last_emit: float | None = None
 
     def __call__(self, done_ms: int, total_ms: int) -> None:
-        # STT는 가장 긴 stage라 stage 경계(enter_stage)만으로는 취소가 늦다 — clip마다
-        # 확인해 시그널/운영자 취소(heartbeat on_lost)를 여기서도 받는다.
+        # STT는 가장 긴 stage라 stage 경계(enter_stage)만으로는 취소가 늦다.
         if self._abort_event is not None and self._abort_event.is_set():
             raise ShutdownRequested("shutdown requested during stt")
         self._units += 1
@@ -93,7 +86,7 @@ class SttProgressReporter:
         return now - self._last_emit >= self._min_interval_s
 
     def _rate(self, done_ms: int, now: float) -> float | None:
-        """처리속도(오디오 ms / 벽시계 ms). 근거가 없으면 None — 지어내지 않는다."""
+        """처리속도(오디오 ms / 벽시계 ms)."""
         elapsed_ms = (now - self._t0) * 1000
         if elapsed_ms <= 0 or done_ms <= 0:
             return None
@@ -121,8 +114,7 @@ def _format_eta(seconds: int) -> str:
 
 class FractionProgress:
     """진행 비율(0~1)을 stage 구간 안의 job.progress로 옮긴다 — align처럼 총량을 미리
-    모르는 단계용. 값이 뒤로 가도(루프 재시작) 지금까지의 최대값을 쓰고, 최소 간격으로
-    DB 쓰기를 줄이며, 끝(1.0)은 간격과 무관하게 항상 쓴다. 쓰기 실패는 경고만 남긴다.
+    모르는 단계용. 쓰기 실패는 경고만 남긴다.
     """
 
     def __init__(

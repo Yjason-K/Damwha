@@ -1,37 +1,43 @@
 /**
- * `app_setting.model_readiness` 해석 (Phase 4 스펙 §6.9). **순수하다** — DB도 프로세스도 모른다.
+ * `app_setting.model_readiness` 해석 (Phase 4 스펙 §6.9). **순수하다** — DB도 프로세스도 모른다(검사는 두지 않는다:
+ * 깨져도 화면 증상이 없다).
  *
  * 그 행을 쓰는 것은 worker·embed·`llm_entry` 셋이고(`be/worker/damwha_worker/db/core.py`의
  * `merge_model_readiness`), 앱은 읽기만 한다. 읽는 경로가 둘이라 이 모듈이 따로 있다: 감독자의
- * 준비 유예(아래 `downloadInProgress`)와 상태 창·FE의 진행 표시. 둘이 같은 해석을 써야
- * "화면에는 받는 중인데 감독자는 실패로 적었다"가 생기지 않는다.
+ * 준비 유예(아래 `downloadInProgress`)와 상태 창의 진행 표시. 둘이 같은 해석을 써야
+ * "화면에는 받는 중인데 감독자는 실패로 적었다"가 생기지 않는다. FE 설정 화면은 이 모듈을 쓰지 않고
+ * 따로 구현한다(`fe/src/features/settings/lib/model-readiness.ts`) — 무진행 기준만 계약 테스트로 맞춘다.
  *
  * 들어오는 값은 **남이 쓴 jsonb**다 — 손으로 넣은 스칼라, 옛 스키마, 읽다 만 문자열이 올 수
- * 있다. 그래서 이 모듈의 두 함수는 **던지지 않는다.** 알아볼 수 없는 것은 조용히 버린다.
+ * 있다.
  */
 
 /**
  * 진행이 이만큼 멈춰 있으면 "받는 중"으로 쳐 주지 않는다 (스펙 §6.9 — 무진행 120초).
  *
- * worker 쪽 다운로드에는 이보다 **짧은** 90초 무진행 감시가 따로 있다
- * (`be/worker/damwha_worker/config.py`의 `HF_STALL_SECONDS`, Task 9b). 워커가 언제나 자기
- * 다운로드를 먼저 끝내므로 둘이 같은 다운로드를 두 번 죽이지 않는다 — 30초가 그 여유다.
+ * worker 쪽 다운로드에는 따로 무진행 감시가 있다(기본 90초, `HF_STALL_SECONDS`). 이것이 그보다 길어야
+ * worker가 자기 다운로드를 먼저 끝내 둘이 같은 다운로드를 두 번 죽이지 않는다 — 기본값 기준 30초가 그 여유다.
+ * worker 설정(`hf_stall_seconds`)을 120초 넘게 올리면 이 여유는 사라진다.
  */
 export const STALL_MS = 120_000;
 
 /**
- * 그 행의 `app_setting.key`. 원본은 `be/worker/damwha_worker/db/core.py`의 같은 이름이다.
- * 읽는 배선(main.ts의 psql)이 이 이름을 쓰는데, 그 파일은 vitest가 부르지 못하므로 문자열을
- * 거기 두면 오타가 테스트에 안 걸린다.
+ * 그 행의 `app_setting.key`. 읽는 배선(main.ts의 psql)이 이 이름을 쓰는데, 그 파일은 vitest가 부르지
+ * 못하므로 문자열을 거기 두면 오타가 테스트에 안 걸린다.
  */
 export const MODEL_READINESS_KEY = "model_readiness";
 
+/**
+ * embed가 자기 다운로드에 다는 `writer` 이름. worker 쪽(worker·`--once` 자식·`llm_entry`)은 전부 `WORKER_ID`이고
+ * embed만 이 고정 문자열이다(R-9a).
+ */
+export const EMBED_WRITER = "embed";
+
 export interface ReadinessEntry {
-  /** `entries` 맵의 key. HF repo id다. */
   key: string;
   state: "downloading" | "ready" | "failed";
   bytesDone: number;
-  /** 모르는 구간은 0이다. 진행 판정은 이 값이 아니라 `updatedAt`으로 한다 (스펙 §6.9). */
+  /** 모르는 구간은 0이다. */
   bytesTotal: number;
   startedAt: number;
   updatedAt: number;
@@ -67,7 +73,7 @@ function ms(v: unknown): number {
 }
 
 /**
- * 저장된 jsonb(또는 그것을 읽어 온 **텍스트**)를 항목 목록으로. 알아볼 수 없으면 빈 목록이다.
+ * 저장된 jsonb(또는 그것을 읽어 온 **텍스트**)를 항목 목록으로.
  *
  * 텍스트도 받는 이유: 감독자의 리더는 번들 `psql`이라 돌려주는 것이 문자열이다(main.ts의 배선,
  * R-P8). 그 JSON.parse를 main.ts에 두면 어떤 테스트도 그것을 못 본다 — 여기가 유일한 해석처다.
@@ -89,7 +95,7 @@ export function parseModelReadiness(json: unknown): ReadinessEntry[] {
   for (const [key, raw] of Object.entries(entries)) {
     if (!isObject(raw)) continue;
     const state = raw.state;
-    // 모르는 state는 버린다. 채워 넣을 기본값이 없다 — "받는 중"으로 읽으면 유예가 늘고
+    // 채워 넣을 기본값이 없다 — "받는 중"으로 읽으면 유예가 늘고
     // "실패"로 읽으면 멀쩡한 준비를 실패로 적는다.
     if (typeof state !== "string" || !STATES.includes(state)) continue;
     out.push({
@@ -113,7 +119,7 @@ export function parseModelReadiness(json: unknown): ReadinessEntry[] {
 
 /**
  * `writer`가 **지금** 받고 있나. 감독자와 `llm_server._wait_ready`가 같은 규칙을 각각 쓴다
- * (스펙 §6.9 — "두 곳에서 따로").
+ * (스펙 §6.9 — "두 곳에서 따로"). 둘이 같은지는 검사하지 않는다: 언어 경계라 desktop 테스트만으로는 볼 수 없다.
  *
  * - 판정은 `bytesDone` 증가가 아니라 **`updatedAt`**이다. `bytesTotal`을 모르는 다운로드가 있고,
  *   그럴 때 바이트만 보면 진행 중인 것을 멈춘 것으로 본다.
@@ -150,12 +156,18 @@ export function isStalled(e: ReadinessEntry, now: number, stallMs: number = STAL
  * 머리를 떼고 사람이 읽을 부분만 보인다 — **자유 문구를 보고 문구를 고르지 않는다.** HF의 메시지는
  * 번역·개정된다.
  *
- * 코드 모양 — worker의 상수는 전부 소문자·밑줄이다. 그 밖의 머리는 코드가 아니라 문장이다.
+ * 코드 모양 — worker의 상수는 소문자·밑줄이고, `DISK_FULL` 하나만 대문자다. 그 값은 be API(507)·job 행·fe가 함께
+ * 쓰는 계약이라 worker 쪽을 바꾸지 않고 여기서 이름으로 받는다(#189-8). 그 밖의 머리는 코드가 아니라 문장이다 —
+ * 새 대문자 코드가 생기면 model-readiness.test.ts의 상수 전수 검사가 잡는다.
  */
-const CODE_SHAPE = /^([a-z][a-z0-9_]{0,63}): (.*)$/s;
+const CODE_SHAPE = /^([a-z][a-z0-9_]{0,63}|DISK_FULL): (.*)$/s;
 
-/** `error`에서 사람이 읽을 부분. 코드가 없으면 원문 그대로다. */
 export function readinessErrorMessage(error: string | null): string {
   if (error === null) return "";
   return CODE_SHAPE.exec(error)?.[2] ?? error;
+}
+
+/** 머리의 worker 코드. 코드가 아니면 null — 안내는 문구가 아니라 이것으로 고른다. */
+export function readinessErrorCode(error: string | null): string | null {
+  return error === null ? null : (CODE_SHAPE.exec(error)?.[1] ?? null);
 }

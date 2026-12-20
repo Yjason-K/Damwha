@@ -1,11 +1,20 @@
 import { describe, expect, it, test } from "vitest";
+import {
+  PRESET_NAMES,
+  STT_LANGUAGES,
+  SUMMARY_MODELS,
+  WHISPER_MODELS,
+} from "@damwha/contracts";
 
 import {
   modelShortLabel,
   PRESET_META,
   PRESET_META_REVISION,
   PRESET_ORDER,
+  STT_LANGUAGE_OPTIONS,
   SUMMARY_MODEL_OPTIONS,
+  sttLanguageOptions,
+  WHISPER_MODEL_OPTIONS,
 } from "./presets";
 
 describe("PRESET_META — 요약 모델", () => {
@@ -36,7 +45,32 @@ describe("PRESET_META — 요약 모델", () => {
 test("modelShortLabel — 셀렉트 라벨의 ' — ' 앞부분, 목록 밖은 repo 마지막 조각", () => {
   expect(modelShortLabel("stt", "large-v3-turbo")).toBe("large-v3-turbo");
   expect(modelShortLabel("stt", "tiny")).toBe("tiny");
-  expect(modelShortLabel("summary", "mlx-community/Qwen3.5-9B-8bit")).toBe("qwen3.5 9B");
+  expect(modelShortLabel("summary", "mlx-community/Qwen3.5-9B-8bit")).toBe(
+    "qwen3.5 9B",
+  );
   expect(modelShortLabel("summary", "org/custom-lens")).toBe("custom-lens");
   expect(modelShortLabel("diarization", "pyannote/x")).toBe("x");
+});
+
+test("모든 프리셋의 화자 분리는 GPU다 — 장치 안내가 GPU 아닌 단계만 말하는 전제", () => {
+  expect([...PRESET_ORDER].sort()).toEqual([...PRESET_NAMES].sort());
+  expect(
+    PRESET_NAMES.filter((p) => PRESET_META[p].devices.diarization !== "gpu"),
+  ).toEqual([]);
+});
+
+test("모델 셀렉트 순서는 카탈로그 순서를 그대로 따른다", () => {
+  expect(WHISPER_MODEL_OPTIONS.map((o) => o.value)).toEqual([
+    ...WHISPER_MODELS,
+  ]);
+  expect(SUMMARY_MODEL_OPTIONS.map((o) => o.value)).toEqual([
+    ...SUMMARY_MODELS,
+  ]);
+});
+
+test("sttLanguageOptions — 카탈로그 밖 저장값은 목록 끝에 얹는다", () => {
+  const options = sttLanguageOptions("fr");
+  expect(options.slice(0, -1)).toEqual(STT_LANGUAGE_OPTIONS);
+  expect(options.at(-1)?.value).toBe("fr");
+  expect(sttLanguageOptions(STT_LANGUAGES[0])).toEqual(STT_LANGUAGE_OPTIONS);
 });

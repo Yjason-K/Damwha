@@ -65,6 +65,60 @@ describe("디자인 토큰", () => {
     expect([...dark].filter((t) => !root.has(t))).toEqual([]);
   });
 
+  it("변수를 정의하는 블록은 :root·.dark·@theme 넷뿐이다 — 아래 검사들이 첫 블록만 읽는다", () => {
+    const css = readFileSync(join(SRC, "index.css"), "utf8").replace(
+      /\/\*[\s\S]*?\*\//g,
+      "",
+    );
+    // 가장 안쪽 블록마다(@media 안에 들어 있어도) 사용자 정의 속성을 정의하면 그 선택자를 모은다.
+    // `.dark .caption { font-weight: … }`처럼 변수를 안 건드리는 규칙은 걸리지 않는다.
+    const definers = [...css.matchAll(/([^{};]+)\{([^{}]*)\}/g)]
+      .filter((m) => /^\s*--[\w-]+\s*:/m.test(m[2]))
+      .map((m) => m[1].trim());
+    expect(definers).toEqual([":root", ".dark", "@theme inline", "@theme"]);
+  });
+
+  it(".dark는 :root 뒤에 온다 — 명시도가 같아 순서가 이긴다", () => {
+    const css = readFileSync(join(SRC, "index.css"), "utf8");
+    const root = css.search(/^:root\s*\{/m);
+    const dark = css.search(/^\.dark\s*\{/m);
+    expect(root).toBeGreaterThanOrEqual(0);
+    expect(dark).toBeGreaterThan(root);
+  });
+
+  it(".dark는 토스트 색과 화자 -solid를 다시 정의하지 않는다", () => {
+    const css = readFileSync(join(SRC, "index.css"), "utf8");
+    const dark = /^\.dark\s*\{([^}]*)\}/m.exec(css)![1];
+    const names = [...dark.matchAll(/^\s*(--[a-z0-9-]+)\s*:/gm)].map(
+      (m) => m[1],
+    );
+    expect(names.length).toBeGreaterThan(40);
+    expect(names.filter((n) => /^--toast-|^--spk-\d+-solid$/.test(n))).toEqual(
+      [],
+    );
+  });
+
+  it("화자 -solid는 흰 글자 대비 3.5:1 이상이다(Avatar 이니셜)", () => {
+    const css = readFileSync(join(SRC, "index.css"), "utf8");
+    const root = /^:root\s*\{([^}]*)\}/m.exec(css)![1];
+    const solids = [
+      ...root.matchAll(/^\s*(--spk-\d+-solid):\s*(#[0-9a-f]{6});/gim),
+    ];
+    expect(solids.length).toBe(8);
+    const lin = (c: number) =>
+      c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+    const lum = (hex: string) => {
+      const [r, g, b] = [1, 3, 5].map((i) =>
+        lin(parseInt(hex.slice(i, i + 2), 16) / 255),
+      );
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    };
+    const low = solids
+      .map(([, name, hex]) => [name, 1.05 / (lum(hex) + 0.05)] as const)
+      .filter(([, ratio]) => ratio < 3.5);
+    expect(low).toEqual([]);
+  });
+
   it("다크에서 뒤집히는 역할 토큰은 .dark가 모두 다시 정의한다", () => {
     const css = readFileSync(join(SRC, "index.css"), "utf8");
     const dark = /^\.dark\s*\{([^}]*)\}/m.exec(css)![1];

@@ -2,6 +2,7 @@ import { cleanup, fireEvent, render } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 
 import { SpeakerTimeline } from "@/shared/ui/speaker-timeline";
+import { SpeakerTrack } from "@/shared/ui/speaker-track";
 
 /**
  * 드래그 seek 테스트 — 오버레이 레인 셀(data-slot="timeline-scrub")의 rect를
@@ -138,4 +139,134 @@ test("onSeek이 없으면 오버레이를 렌더하지 않는다", () => {
     <SpeakerTimeline tracks={TRACKS} playhead={0.1} />,
   );
   expect(container.querySelector('[data-slot="timeline-scrub"]')).toBeNull();
+});
+
+test("0 지점을 누르면 핀이 0%로 가고, 이어 끌면 따라가고, 놓으면 seek한다", () => {
+  const { cell, pin, onSeek, onScrub } = setup();
+  firePointer(cell, "pointerdown", 0);
+  expect(onScrub).toHaveBeenLastCalledWith(0);
+  expect(pin().style.left).toBe("0%");
+  firePointer(cell, "pointermove", 40);
+  expect(pin().style.left).toBe("40%");
+  firePointer(cell, "pointerup", 40);
+  expect(onSeek).toHaveBeenCalledTimes(1);
+  expect(onSeek).toHaveBeenLastCalledWith(0.4);
+});
+
+test("0 지점에서 눌렀다 그대로 놓아도 0으로 seek하고 미리보기를 거둔다", () => {
+  const { cell, onSeek, onScrub } = setup();
+  firePointer(cell, "pointerdown", 0);
+  firePointer(cell, "pointerup", 0);
+  expect(onSeek).toHaveBeenCalledTimes(1);
+  expect(onSeek).toHaveBeenLastCalledWith(0);
+  expect(onScrub).toHaveBeenLastCalledWith(null);
+});
+
+test("접으면 화자 레인을 한 줄로 합치고 구간마다 화자 색을 칠한다", () => {
+  // 화자 번호가 표시 순서와 다르다 — 색은 순서가 아니라 화자를 따라간다
+  const { container, queryByText, getByText } = render(
+    <SpeakerTimeline
+      tracks={[
+        { spk: 3, name: "김영재", segments: [{ start: 0, end: 0.5 }] },
+        { spk: 1, name: "화자 1", segments: [{ start: 0.5, end: 1 }] },
+      ]}
+      collapsed
+    />,
+  );
+  expect(getByText("화자 2명")).toBeInTheDocument();
+  expect(queryByText("김영재")).toBeNull();
+  const merged = container.querySelector('[data-slot="timeline-merged"]')!;
+  const bars = [...merged.querySelectorAll<HTMLElement>("[style]")];
+  expect(bars.map((b) => b.style.background)).toEqual([
+    "var(--spk-3-solid)",
+    "var(--spk-1-solid)",
+  ]);
+});
+
+/**
+ * 레인 각각과 두 오버레이(seek·재생 헤드)의 격자 열을 요소별로 꺼낸다. 열 간격이 다르면 열이
+ * 같아도 레인이 어긋나므로 `gap-3`이 빠진 요소는 열 뒤에 `!gap`을 붙여 드러낸다.
+ */
+function gridsOf(container: HTMLElement) {
+  const cols = (el: Element | null | undefined) => {
+    const h = el as HTMLElement | null | undefined;
+    if (!h) return "MISSING";
+    return (
+      h.style.gridTemplateColumns +
+      (h.classList.contains("gap-3") ? "" : " !gap")
+    );
+  };
+  const root = container.firstElementChild!;
+  return {
+    lanes: [...root.firstElementChild!.children].map(cols),
+    merged: cols(container.querySelector('[data-slot="timeline-merged"]')),
+    scrub: cols(
+      container.querySelector('[data-slot="timeline-scrub"]')?.parentElement,
+    ),
+    pin: cols(
+      container.querySelector('[data-slot="timeline-pin"]')?.parentElement
+        ?.parentElement,
+    ),
+  };
+}
+
+test("한 트랙이라도 길이가 있으면 오버레이는 길이 열을 두고, 레인은 자기 길이로 정한다(이슈 240)", () => {
+  const { container } = render(
+    <SpeakerTimeline
+      tracks={[
+        { ...TRACKS[0], duration: "1:00" },
+        { ...TRACKS[1], duration: undefined },
+      ]}
+      playhead={0.1}
+      onSeek={() => {}}
+      labelWidth={96}
+    />,
+  );
+  // 길이 없는 레인만 2열이라 오버레이(3열)와 레인 열이 어긋난다 — 지금 동작 그대로 고정
+  expect(gridsOf(container)).toEqual({
+    lanes: ["96px 1fr 44px", "96px 1fr"],
+    merged: "MISSING",
+    scrub: "96px 1fr 44px",
+    pin: "96px 1fr 44px",
+  });
+});
+
+test("길이가 없는 트랙만 있으면 길이 열이 없다", () => {
+  const { container } = render(
+    <SpeakerTimeline tracks={TRACKS} playhead={0.1} onSeek={() => {}} />,
+  );
+  expect(gridsOf(container)).toEqual({
+    lanes: TRACKS.map(() => "112px 1fr"),
+    merged: "MISSING",
+    scrub: "112px 1fr",
+    pin: "112px 1fr",
+  });
+});
+
+test("접힌 타임라인의 합친 레인도 오버레이와 같은 격자를 쓴다", () => {
+  const { container } = render(
+    <SpeakerTimeline
+      tracks={[{ ...TRACKS[0], duration: "1:00" }, TRACKS[1]]}
+      playhead={0.1}
+      onSeek={() => {}}
+      collapsed
+    />,
+  );
+  const g = gridsOf(container);
+  expect([g.merged, g.scrub, g.pin]).toEqual([
+    "112px 1fr 44px",
+    "112px 1fr 44px",
+    "112px 1fr 44px",
+  ]);
+});
+
+test("SpeakerTrack은 자기 길이로 열을 정한다", () => {
+  const a = render(<SpeakerTrack speaker={1} name="a" duration="1:00" />);
+  expect(
+    (a.container.firstElementChild as HTMLElement).style.gridTemplateColumns,
+  ).toBe("112px 1fr 44px");
+  const b = render(<SpeakerTrack speaker={1} name="b" />);
+  expect(
+    (b.container.firstElementChild as HTMLElement).style.gridTemplateColumns,
+  ).toBe("112px 1fr");
 });

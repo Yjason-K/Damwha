@@ -7,12 +7,12 @@
 
     <root>/models--<org>--<name>/{blobs/, snapshots/<commit>/…, refs/<ref>}
 
-- 크기 = `blobs/` 안 모든 파일의 합(`.incomplete` 포함) — 실제 디스크 사용량, `du`와 맞는다.
-- complete = 명세 리비전의 snapshot에서 `required`가 전부 풀리고, 인덱스가 있으면 그 shard도 전부.
+- complete = 명세 리비전의 snapshot에서 `required`가 전부 풀리고, `required`에 인덱스가
+  있으면 그 shard도 전부.
   `.incomplete`는 판정에 쓰지 않는다 — 임시 파일 이름이 `<etag>.<uuid8>.incomplete`로 매번 달라
   버려진 것이 남으면 "없음" 조건은 그 모델을 영원히 `partial`로 만든다.
 
-이 모듈은 가볍다(표준 라이브러리만) — worker 부모가 import한다.
+worker 부모가 import한다.
 """
 
 from __future__ import annotations

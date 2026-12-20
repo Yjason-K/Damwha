@@ -10,11 +10,12 @@ import type {
   StopOutcome,
   StopPlan,
 } from "./types";
+import { stopOutcomeOf } from "./types";
 
-/** Task 7이 __main__.py에 넣은 줄. DB에 실제로 붙은 뒤에만 나온다. */
-const READY = /supervisor \S+ ready \(db connected\)/g;
-/** __main__.py `_reconnect()`의 백오프 경고. */
-const RECONNECT_FAILED = /reconnect failed/g;
+/** supervisor가 DB에 실제로 붙은 뒤에만 찍는 줄(`__main__.py`). 재접속마다 다시 찍는다. */
+export const READY = /supervisor \S+ ready \(db connected\)/g;
+/** `_reconnect()`의 백오프 경고. */
+export const RECONNECT_FAILED = /reconnect failed/g;
 
 /**
  * 줄바꿈이 아직 오지 않은 마지막 조각을 다음 청크까지 들고 가는 상한. 진행 바는 `\r`로만 다시 그려
@@ -32,7 +33,7 @@ function lastIndexOfMatch(text: string, re: RegExp): number {
 export type WorkerReadinessState = "not-ready" | "ready" | "degraded";
 
 export interface ReadinessWatch {
-  /** stderr 청크를 받는 순서대로 넣는다. 줄 경계는 청크 경계와 무관하다. */
+  /** stderr 청크를 받는 순서대로 넣는다. */
   feed(text: string): void;
   state(): WorkerReadinessState;
 }
@@ -70,12 +71,11 @@ export function makeReadinessWatch(): ReadinessWatch {
 }
 
 export interface WorkerDeps {
-  /** 외부 supervisor의 pid들. Task 4의 parseWorkerProcesses가 채운다. */
+  /** 외부 supervisor의 pid들. main.ts가 worker-discovery.ts의 listExternalWorkers로 채운다. */
   listExternal(): Promise<number[]>;
-  /** 테스트 주입용. launch()가 그대로 launchPython에 넘긴다 — 기본은 실제 child_process.spawn. */
   spawnFn?: SpawnFn;
   /**
-   * 종료 절차. Task 11의 stopWorkerProcess를 main.ts가 넘긴다.
+   * 종료 절차. main.ts가 stopOwnWorker(→ worker-shutdown.ts의 stopWorkerProcess)를 넘긴다.
    *
    * `graceMs`가 아니라 **StopPlan 전체**를 받는다. 유예 초과 대화상자를 띄우는 것은
    * `plan.onGraceExpired`이고, 그것을 여기서 넘겨주지 않으면 어댑터가 그 콜백에 닿을 길이
@@ -89,7 +89,7 @@ export interface WorkerDeps {
 
 export function workerSpec(deps: WorkerDeps): ServiceSpec {
   /**
-   * 기동마다 하나. 핸들로 드는 이유는 api.ts의 createMigrationCheckWatch와 같다 — 재시작한 worker는
+   * 핸들로 드는 이유는 api.ts의 createMigrationCheckWatch와 같다 — 재시작한 worker는
    * 새 핸들이라 사건을 처음부터 다시 본다. 불리언 하나로 들면 옛 기동의 ready가 새 기동에 남는다.
    */
   const watches = new WeakMap<ServiceHandle, ReadinessWatch>();
@@ -111,7 +111,8 @@ export function workerSpec(deps: WorkerDeps): ServiceSpec {
     async launch(ctx) {
       // be/worker/.env를 확인하지 않는다 (Phase 4 스펙 §6.2). 번들에는 그 파일이 없고, worker가 필요한 값은
       // 앱이 env로 전부 넣는다(config.ts의 childEnv) — 검사를 남기면 packaged에서 항상 실패한다.
-      // 감시를 spawn **전에** 만들어 onStderr로 넘긴다 — 첫 청크부터 빠짐없이 본다.
+      // 감시를 spawn **전에** 만들어 onStderr로 넘긴다 — 첫 청크부터 빠짐없이 본다. 검사는 두지 않는다:
+      // onStderr를 인자로 넘기는 구조가 순서를 이미 강제한다.
       const watch = makeReadinessWatch();
       const result = launchPython({
         ctx,
@@ -131,7 +132,6 @@ export function workerSpec(deps: WorkerDeps): ServiceSpec {
         // 자르면 줄바꿈 없는 한 줄이 상한 없이 화면에 오른다.
         return { kind: "failed", detail: exitCauseBlock(handle.stderrTail()) };
       }
-      // 이 spec의 launch()가 만든 핸들만 여기로 온다. 감시가 없으면 준비를 증명할 근거도 없다.
       const state = watches.get(handle)?.state() ?? "not-ready";
       if (state === "degraded") {
         // "자동으로 복구됩니다"는 shell-hints.ts의 DEGRADED_HINT가 붙인다.
@@ -145,7 +145,7 @@ export function workerSpec(deps: WorkerDeps): ServiceSpec {
       if (handle === null) return { stopped: true, leaked: [] };
       await handle.stop(plan.graceMs);
       const leaked = handle.alive() && handle.pid !== undefined ? [handle.pid] : [];
-      return { stopped: leaked.length === 0, leaked };
+      return stopOutcomeOf(leaked);
     },
     restart: { maxAttempts: 3, backoffMs: [3_000, 8_000, 20_000] },
   };

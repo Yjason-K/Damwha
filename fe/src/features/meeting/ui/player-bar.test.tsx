@@ -117,6 +117,12 @@ test("이동할 발언이 없으면 버튼이 비활성화된다", () => {
   expect(screen.getByRole("button", { name: "다음 발언" })).toBeDisabled();
 });
 
+test("발언 이동을 지원하지 않는 호출자(콜백 없음)도 버튼이 비활성화된다", () => {
+  renderBar();
+  expect(screen.getByRole("button", { name: "이전 발언" })).toBeDisabled();
+  expect(screen.getByRole("button", { name: "다음 발언" })).toBeDisabled();
+});
+
 test("배속은 Select에서 고른다", async () => {
   const onSpeed = vi.fn();
   renderBar({ onSpeed });

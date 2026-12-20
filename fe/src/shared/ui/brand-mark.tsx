@@ -1,6 +1,7 @@
 /**
  * BrandMark — the Damwha app icon (rounded square + speech bubble).
- * Same geometry as `public/favicon.svg`; keep the two in sync.
+ * Same geometry as `public/favicon.svg`, but the mark lives in six places
+ * (`fe/DESIGN.md` §2) — change one, change all six.
  *
  * Brand-fixed colors, not design tokens: the mark must read identically
  * wherever it is placed, so it does not follow surface/text semantics —

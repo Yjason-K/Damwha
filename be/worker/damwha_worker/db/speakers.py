@@ -1,5 +1,3 @@
-"""화자 등록(enroll_speaker) 결과 영속화와 실패 마킹."""
-
 from psycopg.types.json import Jsonb
 
 from .core import _Abort, _vec
@@ -53,7 +51,7 @@ def persist_enroll(
                 (speaker_id, job_id),
             )
             if cur.rowcount == 0:
-                raise _Abort  # speaker superseded by a newer enroll job
+                raise _Abort
             conn.execute(
                 """
                 INSERT INTO voiceprint(speaker_id, embedding, model, dimension,

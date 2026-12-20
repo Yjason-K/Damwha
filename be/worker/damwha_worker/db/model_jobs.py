@@ -4,7 +4,7 @@ from .core import MODEL_READINESS_KEY, shared_state_enabled
 
 
 def complete_job(conn, job_id: str, worker_id: str) -> bool:
-    """내가 쥔 running job을 done으로 닫는다. 소유권을 잃었으면 False."""
+    """소유권을 잃었으면 False."""
     cur = conn.execute(
         "UPDATE job SET status='done', progress=100, updated_at=now() "
         "WHERE id=%s AND locked_by=%s AND status='running'",
@@ -28,7 +28,7 @@ UPDATE app_setting
 
 
 def remove_model_readiness_key(conn, key: str) -> None:
-    """`model_readiness.entries[key]`를 지운다. 미리 받기의 최종 실패·취소·삭제 뒤에 부른다
+    """미리 받기의 최종 실패·취소·삭제 뒤에 부른다
     (스펙 §7.3·§7.4).
 
     남겨 두면 desktop 상태 창이 선택 기능의 실패에 "다시 시작"을 권하거나, 지운 모델이 처리

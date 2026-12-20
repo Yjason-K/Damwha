@@ -211,6 +211,16 @@ describe("runDataGuard — journal", () => {
     expect(out.kind === "proceed" && out.notice).toMatch(/되돌리기를 취소했어요/);
     expect(fs.existsSync(replacedDirOf(layout, "20260925T010203Z"))).toBe(false);
   });
+  it("the copy's real PG_VERSION wins over a manifest that claims the bundled major", async () => {
+    await snapshotThenRequest();
+    const snapDir = listCompleteSnapshots(layout.snapshots)[0].dir;
+    // manifest는 번들 메이저(16)라고 말하지만 사본의 실제 클러스터는 15다 — 이 postgres로 열 수 없다.
+    fs.writeFileSync(path.join(snapDir, "data", "postgres", "PG_VERSION"), "15\n");
+    const out = await runDataGuard(deps(), signal);
+    expect(out.kind === "proceed" && out.notice).toMatch(/되돌리기를 취소했어요/);
+    expect(fs.existsSync(replacedDirOf(layout, "20260925T010203Z"))).toBe(false);
+    expect(fs.readFileSync(path.join(layout.pgdata, "PG_VERSION"), "utf8").trim()).toBe("16");
+  });
   it("an unexpected throw after staged becomes restoreIncomplete and the journal stays at staged", async () => {
     await snapshotThenRequest();
     await expect(
@@ -226,6 +236,18 @@ describe("runDataGuard — journal", () => {
     await takeSnapshot({ layout, clone: makeClone(runTool), readControldata: async () => CONTROL, now: () => new Date("2026-09-27T00:00:00.000Z"), log: () => undefined }, { fromBuild: null, toBuild: "b3", fromRecord: "y" }, signal);
     await runDataGuard(deps(), signal);
     expect(listCompleteSnapshots(layout.snapshots).map((s) => s.id)).toContain(sid);
+  });
+  it("still prunes past the limit while holding — sparing only the journal's snapshot", async () => {
+    const sid = await snapshotThenRequest();
+    const take = (day: string, toBuild: string) =>
+      takeSnapshot({ layout, clone: makeClone(runTool), readControldata: async () => CONTROL, now: () => new Date(`2026-09-${day}T00:00:00.000Z`), log: () => undefined }, { fromBuild: null, toBuild, fromRecord: toBuild }, signal);
+    await take("26", "b2");
+    await take("27", "b3");
+    await take("28", "b4");
+    const out = await runDataGuard(deps(), signal);
+    expect(out.kind).toBe("hold");
+    // 최신 KEEP_SNAPSHOTS(2)개 + 저널이 가리키는 것. 26일 것은 상한 밖이고 보호받지 않는다.
+    expect(listCompleteSnapshots(layout.snapshots).map((s) => s.id)).toEqual(["20260928T000000Z", "20260927T000000Z", sid]);
   });
 });
 

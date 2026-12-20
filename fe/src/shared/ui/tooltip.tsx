@@ -3,12 +3,6 @@ import { Tooltip as TooltipPrimitive } from "radix-ui";
 
 import { cn } from "@/shared/lib/utils";
 
-/**
- * Tooltip — Radix Tooltip (radix-ui) re-skinned with Timbre tokens.
- * Floating surface (--surface-floating / --text-on-floating), shows on hover AND keyboard focus.
- * Each Tooltip self-wraps a Provider so no app-level provider is required.
- */
-
 function TooltipProvider({
   delayDuration = 200,
   ...props

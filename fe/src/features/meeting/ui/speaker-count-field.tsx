@@ -10,10 +10,6 @@ import { isSpeakerBoundsValid, SPEAKER_BOUND_MAX } from "../lib/speaker-bounds";
  * 서버는 이 범위를 pyannote의 min/max_speakers로 넘겨 클러스터 수 추정을 제한한다 —
  * 한 사람이 여러 화자로 쪼개지거나(과분할) 둘이 하나로 합쳐지는(과소분할) 걸 막는
  * 가장 싼 수단이다. 처리 설정 오버라이드와 무관하고 preset을 custom으로 바꾸지 않는다.
- *
- * 두 칸 다 비면 onChange(undefined) — 자동 추정. 정확히 알면 같은 값을 넣는다.
- * 뒤집힌 범위(min > max)는 여기서 에러를 보이고, 부모는 `isSpeakerBoundsValid`로
- * 제출을 막는다. 서버도 같은 규칙으로 400을 내지만 왕복 전에 잡는다.
  */
 
 type SpeakerCountFieldProps = {

@@ -17,17 +17,16 @@ import types
 from types import SimpleNamespace
 
 import httpx
+import huggingface_hub as hub
 import pytest
+from huggingface_hub import _snapshot_download, file_download
+from huggingface_hub import constants as hub_constants
+from huggingface_hub import errors as hub_errors
 
 from damwha_worker import db, errors
 from damwha_worker.db import core
 from damwha_worker.errors import ErrorKind
 from damwha_worker.models import disk, downloads
-
-hub = pytest.importorskip("huggingface_hub")
-from huggingface_hub import _snapshot_download, file_download  # noqa: E402
-from huggingface_hub import constants as hub_constants  # noqa: E402
-from huggingface_hub import errors as hub_errors  # noqa: E402
 
 KEY = db.MODEL_READINESS_KEY
 SHA = "a" * 40
@@ -731,7 +730,6 @@ def test_the_three_call_sites_are_plain(monkeypatch):
     from damwha_worker import __main__ as worker_main
     from damwha_worker import embed_service, llm_entry
 
-    pytest.importorskip("fastapi")
     for fn in (worker_main.run_child, embed_service.main, llm_entry.main):
         src = inspect.getsource(fn)
         assert "install_hf_progress_hook" in src, fn
@@ -740,7 +738,6 @@ def test_the_three_call_sites_are_plain(monkeypatch):
 
 def test_embed_main_installs_the_hook_before_loading_the_model(monkeypatch):
     """embed — writer는 리터럴 `embed` (R-9a). 로깅 → 런타임 보고 → 훅 → 적재 → uvicorn."""
-    pytest.importorskip("fastapi")
     from damwha_worker import embed_service
 
     order = []
@@ -1154,6 +1151,28 @@ def test_cache_first_still_runs_after_an_unrelated_failure(conn, clean, hook_db,
         return "loaded"
 
     assert downloads.load_cache_first("org/m", load) == "loaded"
+    assert seen == [True]
+
+
+def test_cache_first_ignores_the_shared_row_when_shared_state_is_off(
+    conn, clean, hook_db, stub_download, monkeypatch
+):
+    """외부 DB는 앱이 소유하지 않는다 — 연결을 열지 않고, 다른 배포가 남긴 `failed`도 따르지
+    않는다 (#228)."""
+    downloads.install_hf_progress_hook("w1")
+    core.merge_model_readiness(
+        conn, "org/m", {"state": "failed", "error": "model_download_failed: stalled"}, "other"
+    )
+    monkeypatch.setenv("DAMWHA_SHARED_STATE", "off")
+
+    seen = []
+
+    def load(*, local_files_only):
+        seen.append(local_files_only)
+        return "loaded"
+
+    assert downloads.load_cache_first("org/m", load) == "loaded"
+    assert hook_db == []
     assert seen == [True]
 
 

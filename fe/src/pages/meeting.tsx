@@ -2,7 +2,7 @@ import * as React from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router";
 
 import { Button } from "@/shared/ui/button";
-import { useToast } from "@/shared/ui/use-toast";
+import { toast as showToast, useToast } from "@/shared/ui/use-toast";
 
 import {
   useCancelExtraction,
@@ -31,6 +31,7 @@ import { recentMeetings } from "@/features/meeting/lib/recent-meetings";
 import {
   clearLiveCapture,
   getLiveRecorder,
+  stopLiveCapture,
   subscribeLiveStatus,
 } from "@/features/meeting/lib/live-session";
 import type { Meeting } from "@/features/meeting/model/types";
@@ -46,6 +47,7 @@ import {
   adjacentUtterance,
   currentUtterance,
 } from "@/features/meeting/model/navigate";
+import { createPlaybackGuard } from "@/features/meeting/lib/playback-guard";
 import { PlayerBar } from "@/features/meeting/ui/player-bar";
 import { TranscriptPane } from "@/features/meeting/ui/transcript-pane";
 import { useProcessingSettings } from "@/features/settings/api/settings";
@@ -55,12 +57,6 @@ import {
 } from "@/features/settings/lib/model-readiness";
 import type { SummaryModel } from "@/features/settings/api/types";
 
-/**
- * `/meetings/:meetingId` — 셸(AppShell) 안의 회의 뷰. 전사 + 인사이트 + 실제
- * 오디오 플레이어를 그리고, 하이라이트할 발언은 `?u=` 쿼리로 받는다.
- */
-
-/** 처리 단계(stage) → 한국어 표기. */
 const STAGE_LABELS: Record<string, string> = {
   vad: "음성 구간 감지",
   diarize: "화자 분리",
@@ -71,9 +67,7 @@ const STAGE_LABELS: Record<string, string> = {
   embed: "색인",
 };
 
-/** 같은 단계가 이만큼 이어지면 배너에 경과 시간을 붙인다. */
 const STAGE_ELAPSED_SHOW_MS = 60_000;
-/** 같은 단계가 이만큼 이어지면 "오래 걸릴 수 있다"는 안내를 붙인다. */
 const LONG_STAGE_MS = 180_000;
 
 /**
@@ -115,18 +109,16 @@ function ProcessingBanner({
     settings.dataUpdatedAt,
   );
 
-  // 백오프가 30초·90초·210초·450초로 길어졌다 (Phase 5 스펙 §5). 그동안 "대기 중"만 쓰면
+  // 재시도 간격이 30초부터 두 배씩 늘어, 매번 claim 직후 실패하면 시도 시각이
+  // 0·30·90·210·450초가 된다(electron-phase-5-operational-hardening 스펙 §5). 그동안 "대기 중"만 쓰면
   // 정상 재시도와 worker 미기동·DB 장애가 한 얼굴이 된다.
   // 기준 시각은 status가 도착한 순간(statusUpdatedAt) — 위 downloading과 같은 이유로
   // 렌더에서 Date.now()를 부르면 안 된다(react-hooks/purity, 같은 함수 안의 downloadingNow 호출 참고).
   const retryAt = status?.retry?.next_attempt_at ?? null;
   const retryMs =
     retryAt === null ? null : new Date(retryAt).getTime() - statusUpdatedAt;
-  // 다운로드 문구가 이긴다. 그쪽은 stageLabel과 **독립된 span**이라(아래 downloading 분기),
-  // 여기서 막지 않으면 "재시도 대기"와 "모델을 받는 중"이 같이 뜬다.
+  // 다운로드 안내는 stageLabel과 별도 span이라, 여기서 재시도를 빼야 두 문구가 겹치지 않는다.
   const showRetry = downloading.length === 0 && retryMs !== null && retryMs > 0;
-  // 훅은 아래 failed 분기보다 앞에 있어야 한다. 재시도 대기는 따로 센다 — 같은 stage로 돌아와도
-  // 대기 시간이 그 단계의 경과에 섞이지 않게.
   const stageElapsedMs = useStageElapsed(
     status === undefined
       ? "loading"
@@ -140,8 +132,11 @@ function ProcessingBanner({
     // 운영자 취소도 failed로 저장된다(reprocess 가드를 그대로 타기 위해) — 문구만 가른다.
     const cancelled = meeting.error?.code === "cancelled";
     const noMic = meeting.error?.code === "audio_device_failed";
-    // 앱에 실린 화자 분리 모델이 불완전하다 (worker errors.DIARIZATION_BUNDLE_MISSING, 스펙 2026-09-30 §5.2)
+    // 앱에 실린 화자 분리 모델이 불완전하다 (worker errors.DIARIZATION_BUNDLE_MISSING, bundle-diarization-model 스펙 §5.2)
     const bundleMissing = meeting.error?.code === "diarization_bundle_missing";
+    // 처리 중 worker 자식 프로세스가 죽었다 (worker describe_exit, 이슈 104). SIGKILL만으로 OOM을 단정할 수
+    // 없어 가능성으로만 말한다.
+    const crashed = meeting.error?.code === "worker_crashed";
     // 토큰 시절(0.4.x) 화자 분리 실패. 이제 모델은 앱에 들어 있어 재처리만 하면 풀린다 — 토큰 이야기는 하지 않는다.
     const legacyToken =
       meeting.error?.code === "hf_token_invalid" ||
@@ -163,7 +158,9 @@ function ProcessingBanner({
               ? "앱에 포함된 화자 분리 모델을 찾을 수 없어요"
               : noMic
                 ? "마이크를 열지 못했어요"
-                : "처리에 실패했어요"}
+                : crashed
+                  ? "처리 중 작업이 중단됐어요"
+                  : "처리에 실패했어요"}
         </span>
         <span className="text-[color:var(--text-secondary)]">
           {cancelled
@@ -174,19 +171,20 @@ function ProcessingBanner({
                 ? "시스템 설정 › 개인정보 보호 및 보안 › 마이크에서 담화를 허용한 뒤 다시 녹음해 주세요."
                 : legacyToken
                   ? "재처리하면 앱에 포함된 모델로 다시 처리해요."
-                  : "다시 업로드하거나 잠시 후 시도해 주세요."}
+                  : crashed
+                    ? "메모리가 부족했을 수 있어요. 더 가벼운 프리셋으로 재처리해 보세요."
+                    : "다시 업로드하거나 잠시 후 시도해 주세요."}
         </span>
       </div>
     );
   }
 
-  // 마지막 시도가 남긴 **job의** 오류 코드 (스펙 §6 — "마지막 오류 요약"). meeting.error는
+  // 마지막 시도가 남긴 **job의** 오류 코드 (electron-phase-5-operational-hardening 스펙 §6 — "마지막 오류 요약"). meeting.error는
   // 재시도 대기 중에 null이라 대신 쓸 수 없다. 코드 한 토큰만 붙인다 — 배너는 한 줄이다.
   const retryErrorCode = status?.retry?.error?.code ?? null;
   const retryInterruptions = status?.retry?.interruptions ?? 0;
-  // 재시도 대기가 stage보다 앞선다 (Phase 6b-3 스펙 §6.2). requeue는 stage를 지우지 않으므로
-  // stage를 먼저 쓰면 전사 도중의 일시 실패가 재시도 대기 내내 "전사 중"으로 보였다.
-  // 다운로드 문구는 여전히 이긴다 — showRetry가 이미 그 조건을 담고 있다.
+  // requeue는 stage를 지우지 않으므로 stage를 먼저 쓰면 전사 도중의 일시 실패가 재시도 대기
+  // 내내 "전사 중"으로 보였다 (electron-phase-6b-attempts-split 스펙 §6.2).
   const stageLabel = showRetry
     ? `재시도 대기 · ${status!.retry!.failures}/${status!.retry!.max_attempts}회차 · 약 ${Math.max(1, Math.round(retryMs! / 60000))}분 뒤${retryErrorCode ? ` · 마지막 오류: ${retryErrorCode}` : ""}${retryInterruptions > 0 ? ` · 중단 ${retryInterruptions}회` : ""}`
     : status?.stage
@@ -221,7 +219,7 @@ function ProcessingBanner({
       </span>
       <span className="text-[color:var(--text-secondary)]">
         {stageLabel}
-        {/* requeue는 progress를 지우지 않는다 — 재시도 대기 문구가 이겼으면 옛 진행률을 덧붙이지 않는다. */}
+        {/* requeue는 progress를 지우지 않아, 재시도 대기 중의 진행률은 옛 시도의 값이다. */}
         {!showRetry && pct != null ? ` · ${pct}%` : ""}
         {elapsedLabel}
       </span>
@@ -230,7 +228,7 @@ function ProcessingBanner({
           긴 대화는 이 단계가 오래 걸릴 수 있어요
         </span>
       ) : null}
-      {/* 첫 처리는 모델을 받느라 한참 멈춘 것처럼 보인다 (Phase 4 스펙 §6.9, 완료 기준 P4-C6).
+      {/* 첫 처리는 모델을 받느라 한참 멈춘 것처럼 보인다 (electron-phase-4-embedded-python-runtime 스펙 §6.9·P4-C6).
           이유를 말하지 않으면 멈춘 것으로 읽히고, 사람이 취소를 누른다. */}
       {downloading.length > 0 ? (
         <span className="min-w-0 truncate text-[color:var(--text-muted)]">
@@ -298,10 +296,8 @@ function IndexFailedBanner({
 }
 
 /**
- * 회의 뷰의 라우트 엘리먼트. `MeetingView`는 회의마다 리마운트되므로(key),
- * 리마운트를 건너 살아 있어야 하는 상태는 이 부모가 소유한다 — 회의를 오갈 때
- * 되살아나면 안 되는 것(AI 안내 배너 확인)과, 반대로 회의를 바꿔도 이어져야
- * 하는 것(재생 배속: 전사를 훑는 동안 유지되는 작업 모드다) 둘 다.
+ * 회의 뷰의 라우트 엘리먼트. `MeetingView`는 회의마다 리마운트되므로(key), 회의를 바꿔도
+ * 이어져야 하는 상태(재생 배속: 전사를 훑는 동안 유지되는 작업 모드다)는 이 부모가 소유한다.
  */
 export function MeetingRoute() {
   const { meetingId = "" } = useParams();
@@ -323,11 +319,7 @@ type MeetingViewProps = {
   onSpeed: (speed: number) => void;
 };
 
-function MeetingView({
-  meetingId,
-  speed,
-  onSpeed,
-}: MeetingViewProps) {
+function MeetingView({ meetingId, speed, onSpeed }: MeetingViewProps) {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const activeId = searchParams.get("u") ?? "";
@@ -335,13 +327,23 @@ function MeetingView({
   const [tab, setTab] = React.useState("summary");
   const [playing, setPlaying] = React.useState(false);
   const [pos, setPos] = React.useState(0);
-  // 재생 시각(ms). pos는 <audio>.duration 기준 비율이라 매핑된 totalSeconds로
-  // 되돌리면 소수점 차이만큼 밀린다 — 발언 블록 판정은 이 값으로만 한다.
+  // pos는 <audio>.duration 기준 비율이라 매핑된 totalSeconds로 되돌리면 소수점 차이만큼 밀린다.
   const [timeMs, setTimeMs] = React.useState(0);
   const [audioDuration, setAudioDuration] = React.useState(0);
   const [metaReady, setMetaReady] = React.useState(false);
 
   const audioRef = React.useRef<HTMLAudioElement>(null);
+  // 재생 실패를 현재 시도에 한 번만 알린다 — 옛 시도·엘리먼트의 늦은 거절은 버린다 (이슈 100).
+  const [playbackGuard] = React.useState(() =>
+    createPlaybackGuard(() => {
+      setPlaying(false);
+      showToast({
+        variant: "error",
+        title: "오디오를 재생하지 못했어요.",
+        description: "잠시 후 다시 재생해 주세요.",
+      });
+    }),
+  );
 
   const {
     data: meeting,
@@ -350,7 +352,6 @@ function MeetingView({
     refetch: refetchMeeting,
   } = useMeeting(meetingId);
 
-  // 상세를 받은 회의만 최근 본 회의에 올린다 — 없는 id로 들어온 404는 남기지 않는다.
   const loadedId = meeting?.id;
   React.useEffect(() => {
     if (loadedId) recentMeetings.visit(loadedId);
@@ -361,11 +362,12 @@ function MeetingView({
   // 엘리먼트의 loadedmetadata 뒤에 다시 돌게 한다.
   const meetingStatus = meeting?.status;
   React.useEffect(() => {
-    // 리마운트에 맞춰 준비 상태를 초기화하는 의도된 effect다.
+    // lint 해제는 우회다 — 상태 파생으로 바꿔 없앨 항목 (이슈 240).
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setMetaReady(false);
     setPlaying(false);
-  }, [meetingStatus]);
+    playbackGuard.stop();
+  }, [meetingStatus, playbackGuard]);
 
   const { data: meetingLensData } = useMeetingLenses(
     meetingId,
@@ -403,7 +405,6 @@ function MeetingView({
   const { data: procStatus, dataUpdatedAt: procStatusUpdatedAt } =
     useMeetingStatus(meetingId, statusEnabled);
 
-  // 라이브 미리보기 — recording에서는 1초, 처리 중엔 3초, failed는 한 번, done은 안 본다.
   const { data: liveState } = useLiveUtterances(meetingId, meeting?.status);
   const stopLive = useStopLive();
   // 워커 신호가 끊긴 배너의 탈출구 — ProcessingBanner의 취소와 같은 엔드포인트다.
@@ -412,10 +413,10 @@ function MeetingView({
   /**
    * 종료 요청이 서버에 닿았고 워커가 마무리하는 중이다.
    *
-   * stopLive.isPending만으로는 부족하다 — POST /live/stop은 봉인만 하고 200을 돌려주며,
-   * 마무리(전사 꼬리 + finalize)는 워커가 자기 폴링 주기에 한다. 그동안 회의는 여전히
-   * 'recording'이라 이 배너가 서 있는데, isPending은 이미 false로 돌아가 종료 버튼이
-   * 되살아난다. 그 버튼을 다시 누르면 레코더가 이미 정리된 뒤라(clearLiveCapture)
+   * stopLive.isPending만으로는 부족하다 — 워커가 세션을 들고 있으면 POST /live/stop은 봉인만
+   * 하고 'stopping'으로 답하며, 마무리(전사 꼬리 + finalize)는 워커가 자기 폴링 주기에 한다.
+   * 그동안 회의는 여전히 'recording'이라 이 배너가 서 있는데, isPending은 이미 false로
+   * 돌아가 종료 버튼이 되살아난다. 그 버튼을 다시 누르면 레코더가 이미 정리된 뒤라(clearLiveCapture)
    * "이 화면에서는 종료할 수 없어요" 토스트만 뜬다.
    *
    * 서버가 내려주는 값이라 새로고침이나 다른 탭에서도 같은 판단이 선다 — 로컬 state로
@@ -429,6 +430,8 @@ function MeetingView({
   // 건드리지 않는다 — 그 슬롯은 live-session.ts가 실패 토스트용으로 쓰고 있어서,
   // 이 화면이 마운트돼 있지 않을 때도(다른 회의를 보는 중) 실패가 계속 보고돼야 한다.
   // subscribeLiveStatus로 별도 구독만 걸고 뗀다.
+  // 종료 성공으로 clearLiveCapture한 뒤에도 마지막 failed 스냅샷은 state에 남는다 — 마무리
+  // 중에도 배너가 중단 사유를 계속 보여준다.
   const [recorderStatus, setRecorderStatus] =
     React.useState<RecorderStatus | null>(null);
   React.useEffect(() => {
@@ -463,7 +466,8 @@ function MeetingView({
     if (!live) {
       // 이 탭에서 시작한 녹음이 아니면(새로고침 등) 꼬리를 보낼 방법이 없다 — 오프셋을
       // 아는 쪽은 그 레코더뿐이다. 여기선 강제로 취소(파괴적)하는 대신 안내만 한다;
-      // 연결이 끊기면 orphan sweep이 90초 안에 정상 finalize한다(설계 §4.7).
+      // 연결이 끊기면 마지막 청크 뒤 90초가 지난 다음 orphan sweep(30초 주기)이 봉인해
+      // 마무리하고, 0바이트면 실패로 닫는다 (live-recording-browser-capture 설계 §4.7).
       toast({
         variant: "error",
         title: "이 화면에서는 종료할 수 없어요",
@@ -476,7 +480,7 @@ function MeetingView({
       {
         id: meeting.id,
         stop: async () => {
-          await live.recorder.stop();
+          await stopLiveCapture(live);
           return live.stopOutcome.current;
         },
       },
@@ -490,12 +494,8 @@ function MeetingView({
     );
   };
 
-  // Real audio transport: keep the element in sync with speed / play state.
-  // metaReady를 deps에 두는 이유: 첫 렌더에는 meeting이 없어 <audio>도 없고,
-  // 배속은 회의를 건너 유지되므로(부모 소유) 1×가 아닌 값으로 새 회의에 들어올
-  // 수 있다. speed만 보면 값이 그대로라 effect가 다시 돌지 않아 새 엘리먼트에
-  // 반영되지 않는다 — 엘리먼트가 준비되는 시점을 뜻하는 metaReady가 뒤집힐 때
-  // 한 번 더 돌게 한다.
+  // 첫 렌더에는 <audio>가 없을 수 있고, 회의를 바꿔도 speed(부모 소유)는 그대로라
+  // speed만 deps에 두면 새 엘리먼트에 배속이 안 걸린다 — metaReady 전환 때 다시 적용한다.
   React.useEffect(() => {
     const a = audioRef.current;
     if (a) a.playbackRate = speed;
@@ -504,9 +504,17 @@ function MeetingView({
   React.useEffect(() => {
     const a = audioRef.current;
     if (!a) return;
-    if (playing) a.play().catch(() => setPlaying(false));
-    else a.pause();
-  }, [playing]);
+    if (playing) {
+      const attempt = playbackGuard.start();
+      a.play().catch((e: unknown) => playbackGuard.rejected(attempt, e));
+    } else {
+      playbackGuard.stop();
+      a.pause();
+    }
+    // 화면을 떠나면(언마운트) 걸려 있던 시도를 끝낸다 — 옛 엘리먼트의 늦은 거절이
+    // 다음 화면에 토스트로 뜨지 않게 (Codex 리뷰).
+    return () => playbackGuard.stop();
+  }, [playing, playbackGuard]);
 
   // 매핑된 duration이 없으면(=null → 0) 실제 <audio>의 loadedmetadata duration으로
   // 대체해, duration_ms가 null인 회의도 플레이어를 렌더할 수 있게 한다.
@@ -534,22 +542,19 @@ function MeetingView({
     return source ? source.startMs : null;
   }, [activeId, meeting]);
 
-  // seek은 오디오 준비 여부와 대상 시각이 모두 갖춰졌을 때 판정한다. 이미 열린
-  // 회의에서 `?u=`만 바뀌는 경로(검색·전사 클릭)는 오디오가 재로드되지 않으므로
-  // onLoadedMetadata만으로는 놓친다.
+  // 같은 회의에서 ?u=만 바뀌면(검색·전사 클릭) 오디오가 재로드되지 않아 loadedmetadata만으로는
+  // 놓친다 — seek을 미디어 이벤트로 옮길 때도 이 경로를 지켜야 한다.
   React.useEffect(() => {
     if (targetStartMs == null || !metaReady || totalSeconds <= 0) return;
     const fraction = Math.min(1, targetStartMs / 1000 / totalSeconds);
     const a = audioRef.current;
     if (a) a.currentTime = fraction * totalSeconds;
-    // 외부 신호(?u=)를 재생 위치에 반영하는 의도된 effect다.
+    // lint 해제는 우회다 — seek 동기화를 미디어 이벤트로 옮겨 없앨 항목 (이슈 240).
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setPos(fraction);
     setTimeMs(targetStartMs);
   }, [targetStartMs, metaReady, totalSeconds]);
 
-  // historical 가드: 재처리 등으로 회의가 로드된 뒤에도 `?u=`가 가리키는
-  // 발언(원본 발화 id 포함)을 찾을 수 없으면 안내 토스트를 띄우고 u를 없앤다.
   // 캐시된 meeting이 stale한 채 백그라운드 재조회가 진행 중일 때 false
   // negative(아직 갱신 전 데이터로 오판)를 막기 위해 isFetching이 꺼졌을 때만
   // 판정한다. 히스토리에 남기면 뒤로가기로 무효한 u가 되살아나 토스트가
@@ -567,13 +572,9 @@ function MeetingView({
     }
   }, [activeId, meeting, meetingFetching, toast, setSearchParams]);
 
-  // 회의 안에서의 발언 점프. 두 가지를 함께 처리한다.
-  // 1) 이미 활성인 발언을 다시 누르면 `?u=`가 그대로라 위 seek effect의 deps가
-  //    바뀌지 않아 아무 일도 일어나지 않는다. "여기서 다시 듣기"가 죽지 않도록
-  //    이 경우만 재생 위치를 직접 옮긴다(리렌더 없이 오디오만 건드린다).
-  // 2) 새 발언으로의 이동은 replace다. 하이라이트는 회의 안의 일시적 상태라
-  //    히스토리 단위가 아니고, push하면 점프 횟수만큼 뒤로가기를 눌러야 회의를
-  //    벗어난다(같은 URL이 쌓여 뒤로가기가 고장 난 것처럼 보인다).
+  // 이미 활성인 발언을 다시 누르면 `?u=`가 그대로라 seek effect가 다시 돌지 않는다.
+  // 하이라이트는 회의 안의 일시적 상태라 히스토리 단위가 아니다 — push하면 점프 횟수만큼
+  // 뒤로가기를 눌러야 회의를 벗어난다.
   const jumpTo = (uid: string) => {
     if (uid === activeId) {
       if (targetStartMs != null && totalSeconds > 0)
@@ -583,9 +584,6 @@ function MeetingView({
     setSearchParams({ u: uid }, { replace: true });
   };
 
-  // 플레이바의 이전/다음 발언. 현재 재생 시각 기준으로 블록을 고르고 jumpTo로
-  // 넘겨 하이라이트·seek·히스토리(replace)를 한 경로로 처리한다. 대상이 없으면
-  // null → 버튼 비활성.
   const playingId = meeting
     ? currentUtterance(meeting.utterances, timeMs)
     : null;
@@ -596,10 +594,8 @@ function MeetingView({
     ? adjacentUtterance(meeting.utterances, timeMs, "next")
     : null;
 
-  // 재생 단축키: Space 재생/정지, ←/→ 10초 이동. 플레이바가 떠 있을 때만 받는다.
-  // 입력란·버튼 같은 조작 요소에 포커스가 있으면 양보한다 — 버튼 위 Space는
-  // 그 버튼을 누르므로 여기서 또 토글하면 두 번 뒤집힌다. 모달이 열려 있어도
-  // 가로채지 않는다(N·⌘F와 같은 규칙).
+  // 조작 요소에 포커스가 있으면 양보한다 — 버튼 위 Space는 그 버튼을 누르므로 여기서 또
+  // 토글하면 두 번 뒤집힌다.
   const playerReady = Boolean(
     meeting && meeting.tracks.length > 0 && totalSeconds > 0,
   );
@@ -640,8 +636,6 @@ function MeetingView({
   };
 
   const renderCenter = () => {
-    // 렌더 가능한 상세가 있으면 최우선으로 그린다 — 배경 재조회 실패가 렌더 가능한
-    // 전사를 에러 화면으로 덮지 않도록. 그 다음이 에러, 마지막이 로딩.
     if (!meeting) {
       if (meetingError) {
         return (
@@ -771,10 +765,7 @@ function MeetingView({
         <div className="flex min-h-0 flex-1">{renderCenter()}</div>
       </div>
 
-      {/* 타임라인에 그릴 화자 레인이 없으면(업로드/처리 중, 전사 없는 실패)
-          플레이바를 숨긴다 — 점프할 대상이 없는 빈 눈금자만 남기 때문이다.
-          status가 아니라 tracks로 판정해야 재처리 실패로 status는 failed지만
-          이전 전사가 남아 있는 회의에서 재생이 사라지지 않는다. */}
+      {/* 화자 레인이 없으면 점프할 대상이 없는 빈 눈금자만 남는다. */}
       {meeting && meeting.tracks.length > 0 && totalSeconds > 0 ? (
         <PlayerBar
           className="col-span-2"
@@ -799,13 +790,12 @@ function MeetingView({
         // normalized.flac을 쓰고 나면 그 URL이 다른 파일(크기·타입 모두)을
         // 내려준다. 업로드 직후 원본 기준으로 붙은 <audio>는 src가 그대로라
         // 재로드하지 않아 완료 후 재생이 안 되고, 새로고침해야만 살아났다.
-        // 상태 전이마다 엘리먼트를 새로 만들어 강제로 다시 로드한다.
         <audio
           key={meeting.status}
           ref={audioRef}
           src={meeting.audioUrl}
           // dev는 API가 다른 origin이다(:5173 → :3000). CORS 모드여야 브라우저가 Origin을 싣고, API의 접근 제어가
-          // 허용 Origin으로 통과시킨다 — no-cors면 Sec-Fetch-Site만 보고 403이다(spec 2026-10-08 §3.7).
+          // 허용 Origin으로 통과시킨다 — no-cors면 Sec-Fetch-Site만 보고 403이다(local-api-access-control 스펙 §3.7).
           crossOrigin="anonymous"
           preload="metadata"
           className="hidden"
@@ -824,6 +814,7 @@ function MeetingView({
             setTimeMs(a.currentTime * 1000);
           }}
           onEnded={() => setPlaying(false)}
+          onError={() => playbackGuard.mediaError()}
         />
       ) : null}
     </>

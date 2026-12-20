@@ -8,6 +8,7 @@ import {
 } from "../../src/app/detection-host";
 import type { RecordingSnapshot, SuspendReason } from "../../src/app/meeting-detection";
 import type { MicWatchEvent } from "../../src/process/mic-watch";
+import { runUntilGone, type LiveRenderer } from "../../src/windows/renderer-call";
 
 const SNAPSHOT: RecordingSnapshot = {
   phase: "recording",
@@ -262,7 +263,8 @@ describe("createDetectionControl", () => {
   });
 });
 
-function callsHarness(run: (script: string, gesture?: boolean) => Promise<unknown> = () => Promise.resolve()) {
+type RunOpts = { signal: AbortSignal; userGesture?: boolean };
+function callsHarness(run: (script: string, opts: RunOpts) => Promise<unknown> = () => Promise.resolve()) {
   const log = vi.fn();
   const reveal = vi.fn();
   const stopRecording = vi.fn(() => Promise.resolve({ stopped: true }));
@@ -279,6 +281,9 @@ function callsHarness(run: (script: string, gesture?: boolean) => Promise<unknow
 }
 
 const never = () => new Promise<unknown>(() => undefined);
+/** 진짜 렌더러 호출처럼 포기하면 그 자리에서 거부한다(windows/renderer-call). */
+const abortable = (_s: string, opts: RunOpts) =>
+  new Promise<unknown>((_, reject) => opts.signal.addEventListener("abort", () => reject(new Error("포기했어요"))));
 
 describe("createRendererCalls", () => {
   it("start는 사용자 제스처로 부르고 main에서 상한을 걸지 않는다", async () => {
@@ -289,7 +294,47 @@ describe("createRendererCalls", () => {
     answer({ started: true, meetingId: "m1" });
     await expect(pending).resolves.toEqual({ started: true, meetingId: "m1" });
     expect(h.run.mock.calls[0][0]).toContain("startDetectedRecording");
-    expect(h.run.mock.calls[0][1]).toBe(true);
+    expect(h.run.mock.calls[0][1].userGesture).toBe(true);
+  });
+
+  it("start는 상한이 없어도 렌더러가 죽는 순간 거부된다 — 붙은 창의 run이 그렇게 만든다 (이슈 107 DCS-7)", async () => {
+    let gone: () => void = () => undefined;
+    const target: LiveRenderer = {
+      isDestroyed: () => false,
+      isCrashed: () => false,
+      run: () => new Promise(() => undefined), // 죽은 렌더러의 executeJavaScript는 끝나지 않는다
+      onGone: (l) => {
+        gone = l;
+        return () => undefined;
+      },
+    };
+    const h = callsHarness((script: string, opts: RunOpts) => runUntilGone(target, script, opts));
+    const pending = h.calls.start();
+    await vi.advanceTimersByTimeAsync(1_000);
+    gone();
+    await expect(pending).rejects.toThrow("렌더러가 죽었어요");
+  });
+
+  // #192: start에는 main 상한이 없다 — 상태 기계가 포기하면(60초·걷기) cancelStart를 부르고, 그때 걸린 호출을 거둔다.
+  it("cancelStart는 걸려 있는 start 호출을 거둔다", async () => {
+    const h = callsHarness(never);
+    void h.calls.start().catch(() => undefined);
+    const startSignal = h.run.mock.calls[0][1].signal;
+    expect(startSignal.aborted).toBe(false);
+    void h.calls.cancelStart();
+    expect(startSignal.aborted).toBe(true);
+  });
+
+  // codex 리뷰: 상한에서 abort를 먼저 하면 렌더러 호출의 거부가 상한의 결과를 앞지른다.
+  it("상한의 결과가 렌더러 호출의 포기보다 앞선다", async () => {
+    const h = callsHarness(abortable);
+    const finished = h.calls.finish().catch((e: unknown) => e);
+    const asked = h.calls.cancelStart();
+    const snap = h.calls.snapshot();
+    await vi.advanceTimersByTimeAsync(90_000);
+    expect(String(await finished)).toContain("90000ms를 넘겼다");
+    await expect(asked).resolves.toBeUndefined();
+    await expect(snap).resolves.toBe("timeout");
   });
 
   it("snapshot은 묻기 상한을 쓴다", async () => {
@@ -298,6 +343,8 @@ describe("createRendererCalls", () => {
     await vi.advanceTimersByTimeAsync(3_000);
     await expect(pending).resolves.toBe("timeout");
     expect(h.run.mock.calls[0][0]).toContain("recordingStatus");
+    // 포기한 그 자리에서 렌더러 호출도 거둔다(#192).
+    expect(h.run.mock.calls[0][1].signal.aborted).toBe(true);
   });
 
   it("cancelStart는 상한을 넘기면 로그를 남기고 끝난다", async () => {
@@ -307,21 +354,23 @@ describe("createRendererCalls", () => {
     await expect(pending).resolves.toBeUndefined();
     expect(h.run.mock.calls[0][0]).toContain("cancelDetectedRecording");
     expect(h.log).toHaveBeenCalledTimes(1);
+    expect(h.run.mock.calls[0][1].signal.aborted).toBe(true);
   });
 
-  it("finish는 75초 상한을 넘기면 거부한다 — 그것이 상태 기계의 출구다", async () => {
-    expect(FINISH_TIMEOUT_MS).toBe(75_000);
+  it("finish는 90초 상한을 넘기면 거부한다 — 그것이 상태 기계의 출구다", async () => {
+    expect(FINISH_TIMEOUT_MS).toBe(90_000);
     const h = callsHarness(never);
     let settled: unknown = "pending";
     const pending = h.calls.finish().catch((e: unknown) => {
       settled = e;
     });
-    await vi.advanceTimersByTimeAsync(74_999);
+    await vi.advanceTimersByTimeAsync(89_999);
     expect(settled).toBe("pending");
     await vi.advanceTimersByTimeAsync(1);
     await pending;
     expect(settled).toBeInstanceOf(Error);
     expect(h.run.mock.calls[0][0]).toContain("finishRecording");
+    expect(h.run.mock.calls[0][1].signal.aborted).toBe(true);
   });
 
   it("finish는 끝나면 타이머 없이 풀린다", async () => {

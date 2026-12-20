@@ -37,7 +37,7 @@ export class ShareInProgressError extends Error {
 
 @Injectable()
 export class SharesRepository {
-  /** 회의 행을 잠근다. 없으면 false — 그사이 지워진 것이다. */
+  /** false면 그사이 지워진 것이다. */
   async lockMeeting(exec: Exec, meetingId: string): Promise<boolean> {
     return (await exec.query('SELECT 1 FROM meeting WHERE id=$1 FOR UPDATE', [meetingId])).rowCount === 1;
   }
@@ -65,7 +65,7 @@ export class SharesRepository {
     return (await exec.query<ShareRow>('SELECT * FROM meeting_share WHERE id=$1', [id])).rows[0] ?? null;
   }
 
-  /** 회의 화면이 보여 줄 공유: active가 있으면 그것, 없으면 가장 최근 revoke_pending. 만료가 지난 행은 걸러낸다(바꾸지 않는다). */
+  /** 회의 화면이 보여 줄 공유. */
   async findCurrent(exec: Exec, meetingId: string): Promise<ShareRow | null> {
     const { rows } = await exec.query<ShareRow>(
       `SELECT * FROM meeting_share WHERE meeting_id=$1 AND status IN ('active','revoke_pending')
@@ -101,7 +101,21 @@ export class SharesRepository {
     return rows[0] ?? null;
   }
 
-  /** 회의의 active를 철회 대기로. 키는 지금 지운다(링크가 죽었다), 삭제 토큰은 철회가 끝날 때까지 남긴다. */
+  /**
+   * 회의 삭제용: 이미 철회 대기인 행 중 아직 만료되지 않은 것을 읽는다. 오프라인에서 먼저 중지한 공유도 삭제 응답이
+   * "링크가 아직 살아 있을 수 있다"를 알려야 한다(#210). 다시 보내지는 않는다 — 재시도 간격은 스위퍼가 지킨다.
+   * 만료된 철회 대기는 서버가 내린 링크라 세지 않는다(스위퍼가 expired로 닫는다).
+   */
+  async listLivePending(exec: Exec, meetingId: string): Promise<ShareRow[]> {
+    const { rows } = await exec.query<ShareRow>(
+      `SELECT * FROM meeting_share
+        WHERE meeting_id=$1 AND status='revoke_pending' AND (expires_at IS NULL OR expires_at > now())`,
+      [meetingId],
+    );
+    return rows;
+  }
+
+  /** 회의의 active를 철회 대기로. 키는 지금 지운다(로컬에서 링크를 다시 보여 주지 않는다), 삭제 토큰은 철회가 끝날 때까지 남긴다. */
   async markActiveRevokePending(exec: Exec, meetingId: string): Promise<ShareRow[]> {
     const { rows } = await exec.query<ShareRow>(
       `UPDATE meeting_share SET status='revoke_pending', share_key=NULL
@@ -135,9 +149,9 @@ export class SharesRepository {
   }
 
   /**
-   * 다시 시도할 때가 된 철회. 간격은 5분에서 두 배씩, 최대 1시간 (spec §2.7 재시도). 30초 여유를 둔다 — 스위퍼는
+   * 다시 시도할 때가 된 철회 (spec §2.7 재시도). 30초 여유를 둔다 — 스위퍼는
    * 5분마다 돌고 시도 시각은 틱보다 몇 ms 늦게 찍혀서, 여유 없이 `<= now()`로 비교하면 매번 한 틱을 건너뛰어 간격이
-   * 두 배가 된다.
+   * 두 배가 된다. 근본 수정(다음 시도 시각 저장)은 #219.
    */
   async listRevokeDue(exec: Exec): Promise<ShareRow[]> {
     const { rows } = await exec.query<ShareRow>(
@@ -150,7 +164,7 @@ export class SharesRepository {
     return rows;
   }
 
-  /** 만료된 active·revoke_pending → expired. **스위퍼만 부른다**(GET은 상태를 바꾸지 않는다). 물리 삭제는 공유 서버의 스위퍼 몫. */
+  /** 만료된 active·revoke_pending → expired. 물리 삭제는 공유 서버의 스위퍼 몫. */
   async expireDue(exec: Exec): Promise<number> {
     const { rowCount } = await exec.query(
       `UPDATE meeting_share SET status='expired', share_key=NULL, delete_token=NULL

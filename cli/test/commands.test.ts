@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import desktopPkg from '../../desktop/package.json';
 import type { StageState } from '../src/api-types';
-import type { DamwhaClient } from '../src/client';
+import { DamwhaClient } from '../src/client';
 import type { ConnectionResult } from '../src/connection';
 import { ApiRequestError } from '../src/errors';
 import { MESSAGES } from '../src/messages';
@@ -95,6 +95,38 @@ describe('run', () => {
     const form = upload.mock.calls[0][0];
     expect(form.get('defer_summary')).toBeNull();
     expect(form.get('defer_lens')).toBeNull();
+  });
+
+  it.each([
+    ['an API error', new ApiRequestError('boom', 500)],
+    ['a network error', new TypeError('fetch failed')],
+  ])('upload still uploads silently when the model lookup fails with %s', async (_, failure) => {
+    const upload = vi.fn(async () => ({ id: 'mtg_1' }));
+    const listModels = vi.fn(async () => {
+      throw failure;
+    });
+    const r = await exec(['upload', audio], { upload, listModels });
+    expect(r.code).toBe(0);
+    expect(listModels).toHaveBeenCalledOnce();
+    expect(upload).toHaveBeenCalledOnce();
+    expect(r.err).not.toContain(MESSAGES.en.modelsNotReady);
+  });
+
+  it.each([
+    [['meetings'], null],
+    [['meetings', '--cursor', 'c1'], 'c1'],
+  ])('%j with no --limit requests limit=100 on the wire', async (argv, cursor) => {
+    const urls: string[] = [];
+    const fetchImpl = (async (url: string) => {
+      urls.push(String(url));
+      return new Response(JSON.stringify({ items: [], next_cursor: null }), { headers: { 'content-type': 'application/json' } });
+    }) as unknown as typeof fetch;
+    const r = await exec(argv, {}, undefined, { createClient: (b) => new DamwhaClient(b, fetchImpl) });
+    expect(r.code).toBe(0);
+    expect(urls).toHaveLength(1);
+    const q = new URL(urls[0]).searchParams;
+    expect(q.get('limit')).toBe('100');
+    expect(q.get('cursor')).toBe(cursor);
   });
 
   it('upload warns when models are not ready but still uploads', async () => {
@@ -279,6 +311,44 @@ describe('run', () => {
     const r = await exec(['transcript', 'mtg_1', '--offset', '10', '--limit', '20'], { getTranscript });
     expect(r.code).toBe(0);
     expect(getTranscript).toHaveBeenCalledWith('mtg_1', { offset: 10, limit: 20 });
+  });
+
+  it('transcript prints a placeholder for an utterance without text, not "null"', async () => {
+    const getTranscript = async () => ({
+      meeting_id: 'mtg_1', processing_version: 1, total: 1, offset: 0, limit: 200, next_offset: null,
+      utterances: [{ id: 'utt_1', start_ms: 83_000, end_ms: 84_000, speaker_id: null, speaker_name: null, text: null }],
+    });
+    const r = await exec(['transcript', 'mtg_1'], { getTranscript });
+    expect(r.code).toBe(0);
+    expect(r.out).toBe(`[01:23] -: ${MESSAGES.en.noText}\n`);
+  });
+
+  describe('input errors follow the app UI language', () => {
+    let koDir: string;
+    beforeAll(() => {
+      koDir = mkdtempSync(join(tmpdir(), 'damwha-cli-ko-'));
+      writeFileSync(join(koDir, 'ui-language.json'), JSON.stringify({ language: 'ko' }));
+      writeFileSync(join(koDir, 'notes.txt'), 'x');
+    });
+    const listFolders = async () => [{ id: 'fld_1', name: 'dup' }, { id: 'fld_2', name: 'dup' }];
+
+    it.each<[string[], string]>([
+      [['upload', 'AUDIO', '--speakers', '21'], "--speakers 값은 1에서 20 사이의 정수여야 합니다(받은 값: '21')"],
+      [['upload', 'AUDIO', '--recorded-at', 'yesterday'], "--recorded-at 값이 ISO 8601 날짜·시각이 아닙니다(받은 값: 'yesterday')"],
+      [['upload', 'AUDIO', '--speakers', '3', '--min-speakers', '2'], '--speakers는 --min-speakers·--max-speakers와 같이 쓸 수 없습니다.'],
+      [['upload', 'AUDIO', '--min-speakers', '5', '--max-speakers', '2'], '--min-speakers(5)는 --max-speakers(2)보다 클 수 없습니다.'],
+      [['upload', 'TEXT'], "오디오 파일이 아닙니다: 'notes.txt'(지원 형식: .wav, .mp3, .m4a, .aac, .flac, .ogg, .oga, .opus, .webm)"],
+      [['upload', 'AUDIO', '--folder', 'none'], "'none' 폴더가 없습니다."],
+      [['upload', 'AUDIO', '--folder', 'dup'], "'dup' 폴더가 2개 있습니다. 폴더 id로 지정하세요(fld_1, fld_2)."],
+      [['lenses', '--open', '--done'], '--open과 --done은 같이 쓸 수 없습니다.'],
+      [['transcript', 'mtg_1', '--offset', '-1x'], "--offset 값은 0 이상의 정수여야 합니다(받은 값: '-1x')"],
+      [['search', 'q', '--limit', 'ten'], "--limit 값은 0 이상의 정수여야 합니다(받은 값: 'ten')"],
+    ])('%j', async (argv, expected) => {
+      const args = argv.map((a) => (a === 'AUDIO' ? audio : a === 'TEXT' ? join(koDir, 'notes.txt') : a));
+      const r = await exec(args, { listFolders }, undefined, { userDataDir: koDir });
+      expect(r.code).toBe(1);
+      expect(r.err.trim().split('\n').at(-1)).toBe(expected);
+    });
   });
 
   it('status reports not running with exit 2 without needing a client', async () => {

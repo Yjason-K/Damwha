@@ -1,8 +1,11 @@
 import { Test } from '@nestjs/testing';
 import { INestApplication } from '@nestjs/common';
 import request from 'supertest';
+import * as os from 'os';
+import * as fs from 'fs';
 import { startTestDb, StartedTestDb } from './db';
 import { AppModule } from '../src/app.module';
+import { UPLOAD_TEMP_PREFIX } from '../src/storage/upload-options';
 import { CAPABILITIES } from '../src/system/capabilities';
 
 describe('meetings', () => {
@@ -69,6 +72,16 @@ describe('meetings', () => {
     const res = await request(srv())
       .post('/meetings')
       .field('recorded_at', 'not-a-date')
+      .attach('audio', Buffer.from('fake-audio'), { filename: 'rec.m4a', contentType: 'audio/mp4' });
+    expect(res.status).toBe(400);
+    const rows = await db.pool.query('SELECT count(*)::int AS n FROM meeting');
+    expect(rows.rows[0].n).toBe(0);
+  });
+
+  it('POST /meetings → 400 for a recorded_at that is not on the calendar (이슈 116)', async () => {
+    const res = await request(srv())
+      .post('/meetings')
+      .field('recorded_at', '2026-02-31')
       .attach('audio', Buffer.from('fake-audio'), { filename: 'rec.m4a', contentType: 'audio/mp4' });
     expect(res.status).toBe(400);
     const rows = await db.pool.query('SELECT count(*)::int AS n FROM meeting');
@@ -166,7 +179,7 @@ describe('meetings', () => {
     // 실패한 색인 job → status/error 노출
     await db.pool.query(
       `INSERT INTO job(type, meeting_id, payload, status, error)
-       VALUES('index_meeting', $1, '{}', 'failed', '{"code":"uncategorized","message":"boom"}')`,
+       VALUES('index_meeting', $1, '{"processing_version":0}', 'failed', '{"code":"uncategorized","message":"boom"}')`,
       [mid],
     );
     res = await request(srv()).get(`/meetings/${mid}/status`);
@@ -178,12 +191,50 @@ describe('meetings', () => {
     // 재색인으로 더 새로운 job이 생기면 최신 것이 이긴다
     await db.pool.query(
       `INSERT INTO job(type, meeting_id, payload, status, created_at)
-       VALUES('index_meeting', $1, '{}', 'queued', now() + interval '1 second')`,
+       VALUES('index_meeting', $1, '{"processing_version":0}', 'queued', now() + interval '1 second')`,
       [mid],
     );
     res = await request(srv()).get(`/meetings/${mid}/status`);
     expect(res.body.search_index).toMatchObject({ status: 'queued' });
     expect(res.body.search_index.error ?? null).toBeNull();
+  });
+
+  it('GET /meetings/:id/status scopes lens_extraction and search_index to the current processing_version (이슈 118)', async () => {
+    const created = await request(srv()).post('/meetings').attach('audio', Buffer.from('a'), { filename: 'a.wav', contentType: 'audio/wav' });
+    const mid = created.body.id;
+    // v0에서 렌즈 실행과 색인이 실패한 뒤 재처리로 v1이 됐다 — v1의 실행·job은 아직 없다.
+    await db.pool.query(
+      `INSERT INTO lens_extraction_run(meeting_id, processing_version, status, model, error)
+       VALUES($1, 0, 'failed', 'qwen', '{"code":"uncategorized","message":"old"}')`, [mid],
+    );
+    await db.pool.query(
+      `INSERT INTO job(type, meeting_id, payload, status, error)
+       VALUES('index_meeting', $1, '{"processing_version":0}', 'failed', '{"code":"uncategorized","message":"old"}')`, [mid],
+    );
+    // 페이로드가 깨진 행이 있어도 상태 응답 전체가 실패하지 않는다.
+    await db.pool.query(
+      `INSERT INTO job(type, meeting_id, payload, status) VALUES('index_meeting', $1, '{"processing_version":"x"}', 'failed')`, [mid],
+    );
+    await db.pool.query(`UPDATE meeting SET processing_version=1 WHERE id=$1`, [mid]);
+
+    let res = await request(srv()).get(`/meetings/${mid}/status`);
+    expect(res.status).toBe(200);
+    expect(res.body.lens_extraction).toBeNull();
+    expect(res.body.search_index).toBeNull();
+
+    // 현재 버전 안에서는 가장 최근 것이 이긴다.
+    await db.pool.query(
+      `INSERT INTO lens_extraction_run(meeting_id, processing_version, status, model, created_at)
+       VALUES($1, 1, 'failed', 'qwen', now() + interval '1 second'), ($1, 1, 'running', 'qwen', now() + interval '2 second')`, [mid],
+    );
+    await db.pool.query(
+      `INSERT INTO job(type, meeting_id, payload, status, created_at)
+       VALUES('index_meeting', $1, '{"processing_version":1}', 'failed', now() + interval '1 second'),
+             ('index_meeting', $1, '{"processing_version":1}', 'queued', now() + interval '2 second')`, [mid],
+    );
+    res = await request(srv()).get(`/meetings/${mid}/status`);
+    expect(res.body.lens_extraction).toMatchObject({ status: 'running' });
+    expect(res.body.search_index).toMatchObject({ status: 'queued' });
   });
 
   it('POST /meetings forwards speakers bounds into the job payload', async () => {
@@ -406,6 +457,17 @@ describe('meetings', () => {
     expect(meetings.rows[0].n).toBe(0);
   });
 
+  it('POST /meetings — 잘못된 processing이면 multer의 임시 파일도 지운다', async () => {
+    // 요청 중에 새로 생긴 임시 파일만 본다 — tmp에는 다른 프로세스의 업로드가 남아 있을 수 있다
+    const temps = () => fs.readdirSync(os.tmpdir()).filter((f) => f.startsWith(UPLOAD_TEMP_PREFIX));
+    const before = new Set(temps());
+    await request(srv()).post('/meetings')
+      .field('processing', '{"nope":1}')
+      .attach('audio', Buffer.from('a'), { filename: 'a.m4a', contentType: 'audio/mp4' })
+      .expect(400);
+    expect(temps().filter((f) => !before.has(f))).toEqual([]);
+  });
+
   it('POST /meetings/:id/reprocess — body.processing 반영', async () => {
     const created = await request(srv()).post('/meetings')
       .attach('audio', Buffer.from('a'), { filename: 'a.wav', contentType: 'audio/wav' });
@@ -502,7 +564,7 @@ describe('meetings', () => {
     const c = await mk(); await utt(c, null, 'silence');
     // D: missing embedding BUT in-flight index job exists → skip
     const d = await mk(); await utt(d, 'x', 'ok');
-    await db.pool.query(`INSERT INTO job(type,meeting_id,payload,status) VALUES('index_meeting',$1,'{}'::jsonb,'queued')`, [d]);
+    await db.pool.query(`INSERT INTO job(type,meeting_id,payload,status) VALUES('index_meeting',$1,'{"processing_version":0}'::jsonb,'queued')`, [d]);
 
     const res = await request(srv()).post('/meetings/reindex-missing');
     expect(res.status).toBe(202);
@@ -512,6 +574,37 @@ describe('meetings', () => {
       `SELECT meeting_id FROM job WHERE type='index_meeting' AND meeting_id=ANY($1::text[])`, [[a, b, c]],
     )).rows.map((r: any) => r.meeting_id);
     expect(enq).toEqual([a]); // A enqueued; B/C not
+  });
+
+  it('POST /meetings/reindex-missing judges only the current processing_version (이슈 160)', async () => {
+    const zeros = '[' + Array(1024).fill(0).join(',') + ']';
+    const mk = async () =>
+      (await db.pool.query(`INSERT INTO meeting(audio_key,status,processing_version) VALUES('k','done',1) RETURNING id`)).rows[0].id;
+    const utt = async (m: string, pv: number) =>
+      (await db.pool.query(
+        `INSERT INTO utterance(meeting_id,diar_label,start_ms,end_ms,text,status,order_index,processing_version)
+         VALUES($1,'S',0,1,'말',  'ok',0,$2) RETURNING id`, [m, pv],
+      )).rows[0].id;
+    const embed = (u: string, pv: number) => db.pool.query(
+      `INSERT INTO utterance_embedding(utterance_id,embedding,model,dimension,processing_version) VALUES($1,$2::vector,'BAAI/bge-m3',1024,$3)`,
+      [u, zeros, pv],
+    );
+
+    // E: 재처리로 v1 — v0 발화는 임베딩이 없지만 v1은 다 색인됐다 → 건너뛴다(옛 발화는 worker가 채우지 않는다)
+    const e = await mk(); await utt(e, 0); await embed(await utt(e, 1), 1);
+    // F: v1 발화 임베딩 누락 + v0 색인 job 진행 중 → 그 job은 stale guard로 버려지므로 v1을 넣는다
+    const f = await mk(); await utt(f, 1);
+    await db.pool.query(`INSERT INTO job(type,meeting_id,payload,status) VALUES('index_meeting',$1,'{"processing_version":0}'::jsonb,'running')`, [f]);
+
+    const res = await request(srv()).post('/meetings/reindex-missing');
+    expect(res.status).toBe(202);
+    expect(res.body.enqueued).toBe(1);
+
+    const queued = (await db.pool.query(
+      `SELECT meeting_id, payload->>'processing_version' AS pv FROM job
+       WHERE type='index_meeting' AND status='queued' AND meeting_id=ANY($1::text[])`, [[e, f]],
+    )).rows;
+    expect(queued).toEqual([{ meeting_id: f, pv: '1' }]);
   });
 
   it('GET /meetings/:id includes speaker_name on utterances', async () => {

@@ -26,8 +26,7 @@
  * 보지 않고, `-m damwha_worker`가 argv[0] **바로 뒤**에 오는가만 본다. 위 세 모양은 그
  * 구조 조건에서 똑같이 갈린다.
  *
- * **이 완화는 이 파일에만 있다.** process/orphans.ts의 조건 1(basename `python3.12`)은 그대로다 —
- * 그쪽 소비자는 **죽이는** 쪽이라, 넓히면 앱이 손댈 의향이 있는 프로세스의 범위가 넓어진다.
+ * process/orphans.ts의 조건 1(basename `python3.12`)을 같이 풀지 않는 이유: 그쪽 소비자는 **죽이는** 쪽이라, 넓히면 앱이 손댈 의향이 있는 프로세스의 범위가 넓어진다.
  * 여기 소비자는 "우리 것이 아닌 worker가 도는가"만 묻고 신호를 하나도 보내지 않는다 (판정 R-12b).
  */
 
@@ -87,8 +86,8 @@ function runsWorkerModule(tokens: readonly string[]): boolean {
  *  - argv[0]이 비어 있지 않다. **이름은 보지 않는다** (위 PYTHON_EXECUTABLE 주석 — P4-C21).
  *  - `-m damwha_worker`가 argv[0] 바로 뒤의 **토큰 쌍**으로 있다(`runsWorkerModule`). 모듈 이름만
  *    언급하는 줄(`grep damwha_worker`)과 그것을 인자로 나르는 셸·uv 줄이 여기서 빠진다.
- *  - `--once` 토큰이 없다. __main__.py:279가 자식을
- *    `[sys.executable, "-m", "damwha_worker", "--once"]`로 띄우므로, 이것을 상시
+ *  - `--once` 토큰이 없다. __main__.py의 `_once_argv`가 자식을
+ *    `[sys.executable, "-m", "damwha_worker", "--once", …]`로 띄우므로, 이것을 상시
  *    supervisor로 세면 job 하나를 처리 중인 자식 때문에 앱이 영영 안 띄운다.
  *    토큰 비교라 `--once-ish` 같은 문자열에는 걸리지 않는다.
  */
@@ -100,7 +99,8 @@ function isWorkerSupervisor(tokens: readonly string[]): boolean {
 }
 
 /**
- * `ps`의 평탄한 args 한 줄을 argv로 되돌리는 **판독 셋**. `splitPsArgs`에 넘기는 술어만 다르고,
+ * `ps`의 평탄한 args 한 줄을 argv로 되돌리는 **판독 셋**. 실제 argv(sysctl `KERN_PROCARGS2`)는 Node에서 읽을 수 없어
+ * 서명할 네이티브 헬퍼가 따로 필요하다 — 판독 셋을 정책으로 둔다(#192). `splitPsArgs`에 넘기는 술어만 다르고,
  * 순서는 정확한 것 → 넓은 것이다. 하나라도 supervisor로 읽히면 supervisor다 (`readsAsSupervisor`).
  *
  *  1. `isPythonExecutable` — 지금까지의 판독 그대로. 아는 번들 접두사(규칙 1)와 공백 든 python* 경로
@@ -112,8 +112,10 @@ function isWorkerSupervisor(tokens: readonly string[]): boolean {
  *     읽힌다.** 이름을 보지 않으므로 어떤 이름의 인터프리터든 들어오고, 걸러 내는 일은 전부
  *     `isWorkerSupervisor`의 구조 조건이 한다.
  *
- * 2번을 3번보다 먼저 두는 이유: 3번은 늘 성공하므로(첫 토큰이 곧 argv[0]) 뒤에 두지 않으면 공백 든
- * 경로가 `/Users/me/My`에서 잘려 영영 안 읽힌다 — 이 판독 규칙이 애초에 생긴 결함이다.
+ * 3번은 토큰화에 늘 성공하지만(첫 토큰이 곧 argv[0]) 공백 든 경로를 `/Users/me/My`에서 잘라
+ * supervisor 판정에 실패할 뿐이고, 그러면 루프가 다음 판독으로 넘어간다 — 판독은 "하나라도"로 묶이므로
+ * 순서가 판정을 바꾸지는 않는다. 이름이 python*이 아닌 공백 든 경로를 읽는 것은 2번이다. 그런 경로를
+ * `split(/\s+/)` 하나로만 읽어 영영 판정하지 못한 것이 이 판독 규칙이 애초에 생긴 결함이다.
  */
 const READINGS: readonly ((argv0: string) => boolean)[] = [
   isPythonExecutable,
@@ -136,16 +138,11 @@ function readsAsSupervisor(args: string, interpreters: readonly string[]): boole
  * `descendantPids(root)`는 frontier를 `[root]`로 시작해 **자식만** result에 넣으므로
  * root 자신은 반환값에 들어 있지 않다. `verifyOwnListener`도 그것을
  * 알고 호출부에서 root를 도로 합친다 — `pid === childPid || descendants.has(pid)`
- * (process/own-listener.ts). 이 함수의 호출부(Task 12)도 똑같이 해야 한다:
+ * (process/own-listener.ts). 이 함수의 호출부(아래 listExternalWorkers)도 똑같이 root를 합친다.
  *
- *     const ours = await descendantPids(handle.pid);
- *     ours.add(handle.pid);        // ← 이 줄이 없으면 런처 root가 안 빠진다
- *     parseWorkerProcesses(psText, ours);
- *
- * 지금은 root가 uv라서 위 허용 목록이 어차피 걸러 주지만 그것은 우연이다. 앱이 python을
- * 직접 spawn하는 순간(Phase 4의 번들 런타임) root 자신이 supervisor 줄이 되고, 그때
+ * 앱은 python을 직접 spawn하므로(Phase 4 — process/python-launcher.ts) root 자신이 supervisor 줄이다.
  * `ourPids`에 root가 없으면 앱은 **자기가 띄운 worker를 외부 인스턴스로 보고** 스스로
- * 서서 worker를 영영 안 띄운다. bringOnce가 detectExternal을 다시 도는 경로(준비 실패
+ * 서서 worker를 영영 안 띄운다(Phase 2의 uv 런처 시절에는 root가 uv라 허용 목록이 우연히 걸러 줬다). bringOnce가 detectExternal을 다시 도는 경로(준비 실패
  * 정리, exit/재시작 타이머)가 이 판정을 되풀이하므로 한 번 어긋나면 영구적이다.
  */
 export function parseWorkerProcesses(
@@ -167,16 +164,11 @@ export function parseWorkerProcesses(
 }
 
 export interface WorkerScanDeps {
-  /** `ps -axwwo pid,args`의 출력 (process/process-tree.ts의 psArgs). */
   ps(): Promise<string>;
-  /**
-   * 앱이 정확히 아는 번들 인터프리터 경로들 (process/orphans.ts의 knownTrees). 공백 든 설치 경로를
-   * 접두사로 잘라 읽는 데 쓴다 — 판정은 바꾸지 않는다.
-   */
   interpreters: readonly string[];
-  /** 우리가 띄운 worker 런처의 pid. 아직 안 띄웠으면 undefined. */
+  /** 우리가 띄운 worker supervisor 자신의 pid. 아직 안 띄웠으면 undefined. */
   ownPid(): number | undefined;
-  /** process/process-tree.ts의 descendantPids. root는 **빼고** 자손만 돌려준다. */
+  /** rootPid의 자손, root는 빼고 (process/process-tree.ts의 descendantPids). */
   descendants(rootPid: number): Promise<Set<number>>;
 }
 
@@ -185,7 +177,7 @@ export interface WorkerScanDeps {
  *
  * 배선(ps 실행, 자손 조회)이 아니라 판정이 여기 있는 이유: ourPids를 채우는 두 줄이 이
  * 판정의 전부인데, 그 두 줄을 main.ts에 두면 어떤 테스트도 그것을 부를 수 없다 —
- * main.ts는 electron을 값으로 import해 vitest가 못 불러온다(shell-window.ts:1). 그러면
+ * main.ts는 electron을 값으로 import해 vitest가 못 불러온다. 그러면
  * `ours.add(pid)`를 지워도 위 parseWorkerProcesses 테스트는 전부 초록으로 남는다. 그
  * 테스트들은 ourPids를 **손으로** 받으므로 집합을 누가 채우는지는 보지 않기 때문이다.
  */
@@ -193,10 +185,10 @@ export async function listExternalWorkers(deps: WorkerScanDeps): Promise<number[
   const ours = new Set<number>();
   const pid = deps.ownPid();
   if (pid !== undefined) {
-    // root 자신을 반드시 넣는다. descendants(root)는 자식만 돌려주므로 이 줄이 없으면
+    // descendants(root)는 자식만 돌려주므로 root를 넣는 이 줄이 없으면
     // 우리가 띄운 supervisor가 "외부 worker"로 분류되고, 스펙 §6.5의 stand-down이 우리
-    // 자신을 향해 발화해 앱이 worker를 영영 띄우지 않는다 (P2-C6). verifyOwnListener가
-    // main.ts에서 `pid === childPid || descendants.has(pid)`로 하는 것과 같은 보정이다.
+    // 자신을 향해 발화해 앱이 worker를 영영 띄우지 않는다 (P2-C6). process/own-listener.ts의
+    // isOwnListener가 `pid === childPid || descendants.has(pid)`로 하는 것과 같은 보정이다.
     ours.add(pid);
     for (const d of await deps.descendants(pid)) ours.add(d);
   }
@@ -213,8 +205,8 @@ export async function listExternalWorkers(deps: WorkerScanDeps): Promise<number[
  * 인자나 경로 문자열 안의 `--once`를 부분 문자열로 잡으면 진행 중이 아닌 종료가 매번
  * 확인을 묻는다.
  *
- * main.ts가 아니라 여기 있는 이유: electron을 값으로 import하는 파일은 vitest가 못 불러온다
- * (shell-window.ts:1). 저 자리에 두면 정규식을 `/--once/`로 넓히는 변이도, `tree.has` 한 줄을
+ * main.ts가 아니라 여기 있는 이유: electron을 값으로 import하는 파일은 vitest가 못 불러온다.
+ * 저 자리에 두면 정규식을 `/--once/`로 넓히는 변이도, `tree.has` 한 줄을
  * 지우는 변이도 초록불로 살아남는다 — listExternalWorkers·verifyOwnListener를 모듈로 뺀 것과
  * 같은 분리다.
  */

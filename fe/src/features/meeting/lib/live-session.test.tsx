@@ -11,12 +11,15 @@ import {
   clearLiveCapture,
   finishLiveCapture,
   getLiveRecorder,
+  getUnfinishedLiveCapture,
   hasLiveCapture,
   LiveCaptureBusy,
   liveSessionSnapshot,
+  liveSessionVersion,
   prepareLiveRecorder,
   reserveLiveStart,
   stopActiveLiveCapture,
+  subscribeLiveSession,
   subscribeLiveStatus,
 } from "./live-session";
 
@@ -439,6 +442,65 @@ describe("live-session registry", () => {
     expect(screen.queryByText("녹음이 중단됐어요")).not.toBeInTheDocument();
   });
 
+  describe("시스템 오디오 정체·무음 (이슈 107 DCS-6)", () => {
+    /** 레코더의 상태 변화를 흉내 낸다 — 판정은 live-recorder.test.ts가 덮고, 여기는 토스트 규칙만 본다. */
+    function emitter(
+      recorder: Awaited<ReturnType<typeof startCapture>>["recorder"],
+    ) {
+      return (patch: Partial<typeof recorder.status>) => {
+        recorder.status = { ...recorder.status, ...patch };
+        recorder.onStatus(recorder.status);
+      };
+    }
+
+    it("정체는 구간마다 한 번 알리고, 회복은 알리지 않는다", async () => {
+      stubMic();
+      render(<Toaster />);
+      const emit = emitter((await startCapture("m1")).recorder);
+      emit({ systemAudio: "stalled" });
+      emit({ systemAudio: "stalled" });
+      await screen.findByText("시스템 오디오가 들어오지 않아요");
+      expect(
+        screen.getAllByText("시스템 오디오가 들어오지 않아요"),
+      ).toHaveLength(1);
+      emit({ systemAudio: "on" });
+      emit({ systemAudio: "stalled" });
+      await vi.waitFor(() =>
+        expect(
+          screen.getAllByText("시스템 오디오가 들어오지 않아요"),
+        ).toHaveLength(2),
+      );
+    });
+
+    it("무음 안내는 세션에 한 번이고 장애 문구가 아니다", async () => {
+      stubMic();
+      render(<Toaster />);
+      const emit = emitter((await startCapture("m1")).recorder);
+      emit({ systemAudio: "on", systemAudioSilent: true });
+      emit({ systemAudioSilent: false });
+      emit({ systemAudioSilent: true });
+      await screen.findByText("시스템 오디오가 1분째 조용해요");
+      expect(
+        screen.getAllByText("시스템 오디오가 1분째 조용해요"),
+      ).toHaveLength(1);
+      expect(screen.queryByText("녹음이 중단됐어요")).not.toBeInTheDocument();
+    });
+
+    it("정체를 알린 뒤 끊기면 끊김도 따로 알린다", async () => {
+      stubMic();
+      render(<Toaster />);
+      const emit = emitter((await startCapture("m1")).recorder);
+      emit({ systemAudio: "stalled" });
+      emit({ systemAudio: "lost" });
+      expect(
+        await screen.findByText("시스템 오디오 녹음이 끊겼어요"),
+      ).toBeInTheDocument();
+      expect(
+        screen.getByText("시스템 오디오가 들어오지 않아요"),
+      ).toBeInTheDocument();
+    });
+  });
+
   it("실패는 한 번만 토스트한다", async () => {
     const mic = stubMic();
     render(<Toaster />);
@@ -583,9 +645,22 @@ describe("liveSessionSnapshot", () => {
       meetingId: null,
       failed: false,
       systemAudioLost: false,
+      systemAudioStalled: false,
       micSwitched: false,
       end: null,
     });
+  });
+
+  it("시스템 오디오 정체는 systemAudioStalled로, 회복하면 다시 거짓으로 알린다 (이슈 107 DCS-6)", async () => {
+    stubMic();
+    const { recorder } = await startCapture("m1");
+    recorder.status = { ...recorder.status, systemAudio: "stalled" };
+    expect(liveSessionSnapshot()).toMatchObject({
+      systemAudioStalled: true,
+      systemAudioLost: false,
+    });
+    recorder.status = { ...recorder.status, systemAudio: "on" };
+    expect(liveSessionSnapshot()).toMatchObject({ systemAudioStalled: false });
   });
 
   it("입력 장치가 바뀌어 이어진 녹음은 micSwitched로 알린다", async () => {
@@ -722,6 +797,7 @@ describe("liveSessionSnapshot", () => {
       meetingId: "m1",
       failed: true,
       systemAudioLost: false,
+      systemAudioStalled: false,
       micSwitched: false,
       end: null,
     });
@@ -745,6 +821,29 @@ describe("liveSessionSnapshot", () => {
       expect.any(Uint8Array),
       expect.anything(),
     );
+  });
+
+  it("오류 화면의 종료 대상은 실패로 멈췄어도 ACK 전이면 남고, ACK·정리 뒤엔 없다", async () => {
+    const mic = stubMic();
+    vi.spyOn(apiClient, "post").mockResolvedValue(stopping() as never);
+    const seen: number[] = [];
+    const unsubscribe = subscribeLiveSession(() =>
+      seen.push(liveSessionVersion()),
+    );
+    const { recorder } = await startCapture("m1");
+    expect(getUnfinishedLiveCapture()?.meetingId).toBe("m1");
+    mic.endDevice();
+    await vi.waitFor(() => expect(recorder.status.phase).toBe("stopped"));
+    // hasLiveCapture는 거짓이지만 서버 stop은 아직 필요하다
+    expect(hasLiveCapture()).toBe(false);
+    expect(getUnfinishedLiveCapture()?.recorder).toBe(recorder);
+    await finishLiveCapture();
+    expect(getUnfinishedLiveCapture()).toBeUndefined();
+    const before = seen.length;
+    clearLiveCapture("m1");
+    expect(seen.length).toBe(before + 1);
+    unsubscribe();
+    expect(seen.length).toBeGreaterThan(1);
   });
 
   it("서버가 ACK해도 실패한 세션의 failed는 참으로 남는다", async () => {

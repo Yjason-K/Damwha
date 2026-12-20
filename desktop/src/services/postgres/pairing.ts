@@ -12,7 +12,6 @@ import { PG_MAJOR } from "./layout";
 
 export interface ClusterMarker {
   clusterId: string;
-  /** damwha 데이터베이스를 만들기 전에는 null. */
   databaseOid: number | null;
 }
 
@@ -35,7 +34,7 @@ export function parseMarker(text: string): ClusterMarker | null {
   return { clusterId, databaseOid };
 }
 
-/** 임시 파일에 쓰고 rename한다. 반쯤 쓴 마커는 짝을 증명하지 못한다. */
+/** 반쯤 쓴 마커는 짝을 증명하지 못한다. */
 export function writeMarkerAtomic(markerPath: string, m: ClusterMarker): void {
   fs.mkdirSync(path.dirname(markerPath), { recursive: true, mode: 0o700 });
   const tmp = `${markerPath}.tmp-${process.pid}`;
@@ -45,7 +44,7 @@ export function writeMarkerAtomic(markerPath: string, m: ClusterMarker): void {
 
 export interface StorageFacts {
   markerText: string | null;
-  /** 마커·그 임시 파일·.DS_Store 말고 무엇이든 있으면 true. 빈 meetings/도 센다 — 누가 왜 만들었는지 모른다. */
+  /** 빈 meetings/도 센다 — 누가 왜 만들었는지 모른다. */
   hasFiles: boolean;
 }
 
@@ -70,13 +69,11 @@ export function readStorageFacts(storageDir: string): StorageFacts {
   return { markerText, hasFiles };
 }
 
-/** `LC_ALL=C pg_controldata`의 한 줄. */
 export function parseControldataClusterId(stdout: string): string | null {
   const m = /^Database system identifier:\s+(\d+)\s*$/m.exec(stdout);
   return m === null ? null : m[1];
 }
 
-/** `LC_ALL=C pg_controldata`의 `Database cluster state:` 줄 (Phase 6b-2 스펙 §5.2-8). */
 export function parseControldataState(stdout: string): string | null {
   const m = /^Database cluster state:\s+(.+?)\s*$/m.exec(stdout);
   return m === null ? null : m[1];
@@ -84,9 +81,7 @@ export function parseControldataState(stdout: string): string | null {
 
 export interface ClusterFacts {
   pgdataExists: boolean;
-  /** PG_VERSION의 내용. 없거나 못 읽으면 null. */
   pgVersion: string | null;
-  /** pg_controldata가 준 id. 부르지 않았거나 실패하면 null. */
   clusterId: string | null;
   storage: StorageFacts;
 }
@@ -130,7 +125,7 @@ export type DatabaseDecision =
   | { kind: "ok" }
   | { kind: "refuse"; reason: DatabaseRefusal };
 
-/** 판정표 2. 서버가 물리적으로 준비된 뒤, 게이트를 열기 전에 한다. */
+/** 판정표 2. */
 export function decideDatabase(input: { oid: number | null; marker: ClusterMarker; storageHasFiles: boolean }): DatabaseDecision {
   const { oid, marker, storageHasFiles } = input;
   if (oid === null) {

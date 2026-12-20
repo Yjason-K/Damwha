@@ -54,8 +54,9 @@ function mockApi(config = CONFIG, caps = CAPS) {
   });
 }
 
-function renderForm() {
-  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+function renderForm(
+  qc = new QueryClient({ defaultOptions: { queries: { retry: false } } }),
+) {
   return render(
     <QueryClientProvider client={qc}>
       <ProcessingSettingsForm />
@@ -112,6 +113,34 @@ test("이름 프리셋 저장은 이름+언어+요약 언어만 보낸다", asyn
   );
 });
 
+test("worker 실측이 추정과 다르면 설정을 다시 열 때 폼이 따라간다", async () => {
+  // API는 worker 보고 전에 추정값을 주고, 30초 캐시가 지나야 실측으로 넘어간다.
+  vi.useFakeTimers({ toFake: ["Date"] });
+  try {
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    mockApi();
+    const first = renderForm(qc);
+    await waitFor(() =>
+      expect(
+        screen.getByRole("radio", { name: /표준/ }).hasAttribute("disabled"),
+      ).toBe(false),
+    );
+    first.unmount();
+
+    mockApi(CONFIG, { ...CAPS, gpu_eligible: false, recommended_preset: null });
+    vi.setSystemTime(Date.now() + 31_000);
+    renderForm(qc);
+
+    await waitFor(() =>
+      expect(
+        screen.getByRole("radio", { name: /표준/ }).hasAttribute("disabled"),
+      ).toBe(true),
+    );
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
 test("gpu_eligible=false: 프리셋 카드 비활성 + 경고, gpu→cpu 끄기는 허용", async () => {
   // 현재 값이 gpu/gpu인 custom 설정 — 비지원 환경에서도 CPU로 끌 수 있어야 함
   mockApi(
@@ -131,17 +160,15 @@ test("gpu_eligible=false: 프리셋 카드 비활성 + 경고, gpu→cpu 끄기�
   expect(screen.getByText(/지원하지 않는 환경/)).toBeTruthy();
 
   fireEvent.click(screen.getByRole("button", { name: /고급 설정/ }));
-  const sttSwitch = screen.getByRole("switch", {
-    name: /전사.*GPU/,
-  }) as HTMLInputElement;
-  // 현재 gpu → 끄기 허용 (비대칭 규칙)
-  expect(sttSwitch.disabled).toBe(false);
-  fireEvent.click(sttSwitch);
-  // cpu가 된 뒤에는 다시 켜기 차단
-  expect(
-    (screen.getByRole("switch", { name: /전사.*GPU/ }) as HTMLInputElement)
-      .disabled,
-  ).toBe(true);
+  for (const name of ["화자 분리 GPU 사용", "전사 GPU 사용"]) {
+    const sw = () => screen.getByRole("switch", { name }) as HTMLInputElement;
+    // 현재 gpu → 끄기 허용 (비대칭 규칙)
+    expect(sw().disabled).toBe(false);
+    fireEvent.click(sw());
+    // cpu가 된 뒤에는 다시 켜기 차단
+    expect(sw().checked).toBe(false);
+    expect(sw().disabled).toBe(true);
+  }
 });
 
 test("capabilities 로딩 전에는 프리셋 카드가 비활성이다 (보수적 기본값)", async () => {
@@ -154,6 +181,60 @@ test("capabilities 로딩 전에는 프리셋 카드가 비활성이다 (보수�
   const standard = await screen.findByRole("radio", { name: /표준/ });
   expect((standard as HTMLButtonElement).disabled).toBe(true);
 });
+
+test.each(["gpu", "cpu"] as const)(
+  "capabilities 로딩 전에는 GPU 스위치도 잠긴다 — 현재 %s (켜기·끄기 둘 다)",
+  async (device) => {
+    vi.spyOn(apiClient, "get").mockImplementation(async (url) => {
+      if (url === "/settings/processing")
+        return { data: customConfig(device) } as never;
+      return new Promise(() => {}) as never; // capabilities 영구 pending
+    });
+    renderForm();
+    fireEvent.click(await screen.findByRole("button", { name: /고급 설정/ }));
+    expectGpuSwitchesLocked(device);
+  },
+);
+
+test.each(["gpu", "cpu"] as const)(
+  "capabilities 조회가 실패해도 GPU 프리셋과 스위치는 잠긴 채다 — 현재 %s",
+  async (device) => {
+    vi.spyOn(apiClient, "get").mockImplementation(async (url) => {
+      if (url === "/settings/processing")
+        return { data: customConfig(device) } as never;
+      throw new Error("capabilities down");
+    });
+    const qc = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    renderForm(qc);
+    const standard = await screen.findByRole("radio", { name: /표준/ });
+    fireEvent.click(screen.getByRole("button", { name: /고급 설정/ }));
+    await waitFor(() =>
+      expect(qc.getQueryState(["capabilities"])?.status).toBe("error"),
+    );
+    expect((standard as HTMLButtonElement).disabled).toBe(true);
+    expectGpuSwitchesLocked(device);
+  },
+);
+
+function customConfig(device: "gpu" | "cpu"): ProcessingConfig {
+  return {
+    ...CONFIG,
+    preset: "custom",
+    preset_revision: null,
+    devices: { diarization: device, stt: device },
+  };
+}
+
+/** 두 GPU 스위치가 각자 같은 잠금 규칙을 쓰는지 — 켜기도, 이미 gpu인 값을 끄는 것도 막는다. */
+function expectGpuSwitchesLocked(device: "gpu" | "cpu") {
+  for (const name of ["화자 분리 GPU 사용", "전사 GPU 사용"]) {
+    const sw = screen.getByRole("switch", { name }) as HTMLInputElement;
+    expect(sw.checked).toBe(device === "gpu");
+    expect(sw.disabled).toBe(true);
+  }
+}
 
 test("고급에서 요약 모델을 바꾸면 custom으로 전환된다", async () => {
   mockApi();
@@ -206,7 +287,7 @@ test("전사 언어를 바꾸면 custom으로 전환되고 저장 시 그 언어
 });
 
 test("카탈로그 밖 언어가 저장돼 있으면 그 값을 목록에 얹어 보여준다", async () => {
-  // 읽기는 관대하다 — 카탈로그 도입 전 저장된 행과 env STT_LANGUAGE(자유값)가
+  // 읽기는 관대하다 — 카탈로그 도입 전 저장된 행(자유값)이
   // 셀렉트에서 빈칸으로 보이면 저장 한 번에 조용히 다른 언어로 바뀐다.
   mockApi({
     ...CONFIG,
@@ -451,11 +532,9 @@ test("이 설정으로 쓰는 모델은 저장 전에도 고른 프리셋을 따
 
 test("요약 언어는 프리셋과 무관하다 — 바꿔도 프리셋이 유지되고, 저장하면 함께 보낸다", async () => {
   mockApi();
-  const put = vi
-    .spyOn(apiClient, "put")
-    .mockResolvedValue({
-      data: { ...CONFIG, summary_language: "en" },
-    } as never);
+  const put = vi.spyOn(apiClient, "put").mockResolvedValue({
+    data: { ...CONFIG, summary_language: "en" },
+  } as never);
   renderForm();
   await screen.findByRole("radio", { name: /표준/ });
 

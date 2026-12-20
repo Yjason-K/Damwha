@@ -10,21 +10,18 @@ import {
 
 export type TourStep = {
   id: string;
-  /** data-tour 값. */
   target: string;
   title: string;
   description: string;
   side?: "top" | "right" | "bottom" | "left";
   align?: "start" | "center" | "end";
-  /** 이 단계를 하이라이트하기 전에 화면을 준비한다(라우트 이동·모달 열기·탭 전환). */
   prepare?: () => Promise<void>;
-  /** 시뮬레이션 진행을 description에 반영하고 done 전엔 "다음"을 막는다. */
   live?: boolean;
   /** 스포트라이트 안쪽 클릭까지 막는다(가짜 진행을 사용자가 건드리지 못하게). */
   disableActiveInteraction?: boolean;
   /**
-   * 사용자가 타깃을 직접 누르면 그 누름을 막고 "다음"과 같이 넘어간다. 누름이 라우트를
-   * 옮기는 타깃(업로드 제출)에 건다 — prepare 밖의 이동은 종료 가드가 사용자 이동으로 본다.
+   * 누름이 라우트를 옮기는 타깃(업로드 제출)에 건다 — prepare 밖의 이동은 종료 가드가 사용자
+   * 이동으로 본다.
    */
   advanceOnTargetClick?: boolean;
 };
@@ -97,8 +94,8 @@ export function buildTourSteps(ctx: Ctx): TourStep[] {
           description: NARRATION.queued,
           side: "bottom",
           live: true,
-          // 배너의 "취소"가 스포트라이트 안에 있다 — 누르면 진짜 POST가 나가고 읽기 전용
-          // 토스트가 뜬다. 이 단계에서만 하이라이트 안쪽 클릭을 막는다.
+          // 배너의 "취소"가 스포트라이트 안에 있다 — 누르면 데모 인터셉터가 요청을 거절하고
+          // 읽기 전용 토스트가 뜬다. 이 단계에서만 하이라이트 안쪽 클릭을 막는다.
           disableActiveInteraction: true,
           prepare: async () => {
             clickTour("upload-submit");
@@ -201,7 +198,7 @@ export function buildTourSteps(ctx: Ctx): TourStep[] {
         );
         if (input instanceof HTMLInputElement && ctx.searchQuery) {
           setReactInputValue(input, ctx.searchQuery);
-          await sleep(400); // 250ms 디바운스 + 첫 결과
+          await sleep(400); // 결과 도착을 고정 대기로 추정한다(이슈 240)
         }
       },
     },

@@ -113,12 +113,14 @@ describe('settings', () => {
     const res = await request(srv()).put('/settings/processing')
       .send({ preset: 'light', language: 'ko', summary_language: 'transcript', whisper_model: 'medium' });
     expect(res.status).toBe(400);
+    expect(res.body.message).toBe("(body): Unrecognized key(s) in object: 'whisper_model'");
   });
 
   it('PUT custom 필드 누락 → 400', async () => {
     const res = await request(srv()).put('/settings/processing')
       .send({ preset: 'custom', language: 'ko', summary_language: 'transcript' });
     expect(res.status).toBe(400);
+    expect(res.body.message).toBe('whisper_model: Required; devices: Required; summary_model: Required');
   });
 
   it('PUT 빈 language → 400', async () => {
@@ -130,9 +132,10 @@ describe('settings', () => {
   it('gpu_eligible=false면 gpu 포함 custom PUT → 400', async () => {
     const res = await request(srvNoGpu()).put('/settings/processing').send({
       preset: 'custom', language: 'ko', summary_language: 'transcript', whisper_model: 'small',
-      devices: { diarization: 'gpu', stt: 'cpu' },
+      devices: { diarization: 'gpu', stt: 'cpu' }, summary_model: 'mlx-community/Qwen3.5-4B-8bit',
     });
     expect(res.status).toBe(400);
+    expect(res.body.message).toBe('gpu is not available on this machine (gpu_eligible=false)');
   });
 
   it('gpu_eligible=false면 이름 프리셋 PUT도 400 — light도 diarization gpu 포함 (spec §3)', async () => {
@@ -147,6 +150,23 @@ describe('settings', () => {
       devices: { diarization: 'gpu', stt: 'cpu' },
     });
     expect(res.status).toBe(400);
+    expect(res.body.message).toBe('summary_model: Required');
+  });
+
+  it('PUT custom에 카탈로그 밖 summary_model(옛 Ollama 태그) → 필드와 허용값을 담은 400 (이슈 115)', async () => {
+    const res = await request(srv()).put('/settings/processing').send({
+      preset: 'custom', language: 'ko', summary_language: 'transcript', whisper_model: 'small',
+      devices: { diarization: 'cpu', stt: 'cpu' }, summary_model: 'qwen2.5:7b',
+    });
+    expect(res.status).toBe(400);
+    expect(res.body.message).toMatch(/^summary_model: Invalid enum value\. Expected 'mlx-community\/Qwen3\.5-4B-8bit'.*received 'qwen2\.5:7b'$/);
+  });
+
+  it('PUT 알 수 없는 preset → preset 경로의 400 (이슈 115)', async () => {
+    const res = await request(srv()).put('/settings/processing')
+      .send({ preset: 'turbo', language: 'ko', summary_language: 'transcript' });
+    expect(res.status).toBe(400);
+    expect(res.body.message).toMatch(/^preset: Invalid discriminator value\. Expected 'custom' \| 'light' \| 'standard' \| 'quality'/);
   });
 
   it('PUT 이름 프리셋에 summary_model 혼입 → 400', async () => {

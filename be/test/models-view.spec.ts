@@ -142,6 +142,11 @@ describe('buildModelsView', () => {
     expect(find(v, 'stt', 'medium', 'mlx')?.downloading).toBeNull();
   });
 
+  it('downloading — 읽을 수 없는 updatedAt은 받는 중이 아니다(진행 표시가 영영 남지 않게)', () => {
+    const readiness = { updatedAt: null, entries: [entry({ key: 'mlx/large-v3', updatedAt: 'not-a-time' })] };
+    expect(find(buildModelsView(input({ readiness })), 'stt', 'large-v3', 'mlx')?.downloading).toBeNull();
+  });
+
   it('pending — 받는 중이거나, 카탈로그 repo의 readiness가 scannedAt보다 새로울 때', () => {
     expect(buildModelsView(input()).pending).toBe(false);
     const downloading = { updatedAt: null, entries: [entry({ key: 'mlx/large-v3' })] };

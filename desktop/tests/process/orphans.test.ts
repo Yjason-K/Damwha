@@ -5,7 +5,6 @@ import {
   newRunId,
   ORPHAN_POLL_MS,
   ORPHAN_TERM_GRACE_MS,
-  parseDamwhaProcesses,
   parseDamwhaScan,
   reapOrphans,
   reapOwnOnceChildren,
@@ -14,6 +13,9 @@ import {
   type KnownTree,
   type ReapDeps,
 } from "../../src/process/orphans";
+
+/** 읽을 수 있는 줄만 — 판독(조건 1·2)을 보는 테스트들의 편의. */
+const parseDamwhaProcesses = (ps: string, trees: readonly KnownTree[]): DamwhaProcess[] => parseDamwhaScan(ps, trees).processes;
 import type { LaunchContext } from "../../src/services/types";
 
 // 앱이 아는 두 트리 (runtime-paths.ts의 knownBundleDirs — dev 실행이면 [packaged, dev]).
@@ -416,6 +418,15 @@ describe("reapOrphans", () => {
     expect(k.events.filter((e) => e === "KILL 5003")).toHaveLength(1);
   });
 
+  it("does not drop orphans that each see the other as a descendant", async () => {
+    // 두 스냅샷이 어긋나면 5001과 5002가 서로의 자손으로 보인다 — 둘 다 covered라 첫 바퀴에서 건너뛴다.
+    const k = fakeKernel({ alive: ALL, tree: { 5001: [5002], 5002: [5001] } });
+    const out = await reapOrphans(k.deps);
+    expect(k.events).toContain("KILL 5001");
+    expect(k.events).toContain("KILL 5002");
+    expect("reaped" in out && out.reaped).toEqual(expect.arrayContaining([5001, 5002]));
+  });
+
   it("re-checks each pid right before signalling it", async () => {
     // 5002는 스캔과 신호 사이에 끝났다 — 그 번호는 이미 다른 프로세스의 것일 수 있다.
     const k = fakeKernel({ alive: ALL.filter((p) => p !== 5002) });
@@ -680,5 +691,25 @@ describe("reapOwnOnceChildren", () => {
     expect(out).toEqual({ reaped: [102] });
     expect(k.alive.has(101)).toBe(true);
     expect(k.alive.has(103)).toBe(true);
+  });
+
+  // #189-1: `only`는 **맨 위**를 고르는 좁힘이다. 이번 실행의 `llm_entry`는 맨 위로는 대상이 아니지만, 내리는 `--once`의
+  // 자손이면 함께 내린다 — 남기면 모델 메모리(27B 기준 약 28GB)를 쥔 채 다음 job이 남의 서버로 보고 재사용한다.
+  // 다른 딱지(앞 실행·외부)의 자손은 여전히 건드리지 않는다.
+  it("takes this run's llm_entry down with the --once child it runs under, and nothing of another label", async () => {
+    const ps = [
+      "  PID ARGS",
+      `  101 ${DEV} -m damwha_worker --run-id=${MINE}`,
+      `  102 ${DEV} -m damwha_worker --run-id=${MINE} --once`,
+      `  104 ${DEV} -m damwha_worker.llm_entry --run-id=${MINE} --model m --port 51234`,
+      `  105 ${REPO}/be/worker/.venv/bin/python3.12 -m damwha_worker.llm_entry --model m`,
+      `  106 ${DEV} -m damwha_worker.llm_entry --run-id=${OLD} --model m`,
+    ].join("\n");
+    const k = fakeKernel({ alive: [101, 102, 104, 105, 106], ps: async () => ps, tree: { 102: [104, 105, 106] } });
+
+    const out = await reapOwnOnceChildren(k.deps);
+
+    expect(out).toEqual({ reaped: [104, 102] });
+    for (const pid of [101, 105, 106]) expect(k.alive.has(pid)).toBe(true);
   });
 });

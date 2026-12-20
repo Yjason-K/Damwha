@@ -9,11 +9,8 @@ export type SavedUtteranceRow = {
   created_at: Date;
   meeting_id: string;
   meeting_title: string | null;
-  recorded_at: Date | null;
-  // date_trunc('milliseconds', COALESCE(recorded_at, meeting.created_at)) — the
-  // meeting's sort key. recorded_at is NOT NULL since migration 021, so the
-  // fallback is now unreachable; it is kept because rewriting the keyset sort key
-  // buys nothing and risks the ordering.
+  recorded_at: Date;
+  // date_trunc('milliseconds', recorded_at) — the meeting's sort key.
   meeting_sort_at: Date;
 };
 

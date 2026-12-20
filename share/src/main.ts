@@ -7,7 +7,7 @@ import { DiskStore } from './store.js';
 
 if (existsSync('.env')) process.loadEnvFile('.env');
 const config = readConfig(process.env);
-const store = new DiskStore(config.dataDir);
+const store = new DiskStore(config.dataDir, config.totalMaxBytes);
 await store.init();
 
 // tsx(src/main.ts)로 돌면 share/dist/viewer, Docker는 VIEWER_DIR로 넘긴다.
@@ -30,7 +30,7 @@ setInterval(sweep, 10 * 60_000).unref();
 
 /**
  * 클라이언트 IP는 Tunnel이 붙이는 CF-Connecting-IP. 이 헤더를 믿을 수 있는 건 포트가 Tunnel에만 열려 있어서다
- * (spec selfhost-v2 §2.4) — 포트를 바깥에 열면 누구나 위조할 수 있다. 로컬 실행은 소켓 주소로 센다.
+ * (spec selfhost-v2 §2.4) — 포트를 바깥에 열면 누구나 위조할 수 있다. 헤더가 없으면(로컬 실행) 소켓 주소로 센다.
  */
 serve({
   port: config.port,

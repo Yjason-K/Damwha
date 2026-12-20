@@ -36,10 +36,8 @@ export interface LensItemRow {
   created_at: Date;
   updated_at: Date;
   meeting_title: string | null;
-  meeting_recorded_at: Date | null;
-  // COALESCE(recorded_at, created_at) — the meeting's sort key. recorded_at is
-  // NOT NULL since migration 021, so the fallback is now unreachable; it is kept
-  // because rewriting the keyset sort key buys nothing and risks the ordering.
+  meeting_recorded_at: Date;
+  // date_trunc('milliseconds', recorded_at) — the meeting's sort key.
   meeting_sort_at: Date;
 }
 
@@ -59,8 +57,6 @@ export interface LensCursor {
   id: string;
 }
 
-// One lens candidate emitted by the AI extractor for a meeting. Evidence is
-// referenced by utterance id; the primary anchors the item, supporting adds context.
 export type AiLensCandidate = {
   kind: LensKind;
   text: string;
@@ -70,8 +66,6 @@ export type AiLensCandidate = {
   supporting_utterance_ids: string[];
 };
 
-// The minimal existing-item shape classifyAiMerge reasons over: identity, the
-// eligibility fields, and the utterance currently in the primary evidence slot.
 export interface ExistingLensForMerge {
   id: string;
   kind: LensKind;
@@ -82,7 +76,6 @@ export interface ExistingLensForMerge {
   primary_utterance_id: string | null;
 }
 
-// Ordered merge decisions: updates/creates in candidate order, then archives.
 export type AiMergeDecision =
   | { type: 'update'; lens_id: string; candidate: AiLensCandidate }
   | { type: 'create'; candidate: AiLensCandidate }

@@ -7,6 +7,8 @@ import { readTourState } from "@/features/demo/model/tour-state";
 import { connectDesktopBridge } from "@/features/meeting/lib/desktop-bridge";
 import { simulationView } from "@/features/demo/model/upload-simulation";
 import { apiClient } from "@/shared/api/client";
+import { onApiBaseChange } from "@/shared/api/api-base";
+import { ReconnectBanner } from "@/shared/ui/reconnect-banner";
 import { createQueryClient } from "@/shared/api/query-client";
 import { env } from "@/shared/config/env";
 import { Toaster } from "@/shared/ui/toaster";
@@ -18,7 +20,7 @@ const DemoNoticeDialog = lazy(() =>
   })),
 );
 
-// 데모 투어의 응답 가공(투어 설계 §2.7). 회의 id가 없으면 투어는 업로드 단계 없이 돈다.
+// 데모 투어의 응답 가공(`docs/superpowers/specs/2026-09-04-demo-guided-tour-design.md` §2.7). 회의 id가 없으면(§5) 투어는 업로드 단계 없이 돈다.
 if (env.demoTour) {
   installDemoTour(apiClient, {
     tourMeetingId: env.demoTour.meetingId,
@@ -39,10 +41,20 @@ export function AppProviders() {
     });
   }, [queryClient]);
 
+  // 데스크톱: API가 재시작해 base·instance가 바뀌면 화면 전체를 새 API로 다시 받는다(이슈 122).
+  useEffect(
+    () =>
+      env.desktopApi
+        ? onApiBaseChange(() => void queryClient.invalidateQueries())
+        : undefined,
+    [queryClient],
+  );
+
   return (
     <QueryClientProvider client={queryClient}>
       <RouterProvider router={router} />
       <Toaster />
+      {env.desktopApi ? <ReconnectBanner /> : null}
       {env.demoMode ? (
         <Suspense fallback={null}>
           <DemoNoticeDialog />

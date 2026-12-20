@@ -3,13 +3,6 @@ import * as React from "react";
 import { cn } from "@/shared/lib/utils";
 import { Checkbox } from "@/shared/ui/checkbox";
 
-/**
- * LensItem — ported from Timbre `meeting/LensItem`. An insight / action-item
- * card: optional checkbox (reuses the accessible Checkbox), text (struck
- * through when done), and a meta row with source badge, assignee chip
- * (speaker-tinted), and an evidence "jump to source" link.
- */
-
 function JumpIcon() {
   return (
     <svg
@@ -57,7 +50,6 @@ type LensItemProps = Omit<React.ComponentProps<"div">, "children"> & {
   speaker?: React.ReactNode;
   /** 추출 모델의 확신도 — 막지 않는 힌트. */
   confidence?: "high" | "medium" | "low" | null;
-  /** "결정 아님" 같은 치우기 동작. 주면 메타 줄 끝에 버튼이 생긴다. */
   onDismiss?: () => void;
   dismissLabel?: string;
 };

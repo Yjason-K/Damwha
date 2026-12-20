@@ -16,13 +16,12 @@ export interface LensesOpts {
   limit?: number;
 }
 
-/** 본인(is_me) 화자 id. 지정된 화자가 없으면 null. MCP list_lenses도 쓴다. */
 export async function resolveMeSpeakerId(client: Pick<DamwhaClient, 'listSpeakers'>): Promise<string | null> {
   return (await client.listSpeakers()).find((s) => s.is_me)?.id ?? null;
 }
 
 export async function lenses(ctx: Ctx, opts: LensesOpts): Promise<number> {
-  if (opts.open && opts.done) throw new UsageError('--open and --done cannot be combined');
+  if (opts.open && opts.done) throw new UsageError('openDoneConflict');
   const q: LensQuery = {};
   if (opts.kind) q.kind = opts.kind;
   if (opts.open) q.completion_status = 'open';

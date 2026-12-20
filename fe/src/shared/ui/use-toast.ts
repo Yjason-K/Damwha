@@ -1,11 +1,5 @@
 import * as React from "react";
 
-/**
- * Minimal imperative toast store for the Radix-based Toast UI.
- * Call `toast({...})` from anywhere; render <Toaster /> once near the app
- * root to display the queue. Subscribed via useSyncExternalStore.
- */
-
 export type ToastVariant = "info" | "success" | "error";
 
 export type ToastInput = {

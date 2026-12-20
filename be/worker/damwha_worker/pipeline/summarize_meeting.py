@@ -1,17 +1,15 @@
 import threading
+from collections.abc import Callable
 
 from .. import db
-from ..contracts import SummarizeMeetingPayload
+from ..contracts import SummarizeMeetingPayload, SummaryResponse
 from ..errors import LLM_INVALID_RESPONSE, ErrorKind, WorkerError
-from ..llm_server import run_guarding_disk_full
 from .stage import enter_stage
 from .timing import timed_stage
 
 
 def _resolve_segments(segments, rows) -> list[dict]:
-    """LLM이 지목한 경계 utterance를 DB 행에 맞춰 **바로잡고** 시간을 채운다.
-
-    LLM은 id만 신뢰 대상이다 — start_ms/end_ms는 여기서 DB 값으로 파생시켜
+    """LLM은 id만 신뢰 대상이다 — start_ms/end_ms는 여기서 DB 값으로 파생시켜
     모델이 타임스탬프를 지어내는 실패 모드를 원천 차단한다.
 
     경계가 어긋나면 한때 PERMANENT로 거절했다. mtg_16이 그 판단을 뒤집었다:
@@ -39,7 +37,7 @@ def _resolve_segments(segments, rows) -> list[dict]:
                 ErrorKind.PERMANENT,
             )
         first, last = order[start["id"]], order[end["id"]]
-        if first > last:  # 시작과 끝을 바꿔 적었다
+        if first > last:
             first, last = last, first
         spans.append((first, last, segment))
     # 나열 순서가 틀린 것과 구간이 겹치는 것은 다른 문제다. 정렬로 앞의 것을 먼저
@@ -56,7 +54,7 @@ def _resolve_segments(segments, rows) -> list[dict]:
                 resolved[-1]["bullets"].extend(segment.bullets)
             continue
         if first <= previous_end:
-            first = previous_end + 1  # 겹친 만큼 시작을 민다
+            first = previous_end + 1
         previous_end = last
         start, end = rows[first], rows[last]
         resolved.append(
@@ -72,14 +70,11 @@ def _resolve_segments(segments, rows) -> list[dict]:
     return resolved
 
 
-# 프롬프트에 싣는 후보 상한 — 많이 쓰인 순으로 자른다.
 MAX_TAG_CANDIDATES = 100
 
 
 def _tag_candidates(conn, meeting_id: str) -> list[str]:
-    """다른 회의에 쓰이고 있고 이 회의에는 아직 없는 태그.
-
-    읽는 시점의 스냅샷이다 — LLM이 도는 동안 사용자가 태그를 붙이거나 지워도 괜찮다.
+    """읽는 시점의 스냅샷이다 — LLM이 도는 동안 사용자가 태그를 붙이거나 지워도 괜찮다.
     API가 추천을 보여줄 때 지금 있는 태그·지금 붙은 태그와 다시 맞춘다.
     """
     rows = conn.execute(
@@ -99,11 +94,10 @@ def run_summarize_meeting(
     conn,
     job: dict,
     payload: SummarizeMeetingPayload,
-    client,
+    summarize: Callable[..., SummaryResponse],
     *,
     worker_id: str,
     shutdown_event: threading.Event | None = None,
-    proc=None,
 ) -> str:
     outcome = db.mark_summary_running(
         conn,
@@ -124,27 +118,21 @@ def run_summarize_meeting(
            ORDER BY u.order_index, u.id""",
         (payload.meeting_id, payload.processing_version),
     ).fetchall()
-    tag_candidates = _tag_candidates(conn, payload.meeting_id)
-    # LLM 호출은 긴 회의에서 수 분 — timed_stage가 진행 중 tick과 완료 시간을 남긴다.
-    # `run_guarding_disk_full`로 감싸는 이유(Ruling R16): `mlx_lm.server`의 모델 지연 로드는
-    # 이 요청을 처리하는 스레드 안에서 일어난다. 거기서 던진 DISK_FULL은 파이썬 기본 스레드
-    # 예외 처리기가 삼키고 `client.summarize`는 응답 없이 `lens_llm_timeout_seconds`(5분)를
-    # 계속 기다린다 — 그 서명이 워커가 띄운 서버(`proc`)의 stderr에 보이면 기다리지 않고
-    # 그 자리에서 DISK_FULL로 실패시킨다. `proc`가 None이면(외부 서버 재사용) 감시 없이
-    # `client.summarize`를 그대로 돈다 — 동작이 이 가드가 생기기 전과 같다.
-    with timed_stage("summarize_meeting", f"job={job['id']} meeting={payload.meeting_id}") as t:
-        row_dicts = [dict(row) for row in rows]
-        response = run_guarding_disk_full(
-            proc,
-            lambda: client.summarize(
+    response = SummaryResponse()
+    segments = []
+    if rows:
+        tag_candidates = _tag_candidates(conn, payload.meeting_id)
+        # 서버 시작도 이 콜백 안에서 한다. 빈 전사에는 모델을 준비할 필요가 없다.
+        with timed_stage("summarize_meeting", f"job={job['id']} meeting={payload.meeting_id}") as t:
+            row_dicts = [dict(row) for row in rows]
+            response = summarize(
                 model=payload.model,
                 utterances=row_dicts,
                 output_language=payload.output_language,
                 tag_candidates=tag_candidates,
-            ),
-        )
-        segments = _resolve_segments(response.segments, row_dicts)
-        t["detail"] = f"utterances={len(rows)} segments={len(segments)}"
+            )
+            segments = _resolve_segments(response.segments, row_dicts)
+            t["detail"] = f"utterances={len(rows)} segments={len(segments)}"
     enter_stage(conn, job["id"], worker_id, "persist_summary", 80, shutdown_event)
     return db.persist_summary(
         conn,

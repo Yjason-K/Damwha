@@ -41,7 +41,6 @@ export function useLensList(filters: LensFilters) {
   });
 }
 
-/** 회의 목록 위 요약 카드가 보여 주는 항목 수. 나머지는 `모두 보기`의 대시보드가 맡는다. */
 export const LENS_OVERVIEW_LIMIT = 2;
 
 /**
@@ -122,9 +121,8 @@ export function useSetLensCompletion() {
     },
     onSettled: () => {
       qc.invalidateQueries({ queryKey: ["lenses"] });
-      // 완료 상태는 회의별 인사이트 패널(할 일 블록)에도 반영돼야 한다 — 그
-      // 캐시(["meeting-lenses", id])를 여기서 무효화하지 않으면 대시보드에서
-      // 완료 처리해도 패널은 계속 열림 상태로 보인다.
+      // 회의 인사이트 패널(할 일 블록)은 같은 항목을 따로 캐시한다 — 빼면 대시보드에서
+      // 완료해도 패널은 열림으로 남는다.
       qc.invalidateQueries({ queryKey: ["meeting-lenses"] });
       qc.invalidateQueries({ queryKey: ["lens-overview"] });
     },
@@ -202,6 +200,10 @@ export function useRetryExtraction() {
       // 없으면 눌러도 화면이 그대로라 아무 일도 안 난 것처럼 보인다.
       qc.invalidateQueries({ queryKey: ["meeting-lenses"] });
     },
+    onError: (error) => {
+      if (isDemoBlocked(error)) return;
+      toast({ variant: "error", title: "렌즈 찾기를 시작하지 못했어요." });
+    },
   });
 }
 
@@ -214,6 +216,10 @@ export function useCancelExtraction() {
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["lens-extraction-status"] });
       qc.invalidateQueries({ queryKey: ["meeting-lenses"] });
+    },
+    onError: (error) => {
+      if (isDemoBlocked(error)) return;
+      toast({ variant: "error", title: "렌즈 찾기를 취소하지 못했어요." });
     },
   });
 }

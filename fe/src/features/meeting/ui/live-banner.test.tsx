@@ -40,7 +40,9 @@ test("job이 아직 queued면 워커를 기다린다고 알리고 버튼은 취�
       now={() => T0}
     />,
   );
-  expect(screen.getByRole("status")).toHaveTextContent("작업 처리기를 기다리는 중");
+  expect(screen.getByRole("status")).toHaveTextContent(
+    "작업 처리기를 기다리는 중",
+  );
   fireEvent.click(screen.getByRole("button", { name: "취소" }));
   expect(onStop).toHaveBeenCalled();
 });
@@ -81,7 +83,9 @@ test("heartbeat가 박동 주기의 세 배 넘게 멈추면 신호 끊김으로
       now={() => T0 + 120_000}
     />,
   );
-  expect(screen.getByRole("alert")).toHaveTextContent("작업 처리기 신호가 끊겼어요");
+  expect(screen.getByRole("alert")).toHaveTextContent(
+    "작업 처리기 신호가 끊겼어요",
+  );
 });
 
 // 워커가 죽은 상태에서 stop은 아무 일도 하지 않는다 — 플래그를 읽어 줄 워커가 없다.
@@ -198,6 +202,56 @@ test("레코더 실패 배너의 버튼도 종료(stop)를 부른다 — 서버�
   fireEvent.click(screen.getByRole("button", { name: "종료" }));
   expect(onStop).toHaveBeenCalledTimes(1);
 });
+
+// 이슈 236: 실패 분기가 stale을 가리면 마무리 중 워커가 죽었을 때 잠긴 "종료 중…"만
+// 남아 빠져나갈 길이 없다.
+test("캡처가 실패했어도 마무리 중에 신호가 끊기면 녹음 취소를 보여준다", () => {
+  const onStop = vi.fn();
+  const onCancel = vi.fn();
+  render(
+    <LiveBanner
+      recordedAtIso="2026-09-05T10:00:00.000Z"
+      stage="capture"
+      heartbeatAt="2026-09-05T10:00:00.000Z"
+      onStop={onStop}
+      onCancel={onCancel}
+      stopping
+      finishing
+      now={() => T0 + 120_000}
+      failed="device_ended"
+    />,
+  );
+  fireEvent.click(screen.getByRole("button", { name: "녹음 취소" }));
+  expect(onCancel).toHaveBeenCalledTimes(1);
+  expect(onStop).not.toHaveBeenCalled();
+});
+
+// 종료 전이거나 워커가 살아 있으면 실패 배너가 그대로 맞다 — 종료는 남은 꼬리를 보내고,
+// 마무리 중에는 왜 짧아졌는지를 계속 말해야 한다.
+test.each([
+  ["종료 전 신호 끊김", false, 120_000, "종료"],
+  ["마무리 중 정상 신호", true, 0, "종료 중…"],
+] as const)(
+  "캡처 실패 배너는 %s에는 그대로 남는다",
+  (_name, finishing, elapsedMs, button) => {
+    render(
+      <LiveBanner
+        recordedAtIso="2026-09-05T10:00:00.000Z"
+        stage="capture"
+        heartbeatAt="2026-09-05T10:00:00.000Z"
+        onStop={() => {}}
+        onCancel={() => {}}
+        stopping={finishing}
+        finishing={finishing}
+        now={() => T0 + elapsedMs}
+        failed="device_ended"
+      />,
+    );
+    expect(screen.getByRole("alert")).toHaveTextContent("녹음이 중단됐어요");
+    expect(screen.getByRole("button", { name: button })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "녹음 취소" })).toBeNull();
+  },
+);
 
 test("종료 중에는 버튼이 잠긴다", () => {
   render(

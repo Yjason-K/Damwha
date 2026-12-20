@@ -1,13 +1,19 @@
 import { describe, expect, it, vi } from "vitest";
 
 // 스폰에 닿는 케이스가 이 파일에는 없었다 — launch가 자식에게 건네는 값만 본다.
-const { launched } = vi.hoisted(() => ({ launched: [] as Array<{ instance: string; cliLauncher: string | null }> }));
+const { launched, packagedForks } = vi.hoisted(() => ({
+  launched: [] as Array<{ instance: string; cliLauncher: string | null }>,
+  packagedForks: [] as unknown[],
+}));
 vi.mock("../../src/services/api-process", () => ({
   launchDev: (o: { instance: string; cliLauncher: string | null }) => {
     launched.push({ instance: o.instance, cliLauncher: o.cliLauncher });
     return {};
   },
-  launchPackaged: () => ({}),
+  launchPackaged: (o: { forkFn: unknown }) => {
+    packagedForks.push(o.forkFn);
+    return {};
+  },
 }));
 import {
   MIGRATION_CHECK_SKIPPED_LOG,
@@ -58,6 +64,9 @@ describe("apiSpec shape", () => {
       isPortOccupied: async () => false,
       onPendingMigrations: () => undefined,
       onMigrationCheckSkipped: () => undefined,
+      forkFn: () => {
+        throw new Error("packaged fork는 이 테스트에서 쓰지 않는다");
+      },
     });
     expect(spec.healthIntervalMs).toBeGreaterThan(0);
   });
@@ -96,6 +105,9 @@ function fakeDeps(over: Partial<ApiDeps> = {}): ApiDeps {
     isPortOccupied: async () => false,
     onPendingMigrations: () => undefined,
     onMigrationCheckSkipped: () => undefined,
+    forkFn: () => {
+      throw new Error("packaged fork는 이 테스트에서 쓰지 않는다");
+    },
     ...over,
   };
 }
@@ -144,6 +156,21 @@ describe("judgeAfterProbe — 게이트가 읽는 스트림 고정", () => {
     const inStderr = fakeHandle({ stdout: "", stderr: skipped });
     const r2 = await judgeAfterProbe(inStderr, "ready", 3000, fakeDeps({ onMigrationCheckSkipped }));
     expect(r2.kind).toBe("ready");
+    expect(onMigrationCheckSkipped).not.toHaveBeenCalled();
+  });
+});
+
+describe("judgeAfterProbe — 게이트는 health 200 뒤에만 본다", () => {
+  // 200 전에 보면 경고가 아직 로그에 없어 게이트가 매번 통과한다. 경고가 이미 있어도 200 전에는 판정하지 않는다.
+  it.each(["no-response", "db-unreachable"] as const)("probe가 %s이면 stdout의 경고가 있어도 게이트를 보지 않는다", async (probe) => {
+    const onPendingMigrations = vi.fn();
+    const onMigrationCheckSkipped = vi.fn();
+    const handle = fakeHandle({ stdout: `${WARN}\nWARN pending migration check skipped: ENOENT`, stderr: "" });
+
+    const result = await judgeAfterProbe(handle, probe, 3000, fakeDeps({ onPendingMigrations, onMigrationCheckSkipped }));
+
+    expect(result.kind).toBe(probe === "no-response" ? "not-ready" : "degraded");
+    expect(onPendingMigrations).not.toHaveBeenCalled();
     expect(onMigrationCheckSkipped).not.toHaveBeenCalled();
   });
 });
@@ -260,6 +287,9 @@ describe("apiSpec — migration gate (Phase 3)", () => {
     isPortOccupied: async () => true,
     onPendingMigrations: () => undefined,
     onMigrationCheckSkipped: () => undefined,
+    forkFn: () => {
+      throw new Error("packaged fork는 이 테스트에서 쓰지 않는다");
+    },
     ...over,
   });
   const ctx = (): LaunchContext => ({
@@ -378,11 +408,11 @@ describe("apiSpec — instance nonce", () => {
     const spec = apiSpec({ ...fakeDeps(), cliLauncher: () => "/x/cli/damwha" });
     const a = await spec.launch(ctx());
     const b = await spec.launch(ctx());
-    expect(a.instance).toBeTruthy();
-    expect(b.instance).not.toBe(a.instance);
+    expect(a.api?.instance).toBeTruthy();
+    expect(b.api?.instance).not.toBe(a.api?.instance);
     expect(launched).toEqual([
-      { instance: a.instance, cliLauncher: "/x/cli/damwha" },
-      { instance: b.instance, cliLauncher: "/x/cli/damwha" },
+      { instance: a.api?.instance, cliLauncher: "/x/cli/damwha" },
+      { instance: b.api?.instance, cliLauncher: "/x/cli/damwha" },
     ]);
   });
 
@@ -390,5 +420,34 @@ describe("apiSpec — instance nonce", () => {
     launched.length = 0;
     await apiSpec(fakeDeps()).launch(ctx());
     expect(launched[0].cliLauncher).toBeNull();
+  });
+});
+
+describe("apiSpec — packaged fork", () => {
+  const ctx = (): LaunchContext => ({
+    repoRoot: null,
+    userData: "/u",
+    packaged: true,
+    databaseMode: "embedded",
+    env: { PORT: "3000" },
+    bins: { python: "/p", ffmpeg: "/f", ffprobe: "/fp" },
+    diarizationModelDir: "/m",
+    runId: "desktop-test",
+    searchDirs: [],
+    logFile: () => "/u/logs/api.log",
+    signal: new AbortController().signal,
+  });
+
+  it("packaged에서는 deps가 준 forkFn으로 번들 API를 띄운다", async () => {
+    packagedForks.length = 0;
+    const forkFn = vi.fn();
+    const resources = (process as { resourcesPath?: string }).resourcesPath;
+    (process as { resourcesPath?: string }).resourcesPath = "/app/Resources";
+    try {
+      await apiSpec({ ...fakeDeps(), forkFn }).launch(ctx());
+    } finally {
+      (process as { resourcesPath?: string }).resourcesPath = resources;
+    }
+    expect(packagedForks).toEqual([forkFn]);
   });
 });

@@ -41,12 +41,23 @@ describe('GET /lenses/extraction-status', () => {
     await mkRun(m1, 'running');
     await mkRun(m2, 'failed');
     // m3: 예전엔 실패했지만 최신 run은 done → failed 목록에서 제외
+    await db.pool.query(`UPDATE meeting SET processing_version=1 WHERE id=$1`, [m3]);
     await mkRun(m3, 'failed', 0);
     await mkRun(m3, 'done', 1);
 
     const res = await request(app.getHttpServer()).get('/lenses/extraction-status').expect(200);
     expect(res.body.running).toBe(1);
     expect(res.body.failed).toEqual([{ meeting_id: m2, title: '실패 회의' }]);
+  });
+
+  it('ignores a superseded version’s failure but still counts its in-flight run (이슈 118)', async () => {
+    const reprocessed = await mkMeeting('재처리한 회의');
+    await mkRun(reprocessed, 'running', 0); // 옛 버전 실행도 실제로 도는 일이라 running에 센다
+    await mkRun(reprocessed, 'failed', 0); // 이 회의의 가장 최근 실행 — 하지만 옛 버전이다
+    await db.pool.query(`UPDATE meeting SET processing_version=1 WHERE id=$1`, [reprocessed]);
+
+    const res = await request(app.getHttpServer()).get('/lenses/extraction-status').expect(200);
+    expect(res.body).toEqual({ running: 1, failed: [] });
   });
 
   it('returns zeros when there are no runs', async () => {

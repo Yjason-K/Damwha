@@ -2,14 +2,7 @@ import * as React from "react";
 import { Select as SelectPrimitive } from "radix-ui";
 
 import { cn } from "@/shared/lib/utils";
-
-/**
- * Select — shadcn Radix Select (radix-ui), re-skinned with Damwha (Timbre)
- * tokens. Trigger matches the Input/SearchField focus treatment
- * (border-focus + accent-2 ring); content uses the popover surface + overlay
- * shadow. Compositional API: Select > SelectTrigger > SelectValue, and
- * Select > SelectContent > SelectItem.
- */
+import { FOCUS_VISIBLE_RING, POPOVER_SURFACE } from "./field-styles";
 
 function ChevronDownIcon() {
   return (
@@ -72,7 +65,8 @@ function SelectTrigger({
       data-slot="select-trigger"
       data-size={size}
       className={cn(
-        "box-border flex w-full cursor-pointer items-center justify-between gap-2 rounded-sm border border-border bg-card font-sans text-foreground outline-none transition-[color,background-color,border-color,box-shadow] duration-[80ms] ease-[cubic-bezier(0.4,0,0.2,1)] hover:border-[color:var(--border-strong)] focus-visible:border-[color:var(--border-focus)] focus-visible:outline-none focus-visible:[box-shadow:0_0_0_3px_var(--accent-2)] disabled:cursor-not-allowed disabled:bg-[var(--gray-2)] disabled:opacity-70 data-[placeholder]:text-[color:var(--text-faint)] data-[size=default]:h-8 data-[size=default]:px-2.5 data-[size=default]:text-base data-[size=sm]:h-7 data-[size=sm]:px-2 data-[size=sm]:text-sm [&>span]:line-clamp-1 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-3.5",
+        "box-border flex w-full cursor-pointer items-center justify-between gap-2 rounded-sm border bg-card font-sans text-foreground outline-none transition-[color,background-color,border-color,box-shadow] duration-[80ms] ease-[cubic-bezier(0.4,0,0.2,1)] focus-visible:outline-none disabled:cursor-not-allowed disabled:bg-[var(--gray-2)] disabled:opacity-70 data-[placeholder]:text-[color:var(--text-faint)] data-[size=default]:h-8 data-[size=default]:px-2.5 data-[size=default]:text-base data-[size=sm]:h-7 data-[size=sm]:px-2 data-[size=sm]:text-sm [&>span]:line-clamp-1 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-3.5",
+        FOCUS_VISIBLE_RING,
         className,
       )}
       {...props}
@@ -98,7 +92,8 @@ function SelectContent({
       <SelectPrimitive.Content
         data-slot="select-content"
         className={cn(
-          "relative z-[110] max-h-[min(17rem,var(--radix-select-content-available-height))] min-w-[8rem] origin-(--radix-select-content-transform-origin) overflow-x-hidden overflow-y-auto overscroll-contain rounded-md border border-border bg-popover text-popover-foreground [box-shadow:var(--shadow-md)] [scrollbar-color:var(--border-strong)_transparent] [scrollbar-width:thin] [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-[color:var(--border-strong)] [&::-webkit-scrollbar-track]:bg-transparent [&::-webkit-scrollbar]:w-1.5 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95 data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2",
+          POPOVER_SURFACE,
+          "relative max-h-[min(17rem,var(--radix-select-content-available-height))] min-w-[8rem] origin-(--radix-select-content-transform-origin) overflow-x-hidden overflow-y-auto overscroll-contain [scrollbar-color:var(--border-strong)_transparent] [scrollbar-width:thin] [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-[color:var(--border-strong)] [&::-webkit-scrollbar-track]:bg-transparent [&::-webkit-scrollbar]:w-1.5",
           position === "popper" &&
             "data-[side=bottom]:translate-y-1 data-[side=left]:-translate-x-1 data-[side=right]:translate-x-1 data-[side=top]:-translate-y-1",
           className,

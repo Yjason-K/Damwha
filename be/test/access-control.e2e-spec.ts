@@ -26,6 +26,8 @@ const EVIL = 'https://evil.example';
 const DEMO_HOST = 'damwha-demo.example';
 const SELF_HOST = '127.0.0.1:3000';
 const SELF = `http://${SELF_HOST}`;
+/** 패키지된 데스크톱 화면의 origin (이슈 122). 화면은 이 스킴에서 뜨고 API를 cross-site로 부른다. */
+const APP = 'damwha://app';
 
 describe('local API access control', () => {
   let db: StartedTestDb;
@@ -52,7 +54,7 @@ describe('local API access control', () => {
       })
       .compile();
     app = mod.createNestApplication<NestExpressApplication>();
-    configureHttp(app, { policy: buildAccessPolicy(DEV, DEMO_HOST), publicDir });
+    configureHttp(app, { policy: buildAccessPolicy(`${DEV},${APP}`, DEMO_HOST), publicDir });
     await app.init();
   });
   afterEach(async () => { await db.reset(); });
@@ -151,6 +153,43 @@ describe('local API access control', () => {
       expect(res.headers['access-control-allow-methods']).toMatch(/DELETE/);
       expect(res.headers['access-control-allow-headers']).toBe('content-type,x-audio-offset');
       expect(res.headers['access-control-allow-credentials']).toBeUndefined();
+    });
+  });
+
+  describe('12·데스크톱 화면 origin damwha://app (이슈 122)', () => {
+    // 실측(Electron 44.3): 이 화면의 요청은 Origin: damwha://app과 Sec-Fetch-Site: cross-site를 싣는다.
+    const fromApp = (r: request.Test) => r.set('Host', SELF_HOST).set('Origin', APP).set('Sec-Fetch-Site', 'cross-site');
+
+    it('preflight는 204와 damwha://app을 담은 CORS 헤더', async () => {
+      const res = await http().options('/api/folders/fld_1').set('Host', SELF_HOST).set('Origin', APP)
+        .set('Access-Control-Request-Method', 'PATCH').set('Access-Control-Request-Headers', 'content-type').expect(204);
+      expect(res.headers['access-control-allow-origin']).toBe(APP);
+      expect(res.headers['access-control-allow-methods']).toMatch(/PATCH/);
+      expect(res.headers['access-control-allow-headers']).toBe('content-type');
+    });
+
+    it('JSON POST·PATCH·GET·DELETE가 통과하고 응답마다 ACAO와 Vary', async () => {
+      const created = await fromApp(http().post('/api/folders')).send({ name: '앱 화면' }).expect(201);
+      expect(created.headers['access-control-allow-origin']).toBe(APP);
+      expect(created.headers.vary).toMatch(/Origin/);
+      await fromApp(http().patch(`/api/folders/${created.body.id}`)).send({ name: '앱 화면 2' }).expect(200);
+      const list = await fromApp(http().get('/api/folders')).expect(200);
+      expect(list.headers['access-control-allow-origin']).toBe(APP);
+      await fromApp(http().delete(`/api/folders/${created.body.id}`)).expect(204);
+      expect(await folderNamed('앱 화면 2')).toBe(0);
+    });
+
+    it('multipart 업로드와 오디오 Range가 통과한다', async () => {
+      const up = await fromApp(http().post('/api/meetings'))
+        .attach('audio', Buffer.from('0123456789'), { filename: 'a.wav', contentType: 'audio/wav' }).expect(201);
+      const res = await fromApp(http().get(`/api/meetings/${up.body.id}/audio`)).set('Range', 'bytes=2-5').expect(206);
+      expect(res.headers['access-control-allow-origin']).toBe(APP);
+    });
+
+    it.each(['damwha://app/', 'damwha://other', 'null', 'DAMWHA://app'])('비슷한 Origin %s는 403이고 폴더가 없다', async (o) => {
+      const res = await http().post('/api/folders').set('Host', SELF_HOST).set('Origin', o).send({ name: '위장' }).expect(403);
+      expect(res.headers['access-control-allow-origin']).toBeUndefined();
+      expect(await folderNamed('위장')).toBe(0);
     });
   });
 

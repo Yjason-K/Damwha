@@ -11,7 +11,7 @@ type FetchLike = (
 ) => Promise<{ status: number; json(): Promise<unknown> }>;
 
 /**
- * 채택 판정을 /health로 하지 않는 이유: embed_service.py:24-25의 /health는 {"status":"ok"}만
+ * 채택 판정을 /health로 하지 않는 이유: embed_service.py의 /health는 {"status":"ok"}만
  * 돌려주므로 다른 모델·다른 차원을 서빙하는 서비스도 200을 준다. 채택하면 API가 /embed 응답을
  * 거절해 모든 의미 검색이 오류 없이 키워드 검색으로 떨어진다 (스펙 §6.5).
  */
@@ -68,7 +68,6 @@ export async function probeEmbedContract(
       deadline,
     ]);
   } catch {
-    // 연결 거부·JSON 파싱 실패·fetchImpl의 동기 예외는 전부 "거기 쓸 만한 게 없다"와 같다.
     return { kind: "absent" };
   } finally {
     clearTimeout(timer);

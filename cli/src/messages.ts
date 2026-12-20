@@ -2,7 +2,10 @@ import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { isUiLanguage, pickUiLanguage, type UiLanguage } from '@damwha/contracts';
 
-/** 사용자용 메시지의 언어는 앱 UI 언어를 따른다 (spec §2.4). MCP 도구 이름·스키마는 영어 고정이라 여기 오지 않는다. */
+/**
+ * 사용자용 메시지의 언어는 앱 UI 언어를 따른다(spec §2.4). MCP 도구 이름·스키마와 commander가 직접 내는 도움말·
+ * 알 수 없는 옵션 오류는 영어 고정이라 여기 오지 않는다.
+ */
 export type Lang = UiLanguage;
 
 export const MESSAGES = {
@@ -24,6 +27,17 @@ export const MESSAGES = {
     uploaded: '업로드했습니다: {id}',
     stageFailed: '단계가 실패했습니다: {stages} (회의 {id})',
     untitledMeeting: '제목 없는 회의',
+    noText: '(텍스트 없음)',
+    notCount: "--{option} 값은 1에서 20 사이의 정수여야 합니다(받은 값: '{value}')",
+    notInteger: "--{option} 값은 0 이상의 정수여야 합니다(받은 값: '{value}')",
+    notDateTime: "--{option} 값이 ISO 8601 날짜·시각이 아닙니다(받은 값: '{value}')",
+    speakersConflict: '--speakers는 --min-speakers·--max-speakers와 같이 쓸 수 없습니다.',
+    speakersRange: '--min-speakers({min})는 --max-speakers({max})보다 클 수 없습니다.',
+    openDoneConflict: '--open과 --done은 같이 쓸 수 없습니다.',
+    notAudio: "오디오 파일이 아닙니다: '{name}'(지원 형식: {supported})",
+    folderNotFound: "'{name}' 폴더가 없습니다.",
+    folderAmbiguous: "'{name}' 폴더가 {count}개 있습니다. 폴더 id로 지정하세요({ids}).",
+    pathNotAbsolute: "path는 절대 경로여야 합니다(받은 값: '{path}')",
   },
   en: {
     notRunning: 'Damwha is not running. Start Damwha to use this.',
@@ -43,6 +57,17 @@ export const MESSAGES = {
     uploaded: 'Uploaded: {id}',
     stageFailed: 'Stage failed: {stages} (meeting {id})',
     untitledMeeting: 'Untitled meeting',
+    noText: '(no text)',
+    notCount: "--{option} must be an integer from 1 to 20 (got '{value}')",
+    notInteger: "--{option} must be a non-negative integer (got '{value}')",
+    notDateTime: "--{option} is not an ISO 8601 date-time (got '{value}')",
+    speakersConflict: '--speakers cannot be combined with --min-speakers or --max-speakers.',
+    speakersRange: '--min-speakers ({min}) cannot be greater than --max-speakers ({max}).',
+    openDoneConflict: '--open and --done cannot be combined.',
+    notAudio: "Not an audio file: '{name}' (supported: {supported})",
+    folderNotFound: "No folder named '{name}'.",
+    folderAmbiguous: "{count} folders are named '{name}'. Use a folder id instead ({ids}).",
+    pathNotAbsolute: "path must be absolute (got '{path}')",
   },
 } as const;
 

@@ -63,3 +63,42 @@ def test_live_max_minutes_defaults_to_four_hours(monkeypatch):
     assert Settings(_env_file=None).live_max_minutes == 240.0
     monkeypatch.setenv("LIVE_MAX_MINUTES", "30")
     assert Settings(_env_file=None).live_max_minutes == 30.0
+
+
+def test_hf_download_timeout_resumes_once_inside_the_stall_window():
+    # download 타임아웃은 바이트 사이 간격 상한이고 hub는 1초 뒤 한 번만 재개한다 — 최악
+    # 30+1+30초가 무진행 감시보다 짧아야 HTTP 경로가 감시 발화 전에 스스로 끝난다.
+    from damwha_worker import config
+
+    assert 2 * config.HF_DOWNLOAD_TIMEOUT_SECONDS + 1 < config.HF_STALL_SECONDS
+
+
+def test_hf_limits_falls_back_to_defaults_when_settings_cannot_load(monkeypatch):
+    from damwha_worker import config
+
+    def boom():
+        raise OSError("env file unreadable")  # 검증 오류만이 아니라 어떤 실패든
+
+    monkeypatch.setattr(config, "load_settings", boom)
+    assert config.hf_limits() == config._DEFAULT_HF_LIMITS
+
+
+@pytest.mark.parametrize("where", ["shell", "dotenv"])
+def test_leftover_env_for_removed_fields_does_not_block_startup(monkeypatch, tmp_path, where):
+    # 지운 필드의 키가 .env·셸에 남아 있어도 기동한다(extra="ignore" — .env의 모르는 키는
+    # 그게 없으면 ValidationError다). FFMPEG_BIN·FFPROBE_BIN은 pipeline/ffmpeg.py가
+    # os.environ에서 직접 읽는다.
+    leftover = {
+        "FFMPEG_BIN": "/opt/ffmpeg",
+        "FFPROBE_BIN": "/opt/ffprobe",
+        "STT_CHUNK_MINUTES": "not-a-number",
+    }
+    env_file = tmp_path / ".env"
+    if where == "dotenv":
+        env_file.write_text("".join(f"{k}={v}\n" for k, v in leftover.items()))
+    else:
+        for k, v in leftover.items():
+            monkeypatch.setenv(k, v)
+    s = Settings(_env_file=env_file)
+    assert not hasattr(s, "stt_chunk_minutes")
+    assert not hasattr(s, "ffmpeg_bin")

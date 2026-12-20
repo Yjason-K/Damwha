@@ -556,3 +556,12 @@ def test_requeue_for_shutdown_leaves_interruptions_alone(conn):
     db.claim(conn, "w1")  # attempts 1→2
     assert db.requeue_for_shutdown(conn, jid, "w1") == 1
     assert _counters(conn, jid) == ("queued", 1, 1)
+
+
+def test_peek_queued_ignores_jobs_waiting_out_a_backoff(conn):
+    """#104 WK-10: 백오프 중인 job만 있으면 자식을 띄우지 않는다 — claim도 같은 조건을 건다."""
+    seed_job(conn, status="queued")
+    conn.execute("UPDATE job SET next_attempt_at = now() + interval '5 minutes'")
+    assert db.peek_queued(conn) is False
+    conn.execute("UPDATE job SET next_attempt_at = now() - interval '1 second'")
+    assert db.peek_queued(conn) is True

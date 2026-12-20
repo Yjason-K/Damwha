@@ -1,13 +1,10 @@
 /**
  * 자동 확인 타이머 (Phase 6b-1 스펙 §4.4).
  *
- * - packaged에서만, 담화 화면이 **처음** 붙을 때 한 번 무장한다 — 재시도·Dock 재활성화로 다시 붙어도
- *   두 번 무장하지 않는다.
- * - `run`은 기다리지 않는다(부르는 쪽이 `void flow.autoCheck().catch(…)`). 기동 경로가 알림을 기다리면
- *   안 된다.
- * - 개발용 env 주기는 유한 정수 60,000~86,400,000만 받는다. Node는 NaN·2³¹−1 초과를 1ms로 바꾼다.
- *   env가 유효하면 첫 확인도 한 주기 뒤다 — 보류 시나리오를 실측할 수 있게(스펙 §8.2-4).
- * - 해제는 main.ts의 beginQuit에서 한다. before-quit이 아니다(종료 확인에서 취소하면 앱이 산다).
+ * - `run`이 void인 까닭: 기동 경로가 알림을 기다리면 안 된다.
+ * - 개발용 env 주기를 범위 안의 정수로만 받는 까닭: Node는 NaN·2³¹−1 초과를 1ms로 바꾼다.
+ *   env가 유효할 때 첫 확인을 한 주기 미루는 것은 보류 시나리오를 실측할 수 있게 하려는 것이다(스펙 §8.2-4).
+ * - 해제는 beginQuit(`app/quit-coordinator.ts`, main.ts의 cleanup을 부른다)에서 한다. before-quit이 아니다(종료 확인에서 취소하면 앱이 산다).
  */
 export const DEFAULT_INTERVAL_MS = 86_400_000;
 export const MIN_INTERVAL_MS = 60_000;

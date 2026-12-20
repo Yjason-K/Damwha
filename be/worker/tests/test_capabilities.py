@@ -125,3 +125,32 @@ def test_sysctl_is_called_by_its_absolute_system_path(monkeypatch):
     assert capabilities._sysctl("machdep.cpu.brand_string") == "17179869184"
     assert [argv[0] for argv in calls] == ["/usr/sbin/sysctl", "/usr/sbin/sysctl"]
     assert calls[0] == ["/usr/sbin/sysctl", "-n", "hw.memsize"]
+
+
+@pytest.mark.parametrize(
+    ("machine", "arch"), [("x86_64", "x64"), ("AMD64", "x64"), ("aarch64", "arm64")]
+)
+def test_detect_reports_arch_in_node_vocabulary(mac, monkeypatch, machine, arch):
+    # API는 같은 필드를 process.arch로도 채운다 — 출처마다 다른 문자열이면 화면 값이 갈린다.
+    monkeypatch.setattr(capabilities.platform, "machine", lambda: machine)
+    monkeypatch.setattr(capabilities, "probe_mps", lambda: False)
+    assert capabilities.detect("worker-1")["arch"] == arch
+
+
+@pytest.mark.parametrize("where", ["detect", "connect"])
+def test_report_host_capabilities_never_raises(monkeypatch, where):
+    # 실패해도 워커는 그대로 돈다 — API는 자기 추정으로 폴백한다.
+    from types import SimpleNamespace
+
+    from damwha_worker import __main__ as main_mod
+    from damwha_worker import db
+
+    def boom(*a, **k):
+        raise RuntimeError(where)
+
+    if where == "detect":
+        monkeypatch.setattr(capabilities, "detect", boom)
+    else:
+        monkeypatch.setattr(capabilities, "detect", lambda wid: {"worker_id": wid})
+        monkeypatch.setattr(db, "connect", boom)
+    main_mod.report_host_capabilities(SimpleNamespace(worker_id="w1", database_url="postgres://x"))

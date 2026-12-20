@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { leftoverNotice } from "../../src/app/quit-flow";
+import { CAUSES } from "../../src/diagnostics/causes";
 import { stopThenReap } from "../../src/app/reap-on-quit";
 import { knownTrees, type ReapDeps } from "../../src/process/orphans";
 import { judgeAfterProbe } from "../../src/services/api";
@@ -102,6 +103,28 @@ describe("supervisor.start", () => {
     expect(seen).toEqual(["8123"]);
   });
 
+  it("sees the caller's env refreshed in place after it was created — retry reloads config.json into that object", async () => {
+    const seen: Array<string | undefined> = [];
+    const base = ctx();
+    const s = createSupervisor(
+      [
+        spec("worker", {
+          launch: async (c) => {
+            seen.push(c.env.SUMMARY_LANGUAGE);
+            return { handle: null, owned: true };
+          },
+        }),
+      ],
+      base,
+      {},
+    );
+    await s.start();
+    // config-reload.ts의 refreshEnv처럼 호출자의 env 객체를 제자리에서 고친다.
+    base.env.SUMMARY_LANGUAGE = "en";
+    await s.restartService("worker");
+    expect(seen).toEqual([undefined, "en"]);
+  });
+
   it("does not launch a service whose external policy stands down", async () => {
     const launch = vi.fn(async () => ({ handle: null, owned: true }));
     const s = createSupervisor(
@@ -122,7 +145,7 @@ describe("supervisor.start", () => {
   });
 
   it("stops a gate service that never becomes ready and reports failed", async () => {
-    const stop = vi.fn(async () => ({ stopped: true, leaked: [] }));
+    const stop = vi.fn(async (): Promise<StopOutcome> => ({ stopped: true, leaked: [] }));
     const s = createSupervisor(
       [spec("api", { readiness: async () => ({ kind: "not-ready" }), stop })],
       ctx(),
@@ -289,6 +312,40 @@ describe("supervisor restart policy", () => {
     expect(launches).toBe(3); // 최초 1 + 재시작 2
   });
 
+  it("gives the budget back on retry once the service is pinned failed, and restarts after the next crash", async () => {
+    let launches = 0;
+    const listeners: Array<(code: number) => void> = [];
+    const s = createSupervisor(
+      [
+        spec("worker", {
+          restart: { maxAttempts: 2, backoffMs: [5] },
+          launch: async () => {
+            launches += 1;
+            return { handle: fakeHandle((l) => void listeners.push(l)), owned: true };
+          },
+        }),
+      ],
+      ctx(),
+      { readyTimeoutMs: 100, readyIntervalMs: 5 },
+    );
+    await s.start();
+    for (let i = 0; i < 3; i += 1) {
+      listeners.at(-1)?.(1);
+      await new Promise((r) => setTimeout(r, 30));
+    }
+    // 전제: 예산을 다 써서 failed에 고정됐다.
+    expect(launches).toBe(3);
+    expect(s.statuses()[0]).toMatchObject({ process: "failed", restarts: 2 });
+
+    await s.retry();
+    expect(launches).toBe(4);
+    expect(s.statuses()[0]).toMatchObject({ process: "running", restarts: 0 });
+    // 새 예산이 실제로 쓰인다 — 다음 크래시가 다시 띄운다.
+    listeners.at(-1)!(1);
+    await vi.waitFor(() => expect(launches).toBe(5));
+    await s.stopAll({ graceMs: 5 });
+  });
+
   it("never restarts a service whose policy is never", async () => {
     // postgres. compose의 restart: unless-stopped가 이미 그 일을 한다.
     let launches = 0;
@@ -406,6 +463,18 @@ describe("supervisor restart policy", () => {
     expect(order).toEqual(["launch", "reap", "launch"]);
   });
 
+  it("keeps restarting when the --once scan throws instead of answering", async () => {
+    const order: string[] = [];
+    const s = createSupervisor(
+      [spec("worker", { launch: async () => { order.push("launch"); return { handle: null, owned: true }; } })],
+      ctx(),
+      { reapOwnOnce: async () => { order.push("reap"); throw new Error("ps가 죽었어요"); } },
+    );
+    await s.start();
+    await expect(s.restartService("worker")).resolves.toBeUndefined();
+    expect(order).toEqual(["launch", "reap", "launch"]);
+  });
+
   it("worker가 아닌 서비스의 재시작은 회수를 부르지 않는다", async () => {
     const calls: string[] = [];
     const s = createSupervisor(
@@ -437,7 +506,7 @@ describe("supervisor.stopAll", () => {
   });
 
   it("never stops a service the app did not launch", async () => {
-    const stop = vi.fn(async () => ({ stopped: true, leaked: [] }));
+    const stop = vi.fn(async (): Promise<StopOutcome> => ({ stopped: true, leaked: [] }));
     const s = createSupervisor(
       [spec("embed", { detectExternal: async () => ({ kind: "adopt", detail: "외부" }), stop })],
       ctx(),
@@ -746,6 +815,131 @@ describe("supervisor health monitoring (C2)", () => {
     expect(probes.length).toBe(after);
   });
 
+  // #192: 10초마다 도는 재프로브가 같은 상태를 다시 set하면 매번 emit해 상태 창·api.json·로그가 헛돈다.
+  it("does not emit when a re-probe leaves the status unchanged", async () => {
+    let probes = 0;
+    const emitted: string[] = [];
+    const s = createSupervisor(
+      [
+        spec("api", {
+          healthIntervalMs: 5,
+          readiness: async () => {
+            probes += 1;
+            return { kind: "ready" };
+          },
+        }),
+      ],
+      ctx(),
+      {
+        readyTimeoutMs: 100,
+        readyIntervalMs: 5,
+        onStatus: (st) => void emitted.push(`${st[0].process}/${st[0].health}`),
+      },
+    );
+    await s.start();
+    const afterStart = emitted.length;
+    const probesAtStart = probes;
+    await vi.waitFor(() => expect(probes).toBeGreaterThan(probesAtStart + 3));
+    expect(emitted.length).toBe(afterStart);
+    await s.stopAll({ graceMs: 5 });
+  });
+
+  it("does not revive a service that stopAll took down while a re-probe was in flight", async () => {
+    let probes = 0;
+    const held: { release?: (r: ReadinessResult) => void } = {};
+    const s = createSupervisor(
+      [
+        spec("api", {
+          healthIntervalMs: 5,
+          readiness: () => {
+            probes += 1;
+            if (probes === 1) return Promise.resolve({ kind: "ready" } as const);
+            // 재프로브를 붙잡아 그 await 사이로 종료를 지나가게 한다.
+            return new Promise<ReadinessResult>((r) => {
+              held.release = r;
+            });
+          },
+        }),
+      ],
+      ctx(),
+      { readyTimeoutMs: 100, readyIntervalMs: 5 },
+    );
+    await s.start();
+    await vi.waitFor(() => expect(held.release).toBeDefined());
+    await s.stopAll({ graceMs: 5 });
+    expect(s.statuses()[0].process).toBe("stopped");
+
+    held.release!({ kind: "ready" });
+    await new Promise((r) => setTimeout(r, 20));
+    expect(s.statuses()[0]).toMatchObject({ process: "stopped", health: "unknown" });
+  });
+
+  // #189-4: restartService는 재프로브 타이머를 끄지만 await 중인 프로브는 못 멈춘다. 그 프로브가 끝나 옛 판정을
+  // 새 기동에 적고 루프를 하나 더 걸면 안 된다.
+  it("does not let a re-probe that straddled a restart write onto the new launch", async () => {
+    let probes = 0;
+    const held: { release?: (r: ReadinessResult) => void } = {};
+    const s = createSupervisor(
+      [
+        spec("api", {
+          healthIntervalMs: 5,
+          readiness: () => {
+            probes += 1;
+            if (probes !== 2) return Promise.resolve({ kind: "ready" } as const);
+            return new Promise<ReadinessResult>((r) => {
+              held.release = r;
+            });
+          },
+        }),
+      ],
+      ctx(),
+      { readyTimeoutMs: 100, readyIntervalMs: 5 },
+    );
+    await s.start();
+    await vi.waitFor(() => expect(held.release).toBeDefined());
+    await s.restartService("api");
+    expect(s.statuses()[0]).toMatchObject({ process: "running", health: "ok" });
+
+    held.release!({ kind: "degraded", detail: "옛 기동의 판정" });
+    for (let i = 0; i < 5; i += 1) await Promise.resolve();
+    expect(s.statuses()[0]).toMatchObject({ process: "running", health: "ok" });
+    await s.stopAll({ graceMs: 5 });
+  });
+
+  // #189-4: 정지 실패 분기는 **같은** result를 되돌려 놓는다 — 인스턴스 대조로는 옛 프로브를 못 거른다.
+  // 그 프로브의 ready가 restartStopFailed 안내를 지우면 사람은 왜 재시작이 안 됐는지 모른다.
+  it("does not let a re-probe that straddled a refused restart erase the stop-failure notice", async () => {
+    let probes = 0;
+    const held: { release?: (r: ReadinessResult) => void } = {};
+    const s = createSupervisor(
+      [
+        spec("api", {
+          healthIntervalMs: 5,
+          stop: async () => ({ stopped: false, leaked: [] }),
+          readiness: () => {
+            probes += 1;
+            if (probes !== 2) return Promise.resolve({ kind: "ready" } as const);
+            return new Promise<ReadinessResult>((r) => {
+              held.release = r;
+            });
+          },
+        }),
+      ],
+      ctx(),
+      { readyTimeoutMs: 100, readyIntervalMs: 5 },
+    );
+    await s.start();
+    await vi.waitFor(() => expect(held.release).toBeDefined());
+    await s.restartService("api");
+    const notice = s.statuses()[0].detail;
+    expect(notice).toContain(CAUSES.restartStopFailed.text("api"));
+
+    held.release!({ kind: "ready" });
+    for (let i = 0; i < 5; i += 1) await Promise.resolve();
+    expect(s.statuses()[0].detail).toBe(notice);
+    await s.stopAll({ graceMs: 5 });
+  });
+
   it("records a failing health probe without restarting the service", async () => {
     // 재프로브는 상태만 바꾼다. 여기서 재시작을 걸면 의존이 돌아오지 않는 한 같은 실패를
     // 반복하며 백오프만 태운다 (스펙 §6.8).
@@ -831,7 +1025,7 @@ describe("supervisor 배경 실패 처리 (I1)", () => {
     // 온다. 잡지 않으면 bringOnce가 통째로 거부해 (1) 실패 정리가 건너뛰어져 rt.result가 남고,
     // 남은 rt.result는 재진입 가드에 걸려 이 서비스의 재시도를 앱이 사는 내내 막으며,
     // (2) 게이트라서 그 거부가 runFrom을 타고 start()까지 올라간다.
-    const stop = vi.fn(async () => ({ stopped: true, leaked: [] }));
+    const stop = vi.fn(async (): Promise<StopOutcome> => ({ stopped: true, leaked: [] }));
     const launch = vi.fn(async () => ({ handle: null, owned: true }));
     const later = vi.fn(async () => ({ handle: null, owned: true }));
     let throwing = true;
@@ -873,7 +1067,7 @@ describe("supervisor 배경 실패 처리 (I1)", () => {
     // bringOnce의 catch가 없으면 그 거부가 runFrom을 타고 start()까지 오르고, 그 사이 배경으로 이미 뜬
     // embed는 버려진 감독자에만 적혀 있어 아무도 내리지 못한다(P2-C4). 최종 리뷰에서 그 catch를 지워도
     // 522개가 초록이었다.
-    const embedStop = vi.fn(async () => ({ stopped: true, leaked: [] }));
+    const embedStop = vi.fn(async (): Promise<StopOutcome> => ({ stopped: true, leaked: [] }));
     const embedLaunch = vi.fn(async () => ({ handle: null, owned: true }));
     const apiLaunch = vi.fn(async () => ({ handle: null, owned: true }));
     const s = createSupervisor(
@@ -1104,10 +1298,10 @@ describe("supervisor 단일 비행과 종료의 시야 (N1·N2)", () => {
             launches += 1;
             const pid = 7000 + launches;
             live.add(pid);
-            return { handle: null, owned: true, origin: String(pid) };
+            return { handle: null, owned: true, api: { origin: String(pid), instance: "i" } };
           },
           stop: async (result) => {
-            live.delete(Number(result.origin));
+            live.delete(Number(result.api?.origin));
             return { stopped: true, leaked: [] };
           },
         }),
@@ -1251,6 +1445,9 @@ describe("createSupervisor — 죽은 자식의 원인 (스펙 §8, Task 14)", (
               isPortOccupied: async () => false,
               onPendingMigrations: () => undefined,
               onMigrationCheckSkipped: () => undefined,
+              forkFn: () => {
+                throw new Error("packaged fork는 이 테스트에서 쓰지 않는다");
+              },
             }),
         }),
       ],
@@ -1316,6 +1513,32 @@ describe("createSupervisor — 재시도와 stand-down (Task 14 Q1)", () => {
     expect(launches).toBe(1);
     // ready가 stand-down의 경고를 지운다.
     expect(s.statuses()[0].detail).toBeUndefined();
+    await s.stopAll({ graceMs: 5 });
+  });
+
+  it("retry detects again after an adopted instance failed readiness — the adoption leaves no reference behind", async () => {
+    let detects = 0;
+    let ready = false;
+    const s = createSupervisor(
+      [
+        spec("api", {
+          detectExternal: async () => {
+            detects += 1;
+            return { kind: "adopt", detail: "이미 실행 중인 API" };
+          },
+          readiness: async () => (ready ? { kind: "ready" } : { kind: "failed", detail: "응답이 이상해요" }),
+        }),
+      ],
+      ctx(),
+      { readyTimeoutMs: 100, readyIntervalMs: 5 },
+    );
+    await s.start();
+    expect(s.statuses()[0].process).toBe("failed");
+
+    ready = true;
+    await s.retry();
+    expect(detects).toBe(2);
+    expect(s.statuses()[0]).toMatchObject({ process: "running", owned: false });
     await s.stopAll({ graceMs: 5 });
   });
 
@@ -1633,6 +1856,7 @@ describe("supervisor — 다운로드 중에는 준비 유예를 멈춘다 (Task
 
   it("treats a reader failure as 'nothing is downloading' instead of throwing", async () => {
     const log: string[] = [];
+    let reads = 0;
     const s = createSupervisor(
       [spec("embed", { gate: false, readiness: async () => ({ kind: "not-ready" }) })],
       ctx(),
@@ -1641,14 +1865,25 @@ describe("supervisor — 다운로드 중에는 준비 유예를 멈춘다 (Task
         readyIntervalMs: 5,
         readinessPollMs: 0,
         readModelReadiness: async () => {
+          reads += 1;
           throw new Error("psql이 죽었어요");
         },
         log: (l) => void log.push(l),
       },
     );
-    await s.start();
-    await vi.waitFor(() => expect(s.statuses()[0].process).toBe("failed"));
-    expect(log.some((l) => l.includes("psql이 죽었어요"))).toBe(true);
+    // 가짜 시계 — 유예 30ms 안에 폴링이 몇 번 도는지가 기계 속도에 달리지 않게 한다(5ms 간격이면 정확히 여러 번).
+    vi.useFakeTimers();
+    try {
+      await s.start();
+      await vi.advanceTimersByTimeAsync(200);
+      expect(s.statuses()[0].process).toBe("failed");
+      expect(s.statuses()[0].detail).toBe(CAUSES.readyTimeout.text);
+    } finally {
+      vi.useRealTimers();
+    }
+    // 리더는 폴링마다 다시 던졌지만 로그에는 한 줄만 남는다.
+    expect(reads).toBeGreaterThanOrEqual(5);
+    expect(log.filter((l) => l.includes("psql이 죽었어요"))).toHaveLength(1);
     await s.stopAll({ graceMs: 5 });
   });
 });
@@ -1800,6 +2035,35 @@ describe("supervisor.restartService (Task 10)", () => {
     expect(stops).toEqual(["stop1", "stop2"]);
   });
 
+  it("gives a fresh restart budget when a person restarts a service that already crashed once", async () => {
+    let launches = 0;
+    let exit: ((code: number) => void) | null = null;
+    const s = createSupervisor(
+      [
+        spec("worker", {
+          restart: { maxAttempts: 3, backoffMs: [0] },
+          launch: async () => {
+            launches += 1;
+            return { handle: fakeHandle((l) => { exit = l; }), owned: true };
+          },
+        }),
+      ],
+      ctx(),
+      { readyTimeoutMs: 100, readyIntervalMs: 5 },
+    );
+    await s.start();
+    exit!(1);
+    await vi.waitFor(() => expect(launches).toBe(2));
+    await vi.waitFor(() => expect(s.statuses()[0].process).toBe("running"));
+    // 전제: 크래시 한 번이 예산 하나를 썼다.
+    expect(s.statuses()[0].restarts).toBe(1);
+
+    await s.restartService("worker");
+    expect(launches).toBe(3);
+    expect(s.statuses()[0].restarts).toBe(0);
+    await s.stopAll({ graceMs: 5 });
+  });
+
   it("brings up a service that is not running at all (failed → running)", async () => {
     let fail = true;
     const s = createSupervisor(
@@ -1892,6 +2156,8 @@ describe("supervisor.restartService — 내려가지 않으면 다시 띄우지 
     expect(st).toMatchObject({ process: "running", owned: true });
     expect(st.detail).toContain("아직 일을 끝내지 않았어요");
     expect(st.detail).toContain("4242");
+    // 머리줄은 원인 문구다 — causeOf가 그 줄로 원인을 찾는다.
+    expect(st.detail!.split("\n")[0]).toBe(CAUSES.restartStopFailed.text("worker"));
     expect(log.some((l) => l.includes("다시 띄우지 않는다"))).toBe(true);
     // 버튼은 계속 켜져 있다 — 사람이 잠시 뒤 다시 누를 수 있다.
     expect(restartRefused(st)).toBe(false);
@@ -2050,6 +2316,49 @@ describe("restartRefused — 버튼과 감독자가 같은 판정을 쓴다 (fix
 
     ready = true;
     await vi.waitFor(() => expect(s.statuses()[0].process).toBe("running"));
+    await s.stopAll({ graceMs: 5 });
+  });
+});
+
+describe("supervisor.restartService — 진행 중인 bring 뒤의 재판정", () => {
+  it("re-checks the refusal after waiting for a bring that ends up adopting", async () => {
+    let detects = 0;
+    let launches = 0;
+    const held: { resolve?: () => void } = {};
+    const stop = vi.fn(async (): Promise<StopOutcome> => ({ stopped: true, leaked: [] }));
+    const s = createSupervisor(
+      [
+        spec("embed", {
+          gate: false,
+          detectExternal: async () => {
+            // 첫 탐지만 붙잡는다 — 그 사이에 버튼이 눌린다.
+            if (detects++ === 0) await new Promise<void>((r) => { held.resolve = r; });
+            return { kind: "adopt", detail: "이미 실행 중인 embed" };
+          },
+          launch: async () => {
+            launches += 1;
+            return { handle: null, owned: true };
+          },
+          stop,
+        }),
+      ],
+      ctx(),
+      { readyTimeoutMs: 100, readyIntervalMs: 5 },
+    );
+    await s.start();
+    await vi.waitFor(() => expect(held.resolve).toBeDefined());
+    // 전제: 아직 stopped라 기다리기 전의 판정은 거부하지 않는다.
+    expect(restartRefused(s.statuses()[0])).toBe(false);
+
+    const restarting = s.restartService("embed");
+    held.resolve!();
+    await restarting;
+
+    // 채택한 외부 인스턴스에 정지를 보내지도, 그 옆에 하나 더 띄우지도 않는다.
+    expect(stop).not.toHaveBeenCalled();
+    expect(launches).toBe(0);
+    expect(detects).toBe(1);
+    expect(s.statuses()[0]).toMatchObject({ process: "running", owned: false });
     await s.stopAll({ graceMs: 5 });
   });
 });

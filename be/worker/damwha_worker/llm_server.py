@@ -68,7 +68,7 @@ def _server_command(server_bin: str) -> list[str]:
     빈 값이 기본이다. 이 워커와 **같은 인터프리터**로 `-m damwha_worker.llm_entry`를 띄우고,
     부모(`--once` 자식)가 받은 `--run-id`를 모듈 바로 뒤에 이어 붙인다 (스펙 §6.2). 콘솔
     스크립트의 셔뱅을 타지 않으므로 번들 python이 그대로 이어지고, argv의 run-id로 앱이 이
-    프로세스의 소유를 증명한다. 부모가 run-id를 받지 않았으면 지어내지 않는다.
+    프로세스의 소유를 증명한다.
 
     값이 있으면 그 실행 파일을 그대로 쓰는 탈출구다(수동 운용·다른 백엔드). `--run-id`를 붙이지
     않는다 — 임의의 백엔드는 모르는 인자로 죽을 수 있고, 앱은 그렇게 띄운 서버를 소유한다고
@@ -115,10 +115,12 @@ def managed_llm_server(
     monotonic=time.monotonic,
     sleep=time.sleep,
 ):
-    """`model`을 서빙하는 LLM 서버를 보장한 채 본문을 실행한다.
+    """`lens_llm_managed`가 꺼져 있으면 본문만 실행한다. 켜져 있으면 LLM 서버가 떠 있는 채로
+    본문을 실행한다. 워커가 띄울 때는 `model`로 띄우고, 이미 떠 있는
+    서버는 서빙 중인 모델을 확인하지 않고 재사용한다.
 
     yield 값은 워커가 띄운 프로세스이고, 띄우지 않았으면(비활성 또는 외부 서버 재사용)
-    None이다. 본문이 예외로 끝나도 워커가 띄운 서버는 반드시 내린다.
+    None이다.
     """
     base_url = settings.lens_llm_base_url
     if not settings.lens_llm_managed:
@@ -150,11 +152,11 @@ def managed_llm_server(
         # 그대로다. 대역 popen은 이 kwarg를 무시한다.
         stderr=subprocess.PIPE,
     )
-    # popen 직후, _wait_ready가 돌기 **전에** 시작한다 (Ruling R18, 2026-09-21 리뷰 fix
-    # round 1) — readiness 대기 구간에도 이 프로세스가 유일한 stderr 파이프 독자여야 한다.
-    # 그 구간에만 아무도 안 읽으면 (a) 서버가 준비되기 전에 죽었을 때 _stop이 파이프에 쌓인
-    # 자식 트레이스백을 그냥 버리고, (b) 다운로드 유예로 최대 600초까지 늘어나는 대기 동안
-    # 파이프가 차 자식이 stderr write에서 막힐 수 있다.
+    # popen 직후, _wait_ready가 돌기 **전에** 시작한다 (Ruling R18) — readiness 대기
+    # 구간에도 이 프로세스가 유일한 stderr 파이프 독자여야 한다. 그 구간에만 아무도 안 읽으면
+    # (a) 서버가 준비되기 전에 죽었을 때 _stop이 파이프에 쌓인 자식 트레이스백을 그냥 버리고,
+    # (b) 대기(기본 600초, 모델을 받는 동안은 세지 않아 더 길어질 수 있다) 동안 파이프가 차
+    # 자식이 stderr write에서 막힐 수 있다.
     _start_stderr_relay(proc)
     try:
         _wait_ready(proc, model, settings, probe, monotonic, sleep)
@@ -170,7 +172,7 @@ def managed_llm_server(
 
 
 def _open_readiness_connection(settings):
-    """진행 보고를 읽을 **자기** 연결 (스펙 §6.9, 2026-09-17 결정).
+    """진행 보고를 읽을 **자기** 연결 (스펙 §6.9, 2026-09-17 결정, #230).
 
     `--once` 자식이 쥔 연결을 인자로 받지 않는다 — 받으면 `_wait_ready`의 시그니처가 바뀌고
     파급이 `dispatch.py`·`jobs.py`·`__main__.py`의 호출부까지 번진다. 자기 연결이면 파급이
@@ -186,7 +188,6 @@ def _open_readiness_connection(settings):
 
 
 def _parse_stamp(value):
-    """`model_readiness`의 고정 정밀도 UTC 문자열 → datetime. 알아볼 수 없으면 None."""
     if not isinstance(value, str):
         return None
     try:
@@ -299,11 +300,11 @@ _DISK_FULL_WATCH_POLL_SECONDS = 0.1
 
 def _start_stderr_relay(proc) -> None:
     """`proc.stderr`을 미러+감시하는 장수 스레드 **하나**를 `proc`의 수명 동안 띄운다
-    (Ruling R18, 2026-09-21 리뷰 fix round 1).
+    (Ruling R18).
 
-    **`popen()` 직후, `_wait_ready`가 돌기 전에 불러야 한다.** 이전 라운드는 이 감시를
+    **`popen()` 직후, `_wait_ready`가 돌기 전에 불러야 한다.** 예전에는 이 감시를
     `run_guarding_disk_full`이 불릴 때만(= readiness를 통과한 **뒤**) 시작했다 — 그 구간
-    (최대 `lens_llm_server_start_timeout_seconds`, 다운로드 유예를 받으면 600초까지)에는
+    (`lens_llm_server_start_timeout_seconds`, 모델을 받는 동안은 세지 않아 더 길어질 수 있다)에는
     아무도 stderr 파이프를 읽지 않았다. 두 가지 대가가 있었다: (a) 서버가 준비 전에 죽으면
     `_stop`이 파이프에 쌓인 자식 트레이스백(`LLM_SERVER_START_FAILED`의 사유)을 그냥
     버렸고, (b) 파이프가 OS 버퍼(16~64KiB)를 넘게 차면 자식이 stderr write에서 막힐 수
@@ -311,7 +312,7 @@ def _start_stderr_relay(proc) -> None:
 
     이제는 `proc` 하나당 이 스레드 하나만 산다 — `run_guarding_disk_full`을 같은 `proc`로
     몇 번을 불러도(또는 readiness 구간에 터진 DISK_FULL이라도) 새 스레드가 이터레이터를
-    나눠 먹는 일이 없다(이전 라운드의 Minor 5). `proc`에 `damwha_disk_full_event`(Event)와
+    나눠 먹는 일이 없다. `proc`에 `damwha_disk_full_event`(Event)와
     `damwha_disk_full_box`(잡은 메시지)를 붙인다 — `run_guarding_disk_full`은 그 둘만
     기다린다.
 
@@ -330,8 +331,8 @@ def _start_stderr_relay(proc) -> None:
         try:
             for raw in stderr:
                 line = raw.decode("utf-8", "replace") if isinstance(raw, bytes) else raw
-                # 검사를 먼저, 미러를 나중에(이전 라운드의 Minor 6) — 아래 쓰기가 던져도
-                # 서명 탐지는 이미 끝나 있다. 거꾸로 하면 미러 실패가 감시 자체를 죽인다.
+                # 검사를 먼저, 미러를 나중에 — 아래 쓰기가 던져도 서명 탐지는 이미 끝나 있다.
+                # 거꾸로 하면 미러 실패가 감시 자체를 죽인다.
                 if _DISK_FULL_MARKER in line and "message" not in box:
                     box["message"] = line.split(_DISK_FULL_MARKER, 1)[1].rstrip("\r\n")
                     event.set()
@@ -340,9 +341,9 @@ def _start_stderr_relay(proc) -> None:
                 try:
                     sys.stderr.write(line)
                     sys.stderr.flush()
-                except (ValueError, OSError):  # noqa: BLE001 — 미러 실패가 감시를 막지 않는다
+                except (ValueError, OSError):  # 미러 실패가 감시를 막지 않는다
                     pass
-        except (ValueError, OSError):  # noqa: BLE001 — 파이프 자체가 닫히면 그냥 끝난다
+        except (ValueError, OSError):  # 파이프 자체가 닫히면 그냥 끝난다
             pass
 
     threading.Thread(target=_relay, daemon=True, name="damwha-llm-stderr-relay").start()
@@ -351,10 +352,10 @@ def _start_stderr_relay(proc) -> None:
 def run_guarding_disk_full(proc, fn):
     """`fn()`을 돌리되, 워커가 띄운 LLM 서버(`proc`)의 stderr에서 `_start_stderr_relay`가
     이미 잡아 둔 DISK_FULL 래치가 보이면 `fn`의 응답을 기다리지 않고 그 자리에서 같은
-    사유로 실패시킨다 (Ruling R16, 2026-09-21 task-10 정정 / Ruling R18로 감시 방식 개편).
+    사유로 실패시킨다 (Ruling R16 / Ruling R18로 감시 방식 개편).
 
     **왜 필요한가.** `mlx_lm.server`의 모델 지연 로드는 요청을 처리하는 스레드 안에서
-    일어난다. `models/downloads.py`의 `check_free_space`가 그 스레드 안에서
+    일어난다. `models/disk.py`의 `check_free_space`가 그 스레드 안에서
     `WorkerError(DISK_FULL, ...)`를 던져도 파이썬 기본 스레드 예외 처리기가 stderr에
     찍고 삼킬 뿐 `fn`(HTTP 클라이언트의 블로킹 호출)에는 닿지 않는다 — packaged 실측:
     job이 `lens_llm_timeout_seconds`(5분)를 다 기다린 뒤에야 `llm_request_failed`/
@@ -369,7 +370,7 @@ def run_guarding_disk_full(proc, fn):
 
     **stderr을 이 함수가 직접 읽지 않는다.** 그건 `_start_stderr_relay`(`managed_llm_server`가
     `popen()` 직후 시작)의 몫이다 — 같은 `proc`로 이 함수를 여러 번 불러도 스트림을 두
-    번 소비하지 않는다(이전 라운드의 Minor 5).
+    번 소비하지 않는다.
 
     **DISK_FULL만 잡는다.** 래치가 안 서면 `fn`이 정상적으로 끝나거나 던질 때까지 평소대로
     기다린다 — 다른 실패 경로(타임아웃·연결 오류 등)는 이 함수가 생기기 전과 똑같이 `fn`을
@@ -379,10 +380,6 @@ def run_guarding_disk_full(proc, fn):
     줄에서 그대로 잘라낸 것이다 — `models/disk.py::check_free_space`가 이미
     `desktop/src/diagnostics/causes.ts`의 `diskFull` 모양대로 만든 문자열이므로, 여기서는
     그것을 한 글자도 새로 짓지 않고 그대로 다시 쓴다.
-
-    `proc`가 없거나(외부 서버 재사용) 래치가 안 붙어 있으면(`_start_stderr_relay`가 안
-    불렸거나 `proc.stderr`가 없는 대역) 감시할 것이 없으니 `fn()`을 그 자리에서 그대로
-    돌린다 — 동작이 이 함수가 생기기 전과 같다.
     """
     event = getattr(proc, "damwha_disk_full_event", None)
     if proc is None or event is None:

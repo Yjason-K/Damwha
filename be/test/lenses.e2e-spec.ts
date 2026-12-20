@@ -320,6 +320,24 @@ describe('lenses api', () => {
     expect(seen.slice().sort()).toEqual([first, second].sort());
   });
 
+  it('rejects year 0 in due_at on PATCH and in date filters — Postgres date has no year 0 (이슈 116)', async () => {
+    const mid = await mkMeeting();
+    const created = await request(srv()).post('/lenses').send({ meeting_id: mid, kind: 'action', text: 'x' });
+    expect(created.status).toBe(201);
+    expect((await request(srv()).patch(`/lenses/${created.body.id}`).send({ due_at: '0000-01-01' })).status).toBe(400);
+    expect((await request(srv()).get('/lenses?date_from=0000-01-01')).status).toBe(400);
+    expect((await request(srv()).get('/lenses?date_to=0000-01-01')).status).toBe(400);
+  });
+
+  it('rejects a cursor whose timestamp is not on the calendar (이슈 116)', async () => {
+    const cursor = Buffer.from(JSON.stringify({
+      meeting_at: '2026-02-31T00:00:00.000Z', meeting_id: 'mtg_1', updated_at: '2026-07-14T00:00:00.000Z', id: 'lens_1',
+    })).toString('base64url');
+    const res = await request(srv()).get(`/lenses?cursor=${cursor}`);
+    expect(res.status).toBe(400);
+    expect(res.body.message).toBe('cursor is invalid');
+  });
+
   it('rejects a malformed cursor with 400', async () => {
     const res = await request(srv()).get('/lenses?cursor=%%%not-base64%%%');
     expect(res.status).toBe(400);
@@ -395,6 +413,7 @@ describe('lenses api', () => {
     const mid = await mkMeeting();
     expect((await request(srv()).post('/lenses').send({ meeting_id: mid, kind: 'topic', text: 'x' })).status).toBe(400);
     expect((await request(srv()).post('/lenses').send({ meeting_id: mid, kind: 'action', text: 'x', due_at: '2026-13-40' })).status).toBe(400);
+    expect((await request(srv()).post('/lenses').send({ meeting_id: mid, kind: 'action', text: 'x', due_at: '0000-01-01' })).status).toBe(400);
     expect((await request(srv()).post('/lenses').send({ meeting_id: mid, kind: 'action', text: '   ' })).status).toBe(400);
     expect((await request(srv()).post('/lenses').send({ meeting_id: mid, kind: 'action', text: 'a'.repeat(1001) })).status).toBe(400);
     expect((await request(srv()).post('/lenses').send({ meeting_id: 'bad', kind: 'action', text: 'x' })).status).toBe(400);
@@ -438,6 +457,29 @@ describe('lenses api', () => {
     expect((await request(srv()).get('/lenses')).body.items.length).toBe(0);
     expect((await db.pool.query(`SELECT 1 FROM lens_item WHERE id=$1`, [item])).rowCount).toBe(0);
     expect((await db.pool.query(`SELECT 1 FROM lens_evidence WHERE lens_item_id=$1`, [item])).rowCount).toBe(0);
+  });
+
+  it('dismiss는 항목을 목록·집계에서 빼고, 행·근거는 남기고, 재추출 대상에서 빼도록 user_modified를 찍는다', async () => {
+    const mid = await mkMeeting();
+    const utt = await mkUtt(mid, 0, 0);
+    const item = await mkLens(mid, { kind: 'action', source: 'ai', lifecycle: 'active', primaryUtteranceId: utt });
+    const count = async () =>
+      (await request(srv()).get('/meetings')).body.find((m: any) => m.id === mid).action_count;
+    expect(await count()).toBe(1);
+
+    expect((await request(srv()).post(`/lenses/${item}/dismiss`)).status).toBe(204);
+
+    expect((await request(srv()).get(`/meetings/${mid}/lenses`)).body.items).toEqual([]);
+    expect((await request(srv()).get('/lenses')).body.items).toEqual([]);
+    expect(await count()).toBe(0);
+    const one = await request(srv()).get(`/lenses/${item}`);
+    expect(one.status).toBe(200);
+    expect(one.body.lifecycle_status).toBe('dismissed');
+    expect(one.body.evidence.map((e: any) => e.utterance.id)).toEqual([utt]);
+    const { rows: [row] } = await db.pool.query(`SELECT user_modified FROM lens_item WHERE id=$1`, [item]);
+    expect(row.user_modified).toBe(true);
+
+    expect((await request(srv()).post('/lenses/lens_999999/dismiss')).status).toBe(404);
   });
 
   it('returns 404 for mutations on unknown items', async () => {

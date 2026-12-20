@@ -13,12 +13,6 @@ import { LensFilterBar } from "./lens-filter-bar";
 import { LensExtractionBanner } from "./lens-extraction-banner";
 import { LensList } from "./lens-list";
 
-/**
- * LensDashboard — 전역 렌즈 대시보드 셸. kind는 URL(`/lenses/:kind`)에서 오며
- * 상위(pages/lens.tsx)가 읽어 내려준다. 그 외 필터(완료 상태/기한/화자/회의)는
- * 이 컴포넌트가 소유한다. 화자 tint는 화자 목록 순번(1..n)으로 매핑한다.
- */
-
 type Props = {
   lens: LensKind;
   onLens: (k: LensKind) => void;
@@ -40,6 +34,7 @@ export function LensDashboard({ lens, onLens, onJumpEvidence }: Props) {
   const { mutate: dismiss } = useDismissLens();
 
   const speakers = useSpeakers();
+  // 화자 tint는 화자 목록 순번(1..n)이다 — 회의 상세(발화 등장 순)와는 다르다.
   const speakerIndex = React.useMemo(() => {
     const map = new Map<string, number>();
     (speakers.data ?? []).forEach((s, i) => map.set(s.id, i + 1));

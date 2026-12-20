@@ -1,11 +1,9 @@
 /**
- * 회의 도메인 모델 타입 — FE 프리즈드 인터페이스.
+ * 회의 도메인 모델 타입.
  *
  * API 매핑 레이어(`../api/mappers.ts`)가 산출하고 UI(`../ui/**`, `pages/**`)가
  * 소비하는 도메인 형태의 단일 출처. 와이어(서버 JSON) 타입은 `../api/types.ts`에
  * 별도로 두고, 여기서는 매핑 이후의 UI 친화 형태만 정의한다.
- *
- * 이 파일은 W1–W4가 코드를 작성하는 고정 계약이다 — 시그니처를 바꾸지 말 것.
  */
 
 import type { JsonError, SummaryStatus } from "../api/types";
@@ -17,7 +15,7 @@ export type MeetingStatus =
   | "done"
   | "failed";
 
-/** 회의별 등장 화자. `spk`는 등장 순으로 부여된 틴트 번호(1..n). */
+/** 회의별 등장 화자. `spk`는 틴트 번호. */
 export type SpeakerRef = {
   id: string | null;
   name: string;
@@ -37,8 +35,6 @@ export type SpeakerLane = {
 
 /**
  * 병합 블록을 구성하는 원본 발화 참조 — seek은 ms 정밀도의 startMs로 한다.
- * endMs·text는 병합 이전의 발화 경계를 되찾기 위한 것으로, srt 내보내기가
- * 블록이 아닌 원본 발화 단위로 자막 큐를 만들 때 쓴다.
  */
 export type UtteranceSource = {
   id: string;
@@ -49,10 +45,8 @@ export type UtteranceSource = {
 
 /**
  * 발화 카드 — 연속된 같은 화자의 ok 발화가 하나의 블록으로 병합된 표시 단위.
- * `sources`는 구성 발화의 id·start_ms(병합 순서대로). 불변식:
- * `id === sources[0].id`, `t === formatClock(sources[0].startMs)`.
- * silence는 매퍼에서 걸러지므로 status는 ok/transcribe_failed만 오고,
- * transcribe_failed는 병합되지 않는다(sources 1개).
+ * 매퍼가 silence와 transcribe_failed를 걸러 status는 늘 `ok`다 —
+ * `transcribe_failed`는 닿지 않는 분기다(이슈 240).
  */
 export type UtteranceEntry = {
   id: string;
@@ -81,7 +75,6 @@ export type LensEntry = {
   done: boolean;
 };
 
-/** 단락별 요약 1개 — `t`는 시작 시각 표기, `id`는 점프 대상 발화 id. */
 export type SummarySegmentView = {
   id: string;
   startUtteranceId: string;
@@ -96,7 +89,6 @@ export type MeetingFilter = "recent" | "fav";
 
 export type MeetingTag = { id: string; name: string };
 
-/** 진단 클러스터(diarization) 1개 — 화자 검증/병합(resolve) UI의 입력. */
 export type ClusterInfo = {
   id: string;
   diarLabel: string;
@@ -111,7 +103,6 @@ export type ClusterInfo = {
   suggestedSimilarity: number | null;
 };
 
-/** 목록(좌측 네비) 카드용 요약 — GET /meetings 응답(발화 없음)에서 매핑. */
 export type MeetingSummary = {
   id: string;
   title: string;
@@ -122,11 +113,10 @@ export type MeetingSummary = {
   fav: boolean;
   status: MeetingStatus;
   tags: MeetingTag[];
-  /** 회의가 들어 있는 폴더. 응답에 없으면(옛 픽스처) null. */
+  /** 회의가 들어 있는 폴더. */
   folderId: string | null;
-  /** 회의 시작 시각(ISO) — `recorded_at`, 없으면 `created_at`. 정렬·날짜 라벨 기준. */
+  /** 회의 시작 시각(ISO). 정렬·날짜 라벨 기준. */
   startIso: string;
-  /** 길이를 모르면 null. */
   durationMs: number | null;
   participantCount: number;
   /** 아바타로 그릴 참석자. `provisional`은 아직 이름이 정해지지 않은 화자다. */
@@ -139,7 +129,6 @@ export type MeetingSummary = {
   preview: MeetingPreview;
 };
 
-/** 회의 카드의 미리보기 재료. 없는 것은 null. */
 export type MeetingPreview = {
   decision: string | null;
   action: {
@@ -155,7 +144,6 @@ export type MeetingPreview = {
 /** 회의 폴더. 회의는 정확히 한 폴더에 들어 있다 — 태그(분류)와 달리 위치다. */
 export type Folder = { id: string; name: string; isDefault: boolean };
 
-/** 상세 화면용 회의 — GET /meetings/:id(발화 포함)에서 매핑. */
 export type Meeting = {
   id: string;
   title: string;
@@ -175,7 +163,6 @@ export type Meeting = {
   topics: string[];
   segments: SummarySegmentView[];
   summaryStatus: SummaryStatus | null;
-  /** summaryStatus가 failed일 때의 사유. 없으면 null. */
   summaryError: JsonError | null;
   status: MeetingStatus;
   /** 녹음 시작 시각(ISO). 라이브 배너의 경과 시간 기준. */

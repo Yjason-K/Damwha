@@ -1,4 +1,4 @@
-import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -52,6 +52,47 @@ const get = (app: App, id: string) => app.fetch(new Request(`${ORIGIN}/api/share
 const del = (app: App, id: string, token?: string) =>
   app.fetch(new Request(`${ORIGIN}/api/shares/${id}`, { method: 'DELETE', headers: token === undefined ? {} : { Authorization: `Bearer ${token}` } }), IP);
 type Created = { id: string; expires_at: string; replaced: boolean };
+
+/** 첫 store.head를 결과를 읽은 뒤 멈춘다. release()로 이어 간다. */
+function holdFirstHead() {
+  const realHead = store.head.bind(store);
+  let entered!: () => void;
+  let release!: () => void;
+  const at = new Promise<void>((r) => (entered = r));
+  const gate = new Promise<void>((r) => (release = r));
+  let calls = 0;
+  store.head = async (id) => {
+    const first = ++calls === 1;
+    const meta = await realHead(id);
+    if (first) {
+      entered();
+      await gate;
+    }
+    return meta;
+  };
+  return { entered: at, release };
+}
+
+/** 첫 store.put 진입 직후 멈춘다(둘째부터는 바로 통과). release()로 실제 저장을 이어 간다. */
+function holdPut() {
+  const realPut = store.put.bind(store);
+  let entered!: () => void;
+  let release!: () => void;
+  const enteredP = new Promise<void>((r) => (entered = r));
+  const gate = new Promise<void>((r) => (release = r));
+  let first = true;
+  let calls = 0;
+  store.put = async (...args) => {
+    calls++;
+    if (first) {
+      first = false;
+      entered();
+      await gate;
+    }
+    return realPut(...args);
+  };
+  return { entered: enteredP, release, calls: () => calls };
+}
 const jsonFiles = () => readdirSync(join(dir, 'shares')).filter((f) => f.endsWith('.json'));
 
 describe('업로드', () => {
@@ -161,21 +202,6 @@ describe('삭제', () => {
 
   // 이슈 #78 — be가 업로드 타임아웃 뒤 바로 철회하면 서버는 아직 저장 중일 수 있다. 그때 404를 주면 be는
   // 철회 완료로 확정하고 토큰을 지우는데, 뒤늦게 저장이 끝나 암호문이 남았다.
-  /** store.put 진입 직후 멈춘다. release()로 실제 저장을 이어 간다. */
-  function holdPut() {
-    const realPut = store.put.bind(store);
-    let entered!: () => void;
-    let release!: () => void;
-    const enteredP = new Promise<void>((r) => (entered = r));
-    const gate = new Promise<void>((r) => (release = r));
-    store.put = async (...args) => {
-      entered();
-      await gate;
-      return realPut(...args);
-    };
-    return { entered: enteredP, release };
-  }
-
   it('저장 중인 id를 맞는 토큰으로 지우면 409 CREATE_IN_PROGRESS — 철회 완료로 오인할 404를 주지 않는다', async () => {
     const app = makeApp();
     const hold = holdPut();
@@ -207,6 +233,45 @@ describe('삭제', () => {
     expect((await creating).res.status).toBe(201);
   });
 
+  it('POST가 기존 공유를 확인하는 동안 온 삭제도 409다 (이슈 261)', async () => {
+    const app = makeApp();
+    const hold = holdFirstHead();
+    const id = newShareId(7);
+    const token = newDeleteToken();
+    const creating = upload(app, { id, token });
+    await hold.entered;
+    const early = await del(app, id, token);
+    hold.release();
+    expect((await creating).res.status).toBe(201);
+    expect(early.status).toBe(409);
+    expect((await del(app, id, token)).status).toBe(204);
+  });
+
+  it('삭제가 "없음"을 읽은 직후 저장이 끝나도 404가 아니라 409다 (이슈 261)', async () => {
+    const app = makeApp();
+    const put = holdPut();
+    const id = newShareId(7);
+    const token = newDeleteToken();
+    const creating = upload(app, { id, token });
+    await put.entered;
+    const head = holdFirstHead();
+    const racing = del(app, id, token);
+    await head.entered;
+    put.release();
+    expect((await creating).res.status).toBe(201);
+    head.release();
+    expect((await racing).status).toBe(409);
+    expect((await del(app, id, token)).status).toBe(204);
+  });
+
+  it('이미 있는 id를 다른 토큰으로 올려 409가 나가도 진행 중 표시가 남지 않는다', async () => {
+    const app = makeApp();
+    const { id, token } = await upload(app);
+    expect((await upload(app, { id })).res.status).toBe(409);
+    expect((await del(app, id, token)).status).toBe(204);
+    expect((await del(app, id, token)).status).toBe(404);
+  });
+
   it('저장이 실패하면 진행 중 표시가 풀려 이후 삭제는 다시 404다', async () => {
     const app = makeApp();
     store.put = async () => {
@@ -215,6 +280,41 @@ describe('삭제', () => {
     const { id, token, res } = await upload(app);
     expect(res.status).toBe(500);
     expect((await del(app, id, token)).status).toBe(404);
+  });
+});
+
+describe('해석할 수 없는 메타 (이슈 #106 DCS-3)', () => {
+  it('조회는 410, 삭제는 404 — 500을 주지 않고 쌍을 지운다', async () => {
+    const app = makeApp();
+    const { id } = await upload(app);
+    writeFileSync(join(dir, 'shares', `${id}.json`), '');
+    expect((await get(app, id)).status).toBe(410);
+    expect(readdirSync(join(dir, 'shares'))).toEqual([]);
+
+    const second = await upload(app);
+    writeFileSync(join(dir, 'shares', `${second.id}.json`), '{"expires_at":');
+    expect((await del(app, second.id, second.token)).status).toBe(404);
+    expect(readdirSync(join(dir, 'shares'))).toEqual([]);
+  });
+});
+
+describe('총 용량 상한 (이슈 #106 DCS-2)', () => {
+  it('꽉 차면 503 STORAGE_FULL이고 일일 상한을 쓰지 않는다, 지우면 다시 받는다', async () => {
+    store = new DiskStore(dir, 100);
+    await store.init();
+    const app = makeApp({ dailyMaxUploads: 2 });
+    const first = await upload(app);
+    expect(first.res.status).toBe(201);
+    const res = (await upload(app)).res;
+    expect(res.status).toBe(503);
+    expect(await res.json()).toEqual({ code: 'STORAGE_FULL' });
+    expect((await del(app, first.id, first.token)).status).toBe(204);
+    expect((await upload(app)).res.status).toBe(201);
+  });
+
+  it('readConfig — 기본값 2GB, TOTAL_MAX_BYTES로 바꾼다', () => {
+    expect(readConfig({}).totalMaxBytes).toBe(2_147_483_648);
+    expect(readConfig({ TOTAL_MAX_BYTES: '1000' }).totalMaxBytes).toBe(1000);
   });
 });
 
@@ -270,6 +370,34 @@ describe('교체 (spec selfhost-v2 §2.4)', () => {
     expect((await get(app, fresh.id)).status).toBe(410);
   });
 
+  it('기존 공유도 새 공유도 못 지우면 500이고 일일 상한을 돌려주지 않는다 — 새 공유가 디스크에 남아 있다', async () => {
+    const app = makeApp({ dailyMaxUploads: 2 });
+    const old = await upload(app);
+    const realDelete = store.delete.bind(store);
+    store.delete = async () => {
+      throw new Error('EBUSY');
+    };
+    const fresh = await upload(app, { headers: replaceHeaders(old) });
+    store.delete = realDelete;
+    expect(fresh.res.status).toBe(500);
+    expect(jsonFiles()).toContain(`${fresh.id}.json`);
+    const next = await upload(app);
+    expect(next.res.status).toBe(503);
+    expect(await next.res.json()).toEqual({ code: 'DAILY_CAP' });
+  });
+
+  it('기존 공유를 못 지웠지만 새 공유는 지웠으면 일일 상한을 돌려준다', async () => {
+    const app = makeApp({ dailyMaxUploads: 2 });
+    const old = await upload(app);
+    const realDelete = store.delete.bind(store);
+    store.delete = async (id) => {
+      if (id === old.id) throw new Error('EBUSY');
+      return realDelete(id);
+    };
+    expect((await upload(app, { headers: replaceHeaders(old) })).res.status).toBe(500);
+    expect((await upload(app)).res.status).toBe(201);
+  });
+
   it('교체 헤더 형식이 틀리면 400', async () => {
     expect((await upload(makeApp(), { headers: { 'X-Replace-Id': '../x', 'X-Replace-Token': 't' } })).res.status).toBe(400);
     expect((await upload(makeApp(), { headers: { 'X-Replace-Id': newShareId(7) } })).res.status).toBe(400);
@@ -311,5 +439,136 @@ describe('공통', () => {
     const res = (await upload(app)).res;
     expect(res.status).toBe(500);
     expect(await res.text()).not.toContain('/data/secret');
+  });
+});
+
+describe('같은 id 동시 생성', () => {
+  it('저장 중인 id의 둘째 POST는 409 CREATE_IN_PROGRESS, 첫 요청이 끝난 뒤 재전송은 200이고 첫 본문이 남는다', async () => {
+    const app = makeApp();
+    const hold = holdPut();
+    const id = newShareId(7);
+    const token = newDeleteToken();
+    const first = upload(app, { id, token, body: bytes(64, 1) });
+    try {
+      await hold.entered;
+      const second = await upload(app, { id, token, body: bytes(64, 2) });
+      expect(second.res.status).toBe(409);
+      expect(await second.res.json()).toEqual({ code: 'CREATE_IN_PROGRESS' });
+    } finally {
+      // 단언이 실패해도 afterEach가 디렉터리를 지우기 전에 남은 요청을 끝낸다.
+      hold.release();
+      await first.catch(() => undefined);
+    }
+    expect((await first).res.status).toBe(201);
+    const retry = await upload(app, { id, token, body: bytes(64, 2) });
+    expect(retry.res.status).toBe(200);
+    expect(new Uint8Array(await (await get(app, id)).arrayBuffer())).toEqual(bytes(64, 1));
+  });
+
+  it('첫 POST가 본문을 읽는 중(저장 전)에도 같은 id POST는 이미 409다', async () => {
+    const app = makeApp();
+    const id = newShareId(7);
+    const token = newDeleteToken();
+    let pulled!: () => void;
+    let resume!: () => void;
+    const pulledP = new Promise<void>((r) => (pulled = r));
+    const gate = new Promise<void>((r) => (resume = r));
+    let sent = false;
+    const body = new ReadableStream<Uint8Array>(
+      {
+        async pull(c) {
+          if (sent) return c.close();
+          pulled();
+          await gate;
+          sent = true;
+          c.enqueue(bytes(64, 1));
+        },
+      },
+      { highWaterMark: 0 },
+    );
+    const first = app.fetch(
+      new Request(`${ORIGIN}/api/shares`, {
+        method: 'POST',
+        headers: { 'X-Share-Days': '7', 'X-Share-Id': id, 'X-Delete-Token': token },
+        body,
+        duplex: 'half',
+      } as RequestInit),
+      IP,
+    );
+    try {
+      await pulledP;
+      const second = await upload(app, { id, token });
+      expect(second.res.status).toBe(409);
+      expect(await second.res.json()).toEqual({ code: 'CREATE_IN_PROGRESS' });
+    } finally {
+      resume();
+      await first.catch(() => undefined);
+    }
+    expect((await first).status).toBe(201);
+  });
+
+  it('첫 POST가 기존 공유를 확인하는 중이어도 같은 id의 둘째 POST는 409, store.put은 한 번', async () => {
+    const app = makeApp();
+    const head = holdFirstHead();
+    const put = holdPut();
+    put.release();
+    const id = newShareId(7);
+    const token = newDeleteToken();
+    const first = upload(app, { id, token });
+    await head.entered;
+    const second = await upload(app, { id, token });
+    head.release();
+    expect((await first).res.status).toBe(201);
+    expect(second.res.status).toBe(409);
+    expect(await second.res.json()).toEqual({ code: 'CREATE_IN_PROGRESS' });
+    expect(put.calls()).toBe(1);
+  });
+});
+
+describe('스트림 본문 상한', () => {
+  /** 요청마다 새 스트림. 청크를 하나씩 내고 몇 번 당겼는지·취소됐는지 센다. */
+  function streamed(chunks: Uint8Array[], headers: Record<string, string> = {}) {
+    const seen = { pulls: 0, cancelled: false };
+    let i = 0;
+    const body = new ReadableStream<Uint8Array>(
+      {
+        pull(c) {
+          if (i === chunks.length) return c.close();
+          seen.pulls++;
+          c.enqueue(chunks[i++]);
+        },
+        cancel() {
+          seen.cancelled = true;
+        },
+      },
+      { highWaterMark: 0 },
+    );
+    const req = new Request(`${ORIGIN}/api/shares`, {
+      method: 'POST',
+      headers: { 'X-Share-Days': '7', 'X-Share-Id': newShareId(7), 'X-Delete-Token': newDeleteToken(), ...headers },
+      body,
+      duplex: 'half',
+    } as RequestInit);
+    return { req, seen };
+  }
+  const max = SHARE_MAX_ENVELOPE_BYTES;
+  const over = () => [bytes(max - 1), bytes(1), bytes(1), bytes(1, 9)];
+  const sharesDir = () => readdirSync(join(dir, 'shares'));
+
+  it.each([
+    ['Content-Length 없음', {}],
+    ['Content-Length를 작게 속임', { 'Content-Length': '10' }],
+  ])('%s: 상한을 넘는 청크에서 멈춰 413 — 더 당기지 않고 취소하며 아무것도 쓰지 않는다', async (_, headers) => {
+    const { req, seen } = streamed(over(), headers);
+    const res = await makeApp().fetch(req, IP);
+    expect(res.status).toBe(413);
+    expect(seen.pulls).toBe(3);
+    expect(seen.cancelled).toBe(true);
+    expect(sharesDir()).toEqual([]);
+  });
+
+  it('상한과 정확히 같은 크기는 201', async () => {
+    const { req } = streamed([bytes(max - 1), bytes(1)]);
+    expect((await makeApp().fetch(req, IP)).status).toBe(201);
   });
 });

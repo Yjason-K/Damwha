@@ -13,7 +13,7 @@ def run_reaper_loop(database_url, stale_minutes, interval_seconds, shutdown_even
             requeued, failed = db.reap_stale(conn, stale_minutes)
             if requeued or failed:
                 log.warning("worker reaper: requeued=%s failed=%s", requeued, failed)
-        except Exception:  # noqa: BLE001 — next interval retries DB recovery
+        except Exception:  # next interval retries DB recovery
             log.exception("worker reaper failed")
         finally:
             if conn is not None:

@@ -17,6 +17,7 @@ export default defineConfig([
       reactRefresh.configs.vite,
       prettier,
     ],
+    linterOptions: { reportUnusedDisableDirectives: "error" },
     languageOptions: {
       ecmaVersion: 2022,
       globals: globals.browser,

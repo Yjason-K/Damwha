@@ -5,10 +5,8 @@ import { cva, type VariantProps } from "class-variance-authority";
 import { cn } from "@/shared/lib/utils";
 
 /**
- * Tabs — Radix Tabs (radix-ui) re-skinned with Timbre tokens.
- * `variant` on TabsList: "underline" (default), "pill", or "choice".
- * `choice` is for choosing between mutually exclusive ways to begin a flow,
- * such as an upload or a live recording. Radix provides
+ * `variant="choice"` on TabsList is for choosing between mutually exclusive
+ * ways to begin a flow, such as an upload or a live recording. Radix provides
  * roving tabindex, arrow-key nav, and aria-selected. The active style is
  * driven by the list's data-variant via a named group.
  */

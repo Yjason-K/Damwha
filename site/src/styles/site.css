@@ -4,7 +4,7 @@
 /* fe와 같은 스위치: <html class="dark"> (Base.astro 인라인 스크립트가 붙인다) */
 @custom-variant dark (&:is(.dark *));
 
-/* 사이트가 쓰는 역할만 짧은 이름으로 연다. 값은 전부 fe 토큰이다(스펙 §3.8). */
+/* 사이트가 쓰는 역할만 짧은 이름으로 연다(스펙 §3.8). */
 @theme inline {
   --color-app: var(--surface-app);
   --color-card: var(--surface-card);

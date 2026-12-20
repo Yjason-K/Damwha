@@ -10,7 +10,15 @@ import {
 const ZOOM = "us.zoom.xos";
 const CHROME = "com.google.Chrome";
 
-const idleSnap: RecordingSnapshot = { phase: "idle", meetingId: null, failed: false, systemAudioLost: false, micSwitched: false, end: null };
+const idleSnap: RecordingSnapshot = {
+  phase: "idle",
+  meetingId: null,
+  failed: false,
+  systemAudioLost: false,
+  systemAudioStalled: false,
+  micSwitched: false,
+  end: null,
+};
 const recSnap: RecordingSnapshot = { ...idleSnap, phase: "recording", meetingId: "m1" };
 type Snap = RecordingSnapshot | "timeout" | "gone";
 type StartResult = { started: boolean; meetingId?: string; reason?: string };
@@ -99,6 +107,73 @@ describe("카드 띄우기", () => {
     expect(s.deps.show).not.toHaveBeenCalled();
     await s.advance(1);
     expect(s.deps.show).toHaveBeenCalledWith({ kind: "prompt", token: expect.any(Number) });
+  });
+
+  // #189-9: 헬퍼는 바뀔 때만 쓰므로 스냅숏이 한 번 늦었다고 그냥 idle로 돌아가면 회의 내내 카드가 안 뜬다.
+  it("카드 전 스냅숏이 한 번 늦어도 다음 2초 뒤 다시 물어 카드를 띄운다", async () => {
+    const s = setup();
+    s.h.snap = async () => "timeout";
+    s.input(ZOOM);
+    await s.advance(2000);
+    expect(s.deps.show).not.toHaveBeenCalled();
+    s.h.snap = async () => idleSnap;
+    await s.advance(2000);
+    expect(s.h.snapshotCalls).toBe(2);
+    expect(s.deps.show).toHaveBeenCalledTimes(1);
+    expect(s.last()?.kind).toBe("prompt");
+  });
+
+  // 멈춘 렌더러에는 늦은 호출마다 리스너가 120초 남는다(renderer-call) — 2초마다 다시 물으면 수십 개가 쌓인다.
+  it("멈춘 렌더러에는 간격을 늘려 다시 묻고(최대 60초), 풀리면 카드를 띄운다", async () => {
+    const s = setup();
+    s.h.snap = async () => "timeout";
+    s.input(ZOOM);
+    await s.advance(10 * 60_000);
+    expect(s.h.snapshotCalls).toBeLessThanOrEqual(16);
+    const before = s.h.snapshotCalls;
+    await s.advance(120_000);
+    expect(s.h.snapshotCalls - before).toBeLessThanOrEqual(3);
+    s.h.snap = async () => idleSnap;
+    await s.advance(60_000);
+    expect(s.last()?.kind).toBe("prompt");
+  });
+
+  // 늘어난 간격은 그 렌더러의 것이다 — 렌더러가 내려갔다 다시 붙으면 처음처럼 2초 뒤 묻는다.
+  it("렌더러가 내려갔다 다시 붙으면 늘어난 간격을 물려받지 않는다", async () => {
+    const s = setup();
+    s.h.snap = async () => "timeout";
+    s.input(ZOOM);
+    await s.advance(5 * 60_000);
+    s.h.ready = false;
+    await s.advance(60_000);
+    s.h.ready = true;
+    s.h.snap = async () => idleSnap;
+    s.md.reevaluate();
+    await s.advance(2000);
+    expect(s.last()?.kind).toBe("prompt");
+  });
+
+  it("늘어난 간격을 기다리는 중에 렌더러가 새로 붙으면 2초 뒤 다시 묻는다", async () => {
+    const s = setup();
+    s.h.snap = async () => "timeout";
+    s.input(ZOOM);
+    await s.advance(5 * 60_000);
+    s.h.snap = async () => idleSnap;
+    s.md.reevaluate();
+    await s.advance(2000);
+    expect(s.last()?.kind).toBe("prompt");
+  });
+
+  it("늦은 스냅숏 사이에 마이크가 내려가면 다시 묻지 않는다", async () => {
+    const s = setup();
+    s.h.snap = async () => "timeout";
+    s.input(ZOOM);
+    await s.advance(2000);
+    s.input();
+    s.h.snap = async () => idleSnap;
+    await s.advance(10_000);
+    expect(s.h.snapshotCalls).toBe(1);
+    expect(s.deps.show).not.toHaveBeenCalled();
   });
 
   it("2초 전에 꺼지면 안 뜬다", async () => {
@@ -268,6 +343,19 @@ describe("시작", () => {
     await s.advance(2000);
     await s.advance(20_000);
     expect(s.deps.show).toHaveBeenCalledTimes(1);
+  });
+
+  it("시작 도중 렌더러가 죽어 거부되면 60초를 기다리지 않고 startFailed다 (이슈 107 DCS-7)", async () => {
+    const s = setup();
+    let die: (e: Error) => void = () => undefined;
+    s.h.start = () => new Promise((_, reject) => (die = reject));
+    s.md.onCard(await s.prompt(), "start");
+    await s.advance(1_000);
+    die(new Error("담화 화면의 렌더러가 죽었어요."));
+    await s.advance(0);
+    expect(s.last()).toMatchObject({ kind: "finished", variant: "startFailed" });
+    await s.advance(60_000);
+    expect(s.deps.cancelStart).not.toHaveBeenCalled();
   });
 
   it("시작 60초 초과는 cancelStart를 부르고 startFailed다", async () => {
@@ -521,7 +609,7 @@ describe("끝 카드", () => {
     const t = await s.record();
     s.h.snap = async () => ({ ...recSnap, systemAudioLost: true });
     await s.advance(2000);
-    expect(s.last()).toEqual({ kind: "recording", token: t, micOnly: true, micSwitched: false });
+    expect(s.last()).toEqual({ kind: "recording", token: t, micOnly: true, micSwitched: false, stalled: false });
   });
 
   it("micSwitched면 마이크가 바뀐 카드로 다시 그린다", async () => {
@@ -529,7 +617,7 @@ describe("끝 카드", () => {
     const t = await s.record();
     s.h.snap = async () => ({ ...recSnap, micSwitched: true });
     await s.advance(2000);
-    expect(s.last()).toEqual({ kind: "recording", token: t, micOnly: false, micSwitched: true });
+    expect(s.last()).toEqual({ kind: "recording", token: t, micOnly: false, micSwitched: true, stalled: false });
   });
 
   it("낡은 token의 onCard는 무시한다", async () => {
@@ -682,11 +770,12 @@ describe("최종 리뷰 수정", () => {
     expect(s.last()).toMatchObject({ kind: "finished", variant: "lost", meetingId: null });
   });
 
-  it("timeout 뒤 stop이 실패해도 lost로 닫는다", async () => {
+  // #189-13: 멈추지 못했는데 "끊겼어요"라고 하면 아직 마이크를 쥐고 있을 수 있는 녹음을 끝났다고 말하는 셈이다.
+  it("timeout 뒤 stop이 실패하면 끊겼다고 하지 않고 멈췄는지 모른다고 닫는다", async () => {
     const s = await timedOut();
     s.deps.stop.mockRejectedValueOnce(new Error("x"));
     await s.advance(6000);
-    expect(s.last()).toMatchObject({ kind: "finished", variant: "lost" });
+    expect(s.last()).toMatchObject({ kind: "finished", variant: "stopUnconfirmed", meetingId: null });
   });
 
   it("중지 버튼의 stop이 진행 중이면 timeout이 겹쳐 부르지 않고 그 끝을 기다린다", async () => {
@@ -765,7 +854,7 @@ describe("알약과 경고 카드", () => {
     const t = await s.record();
     s.h.snap = async () => warn;
     await s.advance(2000);
-    expect(s.last()).toEqual({ kind: "recording", token: t, micOnly: false, micSwitched: true });
+    expect(s.last()).toEqual({ kind: "recording", token: t, micOnly: false, micSwitched: true, stalled: false });
     await s.advance(10_000);
     expect(s.last()).toEqual({ kind: "pill", token: t, startedAt: 1_000, stopRetry: 0 });
   });
@@ -782,6 +871,64 @@ describe("알약과 경고 카드", () => {
     expect(s.deps.show.mock.calls.length).toBe(calls);
   });
 
+  describe("시스템 오디오 정체 (이슈 107 DCS-6)", () => {
+    const stalled = { ...recSnap, systemAudioStalled: true };
+
+    it("정체가 시작되면 카드를 펼치고 10초 뒤 알약으로 돌아온다", async () => {
+      const s = setup();
+      const t = await s.record();
+      s.h.snap = async () => stalled;
+      await s.advance(2000);
+      expect(s.last()).toEqual({ kind: "recording", token: t, micOnly: false, micSwitched: false, stalled: true });
+      await s.advance(10_000);
+      expect(s.last()).toEqual({ kind: "pill", token: t, startedAt: 1_000, stopRetry: 0 });
+    });
+
+    it("펼친 동안 회복하면 정체 표시를 지운다", async () => {
+      const s = setup();
+      const t = await s.record();
+      s.h.snap = async () => stalled;
+      await s.advance(2000);
+      s.h.snap = async () => recSnap;
+      await s.advance(2000);
+      expect(s.last()).toEqual({ kind: "recording", token: t, micOnly: false, micSwitched: false, stalled: false });
+    });
+
+    it("접힌 뒤 회복하면 아무것도 다시 그리지 않고, 다음 정체는 다시 펼친다", async () => {
+      const s = setup();
+      const t = await s.record();
+      s.h.snap = async () => stalled;
+      await s.advance(2000);
+      await s.advance(10_000);
+      const calls = s.deps.show.mock.calls.length;
+      s.h.snap = async () => recSnap;
+      await s.advance(2000);
+      expect(s.deps.show.mock.calls.length).toBe(calls);
+      s.h.snap = async () => stalled;
+      await s.advance(2000);
+      expect(s.last()).toEqual({ kind: "recording", token: t, micOnly: false, micSwitched: false, stalled: true });
+    });
+
+    it("끊김(lost)이 정체보다 앞선다", async () => {
+      const s = setup();
+      const t = await s.record();
+      s.h.snap = async () => stalled;
+      await s.advance(2000);
+      s.h.snap = async () => ({ ...stalled, systemAudioLost: true });
+      await s.advance(2000);
+      expect(s.last()).toEqual({ kind: "recording", token: t, micOnly: true, micSwitched: false, stalled: false });
+    });
+
+    it("필드가 없는 스냅숏(옛 화면)은 정체가 아니다", async () => {
+      const s = setup();
+      const t = await s.record();
+      const { systemAudioStalled: _, ...old } = recSnap;
+      s.h.snap = async () => old as RecordingSnapshot;
+      await s.advance(2000);
+      expect(s.last()).toEqual({ kind: "pill", token: t, startedAt: 1_000, stopRetry: 0 });
+    });
+  });
+
   it("펼친 동안 두 번째 경고가 오면 카드를 바꾸고 10초를 다시 잰다", async () => {
     const s = setup();
     const t = await s.record();
@@ -790,7 +937,7 @@ describe("알약과 경고 카드", () => {
     await s.advance(6000); // 경고 후 6초
     s.h.snap = async () => ({ ...warn, systemAudioLost: true });
     await s.advance(2000); // 두 번째 경고, 타이머 재시작
-    expect(s.last()).toEqual({ kind: "recording", token: t, micOnly: true, micSwitched: true });
+    expect(s.last()).toEqual({ kind: "recording", token: t, micOnly: true, micSwitched: true, stalled: false });
     await s.advance(6000);
     expect(s.last()?.kind).toBe("recording");
     await s.advance(4000);
@@ -870,7 +1017,7 @@ describe("알약과 경고 카드", () => {
       expect(s.deps.show.mock.calls.length).toBe(shown);
     });
 
-    it("abandon의 stop이 실패해도 알약을 다시 보내지 않고 lost로 닫는다", async () => {
+    it("abandon의 stop이 실패해도 알약을 다시 보내지 않고 stopUnconfirmed로 닫는다", async () => {
       const s = setup();
       await s.record();
       s.h.snap = async () => "timeout";
@@ -881,7 +1028,7 @@ describe("알약과 경고 카드", () => {
       fail(new Error("x"));
       await s.advance(0);
       expect(s.deps.show.mock.calls.length).toBe(shown + 1);
-      expect(s.last()).toMatchObject({ kind: "finished", variant: "lost" });
+      expect(s.last()).toMatchObject({ kind: "finished", variant: "stopUnconfirmed" });
     });
   });
 
@@ -935,5 +1082,137 @@ describe("dispose", () => {
     s.md.dispose();
     await s.advance(10_000);
     expect(s.deps.show).not.toHaveBeenCalled();
+  });
+});
+
+// #189-22: abandon의 stop이 실패하면 렌더러는 아직 녹음 중일 수 있다. 경고만 남기고 감시를 놓으면 알약도 자동 정지도
+// 없는 녹음이 남는다 — 간격을 늘려 가며 계속 묻고(stop은 다시 보내지 않는다), 같은 회의가 아직 녹음 중이면 되살린다.
+describe("stop을 확인하지 못한 뒤 (#189-22)", () => {
+  const unconfirmed = async () => {
+    const s = setup();
+    await s.record();
+    s.h.snap = async () => "timeout";
+    s.deps.stop.mockRejectedValueOnce(new Error("x"));
+    await s.advance(6000);
+    expect(s.last()).toMatchObject({ kind: "finished", variant: "stopUnconfirmed" });
+    expect(s.deps.stop).toHaveBeenCalledTimes(1);
+    return s;
+  };
+
+  it("같은 회의가 아직 녹음 중이면 알약과 자동 정지를 되살린다", async () => {
+    const s = await unconfirmed();
+    s.h.snap = async () => recSnap;
+    await s.advance(60_000);
+    expect(s.last()?.kind).toBe("pill");
+    s.input(); // 회의 앱이 마이크를 놓았다
+    await s.advance(10_000);
+    expect(s.deps.stop).toHaveBeenCalledTimes(2);
+  });
+
+  it("되살린 알약의 중지 버튼이 stop을 다시 건다 — 낡은 진행 중 표시가 남지 않는다", async () => {
+    const s = await unconfirmed();
+    s.h.snap = async () => recSnap;
+    await s.advance(60_000);
+    const pill = s.last();
+    expect(pill?.kind).toBe("pill");
+    s.md.onCard(pill!.token, "stop");
+    await s.advance(0);
+    expect(s.deps.stop).toHaveBeenCalledTimes(2);
+  });
+
+  it("답이 없는 동안 stop을 다시 보내지 않고, 묻는 간격을 늘린다(최대 60초)", async () => {
+    const s = await unconfirmed();
+    const before = s.h.snapshotCalls;
+    await s.advance(10 * 60_000);
+    expect(s.deps.stop).toHaveBeenCalledTimes(1);
+    expect(s.h.snapshotCalls - before).toBeGreaterThan(0);
+    expect(s.h.snapshotCalls - before).toBeLessThanOrEqual(16);
+    // 상한에 닿은 뒤에도 60초마다 묻는다 — 녹음이 이어지는데 감시가 점점 멀어지면 안 된다.
+    const capped = s.h.snapshotCalls;
+    await s.advance(120_000);
+    expect(s.h.snapshotCalls - capped).toBeGreaterThanOrEqual(2);
+  });
+
+  it("끝 카드가 닫힌 뒤에도 계속 지켜본다", async () => {
+    const s = await unconfirmed();
+    await s.advance(10_000);
+    expect(s.deps.hide).toHaveBeenCalled();
+    s.h.snap = async () => recSnap;
+    await s.advance(60_000);
+    expect(s.last()?.kind).toBe("pill");
+  });
+
+  // codex 리뷰: 멈추는 중인 녹음을 되살리면 자동 정지가 이미 멈추는 세션에 stop을 다시 건다.
+  it("같은 회의가 멈추는 중이면 되살리지 않고 끝을 기다린다", async () => {
+    const s = await unconfirmed();
+    s.input(); // 마이크를 놓았다 — 되살렸다면 자동 정지가 섰을 것이다
+    s.h.snap = async () => ({ ...recSnap, phase: "stopping" });
+    await s.advance(60_000);
+    expect(s.last()?.kind).not.toBe("pill");
+    expect(s.deps.stop).toHaveBeenCalledTimes(1);
+    s.h.snap = async () => ({ ...recSnap, phase: "ended", end: "acked" });
+    await s.advance(60_000);
+    expect(s.last()).toMatchObject({ kind: "finished", variant: "done", meetingId: "m1" });
+    expect(s.deps.stop).toHaveBeenCalledTimes(1);
+  });
+
+  it("녹음이 끝나 있으면 평소처럼 끝 카드로 간다", async () => {
+    const s = await unconfirmed();
+    s.h.snap = async () => ({ ...recSnap, phase: "ended", end: "acked" });
+    await s.advance(60_000);
+    expect(s.last()).toMatchObject({ kind: "finished", variant: "done", meetingId: "m1" });
+  });
+
+  it("렌더러가 사라졌거나 다른 회의면 끊겼다고 닫는다", async () => {
+    const gone = await unconfirmed();
+    gone.h.snap = async () => "gone";
+    await gone.advance(60_000);
+    expect(gone.last()).toMatchObject({ kind: "finished", variant: "lost" });
+
+    const other = await unconfirmed();
+    other.h.snap = async () => ({ ...recSnap, meetingId: "m2" });
+    await other.advance(60_000);
+    expect(other.last()).toMatchObject({ kind: "finished", variant: "lost" });
+  });
+
+  it("잠든 동안은 묻지 않고, 깨어나면 다시 묻는다", async () => {
+    const s = await unconfirmed();
+    s.md.suspend("sleep");
+    const before = s.h.snapshotCalls;
+    await s.advance(10 * 60_000);
+    expect(s.h.snapshotCalls).toBe(before);
+    s.md.resume("sleep");
+    s.h.snap = async () => recSnap;
+    await s.advance(60_000);
+    expect(s.last()?.kind).toBe("pill");
+  });
+
+  // codex 리뷰: abandon이 세대를 올려 진행 중이던 finish의 결과가 버려지면, 되살린 뒤 failed·end 없음 스냅숏이 마감도
+  // 끝 카드도 못 가 알약이 영영 남는다.
+  it("abandon 전에 걸린 finish의 결과를 되살린 뒤에도 쓴다", async () => {
+    const s = setup();
+    await s.record();
+    const failedSnap: RecordingSnapshot = { ...recSnap, failed: true };
+    let settle!: () => void;
+    s.deps.finish.mockImplementationOnce(() => new Promise<undefined>((r) => (settle = () => r(undefined))));
+    s.h.snap = async () => failedSnap;
+    await s.advance(2000);
+    expect(s.deps.finish).toHaveBeenCalledTimes(1);
+    s.h.snap = async () => "timeout";
+    s.deps.stop.mockRejectedValueOnce(new Error("x"));
+    await s.advance(6000);
+    expect(s.last()).toMatchObject({ kind: "finished", variant: "stopUnconfirmed" });
+    settle();
+    s.h.snap = async () => failedSnap;
+    await s.advance(5 * 60_000);
+    expect(s.last()).toMatchObject({ kind: "finished", variant: "interrupted", meetingId: "m1" });
+  });
+
+  it("dispose 뒤에는 묻지 않는다", async () => {
+    const s = await unconfirmed();
+    s.md.dispose();
+    const before = s.h.snapshotCalls;
+    await s.advance(10 * 60_000);
+    expect(s.h.snapshotCalls).toBe(before);
   });
 });

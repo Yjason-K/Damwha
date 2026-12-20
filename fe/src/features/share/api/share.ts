@@ -34,14 +34,12 @@ const KNOWN_ERRORS = [
   "MEETING_DELETED",
 ] as const;
 type KnownShareError = (typeof KNOWN_ERRORS)[number];
-/** `share` 사전의 오류 키 — 리터럴 유니온이라 `t(shareErrorKey(e))`가 타입 검사를 통과한다. */
 export type ShareErrorKey = `errors.${KnownShareError}` | "errors.generic";
 
 function isKnownError(code: string): code is KnownShareError {
   return (KNOWN_ERRORS as readonly string[]).includes(code);
 }
 
-/** be가 붙인 code → `share` 사전의 키. */
 export function shareErrorKey(error: unknown): ShareErrorKey {
   return isApiError(error) && error.code && isKnownError(error.code) ? `errors.${error.code}` : "errors.generic";
 }

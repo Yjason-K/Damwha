@@ -14,6 +14,7 @@ import {
   LiveCaptureCancelled,
   LiveRecorder,
   LiveUploadRejected,
+  MIC_OPEN_TIMEOUT_MS,
   MIC_REOPEN_TIMEOUT_MS,
   requestCaptureDevices,
   type PostResult,
@@ -521,16 +522,16 @@ describe("LiveRecorder prepare/begin timeouts", () => {
   });
 
   /**
-   * 설계 §6.4 — "권한 프롬프트 자체에는 제한을 두지 않는다." 사용자가 프롬프트를 오래
-   * 들여다봐도 준비는 계속돼야 한다. 5초 제한이 이 대기에 잘못 걸려 있으면 origin당 첫
-   * 녹음이 사람 반응 속도 때문에 실패한다.
+   * 설계 §6.4 — 사용자가 권한 프롬프트를 들여다보는 동안 준비는 계속돼야 한다. 5초 ACK 제한이 이 대기에 잘못
+   * 걸려 있으면 origin당 첫 녹음이 사람 반응 속도 때문에 실패한다. 다만 무한정은 아니다 — 답하지 않은 프롬프트가
+   * 시작 예약을 영영 붙들었다(이슈 139). 그 상한(MIC_OPEN_TIMEOUT_MS) 직전까지는 기다린다.
    */
-  it("puts no timeout on the permission prompt itself", async () => {
+  it("waits on the permission prompt until the mic-open limit, not the 5s ACK limit", async () => {
     const prompt = deferred<MediaStream>();
     const w = stubWorkletGlobals({ micPrompt: prompt.promise });
     const r = new LiveRecorder({ postChunk: vi.fn() });
     const pending = r.prepare();
-    await vi.advanceTimersByTimeAsync(60_000); // 제한의 12배
+    await vi.advanceTimersByTimeAsync(MIC_OPEN_TIMEOUT_MS - 1); // ACK 제한의 6배
     expect(r.status.phase).toBe("preparing");
     prompt.resolve(w.stream);
     await pending;
@@ -1588,6 +1589,134 @@ describe("LiveRecorder system audio", () => {
     await lost;
     expect(r.status.failed).toBeNull();
     expect(r.status.phase).toBe("recording");
+  });
+
+  describe("stall and silence (이슈 107 DCS-6)", () => {
+    // setInterval만 가짜로 — withTimeout·캡처 상한의 setTimeout은 그대로 둔다. 시계는 deps.now로 준다.
+    let clock = 0;
+    const tick = (to: number) => {
+      clock = to;
+      vi.advanceTimersByTime(1_000);
+    };
+    beforeEach(() => {
+      clock = 0;
+      vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+    });
+    afterEach(() => vi.useRealTimers());
+
+    async function recording() {
+      stubWorkletGlobals();
+      const sys = systemAudioStream();
+      const r = new LiveRecorder({
+        postChunk: vi.fn(),
+        postStop: okStop(),
+        now: () => clock,
+      });
+      await r.prepare(undefined, sys.open);
+      await r.begin("mtg_1");
+      return { r, sys };
+    }
+
+    it("reports stalled when bytes stop for 5s, and on again when they resume", async () => {
+      const { r, sys } = await recording();
+      tick(4_999);
+      expect(r.status.systemAudio).toBe("on");
+      tick(5_000);
+      expect(r.status.systemAudio).toBe("stalled");
+      expect(r.status.failed).toBeNull();
+      clock = 6_000;
+      await sys.push(1, 2);
+      tick(6_000);
+      expect(r.status.systemAudio).toBe("on");
+    });
+
+    it("reports a second stall after a recovery", async () => {
+      const { r, sys } = await recording();
+      tick(5_000);
+      clock = 5_500;
+      await sys.push(1);
+      tick(5_500);
+      expect(r.status.systemAudio).toBe("on");
+      tick(10_500);
+      expect(r.status.systemAudio).toBe("stalled");
+    });
+
+    it("does not count bytes that arrived before begin", async () => {
+      stubWorkletGlobals();
+      const sys = systemAudioStream();
+      const r = new LiveRecorder({
+        postChunk: vi.fn(),
+        postStop: okStop(),
+        now: () => clock,
+      });
+      await r.prepare(undefined, sys.open);
+      clock = 100_000;
+      await sys.push(5, 5);
+      await r.begin("mtg_1");
+      tick(104_999);
+      expect(r.status.systemAudio).toBe("on");
+      tick(105_000);
+      expect(r.status.systemAudio).toBe("stalled");
+    });
+
+    it("hints silence after a minute of exact zeros and clears it on sound", async () => {
+      const { r, sys } = await recording();
+      for (let t = 1_000; t <= 60_000; t += 1_000) {
+        clock = t;
+        await sys.push(0, 0);
+        tick(t);
+      }
+      expect(r.status.systemAudioSilent).toBe(true);
+      expect(r.status.systemAudio).toBe("on");
+      clock = 60_500;
+      await sys.push(0, 9);
+      tick(60_500);
+      expect(r.status.systemAudioSilent).toBe(false);
+    });
+
+    it("keeps lost terminal — a stall never replaces it", async () => {
+      const { r, sys } = await recording();
+      tick(5_000);
+      expect(r.status.systemAudio).toBe("stalled");
+      const lost = new Promise<void>((resolve) => {
+        r.onStatus = (s) => {
+          if (s.systemAudio === "lost") resolve();
+        };
+      });
+      sys.end();
+      await lost;
+      tick(20_000);
+      expect(r.status.systemAudio).toBe("lost");
+      expect(r.status.systemAudioSilent).toBe(false);
+    });
+
+    it("reports lost when the stream ends while prepared, before begin", async () => {
+      stubWorkletGlobals();
+      const sys = systemAudioStream();
+      const r = new LiveRecorder({
+        postChunk: vi.fn(),
+        postStop: okStop(),
+        now: () => clock,
+      });
+      await r.prepare(undefined, sys.open);
+      const lost = new Promise<void>((resolve) => {
+        r.onStatus = (s) => {
+          if (s.systemAudio === "lost") resolve();
+        };
+      });
+      sys.end();
+      await lost;
+      expect(r.status.phase).toBe("prepared");
+    });
+
+    it("stops judging once the recording stops", async () => {
+      const { r } = await recording();
+      await r.stop();
+      tick(60_000);
+      expect(r.status.systemAudio).toBe("on");
+      expect(r.status.systemAudioSilent).toBe(false);
+      expect(vi.getTimerCount()).toBe(0);
+    });
   });
 
   it("fails prepare and releases the mic when system audio cannot be opened", async () => {

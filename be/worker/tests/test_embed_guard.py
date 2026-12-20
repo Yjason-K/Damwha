@@ -1,16 +1,12 @@
 """embed 서비스의 브라우저 금지 미들웨어 (spec 2026-10-08 §3.8).
 
 /health로 본다 — 모델을 올리지 않는다.
-
-fastapi는 models extra라 테스트 전용 venv(worker:sync:test)에는 없다 — 그때는 건너뛴다.
 """
 
 import pytest
+from fastapi.testclient import TestClient
 
-pytest.importorskip("fastapi")
-from fastapi.testclient import TestClient  # noqa: E402
-
-from damwha_worker import embed_service  # noqa: E402
+from damwha_worker import embed_service
 
 
 @pytest.fixture

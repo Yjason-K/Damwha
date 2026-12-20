@@ -6,7 +6,7 @@ import { useSyncExternalStore } from "react";
  * localStorage로 충분하고, 서버에는 기록하지 않는다.
  *
  * 원본은 localStorage다. 스냅샷은 저장된 문자열이 바뀔 때만 다시 만들어 useSyncExternalStore가
- * 헛되이 다시 그리지 않게 한다. 저장소가 막힌 환경에서는 이번 세션 메모리로만 기억한다.
+ * 헛되이 다시 그리지 않게 한다.
  */
 export const RECENT_MEETINGS_KEY = "damwha:recent-meetings";
 export const RECENT_MEETINGS_LIMIT = 15;
@@ -53,7 +53,7 @@ function write(ids: string[]) {
   try {
     localStorage.setItem(RECENT_MEETINGS_KEY, raw);
   } catch {
-    // 저장소를 쓸 수 없어도 이번 세션에는 memory로 기억한다.
+    // 위의 memory가 대신한다.
   }
   listeners.forEach((l) => l());
 }
@@ -64,7 +64,6 @@ export const recentMeetings = {
     listeners.add(listener);
     return () => listeners.delete(listener);
   },
-  /** 회의를 열었다 — 맨 앞으로 올린다. */
   visit(id: string) {
     const ids = getSnapshot();
     if (ids[0] === id) return;

@@ -58,6 +58,27 @@ describe("waitForReady", () => {
     expect(outcome).toEqual({ kind: "timeout" });
   }, 2_000);
 
+  it("probe 상한은 주입한 timer로 잰다 — 가짜 시계로 실시간 없이 시간 초과에 닿는다", async () => {
+    let t = 0;
+    const waited: number[] = [];
+    const outcome = await waitForReady({
+      probe: () => new Promise<never>(() => {}),
+      isAlive: () => true,
+      timeoutMs: 10_000,
+      intervalMs: 250,
+      probeTimeoutMs: 2_000,
+      now: () => t,
+      sleep: async (ms) => void (t += ms),
+      timer: async (ms) => {
+        waited.push(ms);
+        t += ms;
+      },
+    });
+    expect(outcome).toEqual({ kind: "timeout" });
+    expect(waited.length).toBeGreaterThan(0);
+    expect(waited.every((ms) => ms === 2_000)).toBe(true);
+  }, 500);
+
   it("stops immediately when the child is gone and never probes", async () => {
     const probe = vi.fn(never);
     const outcome = await waitForReady({

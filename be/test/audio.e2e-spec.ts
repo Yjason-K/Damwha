@@ -34,6 +34,61 @@ describe('audio streaming', () => {
     expect(part.body.toString()).toBe('2345');
   });
 
+  describe('Range 경계 (이슈 117)', () => {
+    let mid: string;
+    beforeAll(async () => {
+      const created = await request(app.getHttpServer())
+        .post('/meetings').attach('audio', Buffer.from('0123456789'), { filename: 'r.wav', contentType: 'audio/wav' });
+      mid = created.body.id;
+    });
+    const get = (headers: Record<string, string>) => {
+      const r = request(app.getHttpServer()).get(`/meetings/${mid}/audio`);
+      for (const [k, v] of Object.entries(headers)) r.set(k, v);
+      return r;
+    };
+
+    it.each([
+      ['bytes=-3', 'bytes 7-9/10', '789'],
+      ['bytes=8-100', 'bytes 8-9/10', '89'],
+      ['bytes=7-', 'bytes 7-9/10', '789'],
+      ['Bytes=0-1', 'bytes 0-1/10', '01'],
+    ])('%s → 206 %s', async (range, contentRange, body) => {
+      const res = await get({ Range: range });
+      expect(res.status).toBe(206);
+      expect(res.headers['content-range']).toBe(contentRange);
+      expect(res.headers['content-length']).toBe(String(body.length));
+      expect(res.body.toString()).toBe(body);
+    });
+
+    it.each(['bytes=10-', 'bytes=-0'])('%s → 416', async (range) => {
+      const res = await get({ Range: range });
+      expect(res.status).toBe(416);
+      expect(res.headers['content-range']).toBe('bytes */10');
+    });
+
+    it.each([
+      [{ Range: 'bytes=5-2' }],
+      [{ Range: 'items=0-1' }],
+      [{ Range: 'bytes=0-1,4-5' }],
+      [{ Range: 'bytes=-' }],
+      [{ Range: 'bytes=2-5', 'If-Range': '"x"' }],
+    ])('%j → Range 무시, 200 전체', async (headers) => {
+      const res = await get(headers);
+      expect(res.status).toBe(200);
+      expect(res.headers['content-range']).toBeUndefined();
+      expect(res.headers['content-length']).toBe('10');
+      expect(res.body.toString()).toBe('0123456789');
+    });
+
+    it('HEAD는 Range를 무시하고 전체 표현의 헤더만 준다', async () => {
+      const res = await request(app.getHttpServer()).head(`/meetings/${mid}/audio`).set('Range', 'bytes=2-5');
+      expect(res.status).toBe(200);
+      expect(res.headers['content-range']).toBeUndefined();
+      expect(res.headers['content-length']).toBe('10');
+      expect(res.headers['accept-ranges']).toBe('bytes');
+    });
+  });
+
   // normalized는 STT용 16 kHz mono다. 재생은 원본을 흘려야 한다 — normalize()가
   // 리샘플만 하고 잘라내지 않아 길이가 같으므로 타임스탬프는 그대로 맞는다.
   it('prefers the original over normalized, and keeps its content type', async () => {

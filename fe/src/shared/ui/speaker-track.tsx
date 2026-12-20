@@ -1,13 +1,7 @@
 import * as React from "react";
 
 import { cn } from "@/shared/lib/utils";
-
-/**
- * SpeakerTrack — ported from Timbre `meeting/SpeakerTrack`. One speaker's
- * lane across the meeting timeline. `segments` are {start,end} fractions
- * (0–1); `playhead` is a 0–1 fraction. Play button is keyboard-accessible;
- * clicking the lane seeks (mouse).
- */
+import { SPEAKER_GRID_GAP, speakerGridCols } from "./speaker-grid";
 
 function PlayIcon() {
   return (
@@ -48,8 +42,7 @@ function SpeakerTrack({
   ...rest
 }: SpeakerTrackProps) {
   const k = ((Number(speaker) - 1) % 8) + 1;
-  const cols =
-    duration != null ? `${labelWidth}px 1fr 44px` : `${labelWidth}px 1fr`;
+  const cols = speakerGridCols(labelWidth, duration != null);
   const handleSeek: React.MouseEventHandler<HTMLDivElement> = (e) => {
     if (!onSeek) return;
     const r = e.currentTarget.getBoundingClientRect();
@@ -58,7 +51,7 @@ function SpeakerTrack({
 
   return (
     <div
-      className={cn("grid items-center gap-3 py-1", className)}
+      className={cn("grid items-center py-1", SPEAKER_GRID_GAP, className)}
       style={
         {
           "--_solid": `var(--spk-${k}-solid)`,

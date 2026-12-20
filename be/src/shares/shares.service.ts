@@ -4,8 +4,9 @@ import {
 } from '@nestjs/common';
 import { z } from 'zod';
 import { DEFAULT_SHARE_DURATION_DAYS, SHARE_CONSENT_VERSION, UI_LANGUAGES, isShareDurationDays, type ShareDurationDays } from '@damwha/contracts';
-import { encryptShare, generateShareKey, newDeleteToken, newShareId, type ShareScope } from '@damwha/share-format';
+import { encryptShare, generateShareKey, newDeleteToken, newShareId, ShareFormatError, type ShareScope } from '@damwha/share-format';
 import { DatabaseService } from '../database/database.service';
+import { formatZodIssues } from '../common/zod-issues';
 import { ShareClient, ShareServiceError, ShareTooLargeError } from './share-client';
 import { buildPayload, SummaryNotReadyError } from './share-payload';
 import { readSnapshot } from './share-snapshot';
@@ -47,7 +48,7 @@ const bad = (code: string, message: string) => new BadRequestException({ statusC
 
 function parse<S extends z.ZodTypeAny>(schema: S, body: unknown): z.output<S> {
   const r = schema.safeParse(body);
-  if (!r.success) throw bad('BAD_REQUEST', r.error.issues.map((i) => `${i.path.join('.') || '(body)'}: ${i.message}`).join('; '));
+  if (!r.success) throw bad('BAD_REQUEST', formatZodIssues(r.error));
   return r.data;
 }
 
@@ -56,6 +57,10 @@ function toHttp(e: unknown): unknown {
   if (e instanceof ShareInProgressError) return new ConflictException({ statusCode: 409, code: 'SHARE_IN_PROGRESS', message: e.message });
   if (e instanceof SummaryNotReadyError) return bad('SUMMARY_NOT_READY', e.message);
   if (e instanceof ShareTooLargeError) return new PayloadTooLargeException({ statusCode: 413, code: 'SHARE_TOO_LARGE', message: e.message });
+  // 봉투는 작아도 뷰어 한도(풀린 크기·항목 수)를 넘는 공유본 (#129) — 만들어도 받는 쪽이 열지 못한다.
+  if (e instanceof ShareFormatError && e.code === 'too_large') {
+    return new PayloadTooLargeException({ statusCode: 413, code: 'SHARE_TOO_LARGE', message: e.message });
+  }
   if (e instanceof ShareServiceError) {
     if (e.kind === 'unreachable') {
       return new HttpException({ statusCode: 502, code: 'SHARE_SERVICE_UNREACHABLE', message: 'the share service is unreachable' }, 502);
@@ -125,8 +130,7 @@ export class SharesService {
       throw bad('CONSENT_REQUIRED', 'the current consent (and the transcript acknowledgement) is required');
     }
 
-    // 1. 예약 — 같은 회의의 creating은 하나뿐이다(유니크 인덱스). 두 번째 요청은 409.
-    //    공유 id·삭제 토큰은 여기서 만들어 **업로드 전에** 저장한다(spec selfhost-v2 §2.7).
+    // 1. 예약 — 공유 id·삭제 토큰은 여기서 만들어 **업로드 전에** 저장한다(spec selfhost-v2 §2.7).
     const remoteId = newShareId(req.duration_days);
     const deleteToken = newDeleteToken();
     let shareId: string;
@@ -149,8 +153,8 @@ export class SharesService {
       if (!snap) throw new GoneException({ statusCode: 410, code: 'MEETING_DELETED', message: 'the meeting was deleted' });
       const key = generateShareKey();
       const payload = buildPayload(snap, scope, { now: new Date(), uiLanguage: req.ui_language });
-      // 교체 — 기존 active의 원격 id·삭제 토큰을 업로드 요청에 싣는다. 서버가 같은 요청에서 지우므로 응답이 오면
-      // 기존 링크는 이미 막혀 있다(spec selfhost-v2 §2.4). 토큰이 틀리면 서버는 아무것도 만들지 않는다(403).
+      // 교체 — 기존 active의 원격 id·삭제 토큰을 업로드 요청에 싣는다. 서버가 같은 요청에서 지우므로 `replaced: true`가 오면
+      // 기존 링크는 이미 막혀 있다(spec selfhost-v2 §2.4).
       const current = await this.repo.findActive(this.db.pool, meetingId);
       const replace = current?.remote_id && current.delete_token ? { id: current.remote_id, token: current.delete_token } : undefined;
       const envelope = await encryptShare(payload, key);
@@ -178,8 +182,8 @@ export class SharesService {
           return { gone: true as const, toRevoke: orphan ? [orphan] : [] };
         }
         const old = await this.repo.markActiveRevokePending(c, meetingId);
-        // 서버가 교체로 지운 행은 바로 revoked. 서버가 몰랐던 행(다른 주소 등)만 철회 대기열에 남긴다.
         const toRevoke: ShareRow[] = [];
+        // 서버가 몰랐던 행(다른 주소 등)은 철회 대기열에 남긴다.
         for (const row of old) {
           if (up.replaced && row.remote_id === replace?.id) await this.repo.markRevoked(c, row.id);
           else toRevoke.push(row);
@@ -229,7 +233,7 @@ export class SharesService {
     return { shares: rows.map((r: ListedShareRow) => ({ ...this.toView(r), meeting_title: r.meeting_title })) };
   }
 
-  /** 철회를 한 번씩 시도한다. 회의 삭제(Task 11)가 결과를 화면에 알리려고 기다린다. */
+  /** 철회를 한 번씩 시도한다. 회의 삭제(revokeForDelete)가 결과를 화면에 알리려고 기다린다. */
   async revokeRows(rows: ShareRow[]): Promise<RevokeSummary> {
     if (rows.length === 0) return { share_revoke: 'none', share_expires_at: null };
     const after = await Promise.all(rows.map((r) => this.tryRevoke(r)));
@@ -240,8 +244,21 @@ export class SharesService {
   }
 
   /**
-   * 응답을 기다리지 않는 철회. 실패해도 행은 revoke_pending으로 남아 스위퍼가 다시 시도한다. 로그에는 오류 이름과
-   * 행 id만 싣는다 — 키·삭제 토큰이 어떤 경로로도 로그에 섞이지 않게.
+   * 회의 삭제의 응답. 방금 내린 active만 한 번 철회를 시도하고, 이미 철회 대기이던 행은 보내지 않고 pending으로
+   * 센다(#210) — 다시 보내면 스위퍼의 재시도 간격을 건너뛰고, 쌓인 만큼 원격 요청이 한꺼번에 나간다.
+   */
+  async revokeForDelete(active: ShareRow[], alreadyPending: ShareRow[]): Promise<RevokeSummary> {
+    const summary = await this.revokeRows(active);
+    if (alreadyPending.length === 0) return summary;
+    const times = alreadyPending.map((r) => r.expires_at?.getTime() ?? 0);
+    if (summary.share_expires_at) times.push(Date.parse(summary.share_expires_at));
+    const latest = times.reduce((a, b) => Math.max(a, b), 0);
+    return { share_revoke: 'pending', share_expires_at: latest ? new Date(latest).toISOString() : null };
+  }
+
+  /**
+   * 응답을 기다리지 않는 철회. 실패해도 행은 revoke_pending으로 남아 스위퍼가 다시 시도한다. 오류 메시지는
+   * 로그에 싣지 않는다 — 키·삭제 토큰이 섞일 수 있다.
    */
   private revokeInBackground(rows: ShareRow[]): void {
     if (rows.length === 0) return;
@@ -250,7 +267,7 @@ export class SharesService {
     });
   }
 
-  /** 만료 정리 → 오래된 creating을 철회 대기로 → 때가 된 철회 재시도 (Task 11의 스위퍼가 부른다). */
+  /** 만료 정리 → 오래된 creating을 철회 대기로 → 때가 된 철회 재시도 (shares.sweeper.ts가 부른다). */
   async sweep(): Promise<void> {
     try {
       await this.repo.expireDue(this.db.pool);
@@ -261,7 +278,6 @@ export class SharesService {
     await this.retryPending();
   }
 
-  /** 겹쳐 부르면 진행 중인 한 번을 같이 기다린다. */
   retryPending(): Promise<void> {
     this.retrying ??= (async () => {
       try {

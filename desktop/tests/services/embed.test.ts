@@ -157,6 +157,30 @@ describe("embedSpec — 채택 규칙 (Phase 4 스펙 §6.5)", () => {
     expect(r.logs.join("\n")).toMatch(/Command failed/);
   });
 
+  // #189-3: lsof가 실패하면 주인을 모른다 — "리스너 없음"으로 채택하면 고아 embed 옆에 하나 더 붙는다.
+  it("does not adopt when the port's listeners cannot be listed", async () => {
+    const r = await adoptedWith({
+      listenerPids: async () => {
+        throw new Error("Command failed: /usr/sbin/lsof (timed out)");
+      },
+    });
+    expect(r.ext.kind).toBe("absent");
+    expect(r.env.EMBED_SERVICE_PORT).toBe("51234");
+    expect(r.logs.join("\n")).toMatch(/lsof/);
+  });
+
+  // ps에 그 리스너의 줄이 없으면(빈 출력·머리만·그 사이 사라짐) 고아가 아니라는 증명이 없다.
+  it.each([
+    ["prints nothing", ""],
+    ["prints only the header", "  PID ARGS\n"],
+    ["has no row for that pid", "  PID ARGS\n    1 /sbin/launchd\n"],
+  ])("does not adopt when ps %s for the listener", async (_name, text) => {
+    const r = await adoptedWith({ listenerPids: async () => [4328], psArgs: async () => text });
+    expect(r.ext.kind).toBe("absent");
+    expect(r.env.EMBED_SERVICE_PORT).toBe("51234");
+    expect(r.logs.join("\n")).toMatch(/4328/);
+  });
+
   it("does not adopt a listener whose line under a known tree cannot be read (a cut run-id)", async () => {
     const r = await adoptedWith({
       listenerPids: async () => [4327],

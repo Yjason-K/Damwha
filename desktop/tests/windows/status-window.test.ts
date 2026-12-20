@@ -45,7 +45,14 @@ const st = (id: ServiceId, process: ServiceStatus["process"], over: Partial<Serv
 });
 
 function harness(
-  opts: { autoOpen?: boolean; runRejects?: unknown; createThrows?: boolean; answers?: unknown[] } = {},
+  opts: {
+    autoOpen?: boolean;
+    runRejects?: unknown;
+    createThrows?: boolean;
+    answers?: unknown[];
+    /** 액션을 처리하는 동안 할 일 — 그 사이에 창을 닫는 경우 등. */
+    duringAction?: () => void;
+  } = {},
 ) {
   const wins: FakeWin[] = [];
   const logs: string[] = [];
@@ -84,6 +91,7 @@ function harness(
     mayAutoOpen: () => autoOpen,
     onAction: (a) => {
       actions.push(a);
+      opts.duringAction?.();
     },
     onAskFailed: (reason) => askFailures.push(reason),
     log: (line) => logs.push(line),
@@ -367,6 +375,19 @@ describe("상태 창의 버튼 — 묻는 고리", () => {
     h.close(h.wins[0]);
     await flush();
     expect(h.actions).toEqual([]);
+  });
+
+  // 닫힌 창에 다시 executeJavaScript를 걸지 않는다 — 액션을 처리하는 사이에 닫힌 경우다.
+  it("does not ask a window that closed while an action was being handled", async () => {
+    const h = harness({
+      answers: [{ kind: "restart", service: "worker" }, { kind: "restart", service: "embed" }],
+      duringAction: () => h.close(h.wins[0]),
+    });
+    h.sw.open();
+    h.load(h.wins[0]);
+    await flush();
+    expect(h.actions).toEqual([{ kind: "restart", service: "worker" }]);
+    expect(h.wins[0].asks).toBe(1);
   });
 
   it("⌘R 뒤에는 새 페이지가 묻고, 옛 페이지의 답은 버린다", async () => {

@@ -2,13 +2,12 @@ import * as React from "react";
 
 import { cn } from "@/shared/lib/utils";
 import { Popover, PopoverContent, PopoverTrigger } from "./popover";
+import { FOCUS_VISIBLE_RING } from "./field-styles";
 
 /**
- * TimePicker — radix Popover + 시/분 두 열의 스크롤 목록. 트리거는 DatePicker와
- * 똑같은 Input box 포커스 처리(border-focus + accent-2 ring)를 쓰고, 값은
- * 브라우저 `<input type="time">`과 같은 "HH:MM" 문자열이라 호출부의 날짜+시각
- * 결합 계산식을 그대로 둔 채 갈아끼울 수 있다. 시각만 다룬다(날짜는 호출부가
- * 별도로 관리). 값이 없으면 빈 문자열 — DatePicker의 null과 같은 자리다.
+ * 값은 브라우저 `<input type="time">`과 같은 "HH:MM" 문자열이라 호출부의
+ * 날짜+시각 결합 계산식을 그대로 둔 채 갈아끼울 수 있다. 시각만 다룬다(날짜는
+ * 호출부가 별도로 관리).
  */
 
 const HOURS = Array.from({ length: 24 }, (_, i) => i);
@@ -17,7 +16,6 @@ function pad2(n: number): string {
   return String(n).padStart(2, "0");
 }
 
-/** "HH:MM" → [시, 분]. 그 형식이 아니면 null. */
 function parseTime(v: string): [number, number] | null {
   const m = /^(\d{1,2}):(\d{2})$/.exec(v.trim());
   if (!m) return null;
@@ -181,7 +179,6 @@ type TimePickerProps = {
   placeholder?: string;
   disabled?: boolean;
   id?: string;
-  /** 분 목록 간격(분). 기본 5 — 격자 밖의 값도 목록에 끼워 넣는다. */
   minuteStep?: number;
   "aria-label"?: string;
 };
@@ -205,7 +202,6 @@ function TimePicker({
   const minute = parsed?.[1] ?? null;
   const minutes = buildMinutes(minuteStep, minute);
 
-  // 한쪽만 고르면 나머지는 00으로 채운다 — 반쪽짜리 값은 만들지 않는다.
   const commit = (h: number | null, m: number | null) =>
     onChange(`${pad2(h ?? 0)}:${pad2(m ?? 0)}`);
 
@@ -227,7 +223,7 @@ function TimePicker({
             aria-label={ariaLabel}
             className={cn(
               "box-border flex h-8 w-full items-center gap-2 rounded-sm border bg-card pr-8 pl-2.5 text-base outline-none transition-[color,background-color,border-color,box-shadow] duration-[80ms] ease-[cubic-bezier(0.4,0,0.2,1)]",
-              "border-border hover:border-[color:var(--border-strong)] focus-visible:border-[color:var(--border-focus)] focus-visible:[box-shadow:0_0_0_3px_var(--accent-2)]",
+              FOCUS_VISIBLE_RING,
               "disabled:cursor-not-allowed disabled:bg-[var(--gray-2)] disabled:opacity-70",
             )}
           >

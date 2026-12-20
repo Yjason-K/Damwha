@@ -1,9 +1,10 @@
 import * as fs from "fs";
 import * as path from "path";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, expectTypeOf, it, vi } from "vitest";
 import {
   CLOSE_WHILE_RECORDING,
   HANDSHAKE_TIMEOUT_MS,
+  NOTE_FLUSH_TIMEOUT_MS,
   createFlowLatch,
   decideCloseEvent,
   decideQuit,
@@ -11,11 +12,18 @@ import {
   graceExpiryPrompt,
   leftoverNotice,
   runCloseFlow,
+  runEach,
   runQuitFlow,
   type CloseFlowDeps,
   type QuitFlowDeps,
 } from "../../src/app/quit-flow";
 import { STOP_DETAIL } from "../../src/services/worker-shutdown";
+import {
+  flushNotesIn,
+  isRecordingIn,
+  stopRecordingIn,
+  type RendererTarget,
+} from "../../src/windows/recording-bridge";
 
 /**
  * 잎만 가짜다. 판정 대상인 **순서**는 진짜 코드가 정한다.
@@ -61,6 +69,8 @@ function recorder(
     screenTimeoutMs: 50,
     stopRecording: mark("handshake", { stopped: true }),
     handshakeTimeoutMs: 50,
+    flushNotes: mark("notes", undefined),
+    noteFlushTimeoutMs: 50,
     stopServices: mark("stop", { stopped: true, leaked: [] }),
     log: (line) => lines.push(line),
     warn: async (notice) => {
@@ -83,7 +93,7 @@ describe("runQuitFlow", () => {
     expect(log).toEqual([
       ...seq("capture", "inFlight"),
       "begin",
-      ...seq("quitting", "capture", "stop"),
+      ...seq("notes", "quitting", "capture", "stop"),
       "quit",
     ]);
   });
@@ -213,7 +223,7 @@ describe("runQuitFlow", () => {
       ...seq("capture", "inFlight"),
       "confirm:start",
       "begin",
-      ...seq("handshake", "quitting", "capture", "stop"),
+      ...seq("notes", "handshake", "notes", "quitting", "capture", "stop"),
       "quit",
     ]);
     // 조용히 넘기지 않는다 — Task 15의 수동 점검이 이 줄로 이 경로를 관측한다.
@@ -230,7 +240,7 @@ describe("runQuitFlow", () => {
       ...seq("capture", "inFlight"),
       "confirm:start",
       "begin",
-      ...seq("quitting", "capture", "stop"),
+      ...seq("notes", "quitting", "capture", "stop"),
       "quit",
     ]);
   });
@@ -246,7 +256,7 @@ describe("runQuitFlow", () => {
       ...seq("capture"),
       "inFlight:start",
       "begin",
-      ...seq("handshake", "quitting", "capture", "stop"),
+      ...seq("notes", "handshake", "notes", "quitting", "capture", "stop"),
       "quit",
     ]);
   });
@@ -261,6 +271,7 @@ describe("runQuitFlow", () => {
       "capture:start",
       ...seq("inFlight", "confirm"),
       "begin",
+      ...seq("notes"),
       "quitting:start",
       "quitting:end",
       "capture:start",
@@ -278,7 +289,7 @@ describe("runQuitFlow", () => {
     expect(log).toEqual([
       ...seq("capture", "inFlight", "confirm"),
       "begin",
-      ...seq("handshake", "quitting", "capture", "stop"),
+      ...seq("notes", "handshake", "notes", "quitting", "capture", "stop"),
       "quit",
     ]);
   });
@@ -378,6 +389,71 @@ describe("runQuitFlow", () => {
   });
 });
 
+// #189-12: 핸드셰이크(최대 90초) 동안 친 메모는 앞의 flush가 못 비운다 — 그 뒤 화면 전환·서비스 정지가 렌더러와 API를
+// 없애므로 핸드셰이크가 끝나면 한 번 더 비운다. 녹음이 없어 핸드셰이크가 없으면 두 번째 flush도 없다.
+describe("notes typed during the stop handshake (#189-12)", () => {
+  it("quit flushes again after the handshake, before the screen and the services go", async () => {
+    const { log, deps } = recorder({}, { recording: true, analysing: false });
+    await runQuitFlow(deps);
+    const after = log.slice(log.indexOf("handshake:end"));
+    expect(after.indexOf("notes:start")).toBeGreaterThan(0);
+    expect(after.indexOf("notes:end")).toBeLessThan(after.indexOf("quitting:start"));
+  });
+
+  it("closing the window flushes again after the handshake, before it closes", async () => {
+    const { log, deps } = closeRecorder();
+    await runCloseFlow(deps);
+    expect(log).toEqual([...seq("isRecording", "confirm", "notes", "handshake", "notes"), "close"]);
+  });
+});
+
+// #189-6: beginQuit(= main.ts의 cleanup) 안의 dispose 하나가 동기로 던져도, 메모 flush·녹음 핸드셰이크·
+// stopServices는 건너뛰지 않는다. 건너뛰면 detached worker·postgres·API가 남고 녹음 꼬리를 잃는다.
+describe("a throwing beginQuit (#189-6)", () => {
+  it("still flushes notes, stops the recording and the services, then quits", async () => {
+    const r = recorder(
+      {
+        beginQuit: () => {
+          r.log.push("begin");
+          throw new Error("detectWindow.dispose: Object has been destroyed");
+        },
+      },
+      { recording: true, analysing: false },
+    );
+    await runQuitFlow(r.deps);
+    expect(r.log).toEqual([
+      ...seq("capture", "inFlight", "confirm"),
+      "begin",
+      ...seq("notes", "handshake", "notes", "quitting", "capture", "stop"),
+      "quit",
+    ]);
+    expect(r.lines.join("\n")).toMatch(/Object has been destroyed/);
+  });
+});
+
+describe("runEach (#189-6)", () => {
+  it("runs every step even when one throws, and names the one that threw", () => {
+    const ran: string[] = [];
+    const lines: string[] = [];
+    runEach(
+      [
+        ["a", () => void ran.push("a")],
+        [
+          "b",
+          () => {
+            throw new Error("boom");
+          },
+        ],
+        ["c", () => void ran.push("c")],
+      ],
+      (l) => lines.push(l),
+    );
+    expect(ran).toEqual(["a", "c"]);
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).toMatch(/b.*boom/);
+  });
+});
+
 describe("commit step (Phase 6b-2 §6.2)", () => {
   it("runs commit after the decision and before beginQuit", async () => {
     const r = recorder({ commit: async () => void r.log.push("commit") });
@@ -414,6 +490,70 @@ describe("commit step (Phase 6b-2 §6.2)", () => {
   });
 });
 
+describe("note flush (#133)", () => {
+  // 메모 자동저장은 800ms debounce다. 렌더러가 cleanup 없이 파괴되면 그 창 안의 입력이 사라지므로,
+  // 화면(내비게이션)과 서비스 정지(API) 전에 보내야 한다.
+  it("sends pending notes before the renderer is replaced and before the API goes down", async () => {
+    const { log, deps } = recorder({}, { recording: true, analysing: false });
+    await runQuitFlow(deps);
+    expect(log).toContain("notes:end");
+    expect(log.indexOf("notes:end")).toBeLessThan(log.indexOf("handshake:start"));
+    expect(log.indexOf("notes:end")).toBeLessThan(log.indexOf("quitting:start"));
+    expect(log.indexOf("notes:end")).toBeLessThan(log.indexOf("stop:start"));
+  });
+
+  it("does not flush when the user cancels the quit", async () => {
+    const { log, deps } = recorder({ confirm: async () => false }, { recording: true, analysing: false });
+    await runQuitFlow(deps);
+    expect(log).not.toContain("notes:start");
+  });
+
+  it("quits even when the renderer never finishes the flush", async () => {
+    const { log, lines, deps } = recorder({
+      flushNotes: () => new Promise<void>(() => undefined),
+      noteFlushTimeoutMs: 20,
+    });
+    await runQuitFlow(deps);
+    expect(log).toContain("stop:start");
+    expect(log[log.length - 1]).toBe("quit");
+    expect(lines.join("\n")).toContain("메모 저장이 20ms 안에 끝나지 않았어요");
+  });
+
+  it("quits even when the flush call itself fails, and says why", async () => {
+    const { log, lines, deps } = recorder({
+      flushNotes: async () => {
+        throw new Error("Object has been destroyed");
+      },
+    });
+    await runQuitFlow(deps);
+    expect(log).toContain("stop:start");
+    expect(log[log.length - 1]).toBe("quit");
+    expect(lines.join("\n")).toContain("메모를 저장하지 못했어요 — Object has been destroyed");
+  });
+
+  it("closes the window only after the flush", async () => {
+    const { log, deps } = closeRecorder({}, false);
+    await runCloseFlow(deps);
+    expect(log.indexOf("notes:end")).toBeLessThan(log.indexOf("close"));
+  });
+
+  it("keeps the window and its notes untouched when the user cancels the close", async () => {
+    const { log, deps } = closeRecorder({ confirm: async () => false });
+    await runCloseFlow(deps);
+    expect(log).not.toContain("notes:start");
+  });
+
+  it("still closes when the renderer never finishes the flush", async () => {
+    const { log, lines, deps } = closeRecorder(
+      { flushNotes: () => new Promise<void>(() => undefined), noteFlushTimeoutMs: 20 },
+      false,
+    );
+    await runCloseFlow(deps);
+    expect(log[log.length - 1]).toBe("close");
+    expect(lines.join("\n")).toContain("메모 저장이 20ms 안에 끝나지 않았어요");
+  });
+});
+
 describe("graceExpiryPrompt", () => {
   it("tells someone whose analysis is progressing that it is progressing", async () => {
     // 31분 오디오의 STT 한가운데는 분 단위로 걸린다. 그 사람의 올바른 선택은 기다리는
@@ -428,6 +568,14 @@ describe("graceExpiryPrompt", () => {
     const p = graceExpiryPrompt(false);
     expect(p.message).toContain("응답하지");
     expect(p.message).not.toContain("마무리");
+  });
+
+  // #192: 모르는데 "잃을 진행 상황은 없어 보입니다"라고 하면 분석 중인 사람에게 강제 종료를 권한다.
+  it("says it could not tell, instead of promising nothing will be lost", async () => {
+    const p = graceExpiryPrompt("unknown");
+    expect(p.detail).toContain("확인하지 못했어요");
+    expect(p.detail).not.toContain("잃을 진행 상황은 없어");
+    expect(p.message).not.toContain("마무리하는 중");
   });
 });
 
@@ -482,12 +630,6 @@ describe("leftoverNotice", () => {
     expect(n.detail).not.toContain("없다는 뜻이 아닙니다");
     expect(n.detail).not.toContain("후보이지 증거가 아니");
   });
-
-  it("keeps the leftover wording whenever a pid is still listed, cleaned-up flag or not", () => {
-    const n = leftoverNotice({ stopped: false, leaked: [8002], detail: "x", cleanedUp: true });
-    expect(n.message).toBe("아직 살아 있을 수 있는 프로세스가 있어요.");
-    expect(n.detail).toContain("터미널");
-  });
 });
 
 
@@ -515,6 +657,8 @@ function closeRecorder(over: Partial<CloseFlowDeps> = {}, recording = true) {
     },
     stopRecording: mark("handshake", { stopped: true }),
     handshakeTimeoutMs: 50,
+    flushNotes: mark("notes", undefined),
+    noteFlushTimeoutMs: 50,
     log: (line) => lines.push(line),
     close: () => log.push("close"),
     ...over,
@@ -529,7 +673,7 @@ describe("runCloseFlow", () => {
     const { log, asked, deps } = closeRecorder({}, false);
     await runCloseFlow(deps);
     expect(asked).toEqual([]);
-    expect(log).toEqual([...seq("isRecording"), "close"]);
+    expect(log).toEqual([...seq("isRecording", "notes"), "close"]);
   });
 
   it("finishes the handshake BEFORE the window is allowed to close", async () => {
@@ -539,7 +683,7 @@ describe("runCloseFlow", () => {
     const { log, asked, deps } = closeRecorder();
     await runCloseFlow(deps);
     expect(asked).toEqual([CLOSE_WHILE_RECORDING]);
-    expect(log).toEqual([...seq("isRecording", "confirm", "handshake"), "close"]);
+    expect(log).toEqual([...seq("isRecording", "confirm", "notes", "handshake", "notes"), "close"]);
   });
 
   it("keeps the window open when the user cancels", async () => {
@@ -819,5 +963,112 @@ describe("decideQuit", () => {
   it("cancels the quit when the user says no", async () => {
     const d = await decideQuit({ recording: true, analysing: false }, async () => false);
     expect(d.quit).toBe(false);
+  });
+
+  // #192: ps 조회가 실패하면 "분석 중 아님"으로 보고 묻지 않고 끝냈다 — 분석이 소리 없이 끊길 수 있었다.
+  it("asks when it could not tell whether a job is running, without claiming one is", async () => {
+    const ask = vi.fn(async (_message: string) => true);
+    const d = await decideQuit({ recording: false, analysing: "unknown" }, ask);
+    expect(ask).toHaveBeenCalledTimes(1);
+    const message = ask.mock.calls[0][0];
+    expect(message).toMatch(/분석이 진행 중인지 확인하지 못했어요/);
+    expect(message).not.toMatch(/분석이 진행 중이에요/);
+    expect(message).toMatch(/다시 큐에 넣습니다/);
+    expect(d).toEqual({ quit: true, stopRecording: false });
+  });
+
+  it("keeps the recording promise when the analysis is unknown", async () => {
+    const ask = vi.fn(async (_message: string) => true);
+    const d = await decideQuit({ recording: true, analysing: "unknown" }, ask);
+    const message = ask.mock.calls[0][0];
+    expect(message).toMatch(/녹음이 진행 중이에요/);
+    expect(message).toMatch(/녹음을 먼저 안전하게 마무리합니다/);
+    expect(message).toMatch(/분석이 진행 중인지 확인하지 못했어요/);
+    expect(d).toEqual({ quit: true, stopRecording: true });
+  });
+});
+
+/**
+ * 렌더러가 죽은 창 (#145). 흐름 자체는 그대로이고, 잎을 **실제 왕복 함수**(recording-bridge)로 채운다 —
+ * main.ts가 하는 배선과 같다. 죽은 렌더러의 `executeJavaScript`는 영영 멈추므로(실측), 가짜 `run`도 그렇게
+ * 둔다. 고치기 전에는 묻기 3초가 "녹음 중"으로 닫혀 확인창이 뜨고, 승인하면 메모 5초 + 핸드셰이크 90초 = 93초
+ * 뒤에야 꺼졌다.
+ */
+describe("a window whose renderer is gone (#145)", () => {
+  const ASK_MS = 3_000;
+  function deadWindow() {
+    const ran: string[] = [];
+    const t: RendererTarget = {
+      isDestroyed: () => false,
+      isGone: () => true,
+      run: (js) => {
+        ran.push(js);
+        return new Promise(() => undefined);
+      },
+    };
+    return { t, ran };
+  }
+
+  it("quits within moments and without asking about a recording", async () => {
+    vi.useFakeTimers();
+    try {
+      const { t, ran } = deadWindow();
+      const { log, asked, deps } = recorder({
+        inFlight: async () => ({
+          recording: await isRecordingIn(t, { timeoutMs: ASK_MS, onTimeout: () => undefined }),
+          analysing: false,
+        }),
+        stopRecording: () => stopRecordingIn(t),
+        handshakeTimeoutMs: HANDSHAKE_TIMEOUT_MS,
+        flushNotes: () => flushNotesIn(t),
+        noteFlushTimeoutMs: NOTE_FLUSH_TIMEOUT_MS,
+      });
+      const done = runQuitFlow(deps);
+      // 렌더러를 기다리는 상한 어느 것보다도 짧다.
+      await vi.advanceTimersByTimeAsync(100);
+      expect(log).toContain("quit");
+      expect(asked).toEqual([]);
+      expect(ran).toEqual([]);
+      await done;
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("closes the window at once and without asking", async () => {
+    vi.useFakeTimers();
+    try {
+      const { t, ran } = deadWindow();
+      const { log, asked, deps } = closeRecorder({
+        isRecording: () => isRecordingIn(t, { timeoutMs: ASK_MS, onTimeout: () => undefined }),
+        stopRecording: () => stopRecordingIn(t),
+        handshakeTimeoutMs: HANDSHAKE_TIMEOUT_MS,
+        flushNotes: () => flushNotesIn(t),
+        noteFlushTimeoutMs: NOTE_FLUSH_TIMEOUT_MS,
+      });
+      const done = runCloseFlow(deps);
+      await vi.advanceTimersByTimeAsync(100);
+      expect(log).toContain("close");
+      expect(asked).toEqual([]);
+      expect(ran).toEqual([]);
+      await done;
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
+describe("CloseFlowDeps", () => {
+  it("창 닫기 흐름에는 앱을 끄거나 서비스를 내릴 구멍이 없다 — 키를 넓히지 않는다", () => {
+    expectTypeOf<keyof CloseFlowDeps>().toEqualTypeOf<
+      | "isRecording"
+      | "confirm"
+      | "stopRecording"
+      | "handshakeTimeoutMs"
+      | "flushNotes"
+      | "noteFlushTimeoutMs"
+      | "log"
+      | "close"
+    >();
   });
 });

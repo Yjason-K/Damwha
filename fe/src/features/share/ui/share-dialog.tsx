@@ -43,8 +43,9 @@ type Props = {
 const CONTENT_KEYS = ["summary", "lenses", "transcript", "note"] as const;
 
 /**
- * 공유 다이얼로그 (spec §2.6). 범위 → 미리보기 → 고지·확인이 한 화면이다. 미리보기는 be가 실제로 암호화할
- * 페이로드를 공유 뷰어와 같은 렌더러(share-view)로 그린다 — 근사치가 아니다.
+ * 공유 다이얼로그 (`docs/superpowers/specs/2026-10-09-meeting-share-selfhost-v2-design.md` §2.6).
+ * 범위 → 미리보기 → 고지·확인이 한 화면이다. 미리보기는 be가 실제로 암호화할 페이로드를
+ * 공유 뷰어와 같은 렌더러(share-view)로 그린다 — 근사치가 아니다.
  * 공유 중이면 관리 화면(복사·중지·새 링크)으로 열린다.
  */
 export function ShareDialog({ meeting, current, open, onOpenChange }: Props) {

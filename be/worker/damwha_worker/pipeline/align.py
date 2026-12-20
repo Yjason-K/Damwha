@@ -1,34 +1,31 @@
 from dataclasses import dataclass
 
 from ..models.base import DiarSegment, SpeechSpan, Word
+from .speaker_arbiter import Arbitrate, ResolveFragment
 
-# 무단어 diar 세그먼트가 이 길이 미만이면 row를 만들지 않는다. 화자 겹침에서 나오는
-# sub-second 파편은 전사 불가능한 diarization 아티팩트라 transcribe_failed/silence
-# 노이즈 row만 쌓는다. 단어가 붙은 세그먼트는 길이와 무관하게 항상 유지된다.
+# 화자 겹침에서 나오는 sub-second 무단어 파편은 전사 불가능한 diarization 아티팩트라
+# transcribe_failed/silence 노이즈 row만 쌓는다.
 MIN_WORDLESS_SEGMENT_MS = 1000
 
-# 백채널 스무딩: 같은 화자 run 사이에 낀 다른 화자의 word run이 이 길이 미만이고,
-# 그 run의 세그먼트가 주변 화자 세그먼트와 시간 겹침이 있으면 주변 화자로 재귀속한다.
-# "맞지"/웃음 같은 호응이 겹침 구간에서 본 화자의 단어를 탈취해 발언을 쪼개는 것 방지.
-# 겹침 없는 짧은 발언(진짜 턴 교대)은 대상이 아니다.
+# 백채널 스무딩: "맞지"/웃음 같은 호응이 겹침 구간에서 본 화자의 단어를 탈취해 발언을
+# 쪼개는 것 방지.
 BACKCHANNEL_MAX_RUN_MS = 2000
 
 # 임베딩 판정자(arbitrate)가 있으면 후보 폭을 이 길이까지 넓힌다 — 시간 휴리스틱과
 # 달리 오디오가 실제 누구 목소리인지 확인하므로, 더 긴 오귀속 run도 안전하게 다룬다.
 ARBITRATE_MAX_RUN_MS = 5000
 
-# 같은 화자의 연속 ok 발언 사이 무음이 이 길이 미만이면 하나로 합친다. pyannote는
-# 숨 고르는 pause마다 세그먼트를 끊어 한 턴이 utt 십수 개로 쪼개진다(실측: 턴당
-# 21개). 사이에 다른 화자 row나 non-ok row가 끼면 합치지 않는다.
+# pyannote는 숨 고르는 pause마다 세그먼트를 끊어 한 턴이 utt 십수 개로 쪼개진다(실측:
+# 턴당 21개).
 MERGE_GAP_MS = 1500
 
 # on_progress 비율 배분: 스무딩(임베딩 판정자가 대부분의 시간)이 앞 80%, 조각 흡수가 뒤 20%.
 _SMOOTH_SHARE = 0.8
 
-# 조각 흡수: 스무딩 뒤에도 남은 run 중 단어가 이 수 이하이거나 이 길이 미만인 것은
-# 앞·뒤 화자 중 목소리가 더 가까운 쪽으로 붙인다. 겹침 구간에서 화자가 단어 하나씩
-# 번갈아 바뀌어 "말씀하시는데"/"경고예요" 같은 한 단어 발언이 쏟아지는 것 방지
-# (실측: 두 단어 이하 발언 25% → 13.5%, 화자 귀속 정확도는 +0.5%p).
+# 조각 흡수: 스무딩 뒤에도 남은 run 중 단어가 이 수 이하이거나 이 길이 미만인 것이 대상이다.
+# 겹침 구간에서 화자가 단어 하나씩 번갈아 바뀌어 "말씀하시는데"/"경고예요"
+# 같은 한 단어 발언이 쏟아지는 것 방지 (실측: 두 단어 이하 발언 25% → 13.5%, 화자 귀속
+# 정확도는 +0.5%p).
 FRAGMENT_MAX_WORDS = 2
 FRAGMENT_MIN_MS = 1000
 
@@ -56,7 +53,6 @@ def _segment_for(word: Word, segments: list[DiarSegment]) -> DiarSegment:
         # 본 화자 발언 도중 끼어든 백채널이 본문을 가져가는 경우는
         # _smooth_backchannels(임베딩 판정)가 회수한다.
         return max(containing, key=lambda s: s.start_ms)
-    # 어느 세그먼트에도 안 들면 중점에 가장 가까운 세그먼트
     return min(segments, key=lambda s: min(abs(mid - s.start_ms), abs(mid - s.end_ms)))
 
 
@@ -65,7 +61,6 @@ def _overlaps(a_start, a_end, b_start, b_end) -> bool:
 
 
 def _label_runs(assignment: list[tuple[Word, DiarSegment]]) -> list[tuple[str, list[int]]]:
-    """시간순 assignment를 diar_label이 같은 연속 구간(run)으로 묶는다."""
     runs: list[tuple[str, list[int]]] = []
     for i, (_, seg) in enumerate(assignment):
         if runs and runs[-1][0] == seg.diar_label:
@@ -77,15 +72,9 @@ def _label_runs(assignment: list[tuple[Word, DiarSegment]]) -> list[tuple[str, l
 
 def _smooth_backchannels(
     assignment: list[tuple[Word, DiarSegment]],
-    arbitrate=None,
+    arbitrate: Arbitrate | None = None,
     on_run=None,
 ) -> list[tuple[Word, DiarSegment]]:
-    """겹침 백채널 세그먼트에 탈취된 짧은 word run을 주변 화자로 재귀속한다.
-
-    arbitrate(start_ms, end_ms, own_label, neighbor_label) -> bool | None이 주어지면
-    임베딩 판정이 흡수/보존을 결정하고(후보 폭도 ARBITRATE_MAX_RUN_MS로 확대),
-    None(판정 불가)일 때만 기존 겹침 휴리스틱으로 폴백한다.
-    """
     max_run_ms = ARBITRATE_MAX_RUN_MS if arbitrate is not None else BACKCHANNEL_MAX_RUN_MS
     changed = True
     while changed:
@@ -111,7 +100,6 @@ def _smooth_backchannels(
             if arbitrate is not None:
                 verdict = arbitrate(run_start, run_end, label, prev_label)
             if verdict is None:
-                # 겹침 휴리스틱: 2초 미만 + 이웃 세그먼트와 시간 겹침일 때만 흡수
                 run_segs = {id(assignment[i][1]): assignment[i][1] for i in idxs}
                 verdict = run_end - run_start < BACKCHANNEL_MAX_RUN_MS and any(
                     _overlaps(s.start_ms, s.end_ms, n.start_ms, n.end_ms)
@@ -123,22 +111,17 @@ def _smooth_backchannels(
             for i in idxs:
                 assignment[i] = (assignment[i][0], neighbor_prev)
             changed = True
-            break  # run 경계가 바뀌었으므로 재계산
+            break
     return assignment
 
 
 def _absorb_fragments(
     assignment: list[tuple[Word, DiarSegment]],
-    resolve,
+    resolve: ResolveFragment,
     on_run=None,
 ) -> list[tuple[Word, DiarSegment]]:
-    """짧은 run(조각)을 resolve가 고른 이웃 화자로 옮긴다.
-
-    resolve(start_ms, end_ms, own_label, candidate_labels) -> str | None 은 조각을 가질
-    화자 라벨을 돌려준다 — own_label이면 그대로 두고, 후보 중 하나면 그 화자로 옮기며,
-    None(판정 불가)이면 시간상 더 가까운 이웃에게 붙인다. 옮기면 run 경계가 바뀌므로
-    처음부터 다시 훑는다. 옮길 때마다 run이 하나씩 줄어 반드시 끝난다.
-    """
+    """옮기면 run 경계가 바뀌므로 처음부터 다시 훑는다. 옮길 때마다 run이 하나 이상 줄어
+    반드시 끝난다."""
     changed = True
     while changed:
         changed = False
@@ -151,7 +134,7 @@ def _absorb_fragments(
             if len(run_words) > FRAGMENT_MAX_WORDS and end - start >= FRAGMENT_MIN_MS:
                 continue
             # 이웃 화자 → (조각과 맞닿은 세그먼트, 조각과의 시간 간격). 앞 run은 끝 단어,
-            # 뒤 run은 첫 단어 기준. 앞뒤가 같은 화자면 앞을 쓴다(동점도 앞 화자 우선).
+            # 뒤 run은 첫 단어 기준. 앞뒤가 같은 화자면 앞을 쓴다.
             neighbors: dict[str, tuple[DiarSegment, int]] = {}
             if k > 0:
                 w, seg = assignment[runs[k - 1][1][-1]]
@@ -177,17 +160,19 @@ def build_utterances(
     words: list[Word],
     segments: list[DiarSegment],
     failed_spans: list[SpeechSpan] | None = None,
-    arbitrate=None,
-    resolve_fragment=None,
+    arbitrate: Arbitrate | None = None,
+    resolve_fragment: ResolveFragment | None = None,
     on_progress=None,
 ) -> list[Utterance]:
     """on_progress(fraction)은 스무딩·조각 흡수 루프가 훑는 위치를 0~1로 알린다. 루프가
     변경마다 처음부터 다시 훑으므로 값이 뒤로 갈 수 있다 — 받는 쪽이 최대값을 쓴다.
-    끝나면 1.0을 한 번 보낸다."""
+    끝나면 1.0을 한 번 보낸다. segments가 비면 보내지 않고 바로 []를 돌려준다."""
     failed_spans = failed_spans or []
+    # 세그먼트가 없으면 단어를 귀속할 곳이 없다. process_meeting은 VAD에 발화가 있으면
+    # 대체 세그먼트를 넘기므로 여기 오는 것은 보존할 단어가 없는 경우뿐이다(#101).
+    # 평가 스크립트처럼 align을 직접 부르는 쪽은 그 대체를 거치지 않는다.
     if not segments:
         return []
-    # 1) word를 세그먼트에 귀속 (시간순), 백채널 run은 주변 화자로 재귀속
     ordered = sorted(words, key=lambda w: w.start_ms)
     assignment = [(w, _segment_for(w, segments)) for w in ordered]
     seg_index = {id(s): i for i, s in enumerate(segments)}
@@ -216,7 +201,6 @@ def build_utterances(
     for i, seg in enumerate(segments):
         ws = sorted(by_seg[i], key=lambda w: w.start_ms)
         if ws:
-            # 같은 세그먼트(=같은 화자) word들을 하나의 발언으로 병합
             confs = [w.confidence for w in ws if w.confidence is not None]
             raw.append(
                 Utterance(
@@ -224,7 +208,7 @@ def build_utterances(
                     diar_label=seg.diar_label,
                     start_ms=ws[0].start_ms,
                     end_ms=ws[-1].end_ms,
-                    text=" ".join(w.text for w in ws),
+                    text="".join(w.text for w in ws),
                     confidence=(sum(confs) / len(confs)) if confs else None,
                     status="ok",
                     order_index=-1,
@@ -255,12 +239,13 @@ def build_utterances(
     raw.sort(key=lambda u: u.start_ms)
     merged = _merge_adjacent_same_speaker(raw)
     for idx, u in enumerate(merged):
+        if u.text is not None:
+            u.text = u.text.strip()
         u.order_index = idx
     return merged
 
 
 def _merge_adjacent_same_speaker(utts: list[Utterance]) -> list[Utterance]:
-    """시간순 utts에서 같은 diar_label의 인접 ok 발언을 MERGE_GAP_MS 미만 간격이면 병합."""
     out: list[Utterance] = []
     counts: list[int] = []  # confidence 재평균용: 각 out 항목이 흡수한 conf 보유 utt 수
     for u in utts:
@@ -273,7 +258,7 @@ def _merge_adjacent_same_speaker(utts: list[Utterance]) -> list[Utterance]:
             and u.start_ms - prev.end_ms < MERGE_GAP_MS
         ):
             prev.end_ms = max(prev.end_ms, u.end_ms)
-            prev.text = f"{prev.text} {u.text}"
+            prev.text = f"{prev.text}{u.text}"
             if u.confidence is not None:
                 if prev.confidence is None:
                     prev.confidence, counts[-1] = u.confidence, 1

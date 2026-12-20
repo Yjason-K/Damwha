@@ -92,7 +92,7 @@ def probe_mps() -> bool | None:
     except (OSError, subprocess.TimeoutExpired):
         return None
     # 프로브의 자기 보고(stderr)를 흘린다 — 안 남기면 P4-C12의 다섯째 프로세스
-    # 보고가 아무 데도 증거로 남지 않는다. stdout 파싱(GPU 판정) 경로는 손대지 않는다.
+    # 보고가 아무 데도 증거로 남지 않는다.
     if r.stderr:
         log.info("capabilities probe: %s", r.stderr.strip())
     if r.returncode != 0:

@@ -1,5 +1,5 @@
 /**
- * 와이어(서버 JSON) 타입 — be-contracts.md 기준.
+ * 와이어(서버 JSON) 타입.
  *
  * 서버가 timestamptz를 `Date.toJSON()`으로 직렬화하므로 날짜/시각 필드는 모두
  * ISO 8601 문자열이다. 회의/화자 계약은 snake_case, 검색 계약만 camelCase다.
@@ -40,8 +40,6 @@ export type JsonError = {
  * 두 곳에서 온다: 브라우저가 stop의 `X-Capture-Error`로 실어 보내는 캡처 실패
  * (`RecorderFailure`와 같은 집합 + 서버가 모르는 값을 접어 넣는 `capture_failed`)와,
  * 서버가 스스로 붙이는 사유(`producer_abandoned`·`capture_gap`·`preview_worker_lost`).
- * `be/src/live/live.service.ts`의 `CAPTURE_FAILURES`와 어긋나면 서버가 쓴 값을 화면이
- * 못 읽는 죽은 컬럼이 되므로, `ui/live-banner.tsx`의 문구 표가 이 유니온을 강제한다.
  */
 export type CaptureErrorCode =
   | "device_ended"
@@ -58,7 +56,10 @@ export type CaptureError = Omit<JsonError, "code"> & {
   code?: CaptureErrorCode;
 };
 
-/** meeting row (SELECT * FROM meeting). GET /meetings, upload, favorite 응답. */
+/**
+ * meeting row (`SELECT *`·`RETURNING *`). 업로드·녹음 시작·즐겨찾기·PATCH 응답이 이 모양이고,
+ * 목록 행(`WireMeetingListRow`)과 상세(`WireMeetingDetail`)는 여기에 필드를 더한다.
+ */
 export type WireMeeting = {
   id: string;
   title: string | null;
@@ -74,39 +75,41 @@ export type WireMeeting = {
   error: JsonError | null;
   /**
    * 라이브 캡처가 어떻게 얻어졌는가(예: producer_abandoned, capture_gap) — error("이 회의의
-   * 처리가 실패했는가")와는 별개다. `SELECT *`로 나오는 필드라 실제 응답엔 항상 있지만,
-   * 이 필드가 생기기 전에 쓰인 기존 테스트 픽스처를 깨지 않으려고 optional로 둔다.
+   * 처리가 실패했는가")와는 별개다.
    */
-  capture_error?: CaptureError | null;
+  capture_error: CaptureError | null;
   created_at: string;
-  /**
-   * GET /meetings·GET /meetings/:id에만 있다 — 업로드·즐겨찾기·PATCH가 돌려주는 행에는
-   * 없으므로 optional이다.
-   */
-  tags?: WireTag[];
-  /**
-   * 회의가 들어 있는 폴더(마이그레이션 030, NOT NULL). `SELECT *`라 실제 응답엔 늘 있지만,
-   * 이 필드가 생기기 전에 쓰인 테스트 픽스처를 깨지 않으려고 optional로 둔다.
-   */
-  folder_id?: string;
-  /**
-   * GET /meetings 행에만 붙는 카드용 집계(폴더 회의 목록 스펙 §2.4). 해당 행이 없으면 서버가
-   * 0·false·null을 준다. 다른 응답과 기존 픽스처를 깨지 않으려고 optional로 둔다.
-   */
-  participant_count?: number;
-  /** 카드 아바타 — 현재 처리 버전에서 클러스터가 묶인 화자(중복 없이). 옛 서버는 주지 않는다. */
-  participants?: WireParticipant[];
-  decision_count?: number;
-  action_count?: number;
-  saved_count?: number;
-  /** 현재 처리 버전의 클러스터 중 '나'(`speaker.is_me`) 화자에 묶인 것이 있는가. */
-  has_me?: boolean;
-  preview_decision?: string | null;
-  preview_action?: WirePreviewAction | null;
-  preview_summary?: string | null;
+  /** 회의가 들어 있는 폴더(마이그레이션 030, NOT NULL). */
+  folder_id: string;
 };
 
-export type WireParticipant = { id: string; name: string; provisional: boolean };
+/**
+ * GET /meetings 행에만 붙는 필드 — 태그와 카드용 집계(폴더 회의 목록 스펙 §2.4). 해당 행이
+ * 없으면 서버가 0·false·null·빈 배열을 준다.
+ */
+export type WireMeetingListFields = {
+  tags: WireTag[];
+  participant_count: number;
+  /** 카드 아바타 — 현재 처리 버전에서 클러스터가 묶인 화자(중복 없이). */
+  participants: WireParticipant[];
+  decision_count: number;
+  action_count: number;
+  saved_count: number;
+  /** 현재 처리 버전의 클러스터 중 '나'(`speaker.is_me`) 화자에 묶인 것이 있는가. */
+  has_me: boolean;
+  preview_decision: string | null;
+  preview_action: WirePreviewAction | null;
+  preview_summary: string | null;
+};
+
+/** GET /meetings의 한 행. */
+export type WireMeetingListRow = WireMeeting & WireMeetingListFields;
+
+export type WireParticipant = {
+  id: string;
+  name: string;
+  provisional: boolean;
+};
 
 /** 카드 미리보기용 할 일 하나 — open을 먼저 고른다. due_at은 `YYYY-MM-DD`. */
 export type WirePreviewAction = {
@@ -172,7 +175,6 @@ export type WireCluster = {
 
 export type SummaryStatus = "queued" | "running" | "done" | "failed";
 
-/** GET /meetings/:id 응답의 요약 — 현재 processing_version이 아니면 서버가 null을 준다. */
 export type WireSummarySegment = {
   start_utterance_id: string;
   end_utterance_id: string;
@@ -182,6 +184,7 @@ export type WireSummarySegment = {
   bullets: string[];
 };
 
+/** GET /meetings/:id 응답의 요약 — 현재 processing_version이 아니면 서버가 null을 준다. */
 export type WireSummary = {
   status: SummaryStatus;
   topics: string[];
@@ -190,16 +193,13 @@ export type WireSummary = {
   error: JsonError | null;
 };
 
-/** GET /meetings/:id — meeting row + utterances + clusters. */
 export type WireMeetingDetail = WireMeeting & {
+  tags: WireTag[];
   utterances: WireUtterance[];
   clusters: WireCluster[];
   summary: WireSummary | null;
-  /**
-   * 요약이 기존 태그 중에서 고른 추천 — 서버가 읽을 때 지금 있고 아직 안 붙은 것만 남긴다.
-   * 이 필드가 생기기 전 테스트 픽스처를 깨지 않으려고 optional.
-   */
-  tag_suggestions?: string[];
+  /** 요약이 기존 태그 중에서 고른 추천 — 서버가 읽을 때 지금 있고 아직 안 붙은 것만 남긴다. */
+  tag_suggestions: string[];
 };
 
 /** speaker row (SELECT * FROM speaker). enroll, list, get, rename 응답. */
@@ -217,16 +217,18 @@ export type WireSpeaker = {
   sample_meeting_id?: string | null;
   sample_start_ms?: number | null;
   sample_end_ms?: number | null;
-  /** '나'로 지정된 화자인가(최대 한 명). 이 필드 이전 픽스처를 위해 optional. */
-  is_me?: boolean;
+  /** '나'로 지정된 화자인가(최대 한 명). */
+  is_me: boolean;
   /** 현재 처리 버전에서 이 화자가 등장한 회의(최신순). 조회(GET)에만 실린다. */
   meetings?: { id: string; title: string | null }[];
   /** 이 화자의 클러스터에 남은 "같은 사람일 수 있음" 후보(가장 유사한 것). 조회에만 실린다. */
   suggestion?: { id: string; name: string; similarity: number } | null;
 };
 
-/** GET /meetings/:id/status 응답. */
-/** GET /meetings/:id/status의 search_index — 해당 회의 최신 index_meeting job 요약. */
+/**
+ * GET /meetings/:id/status의 search_index — 현재 processing_version의 최신 index_meeting
+ * job 요약.
+ */
 export type SearchIndexStatus = {
   status: "queued" | "running" | "done" | "failed";
   error: JsonError | null;
@@ -234,7 +236,7 @@ export type SearchIndexStatus = {
 };
 
 /**
- * 상태 엔드포인트가 싣는 요약 "생성 상태" — 형제 search_index와 같은 모양.
+ * 상태 엔드포인트가 싣는 요약 "생성 상태".
  * GET /meetings/:id 의 `summary`(topics + segments 전체)와는 다른 것이다.
  */
 export type SummaryGenerationStatus = {
@@ -245,7 +247,10 @@ export type SummaryGenerationStatus = {
 
 /** 재시도 대기 상태. job이 없으면 null. */
 export type RetryStatus = {
-  /** 재시도 예산 소비량 = attempts − interruptions (Phase 6b-3 스펙 §4.1). */
+  /**
+   * 재시도 예산 소비량 = attempts − interruptions
+   * (docs/superpowers/specs/2026-09-24-electron-phase-6b-attempts-split-design.md §4.1).
+   */
   failures: number;
   max_attempts: number;
   /** 크래시·강제 종료·heartbeat 부재로 회수된 횟수. 재시도 예산과 따로 센다. */
@@ -258,10 +263,24 @@ export type RetryStatus = {
   error: JsonError | null;
 };
 
-/** 단계별 상태 — 후속 단계 행이 없고 처리가 끝났으면 skipped(앞으로도 생기지 않는다). */
-export type StageState = 'pending' | 'queued' | 'running' | 'done' | 'failed' | 'skipped';
-export type MeetingStages = { process: StageState; summary: StageState; lens: StageState };
+/**
+ * 단계별 상태 — 후속 단계 행이 없고 처리가 끝났으면 skipped(지금은 기다릴 것이 없다.
+ * 미룬 것은 나중에 수동 실행으로 생긴다).
+ */
+export type StageState =
+  | "pending"
+  | "queued"
+  | "running"
+  | "done"
+  | "failed"
+  | "skipped";
+export type MeetingStages = {
+  process: StageState;
+  summary: StageState;
+  lens: StageState;
+};
 
+/** GET /meetings/:id/status 응답. be가 싣는 lens_extraction·capture_error는 빠져 있다(이슈 240). */
 export type MeetingStatusResponse = {
   status: MeetingStatus;
   stage: string | null;
@@ -279,14 +298,13 @@ export type ResolveClusterRequest = {
   new_name?: string;
 };
 
-/** resolve 응답. */
 export type ResolveClusterResponse = {
   speaker_id: string;
   updated_utterances: number;
   merged_speaker_deleted: boolean;
 };
 
-/** POST /search 요청 — camelCase, 모든 필드 optional. */
+/** 쓰는 곳이 없다(이슈 240). */
 export type SearchRequest = {
   q?: string;
   limit?: number;
@@ -299,7 +317,6 @@ export type SearchRequest = {
   };
 };
 
-/** 검색 결과 1건 — camelCase, speaker는 중첩 객체. */
 export type SearchResult = {
   utteranceId: string;
   meetingId: string;
@@ -313,7 +330,6 @@ export type SearchResult = {
   score: number;
 };
 
-/** POST /search 응답. */
 export type SearchResponse = {
   mode: "hybrid" | "keyword" | "browse";
   semantic: boolean;
@@ -321,14 +337,14 @@ export type SearchResponse = {
   results: SearchResult[];
 };
 
-/** 에러 응답 본문(정규화 이전) — NestJS 기본 형태. */
+/** 쓰는 곳이 없다(이슈 240). */
 export type WireApiError = {
   statusCode: number;
   message: string;
   error?: string;
 };
 
-/** GET /meetings/:id/live 의 라이브 발화 1행. 화자는 전부 추정이다(설계 §2.8). */
+/** GET /meetings/:id/live 의 라이브 발화 1행. 화자는 전부 추정이다(docs/superpowers/specs/2026-09-05-live-recording-design.md §2.8). */
 export type WireLiveUtterance = {
   id: string;
   seq: number;
@@ -354,7 +370,7 @@ export type WireLiveResponse = {
   items: WireLiveUtterance[];
 };
 
-/** POST /meetings/live 요청 — 업로드와 같은 필드, JSON. */
+/** POST /meetings/live 요청(JSON) — 업로드 필드에서 audio·recorded_at이 빠진다. */
 export type LiveStartRequest = {
   title?: string;
   processing?: import("@/features/settings/api/types").ProcessingOverride;
@@ -365,9 +381,8 @@ export type LiveStartRequest = {
   folder_id?: string;
 };
 
-/** POST /meetings/:id/live/stop 응답. */
 export type LiveStopResponse = {
   meeting_id: string;
   job_id: string;
-  outcome: "stopping" | "discarded";
+  outcome: "stopping" | "finalized" | "discarded";
 };

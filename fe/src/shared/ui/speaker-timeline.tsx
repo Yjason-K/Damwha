@@ -2,46 +2,35 @@ import * as React from "react";
 
 import { cn } from "@/shared/lib/utils";
 import { SpeakerTrack } from "@/shared/ui/speaker-track";
+import { SPEAKER_GRID_GAP, speakerGridCols } from "./speaker-grid";
 
 /**
- * SpeakerTimeline — ported from Timbre `meeting/SpeakerTimeline`. Stacks one
- * SpeakerTrack per speaker and draws a SINGLE continuous playhead pin that
+ * Stacks one SpeakerTrack per speaker and draws a SINGLE continuous playhead pin that
  * spans every lane, anchored to the meeting time. Prefer this over giving
  * each SpeakerTrack its own `playhead` (which renders a broken-up pin per
  * attendee).
  *
- * `collapsed`면 레인을 한 줄로 합친다 — 구간 색은 화자 색 그대로라 누가
- * 말했는지는 남고, 높이는 화자 수와 무관해진다. 레인마다 한 줄이면 5명에
- * 이미 전사 영역을 눈에 띄게 잠식했다(UX 리뷰 2026-09-28).
+ * `collapsed`면 레인을 한 줄로 합쳐 높이가 화자 수와 무관해진다. 레인마다
+ * 한 줄이면 5명에 이미 전사 영역을 눈에 띄게 잠식했다(UX 리뷰 2026-09-28).
  */
 
 type TimelineSegment = { start: number; end: number; soft?: boolean };
 
 type TimelineTrack = {
-  /** Speaker index 1–8 → lane color + avatar. */
   spk: number;
   name: React.ReactNode;
   segments?: TimelineSegment[];
-  /** Mono total-talk label, e.g. "12:30". */
   duration?: React.ReactNode;
 };
 
 type SpeakerTimelineProps = Omit<React.ComponentProps<"div">, "onSeek"> & {
-  /** One entry per speaker lane, top → bottom. */
   tracks?: TimelineTrack[];
-  /** Shared playhead position (0–1) → single spanning accent pin. */
   playhead?: number;
-  /** Width of the label column in px. */
   labelWidth?: number;
-  /** Vertical gap between lanes in px. */
   gap?: number;
-  /** 드래그/클릭 seek — pointerup(놓는 순간)에 0–1 fraction으로 1회 호출. */
   onSeek?: (fraction: number) => void;
-  /** 드래그 미리보기 fraction(0–1). 드래그 종료/취소 시 null. */
   onScrub?: (fraction: number | null) => void;
-  /** Per-lane play button handler; receives the track. */
   onPlaySpeaker?: (track: TimelineTrack) => void;
-  /** 모든 화자를 한 레인에 겹쳐 그린다. 화자별 재생 버튼은 사라진다. */
   collapsed?: boolean;
 };
 
@@ -58,11 +47,10 @@ function SpeakerTimeline({
   style,
   ...rest
 }: SpeakerTimelineProps) {
-  // 드래그 미리보기 fraction — null이면 드래그 중 아님. 0도 유효값이므로
-  // 판별은 ??/== null로만 한다.
+  // 드래그 미리보기 fraction — null이면 드래그 중 아님.
   const [drag, setDrag] = React.useState<number | null>(null);
   const hasDuration = tracks.some((t) => t.duration != null);
-  const cols = hasDuration ? `${labelWidth}px 1fr 44px` : `${labelWidth}px 1fr`;
+  const cols = speakerGridCols(labelWidth, hasDuration);
   const pin = drag ?? playhead;
 
   const fractionAt = (e: React.PointerEvent<HTMLDivElement>) => {
@@ -75,7 +63,7 @@ function SpeakerTimeline({
       {collapsed ? (
         <div
           data-slot="timeline-merged"
-          className="grid items-center gap-3 py-1"
+          className={cn("grid items-center py-1", SPEAKER_GRID_GAP)}
           style={{ gridTemplateColumns: cols }}
         >
           <span className="truncate text-sm font-medium text-[color:var(--text-muted)]">
@@ -116,15 +104,17 @@ function SpeakerTimeline({
         </div>
       )}
 
-      {/* 드래그/클릭 seek 오버레이 — 레인 컬럼 전체를 덮는다. 누른 지점부터
-          미리보기(핀·onScrub), 놓는 순간 onSeek 1회. 호환 click 중복을 피해
+      {/* 드래그/클릭 seek 오버레이. 호환 click 중복을 피해
           pointer 이벤트만 쓴다. 캡처는 pointerup/cancel 후 암묵 해제(표준).
           컨테이너는 pointer-events-none — 빈 라벨/duration 셀이 아래
           화자 재생 버튼의 포인터를 가로채지 않게 레인 셀만 auto로 연다. */}
       {onSeek && (
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute inset-0 z-[2] grid gap-3"
+          className={cn(
+            "pointer-events-none absolute inset-0 z-[2] grid",
+            SPEAKER_GRID_GAP,
+          )}
           style={{ gridTemplateColumns: cols }}
         >
           <div />
@@ -158,13 +148,13 @@ function SpeakerTimeline({
         </div>
       )}
 
-      {/* Single continuous time pin — aligned to the lane column via a grid
-          matching SpeakerTrack's columns (label | lane | duration, gap 12).
-          드래그 중에는 미리보기(drag)를 따른다. */}
       {pin != null && (
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute inset-0 z-[3] grid gap-3"
+          className={cn(
+            "pointer-events-none absolute inset-0 z-[3] grid",
+            SPEAKER_GRID_GAP,
+          )}
           style={{ gridTemplateColumns: cols }}
         >
           <div />

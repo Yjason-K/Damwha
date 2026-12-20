@@ -10,11 +10,10 @@ export interface TranscriptRow {
 
 export interface MeetingRow {
   id: string; title: string | null; original_filename: string | null;
-  audio_key: string; normalized_key: string | null; recorded_at: Date | null;
+  audio_key: string; normalized_key: string | null; recorded_at: Date;
   duration_ms: number | null; status: string; is_favorite: boolean; current_job_id: string | null;
   processing_version: number; error: any;
-  /** 라이브 캡처가 어떻게 얻어졌는가(예: capture_gap) — error("처리가 실패했는가")와는 별개다.
-   *  markUploaded는 일부러 이 필드를 건드리지 않는다 (마이그레이션 023). */
+  /** 라이브 캡처가 어떻게 얻어졌는가(예: capture_gap) — error("처리가 실패했는가")와는 별개다 (마이그레이션 023). */
   capture_error: any;
   folder_id: string;
   created_at: Date;
@@ -24,7 +23,7 @@ export interface MeetingRow {
 export interface MeetingListRow extends MeetingRow {
   tags: { id: string; name: string }[];
   participant_count: number;
-  // 카드 아바타용 — 현재 처리 버전 클러스터가 물고 있는 화자. 두 클러스터가 같은 화자에 묶이면 한 번만.
+  // 카드 아바타용.
   participants: { id: string; name: string; provisional: boolean }[];
   decision_count: number;
   action_count: number;
@@ -83,7 +82,8 @@ const LIST_SELECT = `SELECT m.*, ${meetingTagsJson('m')} AS tags,
                 ORDER BY (li.completion_status = 'done'), li.created_at, li.id LIMIT 1
               ) AS preview_action,
               (SELECT ms.segments -> 0 -> 'bullets' ->> 0 FROM meeting_summary ms
-                WHERE ms.meeting_id = m.id AND ms.status = 'done'
+                WHERE ms.meeting_id = m.id AND ms.processing_version = m.processing_version
+                  AND ms.status = 'done'
               ) AS preview_summary
          FROM meeting m`;
 
@@ -111,8 +111,7 @@ export class MeetingsRepository {
     );
     return rows[0] ?? null;
   }
-  // Partial update of title/recorded_at/folder_id. Only keys present in `patch` are written;
-  // an empty patch falls back to a plain SELECT (so 404 detection still works).
+  // An empty patch falls back to a plain SELECT so 404 detection still works.
   async update(
     exec: Queryable,
     id: string,
@@ -154,14 +153,13 @@ export class MeetingsRepository {
     );
     return rows[0];
   }
-  // 클러스터는 재처리마다 버전이 갈리므로 현재 processing_version만 센다(has_me도 같다).
-  // 렌즈는 활성만 센다 — archived는 재추출이 내린 항목이다. 할 일 미리보기는 open을 먼저 고른다.
+  // 클러스터는 재처리마다 버전이 갈린다. archived 렌즈는 재추출이 내린 항목이다.
   async list(exec: Queryable): Promise<MeetingListRow[]> {
     const { rows } = await exec.query<MeetingListRow>(`${LIST_SELECT} ORDER BY m.created_at DESC`);
     return rows;
   }
 
-  // keyset 페이지 — 정렬키는 COALESCE(recorded_at, created_at) DESC, id DESC. sort_at은 ::text로 읽어
+  // keyset 페이지 — 정렬키는 recorded_at DESC, id DESC. sort_at은 ::text로 읽어
   // 마이크로초를 보존한다(JS Date를 거치면 ms로 잘려 같은 시각 행이 페이지 경계에서 겹치거나 빠진다).
   // 한 행 더 읽어 다음 페이지가 있는지 판정한다.
   async listPage(
@@ -171,11 +169,11 @@ export class MeetingsRepository {
     let where = '';
     if (after) {
       params.push(after.sort_at, after.id);
-      where = `WHERE (COALESCE(m.recorded_at, m.created_at), m.id) < ($2::timestamptz, $3::text)`;
+      where = `WHERE (m.recorded_at, m.id) < ($2::timestamptz, $3::text)`;
     }
     const { rows } = await exec.query<MeetingListRow & { sort_at: string }>(
-      `${LIST_SELECT.replace('SELECT m.*,', 'SELECT m.*, COALESCE(m.recorded_at, m.created_at)::text AS sort_at,')}
-       ${where} ORDER BY COALESCE(m.recorded_at, m.created_at) DESC, m.id DESC LIMIT $1`,
+      `${LIST_SELECT.replace('SELECT m.*,', 'SELECT m.*, m.recorded_at::text AS sort_at,')}
+       ${where} ORDER BY m.recorded_at DESC, m.id DESC LIMIT $1`,
       params,
     );
     const hasMore = rows.length > limit;
@@ -185,7 +183,6 @@ export class MeetingsRepository {
     return { rows: page.map(({ sort_at: _s, ...r }) => r as MeetingListRow), next };
   }
 
-  // status.stages의 입력 — summary·lens 모두 현재 processing_version 것만 본다(구 버전 행은 무시).
   async findStageInputs(exec: Queryable, id: string): Promise<StageInputs | null> {
     const { rows } = await exec.query<StageInputs>(
       `SELECT m.status AS meeting_status,
@@ -238,9 +235,7 @@ export class MeetingsRepository {
     );
     return { total: count.total, rows };
   }
-  // Clusters for the meeting at its CURRENT processing_version (older reprocess
-  // rounds are hidden). LEFT JOIN speaker so unresolved clusters yield null
-  // speaker fields. These carry the clu_<n> ids the resolve endpoint needs.
+  // These carry the clu_<n> ids the resolve endpoint needs.
   async findClusters(exec: Queryable, meetingId: string): Promise<ClusterRow[]> {
     const { rows } = await exec.query<ClusterRow>(
       `SELECT c.id, c.diar_label, c.resolved_speaker_id,
@@ -285,17 +280,20 @@ export class MeetingsRepository {
               ) END AS search_index
        FROM meeting m
        LEFT JOIN job j ON j.id = m.current_job_id
+       -- 재처리 뒤 새 실행이 생기기 전까지 이전 버전의 결과를 보이지 않는다 (이슈 118).
        LEFT JOIN LATERAL (
          SELECT id, status, model, error, finished_at
          FROM lens_extraction_run
-         WHERE meeting_id=m.id
+         WHERE meeting_id=m.id AND processing_version = m.processing_version
          ORDER BY created_at DESC, id DESC
          LIMIT 1
        ) ler ON true
        LEFT JOIN LATERAL (
          SELECT id, status, error, updated_at
          FROM job
+         -- text로 비교한다: ::int 캐스트는 깨진 페이로드 한 행 때문에 상태 응답 전체를 실패시킨다.
          WHERE meeting_id=m.id AND type='index_meeting'
+           AND payload->>'processing_version' = m.processing_version::text
          ORDER BY created_at DESC, id DESC
          LIMIT 1
        ) ij ON true
@@ -304,7 +302,6 @@ export class MeetingsRepository {
     );
     return rows[0] ?? null;
   }
-  // reprocess: bump version + reset status, return new version (single short tx via caller)
   async lockById(exec: Queryable, id: string): Promise<MeetingRow | null> {
     const { rows } = await exec.query<MeetingRow>(`SELECT * FROM meeting WHERE id=$1 FOR UPDATE`, [id]);
     return rows[0] ?? null;
@@ -332,9 +329,9 @@ export class MeetingsRepository {
   }
 
   /**
-   * 라이브 캡처 실패 — 종결자는 API 하나다. 워커의 get_stop_requested는 job.error를
+   * 라이브 캡처 실패 — 종결자는 API 하나다. 워커의 get_live_input_state는 job.error를
    * 보지 않으므로 error만 넣으면 워커가 계속 tail한다 (설계 §7). markCancelled와 같은 모양이지만
-   * 호출 이유(운영자 취소 vs 디스크 I/O 실패)가 달라 별도 메서드로 둔다.
+   * 호출 이유(운영자 취소 vs 디스크 I/O 실패·producer 미시작)가 달라 별도 메서드로 둔다.
    */
   async markFailed(exec: Queryable, id: string, error: object): Promise<void> {
     await exec.query(
@@ -424,7 +421,6 @@ export class MeetingsRepository {
     return res.rowCount ?? 0;
   }
 
-  // reattach (or insert) the single cluster-derived voiceprint to the final speaker (idempotent)
   async upsertClusterVoiceprint(
     exec: Queryable, clusterId: string, speakerId: string, model: string, dimension: number,
   ): Promise<void> {
@@ -454,14 +450,19 @@ export class MeetingsRepository {
     exec: Queryable, model: string, dim: number,
   ): Promise<{ id: string; processing_version: number }[]> {
     const { rows } = await exec.query<{ id: string; processing_version: number }>(
+      // 둘 다 현재 processing_version으로 한정한다 (이슈 160). worker는 payload 버전의 발화만
+      // 색인하고 옛 버전 job은 stale guard로 버리므로, 옛 발화의 누락은 채울 수 없고 옛 job은
+      // 현재 버전 색인을 대신하지 못한다. job 버전은 text로 비교한다(#118 findStatus와 같은 이유).
       `SELECT m.id, m.processing_version FROM meeting m
        WHERE m.status='done'
          AND NOT EXISTS (
            SELECT 1 FROM job j WHERE j.meeting_id=m.id AND j.type='index_meeting'
-             AND j.status IN ('queued','running'))
+             AND j.status IN ('queued','running')
+             AND j.payload->>'processing_version' = m.processing_version::text)
          AND EXISTS (
            SELECT 1 FROM utterance u
-           WHERE u.meeting_id=m.id AND u.status='ok' AND u.text IS NOT NULL
+           WHERE u.meeting_id=m.id AND u.processing_version = m.processing_version
+             AND u.status='ok' AND u.text IS NOT NULL
              AND NOT EXISTS (
                SELECT 1 FROM utterance_embedding e
                WHERE e.utterance_id=u.id AND e.model=$1 AND e.dimension=$2))`,

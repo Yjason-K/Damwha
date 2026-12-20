@@ -2,6 +2,7 @@ import { BadRequestException, ConflictException, Injectable, NotFoundException }
 import { Pool, PoolClient } from 'pg';
 import { DatabaseService } from '../database/database.service';
 import { FOLDER_ID_RE } from '../folders/folder-id';
+import { isIso8601, isIsoDate } from '../common/iso8601';
 import { LensExtractionRepository } from './lens-extraction.repository';
 import { LensesRepository } from './lenses.repository';
 import {
@@ -15,15 +16,8 @@ const MEETING_ID_RE = /^mtg_[1-9][0-9]*$/;
 const LENS_ID_RE = /^lens_[1-9][0-9]*$/;
 const SPEAKER_ID_RE = /^spk_[1-9][0-9]*$/;
 const UTTERANCE_ID_RE = /^utt_[1-9][0-9]*$/;
-const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const DEFAULT_LIMIT = 20;
 const MAX_LIMIT = 100;
-
-function isValidDate(s: string): boolean {
-  if (!DATE_RE.test(s)) return false;
-  const d = new Date(`${s}T00:00:00Z`);
-  return !isNaN(d.getTime()) && d.toISOString().slice(0, 10) === s;
-}
 
 function trimText(value: unknown): string {
   if (typeof value !== 'string') throw new BadRequestException('text must be a string');
@@ -42,8 +36,9 @@ function encodeCursor(row: LensItemRow): string {
   return Buffer.from(JSON.stringify(payload)).toString('base64url');
 }
 
+// 커서도 그대로 ::timestamptz로 간다 — Postgres가 받는 값만 통과시킨다 (이슈 116).
 function isTimestamp(value: unknown): value is string {
-  return typeof value === 'string' && !Number.isNaN(Date.parse(value));
+  return typeof value === 'string' && isIso8601(value);
 }
 
 function decodeCursor(raw: string): LensCursor {
@@ -68,11 +63,8 @@ function decodeCursor(raw: string): LensCursor {
   }
 }
 
-// Pure, deterministic merge policy. Emits decisions in a fixed order: each
-// candidate (in order) becomes an 'update' when it matches an eligible existing
-// item by (kind, primary utterance), else a 'create'; then every eligible item
-// no candidate matched is appended as an 'archive'. Ineligible items — user,
-// edited, user_modified, completed, or archived — are invisible here: never
+// Pure, deterministic merge policy. Ineligible items — user,
+// edited, user_modified, completed, archived or dismissed — are invisible here: never
 // matched, never archived.
 export function classifyAiMerge(
   existing: ExistingLensForMerge[],
@@ -103,12 +95,10 @@ export function classifyAiMerge(
   return decisions;
 }
 
-// The distinct evidence utterances a candidate references (primary + supporting).
 function candidateUtterances(candidate: AiLensCandidate): Set<string> {
   return new Set<string>([candidate.primary_utterance_id, ...candidate.supporting_utterance_ids]);
 }
 
-// The item content fields the extractor owns on a created/updated AI item.
 function aiFields(candidate: AiLensCandidate) {
   return {
     kind: candidate.kind, text: candidate.text,
@@ -156,7 +146,7 @@ export class LensesService {
     return { items, next_cursor: hasMore ? encodeCursor(page[page.length - 1]) : null, total };
   }
 
-  // 단건 조회. 목록과 달리 lifecycle·completion 필터가 없다 — dismissed(archived)
+  // 단건 조회. 목록과 달리 lifecycle·completion 필터가 없다 — dismissed·archived
   // 항목도 lifecycle_status로 드러내 돌려준다.
   async get(id: string) {
     this.parseIdFilter(id, LENS_ID_RE, 'id');
@@ -293,12 +283,11 @@ export class LensesService {
     });
   }
 
-  // Worker-facing boundary: apply an AI extraction run against a meeting's lens
-  // items in one transaction. Not an HTTP path — a bad payload (e.g. a foreign
+  // Apply an AI extraction run against a meeting's lens items in one transaction. Only the
+  // tests call this — the worker merges in its own SQL (db/lenses.py, #219). Not an HTTP path — a bad payload (e.g. a foreign
   // utterance) is a worker contract violation, so we throw and roll everything back.
   async mergeAiExtraction(meetingId: string, candidates: AiLensCandidate[]): Promise<void> {
     await this.db.withTransaction(async (c) => {
-      // 1. Every distinct evidence utterance must belong to this meeting.
       for (const candidate of candidates) {
         for (const uttId of candidateUtterances(candidate)) {
           if (!(await this.repo.utteranceInMeeting(c, meetingId, uttId))) {
@@ -307,10 +296,8 @@ export class LensesService {
         }
         await this.assertAssigneeMembership(c, meetingId, candidate.assignee_speaker_id);
       }
-      // 2. Classify against the meeting's current items.
       const existing = await this.repo.listForMerge(c, meetingId);
       const decisions = classifyAiMerge(existing, candidates);
-      // 3. Apply in order.
       for (const decision of decisions) {
         if (decision.type === 'update') {
           await this.repo.updateAiFields(c, decision.lens_id, aiFields(decision.candidate));
@@ -339,7 +326,6 @@ export class LensesService {
     }
   }
 
-  // --- helpers --------------------------------------------------------------
   private async hydrate(exec: Exec, id: string) {
     const row = await this.repo.findById(exec, id);
     if (!row) throw new NotFoundException('lens item not found');
@@ -368,7 +354,7 @@ export class LensesService {
 
   private parseDue(value: unknown): string | null {
     if (value === undefined || value === null) return null;
-    if (typeof value !== 'string' || !isValidDate(value)) {
+    if (typeof value !== 'string' || !isIsoDate(value)) {
       throw new BadRequestException('due_at must be a valid YYYY-MM-DD date');
     }
     return value;
@@ -393,7 +379,7 @@ export class LensesService {
 
   private parseDateFilter(value: string | undefined, field: string): string | undefined {
     if (value === undefined) return undefined;
-    if (!isValidDate(value)) throw new BadRequestException(`${field} must be a valid YYYY-MM-DD date`);
+    if (!isIsoDate(value)) throw new BadRequestException(`${field} must be a valid YYYY-MM-DD date`);
     return value;
   }
 
@@ -405,7 +391,6 @@ export class LensesService {
   }
 }
 
-// snake_case response object: the item row with a nested meeting and ordered evidence.
 function toItem(row: LensItemRow, evidence: EvidenceRow[]) {
   return {
     id: row.id,

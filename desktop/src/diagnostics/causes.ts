@@ -1,16 +1,11 @@
 /**
- * 사람에게 보이는 실패 원인 문구의 **목록**. 어댑터·감독자·main.ts가 원인을 적을 때 여기서
- * 가져다 쓰고, shell-hints.ts의 HINTS가 같은 키로 복구 안내를 짝짓는다.
- *
- * 한 자리에 모으는 이유는 "원인의 종류"를 **셀 수 있게** 하기 위해서다. 전에는 문구가 다섯
+ * 원인 문구를 한 자리에 모으는 이유는 "원인의 종류"를 **셀 수 있게** 하기 위해서다. 전에는 문구가 다섯
  * 파일에 흩어진 문자열 리터럴이라 안내 매핑이 어느 원인을 빠뜨렸는지 아무도 알 수 없었고, 실제로
  * 브리프의 정규식 목록은 `/Docker Desktop/`이 "docker를 찾지 못했어요. Docker Desktop을
- * 설치했는지…"까지 먼저 삼켜 그 원인에 틀린 안내("실행하세요")를 붙였다. 키가 여기 하나로
- * 정해지면 HINTS가 `Record<CauseId, …>`라 안내를 정하지 않은 원인은 타입 검사에서 걸리고,
- * 테스트는 손으로 적은 표가 아니라 이 객체를 돌며 매핑을 확인한다(tests/recovery-hint.test.ts).
+ * 설치했는지…"까지 먼저 삼켜 그 원인에 틀린 안내("실행하세요")를 붙였다.
  *
  * 문구에는 **원인만** 적는다. 고치는 방법은 HINTS에 있다 — 둘을 한 문장에 넣으면 상태 창과
- * 실패 화면이 같은 안내를 두 번 말한다.
+ * 실패 화면이 같은 안내를 두 번 말한다. 검사는 두지 않는다: "고치는 법"인지를 기계적으로 판정할 수 없다.
  *
  * 키 순서가 곧 매칭 우선순위다. 구체적인 원인을 먼저, 감독자의 일반 문구를 나중에 둔다 —
  * 일반 문구("준비 확인이 실패했어요 — <예외>")의 꼬리에 구체적인 원인이 실려 올 수 있고,
@@ -18,14 +13,10 @@
  *
  * 여기 없는 것: 서브프로세스 stderr·compose 출력·예외 메시지를 그대로 옮기는 원인. 종류가
  * 아니라 원문이라 짝지을 안내가 없고, recoveryHint는 그런 원인에 undefined를 돌려준다.
- *
- * electron을 import하지 않는 순수 모듈이다.
  */
 
 export interface Cause {
-  /** detail 안에서 이 원인을 알아보는 모양. 다른 원인의 문구와 겹치면 안 된다(테스트가 본다). */
   match: RegExp;
-  /** 원인 문구. 값이 끼는 원인은 함수다. */
   text: string | ((...args: never[]) => string);
   /**
    * 사람이 **아무것도 하지 않아도** 풀리는 원인인가. degraded 서비스의 안내가 이것으로 갈린다
@@ -38,8 +29,7 @@ export interface Cause {
    * 전에는 degraded면 원인을 보지 않고 "자동으로 복구됩니다"를 붙여 바로 그 판단을 지웠다
    * (Task 14 리뷰 I-1).
    *
-   * 필수 필드라 원인을 더하면서 정하지 않으면 lint(tsc)가 걸린다. 모르면 false다 — 거짓 안심이
-   * 침묵보다 나쁘다.
+   * 모르면 false다 — 거짓 안심이 침묵보다 나쁘다.
    */
   selfRecovers: boolean;
 }
@@ -83,8 +73,8 @@ export const CAUSES = {
   },
   /**
    * 기동 게이트 — 이전 실행이 남긴 고아를 찾는 `ps` 스캔이 실패했다 (Phase 4 스펙 §6.5·§8, P4-C22). 서비스를
-   * 하나도 띄우지 않는다: 그대로 진행하면 고아 worker와 새 worker가 같은 job을 집는다. main.ts가 manual 실패로
-   * 던진다(app/reap-on-start.ts) — 같은 ps가 3·8·20초 뒤에 달라질 근거가 없고, 메뉴의 "다시 시도"가 스캔을
+   * 하나도 띄우지 않는다: 그대로 진행하면 고아 worker와 새 worker가 같은 job을 집는다. app/reap-on-start.ts가
+   * manual 실패로 던진다 — 같은 ps가 3·8·20초 뒤에 달라질 근거가 없고, 메뉴의 "다시 시도"가 스캔을
    * 다시 돈다. 실패한 까닭(ps의 오류)은 supervisor.log에 있다.
    */
   orphanScanFailed: {
@@ -113,7 +103,8 @@ export const CAUSES = {
    * `downloading`을 "중단됨"으로 보인다, §8 — "진행이 멈췄어요" + 서비스 다시 시작).
    *
    * writer가 정리해 주기를 기대하지 않는다: 프로세스가 크래시하면 그 `downloading`은 영원히 남는다.
-   * 판정은 `services/model-readiness.ts`의 `STALL_MS` 하나를 쓴다 — 규칙의 사본을 두지 않는다.
+   * 판정은 `services/model-readiness.ts`의 `STALL_MS` 하나를 쓴다 — 규칙의 사본을 두지 않는다. 검사는 두지 않는다:
+   * 새 사본은 모양이 정해지지 않아 잡을 수 없다(fe 사본은 tests/contracts/peers.test.ts가 맞춘다).
    */
   modelDownloadStalled: {
     match: /진행이 멈췄어요/,
@@ -130,10 +121,11 @@ export const CAUSES = {
    *     요청 스레드에서 받으므로 `llm_server.py`의 `run_guarding_disk_full`이 그 job을 실패시키고
    *     (R16) 요약 카드에 뜬다. 렌즈 칸은 사유를 그리지 않는다(최종 리뷰 M3).
    *   - API의 `storage/disk-full.filter.ts`가 업로드 ENOSPC를 507 + `code: "DISK_FULL"`로 바꾼다.
+   *     문구는 싣지 않고, fe의 `diskFullMessage`(`fe/src/shared/api/client.ts`)가 같은 모양으로 짓는다.
    *     업로드 시점에는 "필요한 용량"을 모르므로 화면은 남은 용량만 말한다.
    *
-   * 두 곳이 **같은 문구**에 닿는 것이 요점이다. worker 쪽 문자열은 아래 `match`가 알아본다 —
-   * 그 둘이 어긋나면 사유가 로그에만 남고 화면은 벙어리가 된다. `causes.test.ts`가 그것을 고정한다.
+   * worker와 fe가 **같은 문구**에 닿는 것이 요점이다. worker 쪽 문자열은 아래 `match`가 알아본다 —
+   * 그 둘이 어긋나면 사유가 로그에만 남고 화면은 벙어리가 된다.
    */
   diskFull: {
     match: /디스크 공간이 부족해요/,
@@ -161,7 +153,7 @@ export const CAUSES = {
       `데이터와 파일 저장소의 짝이 맞지 않아 데이터베이스를 열지 않았어요 — ${why} (데이터베이스: ${pgdata}, 파일 저장소: ${storage})`,
     selfRecovers: false,
   },
-  /** postgres — PG_VERSION이 번들 메이저와 다르다. 메이저 업그레이드는 Phase 6. */
+  /** postgres — PG_VERSION이 번들 메이저와 다르다. 메이저 업그레이드(`pg_upgrade`)는 맡은 Phase가 없다 — Phase 6b 스펙이 범위에서 뺐다. */
   pgVersionMismatch: {
     match: /데이터 폴더의 PostgreSQL 버전\(/,
     text: (found: string, want: string) => `데이터 폴더의 PostgreSQL 버전(${found})이 앱의 버전(${want})과 달라요.`,
@@ -178,6 +170,15 @@ export const CAUSES = {
     match: /데이터베이스 잠금 파일의 주인/,
     text: (pid: number, file: string, why: string) =>
       `데이터베이스 잠금 파일의 주인(pid ${pid})을 확인하지 못했어요 (${file}) — ${why}`,
+    selfRecovers: false,
+  },
+  /**
+   * postgres — 락 파일이 있는데 읽지 못했거나 내용이 깨졌다. 살아 있는 postmaster가 없다고 증명하지 못했으므로
+   * 거부한다 (#189-2). 지우지 않는다 — 기동 중인 postmaster가 아직 다 쓰지 않은 파일일 수 있다.
+   */
+  pgLockUnreadable: {
+    match: /데이터베이스 잠금 파일을 읽지 못했어요/,
+    text: (file: string, why: string) => `데이터베이스 잠금 파일을 읽지 못했어요 (${file}) — ${why}`,
     selfRecovers: false,
   },
   /** postgres — 이전 실행의 고아 postmaster가 SIGINT·SIGQUIT에도 남았다. */
@@ -202,7 +203,7 @@ export const CAUSES = {
     text: (block: string) => `데이터베이스 상태를 확인하지 못했어요.\n${block}`,
     selfRecovers: false,
   },
-  /** postgres 종료 — fast·immediate 유예 뒤에도 postmaster가 남았다. 앱은 SIGKILL하지 않는다. */
+  /** postgres 종료 — fast·immediate 유예 뒤에도 postmaster가 남았다. */
   pgStopLeaked: {
     match: /데이터베이스\(pid [^)]*\)가 종료되지 않았어요/,
     text: (pid: number | string) => `데이터베이스(pid ${pid})가 종료되지 않았어요.`,
@@ -214,7 +215,7 @@ export const CAUSES = {
     text: "데이터베이스가 종료되는 중이에요.",
     selfRecovers: false,
   },
-  /** api 게이트 — 러너가 실패했거나 상태 줄을 내지 않았다. 무출력 exit 0도 여기다 (스펙 §10). */
+  /** api 게이트 — 러너가 실패했거나 상태 줄을 내지 않았다 (스펙 §10). */
   migrationStatusFailed: {
     match: /마이그레이션 상태를 확인하지 못했어요/,
     text: (block: string) => `마이그레이션 상태를 확인하지 못했어요.\n${block}`,
@@ -296,16 +297,16 @@ export const CAUSES = {
    * `spawn <경로> ENOENT`이고, launchPython이 싱크에 적는 `spawn failed: <e.message>`를 감독자가
    * 죽은 자식의 블록으로 올린다.
    *
-   * 위 Phase 3 원인들(pgInitdbFailed·pgControldataFailed·pgCreatedbFailed·pgQueryFailed·
-   * migrationStatusFailed·backupFailed·migrationFailed) **뒤**에 둔다. 그 원인들은 도구 실행
-   * 자체가 spawn ENOENT로 실패한 경우를 describeToolFailure의 "실행하지 못했어요 (spawn … ENOENT)"로
+   * Phase 3 원인들(pgInitdbFailed·pgControldataFailed·pgCreatedbFailed·pgQueryFailed·
+   * migrationStatusFailed·backupFailed·migrationFailed)은 도구 실행 자체가 spawn ENOENT로 실패한 경우를 describeToolFailure의 "실행하지 못했어요 (spawn … ENOENT)"로
    * 자기 block 안에 그대로 옮겨 담는데, 이 원인이 그 앞에 있으면 CAUSE_IDS.find가 여기서 먼저
    * 걸려 "마이그레이션 러너를 실행하지 못했어요" 같은 Phase 3 실패가 엉뚱하게 worker·embed의 안내를 받는다
    * (한 자리 리뷰). Phase 3 원인의 정규식은 모두 자기 문구의 맨 앞 한국어로 시작해 매칭되므로,
    * 순서만 뒤로 미뤄도 그쪽이 먼저 잡는다.
    */
   spawnNotFound: {
-    match: /spawn \S+ ENOENT/,
+    // 경로에 공백이 있을 수 있다(`/Volumes/My Apps/…`) — 줄 안의 무엇이든 받는다 (#189-10).
+    match: /spawn [^\n]+ ENOENT/,
     text: (bin: string) => `spawn failed: spawn ${bin} ENOENT`,
     selfRecovers: false,
   },
@@ -394,7 +395,7 @@ export const CAUSES = {
    * 감독자 — "서비스 다시 시작"이 유예 안에 그 서비스를 내리지 못했다 (스펙 §6.10 2층).
    * 어댑터의 까닭이 있으면 이 문구 **뒤에** 함께 실린다.
    *
-   * **"다시 시도해 주세요"라고 말하지 않는다.** 그 서비스에는 이미 종료 신호가 갔고, 두 번째
+   * 그 서비스에는 이미 종료 신호가 갔고, 두 번째
    * 신호는 worker에게 강제 종료다 — 처리 중이던 job이 requeue 없이 버려진다
    * (`be/worker/damwha_worker/__main__.py`의 누적 카운트, P2-C5). 그래서 감독자가 그 프로세스가
    * 끝날 때까지 재시작을 막고(`ServiceStatus.cleaningUp`), 화면도 기다리라고만 말한다.
@@ -408,10 +409,8 @@ export const CAUSES = {
 
 export type CauseId = keyof typeof CAUSES;
 
-/** 매칭 우선순위대로 늘어놓은 키. 객체의 선언 순서다. */
 export const CAUSE_IDS = Object.keys(CAUSES) as CauseId[];
 
-/** detail에서 처음 맞는 원인. 모르는 원인이면 undefined다. */
 export function causeIn(detail: string): CauseId | undefined {
   return CAUSE_IDS.find((id) => CAUSES[id].match.test(detail));
 }

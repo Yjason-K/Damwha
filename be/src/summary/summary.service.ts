@@ -1,7 +1,8 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { z } from 'zod';
 import { buildSummarizeMeetingPayload } from '../contracts/job-payload.schema';
-import { SUMMARY_MODELS } from '../contracts/model-catalog';
+import { SUMMARY_MODELS } from '@damwha/contracts';
+import { formatZodIssues } from '../common/zod-issues';
 import { DatabaseService } from '../database/database.service';
 import { JobsRepository } from '../jobs/jobs.repository';
 import { SettingsService } from '../settings/settings.service';
@@ -35,7 +36,7 @@ export class SummaryService {
   async request(meetingId: string, body?: unknown): Promise<SummaryRequestResult> {
     const parsed = SummaryGenerateBodySchema.safeParse(body ?? {});
     if (!parsed.success) {
-      throw new BadRequestException(parsed.error.issues.map((i) => i.message).join('; '));
+      throw new BadRequestException(formatZodIssues(parsed.error));
     }
     // 설정 로드(DB)는 트랜잭션 진입 전에 — spec §5의 순서 원칙.
     const processing = await this.settings.getProcessingConfig();
@@ -52,7 +53,7 @@ export class SummaryService {
 
       const active = await this.summaries.findActive(exec, meeting.id, meeting.processing_version);
       // 진행 중 요약이 다른 언어로 큐잉됐어도 그것을 돌려준다 — meeting_summary에 언어 열이
-      // 없다. 끝난 뒤 다시 요청하면 새 언어로 만든다.
+      // 없다. 끝난 뒤 다시 요청하면 새 언어로 만든다 (#219).
       if (active) {
         if (active.model !== model) {
           // 큐에 든 job의 payload는 불변이라 모델을 갈아끼울 수 없다. 조용히
@@ -89,8 +90,8 @@ export class SummaryService {
   }
 
   /**
-   * 운영자 취소 (POST /meetings/:id/summary/cancel). 화면에는 노출하지 않는다 —
-   * 메모리 부족 등으로 LLM 요약이 계속 실패할 때 직접 호출해 끊는 용도.
+   * 취소 (POST /meetings/:id/summary/cancel). 회의 화면의 취소 버튼이 부른다 —
+   * 메모리 부족 등으로 LLM 요약이 계속 실패할 때 끊는 용도.
    * 현재 processing_version의 진행 중 요약이 없으면 409.
    *
    * 잠금은 job → meeting 순서다 — 워커의 mark_summary_running·persist_summary가 그 순서라

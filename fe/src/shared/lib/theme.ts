@@ -1,9 +1,6 @@
 /**
- * 화면 테마 — 선택(system/light/dark)을 저장하고, 시스템 설정과 합쳐 해석하고, <html>에 적용한다.
- *
  * 첫 페인트는 `index.html`의 인라인 스크립트가 맡는다. 그 스크립트는 모듈을 import할 수 없어
- * `parsePreference`·`resolveTheme`의 규칙을 손으로 한 벌 더 들고 있다 — 둘이 어긋나면
- * `app/theme-inline-script.test.ts`가 잡는다. 여기를 고치면 그쪽도 고친다.
+ * `parsePreference`·`resolveTheme`의 규칙을 손으로 한 벌 더 들고 있다 — 여기를 고치면 그쪽도 고친다.
  */
 
 export type ThemePreference = "system" | "light" | "dark";
@@ -41,7 +38,6 @@ export function applyTheme(root: HTMLElement, resolved: ResolvedTheme): void {
   root.style.colorScheme = resolved;
 }
 
-/** 저장소가 바깥 세계와 닿는 면. 테스트는 이것을 가짜로 바꿔 끼운다. */
 export interface ThemeEnv {
   /** 던질 수 있다 — 사이트 데이터가 막힌 브라우저. */
   readStored(): string | null;

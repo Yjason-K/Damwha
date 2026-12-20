@@ -1,13 +1,13 @@
 /**
  * 처리 설정 와이어 타입 — be `GET/PUT /settings/processing`,
- * `GET /system/capabilities` 계약 (2026-07-13 processing-settings spec).
+ * `GET /system/capabilities` 계약 (`be/docs/superpowers/specs/2026-07-13-processing-settings-design.md`).
  */
 
 /**
- * 네 enum은 BE와 값이 정확히 같아야 하는 것들이라 `@damwha/contracts`가 갖는다.
+ * 아래 enum은 BE와 값이 정확히 같아야 하는 것들이라 `@damwha/contracts`가 갖는다.
  * 예전에는 여기에 손으로 베껴 뒀고, 2026-08-12 요약 카탈로그가 Ollama 태그에서
  * HF repo id로 바뀌었을 때 FE만 옛 값을 계속 보내 `PUT /settings/processing`이
- * `Invalid input` 400만 뱉었다. 이제 어긋나면 컴파일이 깨진다.
+ * `Invalid input` 400만 뱉었다.
  */
 export type {
   PresetName,
@@ -38,18 +38,19 @@ export type ProcessingConfig = {
 };
 
 /**
- * 모델 준비 상태 한 항목 — `app_setting.model_readiness`의 entries 하나 (Phase 4 스펙 §6.9).
- * worker·embed가 쓰고 API는 읽기만 한다. 앱 상태 창과 이 화면이 **같은 값**을 본다.
+ * 모델 준비 상태 한 항목 — `app_setting.model_readiness`의 entries 하나
+ * (`docs/superpowers/specs/2026-09-16-electron-phase-4-embedded-python-runtime-design.md` §6.9).
+ * worker·embed·`llm_entry`가 쓰고 API는 읽기만 한다. 앱 상태 창과 이 화면이 **같은 값**을 본다.
  */
 export type ModelReadinessEntry = {
   /** HF repo id. */
   key: string;
   state: "downloading" | "ready" | "failed";
   bytesDone: number;
-  /** 모르는 구간은 0이다 — 그때는 퍼센트를 보이지 않는다. */
+  /** 모르면 0이다. */
   bytesTotal: number;
   startedAt: string | null;
-  /** ISO8601. 무진행("중단됨") 판정의 유일한 근거다. */
+  /** ISO8601. */
   updatedAt: string | null;
   /** 어느 프로세스가 받는가 — 검색 임베딩은 `"embed"`, 나머지는 워커 id다. */
   writer: string;
@@ -96,8 +97,8 @@ export type ProcessingSettingsUpdate =
 
 /**
  * job 한정 오버라이드 — 업로드 multipart `processing` 필드(JSON 문자열) /
- * 재처리 body. 개별 필드(language 포함)가 하나라도 있으면 서버가 preset을
- * custom으로 기록한다.
+ * 재처리 body. 개별 필드가 하나라도 있으면 — language만이어도 — 서버가 preset을 custom으로
+ * 기록한다(be `resolve-processing.ts`). 전역 설정 PUT은 preset과 language를 함께 받는 것과 다르다.
  */
 export type ProcessingOverride = {
   preset?: PresetName;

@@ -3,10 +3,7 @@ import * as React from "react";
 import { Button } from "@/shared/ui/button";
 import { Card } from "@/shared/ui/card";
 import { useSamplePlayer } from "@/shared/lib/use-sample-player";
-import {
-  useSpeakers,
-  type SpeakerItem,
-} from "@/features/speaker/api/speakers";
+import { useSpeakers, type SpeakerItem } from "@/features/speaker/api/speakers";
 import { SpeakerRow } from "@/features/speaker/ui/speaker-row";
 import { EnrollSpeakerDialog } from "@/features/speaker/ui/enroll-speaker-dialog";
 import { toErrorMessage } from "@/features/speaker/ui/error";
@@ -43,7 +40,6 @@ function MicIcon() {
   );
 }
 
-/** 목록 로딩 상태. */
 function LoadingState() {
   return (
     <div
@@ -60,7 +56,6 @@ function LoadingState() {
   );
 }
 
-/** 목록 조회 실패 상태. */
 function ErrorState({
   message,
   onRetry,
@@ -81,10 +76,7 @@ function ErrorState({
   );
 }
 
-/**
- * 화자가 하나도 없을 때의 안내. 등록 버튼은 두지 않는다 — 헤더의 "화자 등록"과 같은
- * 버튼이 한 화면에 두 번 뜨었다.
- */
+// 등록 버튼은 두지 않는다 — 헤더의 "화자 등록"과 같은 버튼이 한 화면에 두 번 떴었다.
 function EmptyState() {
   return (
     <Card
@@ -156,16 +148,10 @@ function SpeakerSection({
   );
 }
 
-/**
- * 화자 관리 페이지 — 목록 조회 + 등록/이름 변경/병합/삭제. 회의에서 자동으로 찾은 화자
- * (provisional)는 "확인 필요"로 따로 모아 등장 회의와 병합 후보를 보인다.
- */
 export function SpeakersPage() {
   const [enrollOpen, setEnrollOpen] = React.useState(false);
   const speakers = useSpeakers();
-  // 목록 전체가 <audio> 하나를 공유한다 — 한 번에 한 화자만 들린다.
   const player = useSamplePlayer();
-  // 아바타 색은 섹션이 아니라 전체 목록 순서로 정한다 — 섹션을 나눠도 화자마다 색이 그대로다.
   const tintOf = (id: string) =>
     (speakers.data?.findIndex((s) => s.id === id) ?? 0) + 1;
 
@@ -189,7 +175,8 @@ export function SpeakersPage() {
 
         {speakers.isPending ? (
           <LoadingState />
-        ) : speakers.isError ? (
+        ) : !speakers.data ? (
+          // 데이터가 없을 때만 오류다 — 재조회 실패가 보이던 목록을 덮지 않는다 (이슈 100).
           <ErrorState
             message={toErrorMessage(speakers.error)}
             onRetry={() => {

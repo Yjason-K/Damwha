@@ -7,10 +7,6 @@ import type { Rect } from "./pill-view";
 import { isSameShellPage } from "./shell-url";
 import { windowBackground } from "./window-background";
 
-// electron을 값으로 import하는 이 파일은 vitest가 못 불러온다. lastMeaningfulLine()의
-// 순수 로직은 desktop/src/diagnostics/stderr.ts에 있다 — 여기서는 기존 호출부를 위해 재노출만 한다.
-export { lastMeaningfulLine } from "../diagnostics/stderr";
-
 export type ShellState = "starting" | "quitting" | "failed";
 
 export interface ShellStatus {
@@ -32,7 +28,7 @@ export function showStatus(win: BrowserWindow, status: ShellStatus): Promise<voi
   if (status.retryInSeconds !== undefined) query.retryInSeconds = String(status.retryInSeconds);
   if (status.logPath !== undefined) query.logPath = status.logPath;
   const file = shellFileOf("status.html");
-  // 건강 검사(10초 간격)처럼 값이 하나도 안 바뀐 갱신은 loadFile을 건너뛴다 — 안 그러면
+  // 건강 검사(10초 간격)처럼 값이 하나도 안 바뀐 갱신은 loadFile을 건너뛴다(#192) — 안 그러면
   // 상태가 그대로인데도 매번 페이지를 통째로 다시 로드해 실패 화면이 깜빡인다. 의심스러우면
   // (창이 파괴됐거나 getURL이 던지면) 그냥 아래로 흘러 다시 그린다 — isSameShellPage는 그런
   // 경우를 안 보고 넘겨받은 두 URL만 비교한다.
@@ -47,7 +43,7 @@ export function showStatus(win: BrowserWindow, status: ShellStatus): Promise<voi
 }
 
 /**
- * 서비스 상태 창을 만든다 (잎 — 수명과 갱신 규칙은 status-window.ts에 있다).
+ * 잎이다 — 수명과 갱신 규칙은 status-window.ts에 있다.
  *
  * 메인 창과 같은 webPreferences다 (스펙 §6.11). preload가 없으므로 이 창에서 main을 부를 길이 없고,
  * main은 executeJavaScript 한 방향으로만 그린다.
@@ -84,7 +80,6 @@ const DETECT_CARD_SIZE = { width: 360, height: 84 };
 /**
  * 회의 감지 카드와 알약이 함께 쓰는 패널의 뒷단. `type: "panel"` + `showInactive()`는 Electron 44.3에서
  * 포커스를 훔치지 않고 클릭을 받는다(실측). 화면 공유·캡처에는 찍히지 않게 콘텐츠 보호를 건다.
- * 창을 앞으로 가져오는 경로(`show()`)는 두지 않는다.
  */
 function floatPanel(win: BrowserWindow, file: "detect.html" | "pill.html", onLoadError: (e: unknown) => void): void {
   win.setAlwaysOnTop(true, "floating");
@@ -100,7 +95,7 @@ function floatPanel(win: BrowserWindow, file: "detect.html" | "pill.html", onLoa
 
 /**
  * 회의 감지 카드 창 (잎 — 수명은 detect-window.ts). 화면 위쪽 가운데에 포커스를 뺏지 않고 뜬다.
- * `anchor`는 알약의 자리다. 있으면 그 화면에, 없으면 커서가 있는 화면에 뜬다.
+ * `anchor`는 알약의 자리다.
  */
 export function createDetectBrowserWindow(onLoadError: (e: unknown) => void, anchor: PillPoint | null): BrowserWindow {
   const display = screen.getDisplayNearestPoint(anchor ?? screen.getCursorScreenPoint());
@@ -119,8 +114,7 @@ export function createDetectBrowserWindow(onLoadError: (e: unknown) => void, anc
 }
 
 /**
- * 녹음 중 알약 창 (잎 — 수명은 pill-window.ts). `focusable: false`라 눌러도 회의 앱의 포커스가 빠지지
- * 않는다(스펙 §3 실측). 둥근 모양은 투명 창에 페이지의 1px 테두리로 그린다.
+ * 녹음 중 알약 창 (잎 — 수명은 pill-window.ts). 눌러도 회의 앱의 포커스가 빠지면 안 된다(스펙 §3 실측). 둥근 모양은 투명 창에 페이지의 1px 테두리로 그린다.
  */
 export function createPillBrowserWindow(bounds: Rect, onLoadError: (e: unknown) => void): BrowserWindow {
   const win = new BrowserWindow({

@@ -1,7 +1,7 @@
 import * as path from "path";
 
 /**
- * 내장 PostgreSQL의 배치와 접속 (Phase 3 스펙 §6.1·§6.3). electron을 import하지 않는 순수 모듈이다.
+ * 내장 PostgreSQL의 배치와 접속 (Phase 3 스펙 §6.1·§6.3).
  *
  * dev와 packaged는 같은 userData를 쓴다(main.ts의 app.setName) — 그래서 이 배치도 하나이고 클러스터도 하나다.
  */
@@ -17,7 +17,6 @@ export const SOCKET_PATH_MAX_BYTES = 103;
 
 export interface PgLayout {
   userData: string;
-  /** 클러스터와 스토리지의 "한 쌍"이 사는 곳. */
   dataDir: string;
   pgdata: string;
   storage: string;
@@ -25,13 +24,10 @@ export interface PgLayout {
   runDir: string;
   socketFile: string;
   backups: string;
-  /** logging_collector가 쓰는 디렉터리. 앱이 죽어도 서버가 계속 기록한다. */
   logDir: string;
   /** 판올림 스냅샷 (Phase 6b-2 스펙 §4). data/와 같은 볼륨의 형제다 — 안에 두면 clone과 교체의 경계가 꼬인다. */
   snapshots: string;
-  /** 되돌리기 교체용 임시 clone (§6.3). */
   restoreStaging: string;
-  /** 되돌리기 저널 (§6.2). */
   restoreJournal: string;
   /** 이 data/를 마지막으로 연 packaged 빌드 (§5.1). data/ **안**이라 되돌리기가 함께 되감는다. */
   generationFile: string;
@@ -75,7 +71,6 @@ export function embeddedDatabaseUrl(layout: PgLayout): string {
 export const PG_BINARY_NAMES = ["postgres", "initdb", "pg_controldata", "createdb", "psql", "pg_dump", "pg_restore"] as const;
 
 export interface PgBinaries {
-  /** 번들 루트 (그 아래 bin/·lib/·share/). */
   dir: string;
   postgres: string;
   initdb: string;

@@ -8,7 +8,13 @@ import {
   toMeetingDetail,
   toMeetingSummary,
 } from "./mappers";
-import type { WireMeeting, WireMeetingDetail, WireUtterance } from "./types";
+import type {
+  WireMeeting,
+  WireMeetingDetail,
+  WireMeetingListFields,
+  WireUtterance,
+} from "./types";
+import { makeWireMeeting, makeWireMeetingListRow } from "./wire-fixtures";
 
 // 표시 문자열은 로컬 타임존으로 렌더하므로, 기대값도 동일한 Date API로 계산해
 // 어떤 TZ에서도 테스트가 안정적이게 한다(하드코딩된 UTC 문자열 금지).
@@ -33,22 +39,20 @@ function expRange(iso: string, durationMs: number | null): string {
     : `${base} – ${expTime(new Date(d.getTime() + durationMs))}`;
 }
 
-function makeMeeting(overrides: Partial<WireMeeting> = {}): WireMeeting {
+function makeMeeting(
+  overrides: Partial<WireMeeting & WireMeetingListFields> = {},
+): WireMeeting & Partial<WireMeetingListFields> {
   return {
-    id: "mtg_1",
-    title: "기획회의",
-    original_filename: "회의녹음.m4a",
-    audio_key: "meetings/mtg_1/original.m4a",
-    normalized_key: null,
-    recorded_at: "2026-06-21T10:30:00.000Z",
-    duration_ms: 3_720_000,
-    status: "done",
-    is_favorite: true,
-    current_job_id: null,
-    processing_version: 1,
-    error: null,
-    created_at: "2026-06-21T09:00:00.000Z",
-    folder_id: "fld_1",
+    ...makeWireMeeting({
+      id: "mtg_1",
+      title: "기획회의",
+      original_filename: "회의녹음.m4a",
+      audio_key: "meetings/mtg_1/original.m4a",
+      recorded_at: "2026-06-21T10:30:00.000Z",
+      duration_ms: 3_720_000,
+      is_favorite: true,
+      folder_id: "fld_1",
+    }),
     ...overrides,
   };
 }
@@ -78,6 +82,8 @@ function makeUtt(overrides: Partial<WireUtterance> = {}): WireUtterance {
 function makeDetail(): WireMeetingDetail {
   return {
     ...makeMeeting(),
+    tags: [],
+    tag_suggestions: [],
     summary: null,
     utterances: [
       makeUtt({
@@ -219,6 +225,32 @@ describe("toMeetingSummary", () => {
       savedCount: 0,
       hasMe: false,
       preview: { decision: null, action: null, summary: null },
+    });
+  });
+
+  it("목록 행의 태그·참석자·집계를 옮기고, 변경 응답(RETURNING *)에는 없어 기본값이 된다 — 폴더는 둘 다 준다", () => {
+    const row = toMeetingSummary(
+      makeWireMeetingListRow({
+        folder_id: "fld_7",
+        tags: [{ id: "tag_1", name: "출시" }],
+        participants: [{ id: "spk_1", name: "김영재", provisional: false }],
+        participant_count: 1,
+        decision_count: 2,
+      }),
+    );
+    expect(row).toMatchObject({
+      tags: [{ id: "tag_1", name: "출시" }],
+      participants: [{ id: "spk_1", name: "김영재", provisional: false }],
+      participantCount: 1,
+      decisionCount: 2,
+      folderId: "fld_7",
+    });
+    const changed = toMeetingSummary(makeMeeting({ folder_id: "fld_3" }));
+    expect(changed).toMatchObject({
+      tags: [],
+      participants: [],
+      participantCount: 0,
+      folderId: "fld_3",
     });
   });
 
@@ -862,6 +894,8 @@ describe("toMeetingDetail — 요약", () => {
   it("summary가 없으면 빈 주제/단락과 null 상태로 매핑한다", () => {
     const detail = toMeetingDetail({
       ...makeMeeting(),
+      tags: [],
+      tag_suggestions: [],
       utterances: [],
       clusters: [],
       summary: null,
@@ -874,6 +908,8 @@ describe("toMeetingDetail — 요약", () => {
   it("주제를 문자열 배열 그대로 옮긴다", () => {
     const detail = toMeetingDetail({
       ...makeMeeting(),
+      tags: [],
+      tag_suggestions: [],
       utterances: [],
       clusters: [],
       summary: {
@@ -890,6 +926,8 @@ describe("toMeetingDetail — 요약", () => {
   it("단락을 시각 표기와 함께 뷰 형태로 옮긴다", () => {
     const detail = toMeetingDetail({
       ...makeMeeting(),
+      tags: [],
+      tag_suggestions: [],
       utterances: [],
       clusters: [],
       summary: {
@@ -935,9 +973,19 @@ describe("toMeetingDetail — captureError", () => {
     });
   });
 
-  it("capture_error가 없으면 null이다", () => {
+  it("capture_error가 null이면 null이다", () => {
     const detail = toMeetingDetail(makeDetail());
     expect(detail.captureError).toBeNull();
+  });
+
+  it("상세의 태그와 추천 태그를 옮긴다", () => {
+    const detail = toMeetingDetail({
+      ...makeDetail(),
+      tags: [{ id: "tag_1", name: "출시" }],
+      tag_suggestions: ["예산"],
+    });
+    expect(detail.tags).toEqual([{ id: "tag_1", name: "출시" }]);
+    expect(detail.tagSuggestions).toEqual(["예산"]);
   });
 });
 

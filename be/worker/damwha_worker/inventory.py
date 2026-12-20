@@ -1,7 +1,6 @@
 """받아 둔 모델 목록을 `app_setting.model_inventory`에 올린다 (모델 다운로드 관리 스펙 §4.2).
 
-worker **부모**의 daemon 스레드에서 돈다(`report_host_capabilities`와 같은 자리). 부모는 가벼워야
-하므로 이 모듈과 그 의존(`specs`·`cache_scan`)은 표준 라이브러리만 쓴다.
+worker **부모**의 daemon 스레드에서 돈다(`report_host_capabilities`와 같은 자리).
 
 **언제 쓰나.** `poll_interval_seconds`마다 캐시 지문을 재고, 지문이 바뀌었거나 마지막 쓰기에서
 `full_rescan_seconds`(5분)가 지났으면 다시 스캔해 행 전체를 덮어쓴다. 시작 시 한 번은 무조건 쓴다.
@@ -48,7 +47,6 @@ def build_inventory(
         repo: {"size_bytes": r.size_bytes, "complete": r.complete}
         for repo, r in sorted(scanned.items())
     }
-    # 앱 번들이 온전하면 캐시 결과를 덮는다 (스펙 2026-09-30 §3.2). 캐시의 옛 사본은 무시된다.
     if bundle.bundle_complete(diarization_model_dir):
         repos[specs.DIARIZATION_MODEL] = {
             "size_bytes": bundle.bundle_size(diarization_model_dir),
@@ -73,7 +71,7 @@ def build_inventory(
 
 
 def _free_bytes(root: str) -> int | None:
-    from .models import disk  # 표준 라이브러리만 쓴다(shutil) — 부모 경량 규칙을 지킨다
+    from .models import disk
 
     try:
         return disk.free_bytes(root)

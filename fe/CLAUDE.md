@@ -71,7 +71,7 @@ The shell (`AppShell`, `app/app-shell.tsx`) owns the nav rail `<nav>` (sized by 
 
 - `api/mappers.ts`'s `toMeetingDetail` maps the `summary` embedded in `GET /meetings/:id` into `topics`/`segments`/`summaryStatus`. `useGenerateSummary` takes an optional `summary_model` body (omitted ⇒ server uses the global setting; never persisted); a 409 means a different model is already summarizing and has its own toast. `useSyncSummaryStatus` reconciles the polled `/status` summary into the detail cache.
 - Per-meeting lenses (`useMeetingLenses`, `GET /meetings/:id/lenses`) and notes (`useAutosaveNote`, `["meeting-note", id]`) use **their own query keys** — autosave touching `["meeting", id]` would re-render the whole transcript pane every 800ms.
-- `InsightPane` stays presentational; the regeneration model-select state lives in `src/pages/meeting.tsx`. Lens section titles use `LENS_META` from `model/data.ts`.
+- `InsightPane` stays presentational; the regeneration model-select state lives in `src/pages/meeting.tsx`. Lens section titles use `LENS_META` from `features/lens/model/meta.ts` (the one copy).
 
 - **실시간 녹음(`recording` 상태).** `api/live.ts`의 `useStartLive`/`useStopLive`/`useLiveUtterances`가
   `POST /meetings/live`, `POST /meetings/:id/live/stop`, `GET /meetings/:id/live?after=<seq>`를 쓴다.
@@ -121,13 +121,22 @@ The shell (`AppShell`, `app/app-shell.tsx`) owns the nav rail `<nav>` (sized by 
   - `finishLiveCapture`가 있는 이유: 레코더가 실패하면 `hasLiveCapture()`가 거짓이라 서버 stop이 안 나간다.
   - 카드의 시작은 항상 시스템 오디오를 열고, 모달과 `startLiveRecording`(`lib/start-live.ts`)을 공유한다.
 
+  `flushNotes()`(#133): 창 닫기·앱 종료는 렌더러를 React cleanup 없이 파괴해 메모 자동저장의 800ms
+  debounce 창이 사라진다. main이 그 전에(종료는 "종료 중" 화면·서비스 정지보다 먼저) 5초 상한으로 부른다.
+  `api/notes.ts`의 `flushPendingNotes()`가 마운트된 `useAutosaveNote`의 대기 입력을 보내고 이미 나간 PUT까지
+  기다린다. 던지지 않는다.
+
 - **시스템 오디오는 마이크에 더해져 한 채널로 올라간다** (`lib/system-audio.ts`, `lib/pcm-mix.ts`, 2026-10-26).
   데스크톱 앱에서만 모달에 "시스템 오디오도 녹음" 스위치가 보인다 — `damwha-audio://system/status` fetch가
   성공하는가로 알고, 브라우저에는 그 스킴이 없어 숨는다. 기본은 켬, 끈 선택은 `damwha:live-system-audio`에
   기억한다. 스트림은 `prepare()` 안에서, 회의를 만들기 **전에** 연다(위 "캐처를 먼저 준비" 규칙 그대로).
   **마이크가 시계다** — 섞인 프레임의 길이는 마이크 프레임과 같아 오프셋·경과 시간 규칙이 안 바뀐다. 시스템
   오디오 큐는 0.5초로 묶고(장치 시계 drift), `begin`에서 비운다. 녹음 도중 스트림이 끝나면 캡처 실패가
-  아니라 `status.systemAudio = "lost"`와 토스트 한 번이다 — 마이크는 계속 녹음된다. 자원 반납은 스트림을
+  아니라 `status.systemAudio = "lost"`와 토스트 한 번이다 — 마이크는 계속 녹음된다. 스트림이 열려 있는데 비어 있지 않은 청크가 5초
+  없으면 `stalled`(다시 오면 `on`, 정체 구간마다 토스트 한 번)이고, 0만 1분 오면 `systemAudioSilent`(세션에 한 번, 권한 확인
+  안내 — 재생 없음과 TCC 거부가 같은 모양이라 장애로 단정하지 않는다). 판정은 `lib/system-audio-health.ts`, 감시는 begin ACK 뒤
+  1초 타이머로 마이크 프레임과 따로 돈다(이슈 107 DCS-6, 스펙 2026-12-04). 정체는 `RecordingSnapshot.systemAudioStalled`로
+  데스크톱 카드에도 간다. 자원 반납은 스트림을
   cancel하고, 그것이 데스크톱 헬퍼를 끄는 유일한 신호다(`desktop/CLAUDE.md` "시스템 오디오").
 
 - **녹음 중 입력 장치가 사라지면 기본 입력으로 이어 간다** (`LiveRecorder.reopenMic`, 2026-11-02). Chromium은 기본 장치로 연
@@ -172,7 +181,7 @@ The shell (`AppShell`, `app/app-shell.tsx`) owns the nav rail `<nav>` (sized by 
 - **Reprocess UI:** the `TranscriptPane` header shows a `waveform` button **only for `done`/`failed` meetings** (not `rotateCcw` — that arrow was shared with the far cheaper 요약 다시 만들기, now `sparkles`, and 10초 뒤로) → opens `ReprocessDialog` → `useReprocessMeeting` (in `features/meeting`).
 - **GPU is conservative by default:** GPU is allowed only when `caps?.gpu_eligible === true` (unknown/loading/failed ⇒ disallowed). Because every preset uses GPU diarization, preset cards are disabled when not eligible. The GPU switch is asymmetric — turning **on** (cpu→gpu) is blocked when ineligible, but turning **off** (gpu→cpu) is always allowed (recovery path for a migrated DB).
 
-`src/features/models/` (모델) owns the Settings › 모델 card: `api` (`useModels` — `GET /models`, polls every 3 s only while the server says `pending`), `lib` (`rows.ts` — row copy, default visibility, the "이 설정으로 쓰는 모델" summary lines — `summaryLines(view, pick)` builds the 전사·요약 lines from the **form's unsaved pick**, 렌즈 추출·기본 from the server; `format.ts` — 1000-based sizes), `ui` (`ModelsCard` = the storage list only; `ModelsInUse` = the summary, rendered inside the 처리 방식 section of `ProcessingSettingsForm`). Short model names come from `modelShortLabel` in `features/settings/lib/presets.ts` — do not copy the label Records. Saving processing settings invalidates `["models"]`. D2: `lib/actions.ts`가 행 버튼(`rowAction`)과 job 오류 문구(`jobErrorText`, **code로만** 고름)·409 문구(`conflictText`)를 정한다. `ApiError.code`는 서버 본문의 `code`를 항상 싣는다. 화자 분리 모델 받기는 `useDiarizationGate().run()`을 거친다.
+`src/features/models/` (모델) owns the Settings › 모델 card: `api` (`useModels` — `GET /models`, polls every 3 s only while the server says `pending`), `lib` (`rows.ts` — row copy, default visibility, the "이 설정으로 쓰는 모델" summary lines — `summaryLines(view, pick)` builds the 전사·요약 lines from the **form's unsaved pick**, 렌즈 추출·기본 from the server; sizes use `@/shared/lib/format-bytes` — 1000-based, shared with the upload 507 message), `ui` (`ModelsCard` = the storage list only; `ModelsInUse` = the summary, rendered inside the 처리 방식 section of `ProcessingSettingsForm`). Short model names come from `modelShortLabel` in `features/settings/lib/presets.ts` — do not copy the label Records. Saving processing settings invalidates `["models"]`. D2: `lib/actions.ts`가 행 버튼(`rowAction`)과 job 오류 문구(`jobErrorText`, **code로만** 고름)·409 문구(`conflictText`)를 정한다. `ApiError.code`는 서버 본문의 `code`를 항상 싣는다. 화자 분리 모델 받기는 `useDiarizationGate().run()`을 거친다.
 
 `src/features/lens/` (전역 렌즈 대시보드) owns the "모든 회의" view — `api` (`useLensList` infinite query, `useLensExtractionStatus` polling every 10s, `useSetLensCompletion`, `useRetryExtraction`), `lib/map-item.ts` (wire → view mapping incl. primary evidence), `model` (`LENS_META` = **action/decision/promise only**), and `ui` (`LensDashboard`, `LensList`, `LensFilterBar`, `LensExtractionBanner`). Design: `../be/docs/superpowers/specs/2026-07-21-lens-global-dashboard-design.md`.
 

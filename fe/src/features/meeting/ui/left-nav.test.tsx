@@ -7,10 +7,17 @@ import {
   within,
 } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { MemoryRouter, Route, Routes, useLocation } from "react-router";
+import {
+  MemoryRouter,
+  Route,
+  Routes,
+  useLocation,
+  useNavigate,
+} from "react-router";
 import { act } from "react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
+import { makeWireMeetingListRow } from "../api/wire-fixtures";
 import { RECENT_MEETINGS_KEY, recentMeetings } from "../lib/recent-meetings";
 
 /**
@@ -131,21 +138,16 @@ test("녹음 중인 회의에는 '녹음 중' 뱃지가 붙는다", async () => 
   const { apiClient } = await import("@/shared/api/client");
   (apiClient.get as ReturnType<typeof vi.fn>).mockResolvedValueOnce({
     data: [
-      {
+      makeWireMeetingListRow({
         id: "m1",
         title: "지금 회의",
-        original_filename: null,
         audio_key: "k",
-        normalized_key: null,
         recorded_at: "2026-09-05T10:00:00.000Z",
-        duration_ms: null,
         status: "recording",
-        is_favorite: false,
         current_job_id: "job_1",
         processing_version: 0,
-        error: null,
         created_at: "2026-09-05T10:00:00.000Z",
-      },
+      }),
     ],
   });
   const client = new QueryClient({
@@ -210,22 +212,17 @@ test("태그를 누르면 그 태그가 붙은 회의만 남고, 다시 누르�
     id: string,
     title: string,
     tags: { id: string; name: string }[],
-  ) => ({
-    id,
-    title,
-    original_filename: null,
-    audio_key: "k",
-    normalized_key: null,
-    recorded_at: "2026-09-05T10:00:00.000Z",
-    duration_ms: 60000,
-    status: "done",
-    is_favorite: false,
-    current_job_id: null,
-    processing_version: 0,
-    error: null,
-    created_at: "2026-09-05T10:00:00.000Z",
-    tags,
-  });
+  ) =>
+    makeWireMeetingListRow({
+      id,
+      title,
+      audio_key: "k",
+      recorded_at: "2026-09-05T10:00:00.000Z",
+      duration_ms: 60000,
+      processing_version: 0,
+      created_at: "2026-09-05T10:00:00.000Z",
+      tags,
+    });
   const get = apiClient.get as ReturnType<typeof vi.fn>;
   get.mockImplementation(async (url: string) =>
     url === "/tags"
@@ -303,23 +300,18 @@ const meetingRow = (
   title: string,
   folderId: string,
   tags: { id: string; name: string }[] = [],
-) => ({
-  id,
-  title,
-  original_filename: null,
-  audio_key: "k",
-  normalized_key: null,
-  recorded_at: "2026-09-05T10:00:00.000Z",
-  duration_ms: 60000,
-  status: "done",
-  is_favorite: false,
-  current_job_id: null,
-  processing_version: 0,
-  error: null,
-  created_at: "2026-09-05T10:00:00.000Z",
-  tags,
-  folder_id: folderId,
-});
+) =>
+  makeWireMeetingListRow({
+    id,
+    title,
+    audio_key: "k",
+    recorded_at: "2026-09-05T10:00:00.000Z",
+    duration_ms: 60000,
+    processing_version: 0,
+    created_at: "2026-09-05T10:00:00.000Z",
+    tags,
+    folder_id: folderId,
+  });
 
 /** URL별 GET 응답. 함수라서 테스트 도중 바꾼 값이 재조회에 반영된다. */
 async function routeGet(routes: Record<string, () => Wire[]>) {
@@ -460,6 +452,57 @@ test("/folders/:folderId로 들어오면 사이드바 선택이 경로를 따른
   }
 });
 
+test("마운트된 채로 뒤로 가기를 해도 사이드바 선택이 경로를 따른다", async () => {
+  const restore = await routeGet({
+    "/folders": () => [
+      folder("fld_1", "기본 폴더", true),
+      folder("fld_2", "기획팀"),
+    ],
+    "/meetings": () => [
+      meetingRow("m1", "기획 킥오프", "fld_2"),
+      meetingRow("m3", "잡담", "fld_1"),
+    ],
+  });
+  function Back() {
+    const navigate = useNavigate();
+    return (
+      <button type="button" onClick={() => navigate(-1)}>
+        뒤로
+      </button>
+    );
+  }
+  try {
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    render(
+      <QueryClientProvider client={client}>
+        <MemoryRouter
+          initialEntries={["/folders/fld_1", "/folders/fld_2"]}
+          initialIndex={1}
+        >
+          <Back />
+          <LeftNav
+            filter="recent"
+            onFilter={() => {}}
+            onOpenSearch={() => {}}
+          />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+    await waitFor(() =>
+      expect(folderButton("기획팀")).toHaveAttribute("aria-current", "page"),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "뒤로" }));
+    await waitFor(() =>
+      expect(folderButton("기본 폴더")).toHaveAttribute("aria-current", "page"),
+    );
+    expect(folderButton("기획팀")).not.toHaveAttribute("aria-current");
+  } finally {
+    restore();
+  }
+});
+
 test("최근 본 회의가 폴더에 없으면 조건 문구를 보인다", async () => {
   const restore = await routeGet({
     "/folders": () => [
@@ -545,7 +588,10 @@ test("새 폴더: 이름이 겹치면 입력란에 알리고, 만들면 그 폴�
       expect(screen.queryByLabelText("폴더 이름")).not.toBeInTheDocument(),
     );
     expect(await within(folderList()).findByText("새팀")).toBeInTheDocument();
-    expect(folderButton("새팀")).toHaveAttribute("aria-current", "page");
+    // 목록에 새 폴더가 뜨는 것과 그 폴더로 가는 것은 다른 렌더다 — 둘째를 기다린다.
+    await waitFor(() =>
+      expect(folderButton("새팀")).toHaveAttribute("aria-current", "page"),
+    );
     expect(screen.getByText("경로: /folders/fld_5")).toBeInTheDocument();
   } finally {
     restore();

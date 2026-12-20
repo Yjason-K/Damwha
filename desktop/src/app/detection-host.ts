@@ -3,7 +3,7 @@ import type { MicWatchEvent } from "../process/mic-watch";
 import { runHandshake, runWithin } from "../windows/recording-bridge";
 
 /**
- * 회의 감지를 앱에 잇는 판단 (스펙 §4). electron을 import하지 않는다 — main.ts는 잎만 주고, 언제 헬퍼를 갈지와
+ * 회의 감지를 앱에 잇는 판단 (스펙 §4). main.ts는 잎만 주고, 언제 헬퍼를 갈지와
  * 렌더러 호출의 상한은 여기서 정한다.
  */
 
@@ -11,8 +11,11 @@ import { runHandshake, runWithin } from "../windows/recording-bridge";
 const BACKOFF_BASE_MS = 1_000;
 const BACKOFF_MAX_MS = 60_000;
 
-/** finish 상한: flush 2초 + 드레인 60초 + POST 10초 + 여유. 넘기면 거부해야 상태 기계가 빠져나온다. */
-export const FINISH_TIMEOUT_MS = 75_000;
+/**
+ * finish 상한: flush 2초 + 드레인 60초 + stop POST 10초 + 409면 빈 stop POST 10초 = 82초에 여유를 얹는다 (#189-15).
+ * 종료 핸드셰이크(HANDSHAKE_TIMEOUT_MS)와 같은 값이다. 넘기면 거부해야 상태 기계가 빠져나온다.
+ */
+export const FINISH_TIMEOUT_MS = 90_000;
 
 const SNAPSHOT_SCRIPT = "window.__damwha_desktop.recordingStatus()";
 const FINISH_SCRIPT = "window.__damwha_desktop.finishRecording()";
@@ -20,7 +23,6 @@ const START_SCRIPT =
   "window.__damwha_desktop?.startDetectedRecording?.() ?? {started:false, reason:'no-bridge'}";
 const CANCEL_SCRIPT = "window.__damwha_desktop?.cancelDetectedRecording?.()";
 
-/** 시계를 주입받는 모듈에 줄 실제 타이머. 돌려주는 함수가 취소다. */
 export function setTimer(fn: () => void, ms: number): () => void {
   const t = setTimeout(fn, ms);
   return () => clearTimeout(t);
@@ -31,12 +33,14 @@ export function setTimer(fn: () => void, ms: number): () => void {
  * 그 자리에서 끊긴 것이고 `timeout`은 봉쇄일 수 있어 상태 기계가 연속 횟수를 센다.
  */
 export async function askSnapshot(
-  call: () => Promise<unknown>,
+  call: (signal: AbortSignal) => Promise<unknown>,
   timeoutMs: number,
 ): Promise<RecordingSnapshot | "timeout" | "gone"> {
+  // 상한에 걸리면 렌더러 호출도 그 자리에서 거둔다(#192).
+  const ac = new AbortController();
   // 파괴된 webContents의 executeJavaScript는 동기로 던진다 (askIsRecording과 같은 이유로 then 안에서 부른다).
   const asked = Promise.resolve()
-    .then(call)
+    .then(() => call(ac.signal))
     .then(
       (v): RecordingSnapshot | "gone" => (typeof v === "object" && v !== null ? (v as RecordingSnapshot) : "gone"),
       () => "gone" as const,
@@ -49,13 +53,14 @@ export async function askSnapshot(
     return await Promise.race([asked, expired]);
   } finally {
     clearTimeout(timer);
+    // 결과가 정해진 뒤에 거둔다 — 먼저 거두면 그 거부가 "timeout"을 앞지른다.
+    ac.abort();
   }
 }
 
 export interface WatchLoop {
   start(): void;
   stop(): void;
-  /** 돌고 있으면 헬퍼를 새로 띄워 전체 스냅숏을 받는다. 꺼져 있으면 아무것도 하지 않는다. */
   restart(): void;
 }
 
@@ -173,9 +178,9 @@ export function createDetectionControl(deps: {
  * 상태 기계가 잰다. `run`은 렌더러가 없으면 거부해야 한다.
  */
 export function createRendererCalls(deps: {
-  run(script: string, userGesture?: boolean): Promise<unknown>;
+  /** 붙은 창의 렌더러 호출(windows/renderer-call). signal은 호출자가 포기하는 순간이다. */
+  run(script: string, opts: { signal: AbortSignal; userGesture?: boolean }): Promise<unknown>;
   stopRecording(): Promise<{ stopped: boolean; reason?: string }>;
-  /** 담화 창을 앞으로 가져온다. */
   reveal(): void;
   askTimeoutMs: number;
   handshakeTimeoutMs: number;
@@ -183,15 +188,34 @@ export function createRendererCalls(deps: {
 }): Pick<DetectionDeps, "start" | "cancelStart" | "stop" | "finish" | "snapshot" | "open"> {
   const { run, askTimeoutMs, log } = deps;
 
-  const ask = (what: string, script: string) =>
-    runWithin(() => run(script), {
+  const ask = (what: string, script: string) => {
+    const ac = new AbortController();
+    // 결과가 정해진 뒤에 거둔다 — onTimeout에서 거두면 그 거부가 상한의 결과를 앞지른다.
+    return runWithin(() => run(script, { signal: ac.signal }), {
       timeoutMs: askTimeoutMs,
       onTimeout: () => log(`meeting-detection: ${what}에 ${askTimeoutMs}ms 안에 답이 없다`),
-    });
+    }).finally(() => ac.abort());
+  };
+  // start에는 main 상한이 없다 — 사람이 권한 창에 답할 시간은 상태 기계(START_LIMIT_MS)가 잰다. 상태 기계가
+  // 시작을 포기하는 길은 둘 다 cancelStart를 부르므로, 거기서 걸린 호출을 거둔다(#192).
+  let startAbort: AbortController | null = null;
 
   return {
-    start: () => run(START_SCRIPT, true) as ReturnType<DetectionDeps["start"]>,
-    cancelStart: () => ask("cancelStart", CANCEL_SCRIPT),
+    start: () => {
+      startAbort?.abort();
+      const ac = new AbortController();
+      startAbort = ac;
+      return (run(START_SCRIPT, { signal: ac.signal, userGesture: true }) as ReturnType<DetectionDeps["start"]>).finally(
+        () => {
+          if (startAbort === ac) startAbort = null;
+        },
+      );
+    },
+    cancelStart: () => {
+      startAbort?.abort();
+      startAbort = null;
+      return ask("cancelStart", CANCEL_SCRIPT);
+    },
     async stop() {
       const result = await runHandshake(deps.stopRecording, { timeoutMs: deps.handshakeTimeoutMs });
       if (result.kind !== "stopped") {
@@ -199,17 +223,19 @@ export function createRendererCalls(deps: {
       }
     },
     async finish() {
+      const ac = new AbortController();
       let timer: NodeJS.Timeout | undefined;
       const expired = new Promise<never>((_, reject) => {
         timer = setTimeout(() => reject(new Error(`finish가 ${FINISH_TIMEOUT_MS}ms를 넘겼다`)), FINISH_TIMEOUT_MS);
       });
       try {
-        await Promise.race([run(FINISH_SCRIPT), expired]);
+        await Promise.race([run(FINISH_SCRIPT, { signal: ac.signal }), expired]);
       } finally {
         clearTimeout(timer);
+        ac.abort();
       }
     },
-    snapshot: () => askSnapshot(() => run(SNAPSHOT_SCRIPT), askTimeoutMs),
+    snapshot: () => askSnapshot((signal) => run(SNAPSHOT_SCRIPT, { signal }), askTimeoutMs),
     open(meetingId) {
       deps.reveal();
       const script = `window.__damwha_desktop?.openMeeting?.(${JSON.stringify(meetingId)})`;

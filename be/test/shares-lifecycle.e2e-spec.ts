@@ -2,6 +2,7 @@ import { Test } from '@nestjs/testing';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import request from 'supertest';
 import { Logger } from '@nestjs/common';
+import { SharesService } from '../src/shares/shares.service';
 
 import { AppModule } from '../src/app.module';
 import { CAPABILITIES } from '../src/system/capabilities';
@@ -62,6 +63,70 @@ describe('공유 수명 주기', () => {
     expect((await db.pool.query(`SELECT 1 FROM meeting WHERE id=$1`, [meetingId])).rowCount).toBe(0);
     expect(await row()).toMatchObject({ meeting_id: null, status: 'revoke_pending' });
     expect((await row()).delete_token).not.toBeNull();
+  });
+
+  it('회의 삭제 — 오프라인에서 이미 중지해 revoke_pending인 공유도 응답이 pending을 알린다 (#210)', async () => {
+    const { meetingId } = await seedSharedMeeting(db.pool);
+    const s = await share(meetingId);
+    fake.mode = 'drop';
+    await request(srv()).delete(`/meetings/${meetingId}/share`).expect(202);
+    const res = await request(srv()).delete(`/meetings/${meetingId}`).expect(200);
+    expect(res.body).toEqual({ share_revoke: 'pending', share_expires_at: s.expires_at });
+    expect(await row()).toMatchObject({ meeting_id: null, status: 'revoke_pending' });
+  });
+
+  it('회의 삭제 — 이미 revoke_pending인 공유는 다시 보내지 않는다(재시도 간격은 스위퍼 몫)', async () => {
+    const { meetingId } = await seedSharedMeeting(db.pool);
+    await share(meetingId);
+    fake.mode = 'drop';
+    await request(srv()).delete(`/meetings/${meetingId}/share`).expect(202);
+    fake.requests.length = 0;
+    const res = await request(srv()).delete(`/meetings/${meetingId}`).expect(200);
+    expect(res.body.share_revoke).toBe('pending');
+    expect(fake.requests).toHaveLength(0);
+  });
+
+  describe('회의 삭제 — 기존 pending과 방금 내린 active가 섞이면', () => {
+    const PENDING_EXPIRES = new Date(Date.now() + 3 * 86_400_000);
+    const seedPending = (meetingId: string) =>
+      db.pool.query(
+        `INSERT INTO meeting_share(meeting_id,status,remote_id,delete_token,scope,duration_days,consent_version,consented_at,expires_at,
+                                   revoke_attempts,revoke_attempted_at)
+         VALUES($1,'revoke_pending',$2,$3,'{}',7,1,now(),$4,1,now())`,
+        [meetingId, newShareId(7), newDeleteToken(), PENDING_EXPIRES],
+      );
+    const deletes = () => fake.requests.filter((r) => r.method === 'DELETE');
+
+    it('active만 철회를 보내고, 성공해도 남은 pending 때문에 pending·그 만료 시각', async () => {
+      const { meetingId } = await seedSharedMeeting(db.pool);
+      await share(meetingId);
+      await seedPending(meetingId);
+      fake.requests.length = 0;
+      const res = await request(srv()).delete(`/meetings/${meetingId}`).expect(200);
+      expect(deletes()).toHaveLength(1);
+      expect(res.body).toEqual({ share_revoke: 'pending', share_expires_at: PENDING_EXPIRES.toISOString() });
+    });
+
+    it('active 철회도 실패하면 둘 중 늦은 만료 시각', async () => {
+      const { meetingId } = await seedSharedMeeting(db.pool);
+      const s = await share(meetingId); // 7일 — 기존 pending(3일)보다 늦다
+      await seedPending(meetingId);
+      fake.mode = 'drop';
+      fake.requests.length = 0;
+      const res = await request(srv()).delete(`/meetings/${meetingId}`).expect(200);
+      expect(deletes()).toHaveLength(1);
+      expect(res.body).toEqual({ share_revoke: 'pending', share_expires_at: s.expires_at });
+    });
+  });
+
+  it('회의 삭제 — 이미 만료된 revoke_pending은 살아 있는 링크로 세지 않는다', async () => {
+    const { meetingId } = await seedSharedMeeting(db.pool);
+    await share(meetingId);
+    fake.mode = 'drop';
+    await request(srv()).delete(`/meetings/${meetingId}/share`).expect(202);
+    await db.pool.query(`UPDATE meeting_share SET expires_at = now() - interval '1 minute' WHERE meeting_id=$1`, [meetingId]);
+    const res = await request(srv()).delete(`/meetings/${meetingId}`).expect(200);
+    expect(res.body).toEqual({ share_revoke: 'none', share_expires_at: null });
   });
 
   it('다시 연결되면 스위퍼가 철회를 끝낸다 (간격이 지난 행만)', async () => {
@@ -207,6 +272,20 @@ describe('공유 수명 주기', () => {
       expect(logged).toMatch(/retry failed \(Error\)/);
       expect(logged).not.toMatch(/SECRET/);
     } finally { s1.mockRestore(); s2.mockRestore(); warn.mockRestore(); }
+  });
+
+  it('배경 철회 실패 로그에도 오류 이름과 행 id만 — 메시지는 싣지 않는다', async () => {
+    const service = app.get(SharesService);
+    const warn = jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+    const spy = jest.spyOn(service, 'revokeRows').mockRejectedValueOnce(new Error('SECRET-TOKEN-xyz detail'));
+    try {
+      // 응답을 기다리지 않는 경로라 공개 API로는 실패 시점을 잡을 수 없다 — 그 메서드를 직접 부른다.
+      (service as unknown as { revokeInBackground(rows: unknown[]): void }).revokeInBackground([{ id: 'shr_77' }]);
+      await new Promise((r) => setImmediate(r));
+      const logged = warn.mock.calls.map((c) => c.map(String).join(' ')).join('\n');
+      expect(logged).toMatch(/background share revoke failed \(Error\) for shr_77/);
+      expect(logged).not.toMatch(/SECRET/);
+    } finally { spy.mockRestore(); warn.mockRestore(); }
   });
 });
 

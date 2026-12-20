@@ -83,3 +83,17 @@ test("오류 본문의 code를 ApiError에 싣는다 (DISK_FULL 밖에서도)", 
     expect(e.message).toBe("이 모델에 대한 다른 작업이 진행 중이에요.");
   });
 });
+
+test("요청 단계에서 이미 ApiError로 끊긴 요청은 정규화가 다시 감싸지 않는다 — 데모 읽기 전용의 403·code가 남는다", async () => {
+  const id = apiClient.interceptors.request.use(() =>
+    Promise.reject(new ApiError(403, "데모 사이트라 결과 확인만 할 수 있어요.", "DEMO_READ_ONLY")),
+  );
+  try {
+    await expect(apiClient.post("/folders", {})).rejects.toMatchObject({
+      statusCode: 403,
+      code: "DEMO_READ_ONLY",
+    });
+  } finally {
+    apiClient.interceptors.request.eject(id);
+  }
+});

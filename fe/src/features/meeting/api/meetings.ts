@@ -24,6 +24,7 @@ import type {
   SummaryStatus,
   WireMeeting,
   WireMeetingDetail,
+  WireMeetingListRow,
 } from "./types";
 
 export { meetingAudioUrl } from "./mappers";
@@ -31,12 +32,11 @@ export { meetingAudioUrl } from "./mappers";
 const isActive = (status: MeetingStatus) =>
   status === "recording" || status === "uploaded" || status === "processing";
 
-/** 회의 목록. 처리 중인 회의가 있으면 3초 간격 폴링. */
 export function useMeetings(): UseQueryResult<MeetingSummary[]> {
   return useQuery({
     queryKey: ["meetings"],
     queryFn: async () => {
-      const { data } = await apiClient.get<WireMeeting[]>("/meetings");
+      const { data } = await apiClient.get<WireMeetingListRow[]>("/meetings");
       return data.map(toMeetingSummary);
     },
     refetchInterval: (query) =>
@@ -44,7 +44,6 @@ export function useMeetings(): UseQueryResult<MeetingSummary[]> {
   });
 }
 
-/** 회의 상세(발화 포함). status가 done/failed가 아니면 2.5초 간격 폴링. */
 export function useMeeting(id: string | undefined): UseQueryResult<Meeting> {
   return useQuery({
     queryKey: ["meeting", id],
@@ -63,7 +62,6 @@ export function useMeeting(id: string | undefined): UseQueryResult<Meeting> {
   });
 }
 
-/** 회의 처리 상태(stage/progress). enabled로 폴링 여부 제어, 2초 간격. */
 export function useMeetingStatus(
   id: string | undefined,
   enabled: boolean,
@@ -82,14 +80,12 @@ export function useMeetingStatus(
     // recording이 빠지면 안 된다: 판정을 이 쿼리 자신의 마지막 응답으로 하는데,
     // 녹음 중에는 그 응답이 늘 recording이라 폴링이 그 자리에서 멈추고 아무도
     // 다시 깨우지 않는다. 종료 뒤 배치 패스 내내 "처리 중 · 0%"가 박히고 요약은
-    // 계속 생성 중으로 남는다. 위 isActive와 같은 집합이어야 한다.
+    // 계속 생성 중으로 남는다.
     refetchInterval: (query) => {
       const d = query.state.data;
       if (!d) return 2000;
       const active =
-        d.status === "recording" ||
-        d.status === "uploaded" ||
-        d.status === "processing" ||
+        isActive(d.status) ||
         d.summary?.status === "queued" ||
         d.summary?.status === "running" ||
         d.search_index?.status === "queued" ||
@@ -100,9 +96,8 @@ export function useMeetingStatus(
 }
 
 /**
- * 오디오 업로드 → 처리 큐 등록. multipart 필드명 audio/title/recorded_at.
- * deferLens/deferSummary는 true일 때만 보낸다 — 서버 기본값이 "미루지 않음"이라
- * false를 실어봐야 같은 뜻이다.
+ * 오디오 업로드 → 처리 큐 등록. deferLens/deferSummary는 true일 때만 보낸다 — 서버
+ * 기본값이 "미루지 않음"이라 false를 실어봐야 같은 뜻이다.
  */
 export function useUploadMeeting() {
   const queryClient = useQueryClient();
@@ -115,7 +110,6 @@ export function useUploadMeeting() {
       speakers?: SpeakerBounds;
       deferLens?: boolean;
       deferSummary?: boolean;
-      /** 생략하면 서버가 기본 폴더에 넣는다. */
       folderId?: string;
     }) => {
       const form = new FormData();
@@ -139,7 +133,6 @@ export function useUploadMeeting() {
   });
 }
 
-/** 즐겨찾기 토글 — fav면 PUT, 아니면 DELETE. */
 export function useToggleFavorite() {
   const queryClient = useQueryClient();
   return useMutation({
@@ -157,7 +150,6 @@ export function useToggleFavorite() {
   });
 }
 
-/** 회의 제목 변경 (PATCH /meetings/:id). */
 export function useRenameMeeting() {
   const queryClient = useQueryClient();
   return useMutation({
@@ -175,7 +167,6 @@ export function useRenameMeeting() {
   });
 }
 
-/** 회의를 다른 폴더로 옮긴다 (PATCH /meetings/:id { folder_id }). */
 export function useMoveMeetingToFolder() {
   const queryClient = useQueryClient();
   return useMutation({
@@ -193,18 +184,18 @@ export function useMoveMeetingToFolder() {
   });
 }
 
-/** DELETE /meetings/:id 응답 — 그 회의의 공유 링크가 어떻게 처리됐는지. */
 export type DeleteMeetingResult = {
   share_revoke: "none" | "revoked" | "pending";
   share_expires_at: string | null;
 };
 
-/** 회의 삭제 (DELETE /meetings/:id). */
 export function useDeleteMeeting() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (vars: { id: string }) => {
-      const { data } = await apiClient.delete<DeleteMeetingResult>(`/meetings/${vars.id}`);
+      const { data } = await apiClient.delete<DeleteMeetingResult>(
+        `/meetings/${vars.id}`,
+      );
       return data;
     },
     onSuccess: (_data, vars) => {
@@ -216,10 +207,6 @@ export function useDeleteMeeting() {
       queryClient.setQueryData<MeetingSummary[]>(["meetings"], (old) =>
         old?.filter((m) => m.id !== vars.id),
       );
-      // 삭제된 회의의 상세/상태/렌즈/메모/라이브 캐시를 제거해 렌더 잔존과 404
-      // 폴링 루프를 막고, 목록은 무효화해 다시 가져온다. 이 회의가 통째로
-      // 사라졌을 때 지울 캐시 집합은 useStopLive의 discarded 분기와 같아야
-      // 하므로 removeMeetingCaches를 함께 쓴다.
       removeMeetingCaches(queryClient, vars.id);
       queryClient.invalidateQueries({ queryKey: ["meetings"] });
       // 공유 목록의 회의 제목이 "삭제된 회의"로 바뀌고 상태가 철회 대기일 수 있다.
@@ -251,8 +238,7 @@ export function useReprocessMeeting() {
       queryClient.invalidateQueries({ queryKey: ["meeting", vars.id] });
       queryClient.invalidateQueries({ queryKey: ["meetings"] });
       queryClient.invalidateQueries({ queryKey: ["meeting-status", vars.id] });
-      // 재처리는 이전 처리 버전의 렌즈 항목을 무효화한다 — 새 결과가 나올
-      // 때까지 이전 버전의 항목이 패널에 남지 않도록 함께 무효화한다.
+      // 재처리로 처리 버전이 바뀌면 이전 버전의 렌즈가 패널에 남아서는 안 된다.
       queryClient.invalidateQueries({
         queryKey: ["meeting-lenses", vars.id],
       });
@@ -260,7 +246,6 @@ export function useReprocessMeeting() {
   });
 }
 
-/** 검색 재색인 (POST /meetings/:id/reindex). 202, 새 index_meeting job enqueue. */
 /** 처리 취소 — 회의는 failed(cancelled)가 되고 reprocess로 다시 돌릴 수 있다. */
 export function useCancelProcessing() {
   const queryClient = useQueryClient();
@@ -278,9 +263,15 @@ export function useCancelProcessing() {
       queryClient.invalidateQueries({ queryKey: ["meeting-status", id] });
       queryClient.invalidateQueries({ queryKey: ["meetings"] });
     },
+    // 처리 취소와 녹음 취소가 같은 훅이라 제목은 둘 다에 맞게 쓴다 (이슈 100).
+    onError: (error) => {
+      if (isDemoBlocked(error)) return;
+      toast({ variant: "error", title: "취소하지 못했어요." });
+    },
   });
 }
 
+/** 검색 재색인 (POST /meetings/:id/reindex). 202, 새 index_meeting job enqueue. */
 export function useReindexMeeting() {
   const queryClient = useQueryClient();
   return useMutation({
@@ -295,10 +286,14 @@ export function useReindexMeeting() {
     onSuccess: (_data, id) => {
       queryClient.invalidateQueries({ queryKey: ["meeting-status", id] });
     },
+    onError: (error) => {
+      if (isDemoBlocked(error)) return;
+      toast({ variant: "error", title: "다시 색인하지 못했어요." });
+    },
   });
 }
 
-/** 클러스터를 화자에 연결/병합 (resolve). body는 be-contracts.md 계약 그대로. */
+/** 클러스터를 화자에 연결/병합 (resolve). */
 export function useResolveCluster() {
   const queryClient = useQueryClient();
   return useMutation({
@@ -335,6 +330,10 @@ export function useCancelSummary() {
       queryClient.invalidateQueries({ queryKey: ["meeting", id] });
       queryClient.invalidateQueries({ queryKey: ["meeting-status", id] });
     },
+    onError: (error) => {
+      if (isDemoBlocked(error)) return;
+      toast({ variant: "error", title: "요약을 취소하지 못했어요." });
+    },
   });
 }
 
@@ -358,7 +357,8 @@ export function useGenerateSummary() {
       queryClient.invalidateQueries({ queryKey: ["meeting-status", vars.id] });
     },
     onError: (error) => {
-      // 409 = 다른 모델로 이미 진행 중. 서버 문구가 진행 중 모델명을 담는다.
+      // 409는 다른 모델로 이미 진행 중일 때와 회의가 done이 아닐 때 둘 다 온다.
+      // 설명에는 서버 문구가 실린다.
       if (isDemoBlocked(error)) return;
       toast({
         variant: "error",
@@ -373,13 +373,10 @@ export function useGenerateSummary() {
 }
 
 /**
- * 요약 상태 동기화 — 상세 응답은 회의가 done이면 더 폴링되지 않는데, 요약 잡은
- * 그 뒤에 돈다. 가벼운 상태 엔드포인트가 알려준 summary.status가 상세 캐시의
- * 값과 어긋나면 상세를 한 번만 다시 가져온다. 갱신 후 두 값이 같아지므로
- * 반복 무효화로 이어지지 않는다.
+ * 상세 응답은 회의가 done이면 더 폴링되지 않는데, 요약 잡은 그 뒤에 돈다 — 그래서
+ * 상태 엔드포인트의 summary.status로 상세를 다시 가져온다.
  *
- * 회의별 렌즈(액션 아이템/결정)도 요약과 같은 처리-후 작업 묶음의 산출물이라
- * 별도 상태 신호가 없다 — 요약 상태가 바뀌는 시점에 함께 무효화해 얹혀간다.
+ * 렌즈 무효화는 useMeetingLenses가 따로 따라가는 것과 겹친다(이슈 240).
  */
 export function useSyncSummaryStatus(
   meetingId: string | undefined,

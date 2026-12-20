@@ -122,7 +122,7 @@ def _map_indexes(
 
 
 def _strip_code_fence(content: str) -> str:
-    """Unwrap a ```json ... ``` block. Models wrap JSON despite response_format."""
+    """Models wrap JSON despite response_format."""
     text = content.strip()
     if not text.startswith("```"):
         return text
@@ -137,14 +137,13 @@ def _strip_code_fence(content: str) -> str:
 # 도중에 맞았다. 사라진 몫은 전부 모델이 쓸 일 없는 필드였다:
 #   * start_ms/end_ms — 시스템 프롬프트가 타임스탬프 출력을 금지하고 있고, 실제
 #     시간은 _resolve_segments가 DB 행에서 파생시킨다.
-#   * speaker_id — 1-based 인덱스로 대체된 지 오래고 speaker_name과 중복이다.
+#   * 발화별 speaker_id — speaker_name과 중복이다. 이름이 없을 때만 화자 자리를 대신한다.
 # 남은 두 필드를 JSON 객체 배열 대신 한 줄 텍스트로 싣는다(45,081자 → 22,617자).
 # 회의록은 원래 `화자: 발화` 꼴이라 모델에게도 JSON 배열보다 자연스러운 형태다.
 _SPEAKER_KEYS = ("speaker_name", "speaker_id")
 
 
 def _render_transcript(utterances: list[dict[str, Any]]) -> str:
-    """`<index> <speaker>: <text>` 한 줄씩. 인덱스는 1-based."""
     lines: list[str] = []
     for index, utterance in enumerate(utterances, start=1):
         # 발화문 안의 개행은 접는다 — 한 utterance가 여러 줄이 되면 인덱스와 줄이
@@ -161,8 +160,6 @@ def _render_transcript(utterances: list[dict[str, Any]]) -> str:
 
 
 class SummaryClient:
-    """Small synchronous adapter for OpenAI-compatible chat-completion APIs."""
-
     def __init__(
         self,
         base_url: str,

@@ -8,7 +8,7 @@ from dataclasses import dataclass
 from .. import console, db
 from ..contracts import ProcessMeetingPayload
 from ..errors import ShutdownRequested
-from ..models.base import VAD, Diarizer, Embedder, Transcriber
+from ..models.base import VAD, Diarizer, DiarSegment, Embedder, Transcriber
 from ..storage import Storage
 from . import ffmpeg
 from .align import build_utterances
@@ -21,6 +21,10 @@ from .stt_spans import prepare_stt_spans
 from .timing import timed_stage
 
 log = logging.getLogger("damwha_worker")
+
+# pyannote가 세그먼트를 하나도 내지 않았는데 VAD는 발화를 찾은 경우의 대체 라벨.
+# 이 경우 VAD 구간을 한 화자로 묶어 전사를 보존한다(#101).
+FALLBACK_DIAR_LABEL = "SPEAKER_00"
 
 
 @dataclass
@@ -53,8 +57,7 @@ def run_process_meeting(
     normalize_fn = normalize_fn or ffmpeg.normalize
     probe_fn = probe_fn or ffmpeg.probe
     if shutdown_event is not None and shutdown_event.is_set():
-        # normalize(ffmpeg)는 stage enum 밖이지만 긴 파일에서 수 분 걸릴 수 있다 —
-        # mark_processing 전에 확인해 아무 부작용 없이 반납한다.
+        # normalize(ffmpeg)는 stage enum 밖이지만 긴 파일에서 수 분 걸릴 수 있다.
         raise ShutdownRequested("shutdown requested before normalize")
     job_id = job["id"]
     meeting_id = payload.meeting_id
@@ -62,12 +65,10 @@ def run_process_meeting(
     total_t0 = time.perf_counter()
     log.info("%s process_meeting start pv=%s", ctx, payload.processing_version)
 
-    # mark processing (meeting guard); 0-row → lost ownership
     if db.mark_processing(conn, meeting_id, job_id, payload.processing_version, worker_id) == 0:
         log.info("%s process_meeting lost ownership at mark_processing", ctx)
         return "lost"
 
-    # 1) normalize + probe (정규화는 'vad' stage 이전 — stage enum에 normalize 없음)
     src = storage.resolve(payload.audio_key)
     norm_key = storage.normalized_key(meeting_id)
     norm_path = storage.resolve(norm_key)
@@ -81,35 +82,47 @@ def run_process_meeting(
         duration_ms = probe_fn(norm_path).duration_ms
         t["detail"] = f"reused={reused} duration_ms={duration_ms}"
 
-    # 2) VAD (구간은 STT 실패 추적/무음 판정 보조용)
     enter_stage(conn, job_id, worker_id, "vad", 15, shutdown_event)
     with timed_stage("vad", ctx) as t:
         speech_spans = models.vad.detect(norm_path)
         t["detail"] = f"spans={len(speech_spans)}"
 
-    # 3) diarize
     enter_stage(conn, job_id, worker_id, "diarize", 35, shutdown_event)
     with timed_stage("diarize", ctx) as t:
         diar_cfg = payload.models.diarization
         segments = models.diarizer.diarize(
             norm_path, min_speakers=diar_cfg.min_speakers, max_speakers=diar_cfg.max_speakers
         )
+        # 세그먼트가 비면 align이 단어를 전부 버린다 — VAD 구간을 한 화자로 대체한다.
+        # VAD도 비면 STT를 건너뛰므로 보존할 단어가 없어 그대로 둔다.
+        diar_fallback = not segments and bool(speech_spans)
+        if diar_fallback:
+            log.warning(
+                "%s diarize returned no segments; falling back to %d VAD spans as %s",
+                ctx,
+                len(speech_spans),
+                FALLBACK_DIAR_LABEL,
+            )
+            segments = [
+                DiarSegment(FALLBACK_DIAR_LABEL, s.start_ms, s.end_ms) for s in speech_spans
+            ]
         t["detail"] = (
             f"segments={len(segments)} bounds={diar_cfg.min_speakers}-{diar_cfg.max_speakers}"
+            f" fallback={int(diar_fallback)}"
         )
 
-    # 4) embed → centroids
     enter_stage(conn, job_id, worker_id, "identify", 50, shutdown_event)
     with timed_stage("embed", ctx) as t:
-        embeddings = models.embedder.embed(norm_path, segments)
+        # 대체 클러스터는 여러 화자가 섞였을 수 있다 — 그 centroid로 등록 화자에 결합하거나
+        # 성문을 만들지 않도록 임베딩을 건너뛴다(centroid None → 미식별 클러스터로 보존).
+        if diar_fallback:
+            embeddings = [None] * len(segments)
+        else:
+            embeddings = models.embedder.embed(norm_path, segments)
         raw_labels = len({s.diar_label for s in segments})
-        # 과분할 보정: 거의 같은 목소리(centroid cosine ≥ 0.85)와 유령 클러스터(발화
-        # < 5초)를 identify 전에 접는다. 이후 단계(identify·align·persist)는 병합된
-        # segments/centroids만 본다.
         segments, centroids = merge_clusters(segments, embeddings)
         t["detail"] = f"clusters={len(centroids)} raw_labels={raw_labels}"
 
-    # 5) identify
     with timed_stage("identify", ctx) as t:
         matches = identify_clusters(
             conn,
@@ -123,7 +136,7 @@ def run_process_meeting(
         suggested = sum(1 for m in matches.values() if m.suggested_speaker_id is not None)
         t["detail"] = f"identified={identified}/{len(matches)} suggested={suggested}"
 
-    # 6) STT — VAD 발화 구간만 디코딩(무음 환각 방지). 빈 VAD면 호출 자체를 생략
+    # STT — VAD 발화 구간만 디코딩(무음 환각 방지). 빈 VAD면 호출 자체를 생략
     #    (clip_timestamps=[]는 라이브러리가 '전체 오디오'로 해석할 수 있다).
     enter_stage(conn, job_id, worker_id, "stt", 75, shutdown_event)
     with timed_stage("stt", ctx) as t:
@@ -154,12 +167,9 @@ def run_process_meeting(
             f"clipped_ms={clipped_ms} duration_ms={duration_ms}"
         )
 
-    # 7) align
     enter_stage(conn, job_id, worker_id, "align", 90, shutdown_event)
     with timed_stage("align", ctx) as t:
-        # 임베딩 판정자: 백채널 스무딩의 흡수/보존을 run 구간의 실제 목소리로 판정
         arbiter = make_embedding_arbiter(norm_path, models.embedder, centroids)
-        # 조각 흡수: 스무딩 뒤 남은 한두 단어짜리 run을 목소리가 가까운 이웃 화자로
         resolver = make_fragment_resolver(norm_path, models.embedder, centroids)
         # 판정자·조각 흡수의 임베딩 때문에 align은 긴 회의에서 수십 초가 걸린다 —
         # 진행을 align 90 → persist 95 구간에 흘려 화면이 90%에 멈춰 있지 않게 한다.
@@ -210,7 +220,6 @@ def run_process_meeting(
         for label, m in matches.items()
     ]
 
-    # 8) persist
     enter_stage(conn, job_id, worker_id, "persist", 95, shutdown_event)
     with timed_stage("persist", ctx) as t:
         # v3 payload는 API가 해석한 값을 싣고 온다. v1/v2 유래는 None이라 워커

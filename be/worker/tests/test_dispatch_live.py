@@ -50,13 +50,13 @@ def _live_payload(mid, *, source="mic"):
     }
 
 
-def _claimed(conn, mid, *, source="mic"):
+def _claimed(conn, mid, *, source="mic", max_attempts=1):
     jid = seed_job(
         conn,
         type="live_session",
         meeting_id=mid,
         payload=_live_payload(mid, source=source),
-        max_attempts=1,
+        max_attempts=max_attempts,
     )
     conn.execute("UPDATE meeting SET current_job_id=%s WHERE id=%s", (jid, mid))
     db.claim(conn, "w1")
@@ -115,6 +115,25 @@ def test_live_failure_never_requeues_even_when_transient(conn, tmp_path):
     assert j["status"] == "failed" and j["error"]["code"] == AUDIO_DEVICE_FAILED
     m = conn.execute("SELECT status, error FROM meeting WHERE id=%s", (mid,)).fetchone()
     assert m["status"] == "failed" and m["error"]["code"] == AUDIO_DEVICE_FAILED
+
+
+def test_live_failure_ignores_retry_budget_left_on_the_row(conn, tmp_path):
+    # max_attempts=1은 API가 넣는 값이다. 행에 재시도 예산이 남아 있어도 handler가
+    # retry를 무시해야 한다 — 끊긴 녹음은 이어 붙일 수 없다.
+    mid = seed_meeting(conn, status="recording")
+    job = _claimed(conn, mid, max_attempts=3)
+    src = RaisingSource(WorkerError(AUDIO_DEVICE_FAILED, "no mic", ErrorKind.TRANSIENT))
+    out = handle_job(
+        conn,
+        job,
+        Storage(str(tmp_path)),
+        "w1",
+        build_live_models=_models,
+        build_live_source=lambda *_a, **_k: src,
+    )
+    assert out == "failed"
+    j = conn.execute("SELECT status FROM job WHERE id=%s", (job["id"],)).fetchone()
+    assert j["status"] == "failed"
 
 
 def test_default_live_source_picks_tail_source_for_browser(tmp_path):

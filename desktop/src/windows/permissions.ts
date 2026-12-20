@@ -1,14 +1,15 @@
 import { session, shell, type BrowserWindow } from "electron";
-import { isAllowedOrigin, isPermissionGranted } from "./origin";
+import { isAllowedOrigin, permissionCheckGranted, permissionRequestGranted } from "./origin";
 
 /**
- * 마이크와 클립보드 쓰기만 허용하고(`isPermissionGranted`) 자기 origin에만 허용한다. 자동 부여라 포트가 바뀌어도 사용자가
+ * `media`(오디오만 — 영상은 거부한다, origin.ts)와 클립보드 쓰기를 자기 origin에만 허용한다. 자동 부여라 포트가 바뀌어도 사용자가
  * 권한을 다시 묻지 않는다 — macOS TCC 권한은 .app 단위라 그대로 유지된다 (스펙 §6.4).
  */
 export function applyPermissionBoundary(allowedOrigins: () => string[]): void {
   const s = session.defaultSession;
-  s.setPermissionRequestHandler((contents, permission, callback) => {
-    callback(isPermissionGranted(permission, contents.getURL(), allowedOrigins()));
+  // 창만이 아니라 요청한 프레임도 본다 — 허용 origin 창 안의 외부 iframe은 받지 않는다(#189-21).
+  s.setPermissionRequestHandler((contents, permission, callback, details) => {
+    callback(permissionRequestGranted(permission, contents.getURL(), details, allowedOrigins()));
   });
   // 실측(2026-09-11, pnpm desktop:dev + CDP): 렌더러가 실제로 묻는 requestingOrigin은
   // "http://localhost:5173/"처럼 끝에 슬래시가 붙어 오는데, allowedOrigins()는
@@ -17,12 +18,10 @@ export function applyPermissionBoundary(allowedOrigins: () => string[]): void {
   // permissions.query가 항상 "denied"를 돌려줬다 — getUserMedia는 위 요청 핸들러(origin을
   // isAllowedOrigin으로 정규화해서 비교)를 타서 성공하는데 조회만 거부되는 불일치가
   // 여기서 생겼다. 또한 페이지가 아직 커밋되기 전의 내부 호출에서는 requestingOrigin이
-  // 빈 문자열로 오는 것도 실측했으므로, 그때는 contents.getURL()로 대체한다.
-  // 요청 핸들러와 같은 isAllowedOrigin을 타게 해서 두 핸들러가 우연이 아니라 구조로
-  // 일치하게 만든다.
-  s.setPermissionCheckHandler((contents, permission, requestingOrigin) => {
-    const origin = requestingOrigin !== "" ? requestingOrigin : (contents?.getURL() ?? "");
-    return isPermissionGranted(permission, origin, allowedOrigins());
+  // 빈 문자열로 오는 것도 실측했다. 조회도 요청 핸들러와 같은 정규화(isPermissionGranted)를 타게 해서
+  // 두 핸들러가 우연이 아니라 구조로 일치하게 만든다.
+  s.setPermissionCheckHandler((contents, permission, requestingOrigin, details) => {
+    return permissionCheckGranted(permission, requestingOrigin, contents?.getURL() ?? "", details, allowedOrigins());
   });
 }
 
@@ -31,7 +30,6 @@ export function applyNavigationBoundary(win: BrowserWindow, allowedOrigins: () =
     if (!isAllowedOrigin(url, allowedOrigins())) event.preventDefault();
   });
   win.webContents.setWindowOpenHandler(({ url }) => {
-    // 새 창을 만들지 않는다. 외부 링크는 기본 브라우저가 연다.
     if (/^https?:\/\//.test(url)) void shell.openExternal(url);
     return { action: "deny" };
   });

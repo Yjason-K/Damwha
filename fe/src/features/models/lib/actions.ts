@@ -1,16 +1,16 @@
 import type { ModelRow } from "../api/types";
+import { hasActiveJob } from "./rows";
 
 /**
- * 모델 행의 버튼과 오류 문구 (모델 다운로드 관리 스펙 §6.4). 문구는 job의 **code**로 고른다 — 자유
- * 문구로 고르지 않는다. 디스크 부족만 worker 문구(남은·필요 용량)를 그대로 보인다.
+ * 모델 행의 버튼과 오류 문구 (모델 다운로드 관리 스펙 §6.4). 디스크 부족만 worker 문구를 그대로
+ * 보인다 — 사전 검사 문구에는 남은·필요 용량이, 받는 도중 찬 경우엔 그 사실이 들어 있다.
  */
 export type RowActionKind = "download" | "redownload" | "cancel" | "delete" | null;
 
-const active = (r: ModelRow) => r.job !== null && (r.job.status === "queued" || r.job.status === "running");
 
 export function rowAction(r: ModelRow): { kind: RowActionKind; reason: string | null } {
-  if (r.downloading !== null || (active(r) && r.job?.type === "download_model")) return { kind: "cancel", reason: null };
-  if (active(r)) return { kind: null, reason: null }; // 지우는 중
+  if (r.downloading !== null || (hasActiveJob(r) && r.job?.type === "download_model")) return { kind: "cancel", reason: null };
+  if (hasActiveJob(r)) return { kind: null, reason: null };
   if (r.installed === "no") return { kind: "download", reason: null };
   if (r.installed === "partial") return { kind: "redownload", reason: null };
   if (r.installed !== "yes") return { kind: null, reason: null };

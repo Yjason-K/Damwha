@@ -1,8 +1,6 @@
-"""각 파이썬 프로세스가 자기 런타임을 스스로 보고한다 (스펙 §6.5, §9 P4-C12).
-
-Electron이 나중에 `<번들 python3.12> -m damwha_worker --run-id=<uuid>`로 워커를 띄우고
-그 argv 토큰으로 자기 프로세스를 식별한다. P4-C12는 다섯 프로세스(supervisor, `--once`
-자식, capabilities 프로브, embed, llm_entry) 각각이 **자기** 프로세스에서 실제
+"""Electron은 `<python> -m damwha_worker --run-id=desktop-<uuid>`로 워커를 띄우고
+그 argv 토큰으로 자기 프로세스를 식별한다. P4-C12(스펙 §6.5, §9)는 다섯 프로세스
+(supervisor, `--once` 자식, capabilities 프로브, embed, llm_entry) 각각이 **자기** 프로세스에서 실제
 인터프리터 신원을 로그로 남기길 요구한다 — 부모의 보고는 자식 프로세스를 증명하지
 못하므로, 부모가 대신 남기는 것으로는 부족하다.
 

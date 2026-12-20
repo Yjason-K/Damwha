@@ -8,7 +8,7 @@ import { classifyLockOwner, parsePostmasterPid, type ProcessInfo } from "./pidfi
 
 /**
  * 앞 실행의 postmaster 락 처리 (Phase 3 스펙 §6.4, Phase 6b-2 스펙 §5.2-5). postgres 어댑터와 데이터 가드가 함께 쓴다 —
- * 가드는 스냅샷·교체 **전에** 살아 있는 postmaster가 없음을 증명해야 한다. 거부는 아무것도 지우지 않는다.
+ * 가드는 스냅샷·교체 **전에** 살아 있는 postmaster가 없음을 증명해야 한다.
  */
 export interface LockDeps {
   layout: PgLayout;
@@ -25,11 +25,13 @@ function reasonOf(e: unknown): string {
   return e instanceof Error ? e.message : String(e);
 }
 
+/** 없으면 null. 있는데 못 읽으면 던진다 — "없음"과 "못 읽음"은 증명의 관점에서 정반대다(#189-2). */
 function readIfExists(file: string): string | null {
   try {
     return fs.readFileSync(file, "utf8");
-  } catch {
-    return null;
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code === "ENOENT") return null;
+    refuse(CAUSES.pgLockUnreadable.text(file, reasonOf(e)));
   }
 }
 
@@ -37,8 +39,9 @@ export async function clearPostmasterLock(deps: LockDeps): Promise<void> {
   const { layout } = deps;
   const pidPath = path.join(layout.pgdata, "postmaster.pid");
   const text = readIfExists(pidPath);
-  const pidfile = text === null ? null : parsePostmasterPid(text);
-  if (pidfile === null) return;
+  if (text === null) return;
+  const pidfile = parsePostmasterPid(text);
+  if (pidfile === null) refuse(CAUSES.pgLockUnreadable.text(pidPath, text.trim() === "" ? "비어 있어요" : "첫 줄이 pid가 아니에요"));
   let info: ProcessInfo | null;
   try {
     info = await deps.psInfo(pidfile.pid);

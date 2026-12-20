@@ -3,22 +3,20 @@ import * as path from "path";
 import type { SpawnFn } from "./tool-runner";
 
 /**
- * 마이크 감시 헬퍼(`native/mic-watch/main.swift`)를 띄우고 거두는 순수 모듈. electron을 import하지 않는다 —
- * vitest가 부를 수 있어야 한다.
+ * 마이크 감시 헬퍼(`native/mic-watch/main.swift`)를 띄우고 거두는 순수 모듈 — electron 배선과 떼어 vitest가 부를 수 있게 했다.
  *
  * 헬퍼의 계약(main.swift 머리 주석과 짝): stdout은 줄 단위 JSON. 기동 직후 전체 스냅숏 한 줄, 이후 마이크를
  * 쓰는 앱 집합이 바뀔 때만 한 줄. 조회가 실패하면 `{"error":"<단계> <OSStatus>"}`를 쓰고 비정상 코드로 끝난다.
  * stdin이 닫히거나 SIGTERM을 받으면 스스로 끝난다.
  */
 
-/** `build-system-audio.sh`가 스테이징하는 파일 이름. dev `desktop/build/system-audio`, packaged `Resources/system-audio`. */
+/** dev `desktop/build/system-audio`, packaged `Resources/system-audio`. */
 export const MIC_WATCH_HELPER = "damwha-mic-watch";
 
 export function micWatchHelperPath(bundleDir: string): string {
   return path.join(bundleDir, MIC_WATCH_HELPER);
 }
 
-/** stdin을 닫은 뒤 스스로 끝나기를 기다리는 시간. 넘기면 SIGTERM, 다시 넘기면 SIGKILL. */
 export const STOP_GRACE_MS = 1_000;
 
 export type MicWatchEvent =
@@ -26,7 +24,7 @@ export type MicWatchEvent =
   | { kind: "error"; detail: string }
   | { kind: "exit" };
 
-/** 한 줄을 이벤트로. 모르는 줄은 null — 오류 줄을 빈 스냅숏으로 읽으면 "마이크 해제"로 오해한다. */
+/** 오류 줄을 빈 스냅숏으로 읽으면 "마이크 해제"로 오해한다. */
 export function parseMicWatchLine(line: string): MicWatchEvent | null {
   let value: unknown;
   try {
@@ -46,7 +44,6 @@ export interface MicWatchOptions {
   stopGraceMs?: number;
 }
 
-/** 헬퍼를 띄운다. 끝나면(정상·비정상·실행 실패) `exit`를 정확히 한 번 알린다. */
 export function startMicWatch(
   bin: string,
   onEvent: (e: MicWatchEvent) => void,

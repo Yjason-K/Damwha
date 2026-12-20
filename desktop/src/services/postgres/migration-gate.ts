@@ -6,7 +6,8 @@ import { DB_NAME, DB_SUPERUSER, pgToolEnv, type PgBinaries, type PgLayout } from
 import { describeToolFailure, toolOk, type ToolOptions, type ToolResult } from "../../process/tool-runner";
 
 /**
- * 마이그레이션 실행 게이트 (Phase 3 스펙 §6.5). api 어댑터가 API를 스폰하기 **전에** 부른다. 내장 모드에서만 돈다.
+ * 마이그레이션 실행 게이트 (Phase 3 스펙 §6.5). 내장 모드에서만 돈다 — 검사는 두지 않는다: main.ts의 배선이라
+ * vitest가 보지 못한다.
  *
  * 판정을 desktop이 재구현하지 않는다 — 상태는 be/src/database/migrate.ts가 한 줄 JSON으로 말한다. 그 줄을 파싱할 수
  * 없으면 통과시키지 않는다. 러너가 아무것도 하지 않고 exit 0으로 끝나는 경우를 성공으로 읽지 않기 위해서다.
@@ -55,7 +56,6 @@ export interface MigrationGateDeps {
   layout: PgLayout;
   log(line: string): void;
   now?: () => Date;
-  /** 그때 data/.damwha-generation의 snapshot (Phase 6b-2 스펙 §8). 없으면 null. */
   generation?: () => string | null;
 }
 
@@ -80,8 +80,9 @@ function splitLines(text: string): string[] {
 }
 
 /**
- * 러너의 stdout·stderr 전체를 supervisor.log에 남긴다 (스펙 §6.5-4). 화면에는 원인 줄 하나만 보이므로,
- * 그 줄을 못 찾을 때도 전체 진단이 로그에는 남아 있어야 한다.
+ * 러너의 stdout·stderr를 스트림마다 앞 MAX_LOGGED_LINES줄까지 supervisor.log에 남긴다 (스펙 §6.5-4). 화면에는
+ * 원인 줄 하나만 보이므로, 그 줄을 못 찾을 때도 진단이 로그에는 남아 있어야 한다. packaged 러너는 이 함수에
+ * 넘기기 전에 이미 스트림마다 끝 256,000자만 쥔다(migration-runner.ts의 OUTPUT_LIMIT).
  */
 function logRunnerOutput(deps: MigrationGateDeps, r: ToolResult): void {
   for (const [stream, text] of [["stdout", r.stdout], ["stderr", r.stderr]] as const) {
@@ -95,7 +96,6 @@ function logRunnerOutput(deps: MigrationGateDeps, r: ToolResult): void {
 
 /** pg DatabaseError의 원인 줄. `error: relation "x" does not exist`처럼 서두에 온다. */
 const ERROR_LINE = /^\s*(?:error|[A-Za-z]*Error)(?:\s*\[[^\]]*\])?:\s.*/;
-/** DETAIL:·HINT: 같은 psql류 이어붙임 줄. 원인 줄 바로 다음일 때만 함께 보여준다. */
 const CONTINUATION_LINE = /^\s*(?:DETAIL|HINT):/;
 
 /**
@@ -113,7 +113,7 @@ function runnerFailureBlock(what: string, r: ToolResult): string {
   return `${what}: ${head[idx].trim()}${cont}`;
 }
 
-/** §5의 셋째·넷째 삭제. 앱이 만드는 이름 형식이고 실제 파일일 때만. */
+/** §5의 셋째·넷째 삭제. */
 function removeOwned(file: string, pattern: RegExp, log: (line: string) => void): void {
   if (!pattern.test(path.basename(file))) return;
   try {
@@ -125,7 +125,6 @@ function removeOwned(file: string, pattern: RegExp, log: (line: string) => void)
   log(`마이그레이션 게이트: 지웠다 — ${file}`);
 }
 
-/** sidecar의 generation. 없거나 못 읽거나 null이면 null — 그 덤프는 고정 대상이 아니다. */
 function sidecarGeneration(file: string): string | null {
   try {
     const v = JSON.parse(fs.readFileSync(file, "utf8")) as { generation?: unknown };
@@ -148,7 +147,8 @@ async function backup(deps: MigrationGateDeps, firstPending: string, applied: nu
   // deadline이 없다 — 데이터 크기에 비례한다. 멈추면 종료 신호가 끝낸다 (스펙 §12).
   const dump = await deps.runTool(deps.binaries.pgDump, ["-h", deps.layout.runDir, "-U", DB_SUPERUSER, "-Fc", "-f", partial, DB_NAME], { env, signal });
   if (!toolOk(dump)) throw new ServiceFailure(CAUSES.backupFailed.text(describeToolFailure("pg_dump", dump)), "manual");
-  // 목차를 읽을 수 있는가까지가 "검증"이다. 복원 리허설은 Phase 5.
+  // 목차를 읽을 수 있는가까지가 "검증"이다 — 정책이다(#192). 실제 복원 리허설은 임시 클러스터를 띄워야 하고 기동이
+  // DB 크기만큼 길어지며 디스크를 두 배로 쓴다.
   const list = await deps.runTool(deps.binaries.pgRestore, ["--list", partial], { env, deadlineMs: RESTORE_LIST_DEADLINE_MS, signal });
   if (!toolOk(list)) throw new ServiceFailure(CAUSES.backupFailed.text(describeToolFailure("pg_restore --list", list)), "manual");
   fs.renameSync(partial, final);
@@ -191,7 +191,7 @@ export function runMigrationGate(deps: MigrationGateDeps, signal: AbortSignal): 
       const why = `마이그레이션 러너가 상태 줄을 내지 않았어요\n${s.stdout.trim().split("\n").slice(-6).join("\n")}`;
       throw new ServiceFailure(CAUSES.migrationStatusFailed.text(why), "manual");
     }
-    // 옛 API 코드가 새 스키마에서 돌지 않게 한다. 아무것도 지우지 않는다 (스펙 §6.5-2).
+    // 옛 API 코드가 새 스키마에서 돌지 않게 한다 (스펙 §6.5-2).
     if (status.unknown.length > 0) throw new ServiceFailure(CAUSES.migrationUnknown.text(status.unknown), "manual");
     if (status.pending.length === 0) return { kind: "up-to-date" };
 

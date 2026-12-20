@@ -113,7 +113,7 @@ export class SearchService {
 
     const qvec = await this.embed.embed(q);
     if (qvec === null) {
-      const rows = await this.repo.keyword(this.db.pool, { q, filters, limit, candK });
+      const rows = await this.repo.keyword(this.db.pool, { q, filters, limit });
       return this.shape('keyword', false, rows, limit);
     }
     // 필터형 HNSW 검색은 트랜잭션-로컬 GUC가 필요: iterative_scan=strict_order로

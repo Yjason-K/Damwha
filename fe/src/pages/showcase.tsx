@@ -122,7 +122,6 @@ function Section({
   );
 }
 
-/** 메모 편집기 데모용 한 칸 — 레일 실제 폭에 맞춰 액자에 넣는다. */
 function NoteFrame({
   label,
   children,
@@ -140,9 +139,6 @@ function NoteFrame({
   );
 }
 
-// 마크다운 렌더러가 실제로 다루는 것들을 한 번에 보여 준다 — 제목·목록·
-// 체크박스·표·인라인/블록 코드·링크, 그리고 메모에서 이미지가 비활성으로
-// 처리되는 것까지.
 const SAMPLE_NOTE = `## 결정사항
 
 - [x] 배포 브랜치는 \`dev\`로 통일

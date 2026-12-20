@@ -30,7 +30,15 @@ extraction died as `invalid_lens_candidate`, permanently, since
 utterance even when interpolated. An out-of-range `primary_index` drops only
 that item (logged); out-of-range `supporting_indexes` are removed and the item
 kept. Indexes are never clamped here — a primary is a claim that *this*
-utterance is the evidence, and clamping would pin it to an unrelated one.
+utterance is the evidence, and clamping would pin it to an unrelated one. The
+same item-level rule covers two more fields (issue 171): an unknown `kind`
+(a model emitted `{"kind": "none"}` for "nothing found") drops only that item,
+and an `assignee_speaker_id` that is not in the prompt's Speakers roster —
+malformed (`spk_098`, invented from the name `Speaker_098`) or well-formed but
+absent (`spk_98`) — becomes `None` and the item is kept. The roster check
+happens in the client because persist's membership check
+(`db/lenses.py`) would otherwise fail the whole run; that check stays as a
+safety net.
 
 **Conversation summary is a fourth job type.** `summarize_meeting`
 (`pipeline/summarize_meeting.py`) reads the same `status='ok'` utterances as

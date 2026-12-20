@@ -46,12 +46,14 @@ bash desktop/scripts/build-icon.sh                             # build-resources
 **시스템 오디오 (2026-10-26).** 실시간 녹음에 화상회의 상대 목소리를 섞는다. 헬퍼는 CoreAudio Process Tap(macOS 14.2+)으로
 이 맥에서 나는 소리(담화 자신은 뺀다)를 16 kHz·mono·int16 LE로 stdout에 흘리고, stdin EOF·SIGTERM에 tap을 지우고 끝난다.
 렌더러는 커스텀 스킴 `damwha-audio://system/{status,pcm}`를 fetch해 받는다(`windows/system-audio-protocol.ts`) — **스펙
-§6.11(렌더러 → main 경로 없음)의 유일한 예외**다. preload·IPC는 여전히 없다. 허용 origin만 받고, 한 번에 헬퍼 하나,
+§6.11(렌더러 → main 경로 없음)의 첫 예외**다(둘째는 `damwha://app/__api`, 아래 "화면 origin"). preload·IPC는 여전히 없다. 허용 origin만 받고(packaged 화면 `damwha://app`의 fetch는 Origin·referrer를 싣지 않아 main의 `webRequest.onBeforeRequest` 관문이 호출 프레임의 origin을 본다 — `maySystemAudioCaller`, 이슈 122), 한 번에 헬퍼 하나,
 본문을 cancel하면 헬퍼가 꺼진다. 새로고침·창 파괴에서 Electron이 본문을 cancel한다는 보장이 없어 main이
 `did-start-navigation`(메인 프레임·다른 문서)·`render-process-gone`·`destroyed`에서 `stopAll()`을 부르고
 (`stopOnRendererReset`), `beginQuit`도 부른다. 시작 중이던 헬퍼도 그때 꺼진다. 렌더러가 읽지 않아 본문 큐가
 `SYSTEM_AUDIO_MAX_QUEUED_BYTES`(1 MiB, 약 32초)에 닿으면 본문을 실패로 끝내고 헬퍼를 끈다(#85) — 헬퍼 stdout을 멈추는
-backpressure는 쓰지 않는다(쓰기에서 막힌 헬퍼는 stop() 뒤에도 끝나지 못한다). fe는 그것을 `lost`로 받는다.
+backpressure는 쓰지 않는다(쓰기에서 막힌 헬퍼는 stop() 뒤에도 끝나지 못한다). fe는 그것을 `lost`로 받는다. 헬퍼는 장치가 도는 동안 무음이어도 0을 흘리므로, 바이트가 5초 끊기면 fe가 `stalled`로 보고
+감지 카드가 "시스템 소리가 들어오지 않아요"를 10초 펼친다(`RecordingSnapshot.systemAudioStalled`, 이슈 107 DCS-6). 출력 장치 변경 때
+실제로 바이트가 멈추는지는 실측 전이다 — 헬퍼는 여전히 시작할 때의 출력 장치에 묶인다.
 - "담화 자신은 뺀다"는 Electron main **과 그 자식 전부**다 — Chromium은 소리를 오디오 서비스 utility 프로세스에서
   낸다. 제외 목록은 tap을 만들 때 한 번 정한다(돌고 있는 tap의 설명을 바꾸면 `'!hog'`로 거부됨, 실측). 녹음기가
   마이크를 연 뒤에 헬퍼를 띄우므로 그때 오디오 서비스는 이미 CoreAudio 프로세스다 — 이 순서를 바꾸지 않는다.
@@ -59,6 +61,24 @@ backpressure는 쓰지 않는다(쓰기에서 막힌 헬퍼는 stop() 뒤에도 
   `NSAudioCaptureUsageDescription`이 없거나 권한이 거부되면 tap은 **오류 없이 0만** 흘린다 — 알려진 한계다.
 - Electron의 `setDisplayMediaRequestHandler` loopback을 쓰지 않는 이유: 화면 소스를 같이 요청해야 하고, 앱이 픽커를
   쥐면(`useSystemPicker: false`) 오디오 트랙이 `ended`로만 나오는 버그가 열려 있다(electron/electron#52738).
+
+## 화면 origin — `damwha://app` (이슈 122, 2026-11-30)
+
+packaged 화면은 API 포트가 아니라 고정 origin `damwha://app`에서 뜬다 — 예전처럼 `http://127.0.0.1:<API 포트>/`에서 띄우면
+3000이 막혀 포트가 바뀔 때마다 localStorage(테마·최근 회의 등)가 갈렸고, API가 재시작해 포트가 바뀌면 창이 옛 포트에 남아
+모든 요청이 실패했다. 스펙 `docs/superpowers/specs/2026-11-30-issue-122-stable-ui-origin-design.md`.
+
+- **스킴은 정적 서빙만 한다** (`windows/app-protocol.ts`). SPA 산출물은 `Resources/api/dist/public`. API는 화면이 http로
+  **직접** 부른다(CORS, be가 정확히 `damwha://app`만 예외로 받는다 — `be/src/access/access-policy.ts`). 프록시는 Electron
+  44.3에서 취소·호출자 판별·메모리가 성립하지 않아 버렸다(스펙 §2).
+- **`damwha://app/__api`가 §6.11의 두 번째 예외다** — 읽기 전용, 본문 없음. api가 running이고 origin·instance가 있으면
+  `{base, instance}`, 아니면 503 `API_NOT_READY`. fe(`VITE_API_BASE_URL=desktop` 빌드, `fe/src/shared/api/api-base.ts`)가
+  이것을 5초(숨김 30초)마다·포커스 때 보고, 바뀌면 쿼리 전체를 무효화한다. main → 렌더러로 미는 통로는 없다.
+- **옛 설정 1회 이전** (`app/ui-origin-migration.ts` 판단, `windows/migration-window.ts` 숨은 창). 첫 화면 로드 전, 앱의 api가
+  정확히 `http://127.0.0.1:3000`일 때만 옛 origin의 다섯 키를 읽어 새 저장소에 **없는 키만** 쓴다. 성공하면
+  `<userData>/ui-origin-migration.json`, 실패·시간 초과(5초)면 표시 없이 로그만 남기고 다음 기동에 다시. 언어 키는 옮기지 않는다.
+- 두 스킴은 한 `registerSchemesAsPrivileged` 호출로 등록한다(ready 전에만 된다). packaged의 `allowedOrigins()`는 `[damwha://app]`이다.
+- packaged be도 `dist/public`을 `http://127.0.0.1:<포트>/`에서 여전히 서빙하지만, 그 번들은 `damwha://app/__api`를 찾으므로 일반 브라우저로 열면 동작하지 않는다 — 지원하지 않는 사용이다.
 
 ## 회의 감지 (2026-11-01)
 
@@ -82,7 +102,7 @@ Zoom·Chrome(Meet)이 마이크를 쥐면 카드를 띄워 녹음을 권한다. 
   펼쳐졌다가 알약으로 돌아오고, 녹음 중 뜨는 카드는 알약이 있는 화면에 나타난다. 자리는 `detection-state.json`의
   `pill`에 저장한다.
 - **자동 정지는 카드로 시작한 녹음만.** 모달 등 다른 경로의 녹음은 건드리지 않는다.
-- **호출 상한.** 렌더러 호출 3초, `finish` 75초(flush 2 + drain 60 + POST 10 + 여유), 정지는 handshake,
+- **호출 상한.** 렌더러 호출 3초, `finish` 90초(flush 2 + drain 60 + POST 10 + 409 재POST 10 + 여유), 정지는 handshake,
   시작 60초는 상태 기계 안에서 잰다.
 - **상태 저장.** `<userData>/detection-state.json`(`{"enabled":bool,"pill":{x,y}|null}` — `pill`은 알약을 마지막으로 둔 자리)과 앱 메뉴의 체크박스. 끄면 헬퍼가 종료된다.
 - **T0 실측.** Zoom·Meet은 음소거여도 입력을 쥔다. 회의가 끝나면 입력이 내려간다. 백그라운드 시작은 Electron
@@ -189,10 +209,10 @@ Developer ID로 서명하고 공증까지 마친 DMG로 배포한다. ad-hoc은 
 
 - `src/update/`는 electron을 값으로 import하지 않는다. 조회(`release-check.ts`)·건너뛴 버전
   (`update-state.ts`, `<userData>/update-state.json`)·대화상자 옵션(`dialogs.ts`)·정책
-  (`update-flow.ts`)·타이머(`scheduler.ts`)·모달 카운터(`modal-tracker.ts`). `main.ts`는 잎만 준다.
+  (`update-flow.ts`)·타이머(`scheduler.ts`)·모달 카운터(`modal-tracker.ts`)·플로우와 스케줄러의 소유(`update-wiring.ts`). `main.ts`는 잎만 준다.
 - 조회는 `GET /repos/Yjason-K/Damwha/releases`의 모든 페이지에서 `v*`·옛 `desktop-v*` 중 최대를
   고른다. `/releases/latest`에 기대지 않는다. 다운로드 URL은 응답이 아니라 태그로 만든다.
-- 자동 확인은 packaged에서만, 담화 화면이 처음 **실제로** 붙은 뒤(`updateAttached`, loadURL 성공 뒤)
+- 자동 확인은 packaged에서만, 담화 화면이 처음 **실제로** 붙은 뒤(`main-window-controller`의 `updateTarget()`, loadURL 성공 뒤)
   1회 + 24시간. 타이머 해제는 `beginQuit` — `before-quit`이 아니다(종료 취소 뒤에도 살아야 한다).
 - 실측용 env `DAMWHA_UPDATE_CHECK_INTERVAL_MS`(60,000~86,400,000): 주기를 줄이고 첫 확인도 한 주기
   뒤로 민다.
@@ -227,13 +247,13 @@ Developer ID로 서명하고 공증까지 마친 DMG로 배포한다. ad-hoc은 
 
 | 경로 | 맡는 일 |
 | --- | --- |
-| `main.ts` | Electron 초기화와 이벤트 배선. 앱 상태도 아직 여기 있다 |
-| `app/` | 앱 전체의 시작·복구·종료 흐름 — 종료·창 닫기 흐름(`quit-flow`), 창 재열기(`window-flow`), 재시도 정책, 스폰 가드 |
-| `windows/` | 창과 화면 — 셸·상태 창, 화면 판정(`shell-url`·`status-view`), 메뉴, 권한·출처 경계, 렌더러 왕복(`recording-bridge`) |
+| `main.ts` | Electron 초기화와 이벤트 배선. 창·부착 상태는 `windows/main-window-controller`로, 종료 진행·되돌리기 예약 상태는 `app/quit-coordinator`로, 업데이트 플로우·스케줄러는 `update/update-wiring`으로, 메뉴 핸들러는 `windows/menu-wiring`으로, 기동 세대·감독자·재시도·정지는 `app/service-lifecycle`로, 상태 표시·api.json은 `app/status-feed`로, 모델 준비도 주기는 `app/readiness-watch`로, 상태 창 액션은 `windows/status-actions`로, 화면 주소·dev Vite는 `windows/renderer-target`으로 옮겼다(이슈 #177). 여기 남는 것은 코디네이터 조립·electron 잎·상태 없는 조회다 |
+| `app/` | 앱 전체의 시작·복구·종료 흐름 — 종료·창 닫기 흐름(`quit-flow`), 종료 상태와 before-quit 본문(`quit-coordinator`), 기동·재시도·감독자·정지 상태(`service-lifecycle`), 상태 표시와 api.json 공급(`status-feed`), 모델 준비도 주기(`readiness-watch`), UI origin 이전(`ui-origin-migration`), 창 재열기(`window-flow`), 재시도 정책, 스폰 가드 |
+| `windows/` | 창과 화면 — 메인 창·부착 상태(`main-window-controller`), 셸·상태 창, 화면 판정(`shell-url`·`status-view`), 메뉴와 그 배선(`menu-wiring`), 상태 창 액션(`status-actions`), 화면 주소와 dev Vite 재기동(`renderer-target`), 권한·출처 경계, 렌더러 왕복(`recording-bridge`) |
 | `services/` | 서비스별 정책과 감독 — `supervisor`, api·worker·embed 스펙, `postgres/`(레이아웃·핸들·페어링·마이그레이션) |
 | `process/` | 서비스들이 함께 쓰는 실행·조회 도구 — 핸들 타입, 출력 싱크, python 런처(`python-launcher`: packaged는 번들 python, dev는 `uv run`), 번들 경로 판정(`runtime-paths`), 고아 회수(`orphans`), 도구 러너, 프로세스 트리·포트·실행 파일 탐색, 준비 프로브 |
 | `config/` | `config.json` 읽기·재로딩, DB URL 마스킹, 저장소 루트 판정 |
-| `diagnostics/` | 로그 회전, stderr 요약, 원인 목록(`causes`) |
+| `diagnostics/` | 로그 회전, stderr 요약, 원인 목록(`causes`), main 오류 기록(`main-errors`) |
 | `dev/` | dev 전용 — Vite 자식 |
 
 - 순수한가가 아니라 책임으로 나눈다. electron을 쓰는 `windows/shell-window.ts`와 순수 판단인 `windows/shell-url.ts`가 같은 폴더다. 테스트 가능성은 **파일** 단위 분리로 지킨다(아래 "지키는 것"의 마지막 줄).
@@ -257,7 +277,7 @@ Developer ID로 서명하고 공증까지 마친 DMG로 배포한다. ad-hoc은 
 | `restore-journal.json` | 되돌리기 진행 상태(Phase 6b-2) |
 | `restore-staging/` | 되돌리기 교체용 임시 사본(Phase 6b-2) |
 | `data.replaced-*` | 되돌리기가 옮겨 둔 그때의 `data/`(Phase 6b-2) — **앱은 지우지 않는다** |
-| `logs/` | `supervisor.log`·`api.log`·`worker.log`·`embed.log`·`postgres.log`(초기 stderr), `postgres/`(서버 로그) |
+| `logs/` | `supervisor.log`·`api.log`·`worker.log`·`embed.log`·`postgres.log`(초기 stderr), `postgres/`(서버 로그). 10 MB×3세대 — 기동 때와 실행 중 모두 돌린다(자식 로그는 `makeSink`가 동기 쓰기로, `supervisor.log`는 줄마다). 메뉴 서비스 › 로그 폴더 열기로 Finder에서 연다(이슈 107) |
 | `storage/` | Phase 1·2가 Docker DB와 쓴 파일. 앱은 읽지도 쓰지도 않는다 (Phase 5가 데이터 이전을 범위에서 뺐다 — 옮기는 주체가 없다) |
 | `config.json` | 사람이 고치는 설정. 앱은 다시 쓰지 않는다(`REPO_ROOT` 저장 제외). 손으로 고친 뒤 JSON이 유효한지 확인한다 |
 
@@ -323,6 +343,7 @@ dev와 packaged가 같은 클러스터라 버려도 되는 "dev 클러스터"가
 ## 디버깅
 
 - 내장 DB 접속: 상태 창(메뉴 → 서비스 → 서비스 상태)의 데이터베이스 줄에 명령이 있다 — `"<번들>/bin/psql" -h "<userData>/run" -U damwha damwha`.
+- 앱 자체의 오류도 `supervisor.log`에 남는다(이슈 107): main의 처리 안 된 예외(`uncaughtExceptionMonitor` — Electron의 오류 대화상자는 그대로)·거부, GPU·유틸리티 자식의 `child-process-gone`(정상 종료 제외), 담화 창의 `did-fail-load`(ERR_ABORTED·하위 프레임 제외, URL은 쿼리 없이)·`unresponsive`/`responsive`. 렌더러가 죽은 창은 감지·새 버전 알림이 "붙지 않음"으로 보고, 진행 중이던 감지 호출은 그 순간 거부된다(`windows/renderer-call.ts`).
 - 거부·실패 사유: 기동(`launch`) 실패는 `supervisor.log`에 `기동 실패 — …`로 남는다. 준비 판정(판정표 2) 거부는 화면에만 뜨고 로그에는 상태 줄만 남는다. 마이그레이션 러너의 출력 전체는 `supervisor.log`에 있다.
 - Docker 개발 DB에 붙여 재현: `config.json`에 `"DEBUG_EXTERNAL_DATABASE_URL": "postgres://postgres:postgres@localhost:5432/damwha"`. 내장 PG를 띄우지 않고, 마이그레이션은 **감지만** 하며, 상태 창에 `외부 DB(디버깅)`이 상시 뜬다. 모드 변경은 앱을 다시 켜야 반영된다. 이 모드에서도 worker는 기동하며 `app_setting.worker_capabilities`를 그 DB에 쓴다.
 
@@ -335,9 +356,9 @@ dev와 packaged가 같은 클러스터라 버려도 되는 "dev 클러스터"가
 - postmaster에는 SIGINT(fast)·SIGQUIT(immediate)만. `services/postgres/handle.ts`의 신호 타입이 SIGKILL을 막는다.
 - 앱이 지우는 것은 데이터 영역(`data/`·`snapshots/`·`backups/`·`restore-staging/`)에서 여덟 가지뿐 — `data/postgres.initdb-*`, 증명한 낡은 락, 5개 초과 백업(단 세대별 첫 덤프는 고정), `*.dump.partial`, 보존 상한(2)을 넘은 완료 스냅샷, 미완료 스냅샷, `restore-staging/<rid>`, 그 백업의 sidecar(덤프와 함께). `data.replaced-*`는 지우지 않는다. 거부 경로는 아무것도 만들거나 지우지 않는다.
   데이터 영역 밖에서는 하나 — 0.4.x까지 쓰던 암호화 토큰 파일 `<userData>/hf-token.bin`을 기동 때 지운다(`app/legacy-token-cleanup.ts`, 스펙 2026-09-30 §5.1).
-- 마이그레이션 실패·페어링 거부 같은 `manual` 실패는 자동 재시도하지 않는다(`app/retry-policy.ts`, 창 재열기도 재시도하지 않는다 — `app/window-flow.ts`). `writersAlive`·`snapshotFailed`·`restoreIncomplete`·`restoreJournalUnreadable`·`restorePending`(Phase 6b-2, 데이터 가드)도 같은 `manual`이다. 감독자를 세우기 전에 던진 실패는 main이 `lastStartFailure`로 보존해, 감독자 없이 창을 다시 열어도 자동 재시도하지 않는다. 메뉴의 "다시 시도"만 다시 돈다.
+- 마이그레이션 실패·페어링 거부 같은 `manual` 실패는 자동 재시도하지 않는다(`app/retry-policy.ts`, 창 재열기도 재시도하지 않는다 — `app/window-flow.ts`). `writersAlive`·`snapshotFailed`·`restoreIncomplete`·`restoreJournalUnreadable`·`restorePending`(Phase 6b-2, 데이터 가드)도 같은 `manual`이다. 감독자를 세우기 전에 던진 실패는 `app/service-lifecycle`이 `lastStartFailure`로 보존해, 감독자 없이 창을 다시 열어도 자동 재시도하지 않는다. 메뉴의 "다시 시도"만 다시 돈다.
 - `desktop/package.json`의 `dependencies`는 비어 있다(번들 위생). DB에는 번들 `psql`·`pg_controldata`와 `migrate.js`로만 묻는다.
 - 셸 페이지(`shell/*.html`)는 fe 토큰을 **같은 이름으로** 옮겨 적고, macOS 다크를 `@media (prefers-color-scheme: dark)` 블록으로 따른다(fe의 `.dark` 값 사용) — CSP상 fe의 CSS를 못 불러오고, localStorage를 못 읽어 앱 안 테마 선택은 반영되지 않는다. 색은 `:root`와 다크 `@media` 블록의 `:root`에만 나타나고, 그 밖에는 없다. `tests/windows/shell-html.test.ts`가 값이 `fe/src/index.css`와 같은지 본다. 시작 화면은 packaged에서 서비스 줄을 숨긴다(`shellStatusFrom`의 `packaged`) — 진행 상황은 상태 창 몫이다.
 - **앱은 HF 토큰을 쓰지 않는다** (스펙 2026-09-30). 화자 분리 모델은 `Resources/models/`에 실려 `DIARIZATION_MODEL_DIR`로 worker에 간다. `childEnv`·`nodeChildEnv`는 셸에서 물려받은 `HF_TOKEN`도 버린다. 번들 파일은 pickle 가능한 체크포인트라 `models-checksums.txt`가 빌드·`check-bundle` 양쪽의 기준이다.
-- **API 자식의 HOST와 허용 Origin은 앱이 정한다** (spec 2026-10-08 §3.6). `services/api-process.ts`의 `apiChildEnv`가 `HOST=127.0.0.1`을 마지막에 덮고, `ALLOWED_ORIGINS`·`ALLOWED_HOSTS`는 상속 env나 `config.json`에 있어도 지운 뒤 다시 정한다: dev는 `ALLOWED_ORIGINS=http://localhost:5173`(`src/dev/vite-origin.ts`의 `VITE_ORIGIN`), packaged는 둘 다 없다(렌더러가 API와 같은 origin). `SHARE_API_URL`도 packaged에서는 상속값을 지워 be의 기본값(`https://damwha-share.0kimjae.dev`)을 쓰고, dev는 그대로 통과한다. 헬스 프로브는 헤더를 싣지 않는다 — be가 헤더 없는 요청을 통과시키는 것이 그 계약이고, `tests/process/readiness.test.ts`가 고정한다.
+- **API 자식의 HOST와 허용 Origin은 앱이 정한다** (spec 2026-10-08 §3.6). `services/api-process.ts`의 `apiChildEnv`가 `HOST=127.0.0.1`을 마지막에 덮고, `ALLOWED_ORIGINS`·`ALLOWED_HOSTS`는 상속 env나 `config.json`에 있어도 덮어 다시 정한다: dev는 `ALLOWED_ORIGINS=http://localhost:5173`(`src/dev/vite-origin.ts`의 `VITE_ORIGIN`), packaged는 `ALLOWED_ORIGINS=damwha://app`(위 "화면 origin")이고 `ALLOWED_HOSTS`는 둘 다 빈 값이다. 런처가 없으면 `DAMWHA_CLI_LAUNCHER`도 빈 값이다 — 키를 지우면 dev be가 dotenv로 `be/.env`의 값을 되살린다(#189-5). be는 둘 다 빈 값을 "없음"으로 읽는다. `SHARE_API_URL`도 packaged에서는 상속값을 지워 be의 기본값(`https://damwha-share.0kimjae.dev`)을 쓰고, dev는 그대로 통과한다. 헬스 프로브는 헤더를 싣지 않는다 — be가 헤더 없는 요청을 통과시키는 것이 그 계약이고, `tests/process/readiness.test.ts`가 고정한다.
 - `main.ts`는 electron을 값으로 import해 vitest가 부를 수 없다. 판단은 테스트 가능한 모듈로 빼고 `main.ts`에는 배선만 남긴다.

@@ -1,15 +1,9 @@
-"""claim한 job 1건을 handler에 넘기고, 예외를 outcome으로 번역한다.
-
-이 파일이 아는 것은 세 가지뿐이다 — shutdown이 걸렸는가, payload가 계약에 맞는가,
-예외가 TRANSIENT인가. job type별 분기는 전부 `jobs.HANDLERS`가 답한다.
-"""
-
 import logging
 import threading
 
 from . import db
-from .contracts import parse_payload
-from .errors import ErrorKind, ShutdownRequested, classify
+from .contracts import UnsupportedPayloadVersion, parse_payload
+from .errors import INVALID_PAYLOAD, ErrorKind, ShutdownRequested, WorkerError, classify
 from .jobs import JobContext, handler_for, no_llm_server
 from .storage import Storage
 
@@ -20,21 +14,33 @@ def failures(job: dict) -> int:
     """재시도 예산 소비량 = attempts − interruptions (Phase 6b-3 스펙 §4.1).
 
     "스스로 낸 실패 수"가 아니다 — 실행 중이면 지금 실행을, 성공했으면 그 실행을 포함한다.
-    회수(크래시·heartbeat 부재)로 끝난 실행만 빠진다. db.requeue의 백오프 지수와 같은 식이다.
+    회수(크래시·heartbeat 부재)로 끝난 실행만 빠진다.
     """
     return job["attempts"] - job["interruptions"]
 
 
+def _parse(job: dict):
+    """같은 payload는 다시 해석해도 같은 이유로 실패하므로 PERMANENT다. `classify`가 아니라
+    여기서 가르는 이유: handler 실행 중의 ValueError까지 재시도를 잃으면 안 된다."""
+    try:
+        return parse_payload(job["type"], job["payload"])
+    except UnsupportedPayloadVersion:
+        raise
+    except ValueError as exc:  # pydantic.ValidationError 포함
+        raise WorkerError(INVALID_PAYLOAD, str(exc), ErrorKind.PERMANENT) from exc
+
+
 def run_job(conn, job: dict, ctx: JobContext) -> str:
-    """job 1건 처리. 성공/실패/반납 어느 쪽이든 outcome 문자열로 끝난다 — 예외는 밖으로
-    나가지 않는다. 호출자(run_single_job)는 이 값을 로그로만 쓴다."""
+    """job 1건 처리. 성공/실패/반납 어느 쪽이든 outcome 문자열로 끝난다 — handler 실행 중의
+    예외는 밖으로 나가지 않는다. `on_failure`·`on_shutdown`이 던지는 예외(그 순간의 DB 오류 등)는
+    그대로 올라가 자식이 nonzero로 끝나고, 부모의 크래시 회수가 그 행을 거둔다. 부모가 종료
+    중이면 크래시 회수 없이 끝나고, 행은 다음 기동의 고아 회수나 stale reaper가 거둔다.
+    호출자(run_single_job)는 반환값을 로그로만 쓴다."""
     handler = handler_for(job["type"])
     try:
         if ctx.shutdown_event is not None and ctx.shutdown_event.is_set():
-            # claim과 dispatch 사이에 시그널 — 모델 빌드 전에 반납
             raise ShutdownRequested("shutdown requested before dispatch")
-        # 등록되지 않은 type이면 여기서 ValueError가 난다 (contracts.parse_payload).
-        payload = parse_payload(job["type"], job["payload"])
+        payload = _parse(job)
         return handler.run(conn, job, payload, ctx)
     except ShutdownRequested:
         return handler.on_shutdown(conn, job, ctx)
@@ -79,7 +85,6 @@ def handle_job(
     build_live_source=None,
     live_max_minutes=240.0,
 ) -> str:
-    """주입물을 kwarg로 받는 입구. 테스트는 필요한 빌더만 채워 부른다."""
     ctx = JobContext(
         storage=storage,
         worker_id=worker_id,
@@ -121,7 +126,7 @@ def run_once(
     llm_server=None,
     shutdown_event=None,
 ) -> str | None:
-    """claim → 처리. 큐가 비어 있으면 None."""
+    """큐가 비어 있으면 None."""
     job = db.claim(conn, worker_id)
     if job is None:
         return None
@@ -161,11 +166,6 @@ def context_from_settings(
     shutdown_event: threading.Event | None = None,
     register_abort=None,
 ) -> JobContext:
-    """settings + (payload, settings)를 받는 빌더들 → 인자 없는 빌더로 감싼 JobContext.
-
-    빌더를 여기서 부르지 않고 lambda로 미루는 게 요점이다 — handler가 자기에게 필요한
-    것 하나만 실제로 호출한다.
-    """
     payload = job["payload"]
     return JobContext(
         storage=storage,
@@ -214,7 +214,6 @@ def dispatch_claimed_job(
     build_live_models_fn=None,
     build_live_source_fn=None,
 ) -> str:
-    """claim된 job 1건: heartbeat 진입 → 지연 빌더를 묶은 JobContext로 실행."""
     ctx = context_from_settings(
         job,
         storage,
@@ -228,7 +227,6 @@ def dispatch_claimed_job(
         build_live_models_fn=build_live_models_fn,
         build_live_source_fn=build_live_source_fn,
         shutdown_event=shutdown_event,
-        # heartbeat가 소유권 상실(운영자 취소/reaper)을 감지하면 LLM 서버를 내린다
         register_abort=getattr(heartbeat_cm, "set_on_lost", None),
     )
     with heartbeat_cm:

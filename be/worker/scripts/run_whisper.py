@@ -26,9 +26,9 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from damwha_worker.models.base import Word  # noqa: E402
-from damwha_worker.models.whisper_mlx import _REPO, MlxWhisper  # noqa: E402
-from damwha_worker.pipeline.ffmpeg import normalize, probe  # noqa: E402
+from damwha_worker.models.base import Word
+from damwha_worker.models.whisper_mlx import _REPO, MlxWhisper
+from damwha_worker.pipeline.ffmpeg import normalize, probe
 
 # 단어 사이가 이 간격 이상 벌어지면 새 줄로 끊는다 — 출력 가독성 목적일 뿐,
 # 파이프라인의 발화 분할(build_utterances)과는 무관하다.

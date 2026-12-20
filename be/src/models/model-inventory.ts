@@ -3,7 +3,7 @@ import { STT_BACKENDS } from '@damwha/contracts';
 
 /**
  * `app_setting`의 **세 번째** 공유 행 (모델 다운로드 관리 스펙 §4.2). writer는 worker 부모의 inventory
- * 스레드 하나(`be/worker/damwha_worker/inventory.py`)이고 **API는 읽기 전용**이다.
+ * 스레드 하나(`be/worker/damwha_worker/inventory.py`)다.
  *
  * `model-readiness.ts`와 같은 규칙으로 **던지지 않는다** — 남이 쓴 jsonb라 옛/새 worker의 모양이 올
  * 수 있고, 그 하나 때문에 `GET /models`가 500이 되면 안 된다. 알아볼 수 없는 항목은 버린다.

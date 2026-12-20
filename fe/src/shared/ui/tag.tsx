@@ -2,7 +2,6 @@ import * as React from "react";
 
 import { cn } from "@/shared/lib/utils";
 
-/** Speaker-colored chip — ported from Timbre `core/Tag`. */
 function XIcon() {
   return (
     <svg

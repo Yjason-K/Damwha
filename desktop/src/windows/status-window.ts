@@ -9,7 +9,7 @@ import type { ServiceId, ServiceStatus } from "../services/types";
 
 /**
  * 서비스 상태 창의 **수명과 갱신 규칙**. 창을 만들고 스크립트를 부르는 잎(BrowserWindow,
- * executeJavaScript)은 electron이라 main.ts가 주입한다 — 이 파일은 electron을 import하지 않는다.
+ * executeJavaScript)은 electron이라 main.ts가 주입한다.
  *
  * 이 창이 있어야 하는 이유: 담화 화면이 붙은 뒤에는 준비 화면이 다시 그려지지 않으므로
  * (shell-latch.ts) 앱을 쓰는 동안 서비스 상태를 볼 곳이 이것뿐이다. 완료 기준 P2-C1·C6·C10·C11이
@@ -23,26 +23,20 @@ import type { ServiceId, ServiceStatus } from "../services/types";
  * 같은 논리다.
  */
 export interface StatusWindowHost<W> {
-  /** 창을 만들고 services.html을 건다. `focus`가 false면 포커스를 뺏지 않고 띄운다. */
   create(focus: boolean): W;
-  /** 파괴되지 않았는가. */
   alive(win: W): boolean;
-  /** 앞으로 가져온다. */
   focus(win: W): void;
   /** 문서가 로드를 마칠 때마다 — 첫 로드와 ⌘R 새로 고침 모두. */
   onLoad(win: W, listener: () => void): void;
   onClosed(win: W, listener: () => void): void;
-  /** main → 렌더러 한 방향 (executeJavaScript). */
   run(win: W, script: string): Promise<unknown>;
-  /** 지금 그릴 것. */
   view(): ServicesView;
-  /** 지금 감독자의 상태. 감독자가 없으면 빈 배열. */
   statuses(): readonly ServiceStatus[];
-  /** 앱이 스스로 창을 띄워도 되는 순간인가 (mayAutoOpen). */
   mayAutoOpen(): boolean;
   /**
-   * 사람이 이 창에서 무언가 눌렀다 (스펙 §6.4·§6.10 2층). **던지지 않아야 한다** — 이 호출이 거부되면
-   * 묻는 고리가 끊겨 그 뒤의 버튼이 전부 죽는다. 배선(main.ts)이 자기 실패를 화면과 로그로 바꾼다.
+   * 사람이 이 창에서 무언가 눌렀다 (스펙 §6.4·§6.10 2층). **던지지 않아야 한다** — 배선
+   * (windows/status-actions.ts의 handle)이 자기 실패를 화면과 로그로 바꾼다. 그래도 거부하면 아래
+   * `ask`가 로그에만 적고 계속 묻는다 — 사람에게는 눌렀는데 아무 일도 없었던 것으로 보인다.
    */
   onAction(action: ServicesAction): Promise<void> | void;
   /**
@@ -58,9 +52,7 @@ export interface StatusWindowHost<W> {
 export interface AutoOpenGate {
   /** before-quit이 이미 지나갔다. 종료 중인 앱에 새 창을 띄우지 않는다(activate와 같은 규칙). */
   quitting: boolean;
-  /** 메인 창이 살아 있다. */
   hasWindow: boolean;
-  /** 메인 창이 지금 담화 화면을 보고 있다 (!mayRenderShell). */
   rendererAttached: boolean;
 }
 
@@ -68,7 +60,8 @@ export interface AutoOpenGate {
  * 실패가 났을 때 상태 창을 앱이 스스로 띄워도 되는가.
  *
  * - 담화 화면이 붙기 **전**에는 띄우지 않는다. 그때의 실패는 메인 창의 실패 화면이 이미 원인과
- *   안내를 보여주고, 게이트 실패면 자동 재시도(3·8·20초)마다 같은 창이 또 튀어나온다.
+ *   안내를 보여주고, 게이트 실패면 자동 재시도(service-lifecycle의 RETRY_DELAYS_MS)마다 같은 창이
+ *   또 튀어나온다.
  * - 메인 창이 **없으면** 띄우지 않는다. 사용자가 방금 닫은 앱이 화면 한가운데 창을 여는 셈이다 —
  *   announceRestartNotice가 같은 이유로 창 없을 때 대화상자를 띄우지 않는다. 그 실패는 버리지
  *   않고 남겨 뒀다가, 창을 다시 열어 담화 화면이 붙은 뒤(reconsider) 띄운다.
@@ -79,17 +72,14 @@ export function mayAutoOpen(gate: AutoOpenGate): boolean {
 }
 
 export interface StatusWindow {
-  /** 메뉴의 "서비스 상태". 있으면 앞으로 가져오고, 없으면 만든다. */
   open(): void;
-  /** 감독자가 상태를 낼 때마다. 필요하면 창을 스스로 띄우고, 떠 있으면 다시 그린다. */
   onStatus(statuses: readonly ServiceStatus[]): void;
-  /** 담화 화면이 막 붙었다. 붙기 전에 미뤄 둔 실패가 있으면 지금 띄운다. */
   reconsider(): void;
-  /** 상태 밖의 재료(재시작 안내)가 바뀌었다. 떠 있으면 다시 그린다. */
   refresh(): void;
   /**
-   * 지금 창이 떠 있나. 배선이 **볼 사람이 있을 때만** 값을 읽으려고 묻는다 — 모델 준비 행을 읽는
-   * 것은 psql 프로세스 하나라(main.ts의 modelReadinessReader) 닫힌 창을 위해 2초마다 띄우면 낭비다.
+   * 지금 창이 떠 있나. app/readiness-watch가 **볼 사람이 있을 때만** 값을 읽으려고 묻는다 — 모델
+   * 준비 행을 읽는 것은 psql 프로세스 하나라(main.ts의 modelReadinessReader) 닫힌 창을 위해 2초마다
+   * 띄우면 낭비다.
    */
   isOpen(): boolean;
 }
@@ -166,7 +156,6 @@ export function createStatusWindow<W>(host: StatusWindowHost<W>): StatusWindow {
   /**
    * 사람이 누를 때까지 끝나지 않는 호출을 걸고, 답이 오면 처리하고, 다시 건다.
    *
-   * - 창이 죽었거나 새 페이지가 로드됐으면(세대가 오르면) 조용히 물러난다.
    * - 다리가 없으면(스크립트가 안 돌았다) **멈춘다.** 여기서 계속 물으면 몇 밀리초마다
    *   executeJavaScript를 거는 바쁜 고리가 된다. 그 사실은 화면에도 올린다.
    * - 호출 자체가 거부되면 **ASK_RETRY_LIMIT번까지 다시 건다.** 살아 있는 창에서의 한 번의
@@ -175,7 +164,6 @@ export function createStatusWindow<W>(host: StatusWindowHost<W>): StatusWindow {
    * - 모르는 모양은 버리고 계속 묻는다 — 한 번 이상한 값이 왔다고 버튼 전체를 죽이지 않는다.
    */
   const ask = async (win: W, mine: number) => {
-    /** 연달아 거부된 횟수. 한 번이라도 답이 오면 0으로 돌아간다. */
     let refusals = 0;
     while (mine === page && host.alive(win)) {
       let raw: unknown;
@@ -206,8 +194,9 @@ export function createStatusWindow<W>(host: StatusWindowHost<W>): StatusWindow {
       try {
         await host.onAction(action);
       } catch (e) {
-        // 배선이 자기 실패를 삼키기로 돼 있지만, 삼키지 못한 것 때문에 묻는 고리가 끊기면
-        // 그 뒤의 모든 버튼이 죽는다. 적고 계속 묻는다.
+        // 마지막 방어선이다. onAction은 던지지 않는다는 계약이 있고 배선(status-actions.ts의 handle)이
+        // 자기 실패를 화면과 로그로 바꾼다 — 그래도 새는 거부가 이 고리를 끊으면 그 뒤의 모든 버튼이
+        // 죽는다. 적고 계속 묻는다.
         host.log(`상태 창의 요청을 처리하지 못했어요 — ${reasonOf(e)}`);
       }
     }

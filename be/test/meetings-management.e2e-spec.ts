@@ -73,6 +73,10 @@ describe('meetings management (PATCH / DELETE)', () => {
     const mid = (await upload()).body.id;
     expect((await request(srv()).patch(`/meetings/${mid}`).send({ recorded_at: 'not-a-date' })).status).toBe(400);
     expect((await request(srv()).patch(`/meetings/${mid}`).send({ recorded_at: '2026-13-40' })).status).toBe(400);
+    // 달력에 없는 날·0년·PG 범위 밖 오프셋 — 예전엔 Date.parse를 통과해 timestamptz 캐스트에서 500 (이슈 116)
+    expect((await request(srv()).patch(`/meetings/${mid}`).send({ recorded_at: '2026-04-31 10:00' })).status).toBe(400);
+    expect((await request(srv()).patch(`/meetings/${mid}`).send({ recorded_at: '0000-01-01' })).status).toBe(400);
+    expect((await request(srv()).patch(`/meetings/${mid}`).send({ recorded_at: '2026-07-03T09:00+16:00' })).status).toBe(400);
     expect((await request(srv()).patch(`/meetings/${mid}`).send({ recorded_at: 12345 })).status).toBe(400);
     expect((await request(srv()).patch(`/meetings/${mid}`).send({ title: 123 })).status).toBe(400);
     // unchanged after rejected patches
@@ -179,6 +183,16 @@ describe('meetings management (PATCH / DELETE)', () => {
       const res = await request(srv()).patch(`/meetings/${mid}`).send({ folder_id: fid }).expect(200);
       expect(res.body.folder_id).toBe(fid);
       const row = await db.pool.query('SELECT folder_id FROM meeting WHERE id=$1', [mid]);
+      expect(row.rows[0].folder_id).toBe(fid);
+    });
+
+    it('PATCH { folder_id } moves a meeting that is still recording', async () => {
+      const { rows: [m] } = await db.pool.query(
+        `INSERT INTO meeting(audio_key,status) VALUES('k','recording') RETURNING id`);
+      const fid = await mkFolder('녹음 중 옮기기');
+      const res = await request(srv()).patch(`/meetings/${m.id}`).send({ folder_id: fid }).expect(200);
+      expect(res.body).toMatchObject({ status: 'recording', folder_id: fid });
+      const row = await db.pool.query('SELECT folder_id FROM meeting WHERE id=$1', [m.id]);
       expect(row.rows[0].folder_id).toBe(fid);
     });
 
@@ -350,6 +364,17 @@ describe('meetings management (PATCH / DELETE)', () => {
       expect((await listRow(done)).preview_summary).toBe('첫 문장');
       expect((await listRow(running)).preview_summary).toBeNull();
       expect((await listRow(empty)).preview_summary).toBeNull();
+    });
+
+    it('preview_summary ignores a summary left over from before a reprocess', async () => {
+      const segments = [{ title: '도입', bullets: ['옛 문장'] }];
+      const mid = await addMeeting();
+      await addSummary(mid, 'done', segments);
+      expect((await listRow(mid)).preview_summary).toBe('옛 문장');
+
+      // 요약이 다시 만들어지지 않으면 옛 행이 done으로 남는다 (이슈 216).
+      await db.pool.query('UPDATE meeting SET processing_version = processing_version + 1 WHERE id=$1', [mid]);
+      expect((await listRow(mid)).preview_summary).toBeNull();
     });
 
     it('keeps the list ordered by created_at DESC', async () => {

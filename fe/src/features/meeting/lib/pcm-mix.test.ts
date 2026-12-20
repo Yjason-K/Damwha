@@ -12,7 +12,9 @@ describe("SystemAudioMixer", () => {
   it("adds system samples to the mic frame and keeps the mic's length", () => {
     const m = new SystemAudioMixer();
     m.pushBytes(le(10, -20, 30));
-    expect([...m.mixInto(Int16Array.from([1, 2, 3, 4]))]).toEqual([11, -18, 33, 4]);
+    expect([...m.mixInto(Int16Array.from([1, 2, 3, 4]))]).toEqual([
+      11, -18, 33, 4,
+    ]);
   });
 
   it("carries leftover system samples into the next frame", () => {
@@ -33,7 +35,9 @@ describe("SystemAudioMixer", () => {
   it("clamps instead of wrapping when the sum overflows int16", () => {
     const m = new SystemAudioMixer();
     m.pushBytes(le(30000, -30000));
-    expect([...m.mixInto(Int16Array.from([10000, -10000]))]).toEqual([32767, -32768]);
+    expect([...m.mixInto(Int16Array.from([10000, -10000]))]).toEqual([
+      32767, -32768,
+    ]);
   });
 
   it("drops the oldest samples past the lag bound so the far side never drifts late", () => {

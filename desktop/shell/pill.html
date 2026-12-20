@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <!-- 녹음 중 알약. services.html·detect.html과 같은 규칙이다: 인라인 스크립트·스타일 하나씩만 해시로 허용하고
          나머지는 전부 막는다. 고치면 해시를 다시 계산해야 한다 — tests/windows/shell-html.test.ts가 잡는다. -->
-    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-vlFq9YyL053sdnRi4qOiIz8VCPK5M5XesuIwLLo+vSw='; style-src 'sha256-rTCarcpDtH6KXhTSIR4DVCCIEKlfhdsCqw9JbyUpVuQ='; base-uri 'none'; form-action 'none'" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-IbH0OxUiBXB+VW+lwSp9zGS7ZNES6cDm53kDnNZY+j0='; style-src 'sha256-rTCarcpDtH6KXhTSIR4DVCCIEKlfhdsCqw9JbyUpVuQ='; base-uri 'none'; form-action 'none'" />
     <title>녹음 중</title>
     <style>
       /* 토큰은 detect.html과 같은 방식으로 fe/src/index.css에서 같은 이름·값으로 옮겼다(필요한 것만).
@@ -91,8 +91,9 @@
         const open = document.getElementById("open");
         const stop = document.getElementById("stop");
         const time = document.getElementById("time");
-        // 창은 언제나 줄어든 크기로 만들어진다. 이보다 넓어지면 main이 호버 크기로 늘린 것이다.
-        const compactWidth = window.innerWidth;
+        // 줄어든 창의 폭. 이보다 넓어지면 main이 호버 크기로 늘린 것이다. 렌더가 main의 값으로 고친다 — 펼친 채 다시
+        // 로드된 페이지의 창 폭은 줄어든 크기가 아니다(#189-16).
+        let compactWidth = window.innerWidth;
 
         function emit(answer) {
           const waiter = waiters.shift();
@@ -156,6 +157,8 @@
           open.setAttribute("aria-label", view.open);
           // 눌린 중지는 다음 렌더까지 잠겨 있다 — 정지 대기 동안 살아 보이지 않게.
           stop.disabled = false;
+          if (typeof view.compactWidth === "number") compactWidth = view.compactWidth;
+          pill.classList.toggle("wide", window.innerWidth > compactWidth);
           tick();
           if (ticker === null) ticker = setInterval(tick, 1000);
         };

@@ -149,6 +149,41 @@ describe('live audio append', () => {
       .expect((r) => expect(r.body.expected_offset).toBe(CHUNK));
   });
 
+  it('400 when an offset header is past the safe integer range — Number() would silently shift it', async () => {
+    const { body: m } = await start().expect(201);
+    // 정규식(/^\d+$/)은 통과하지만 Number를 거치며 9007199254740992가 된다.
+    await request(srv()).post(`/meetings/${m.id}/live/audio`)
+      .set('Content-Type', 'application/octet-stream')
+      .set('X-Audio-Offset', '9007199254740993')
+      .send(chunk(1)).expect(400)
+      .expect((r) => expect(r.body.message).toMatch(/out of range/));
+    expect(await committed(m.id)).toBe(0);
+  });
+
+  it('a malformed X-Capture-Elapsed on stop is ignored, never a 400 — a refused stop strands the meeting', async () => {
+    const { body: m } = await start().expect(201);
+    await send(m.id, 0, chunk(1)).expect(200);
+    await request(srv()).post(`/meetings/${m.id}/live/stop`)
+      .set('Content-Type', 'application/octet-stream')
+      .set('X-Audio-Offset', String(CHUNK)).set('X-Final-Offset', String(CHUNK))
+      .set('X-Capture-Elapsed', 'soon')
+      .send(Buffer.alloc(0)).expect(200)
+      .expect((r) => expect(r.body.outcome).toBe('finalized'));
+    const { rows } = await db.pool.query('SELECT status, capture_error FROM meeting WHERE id=$1', [m.id]);
+    expect(rows[0]).toEqual({ status: 'uploaded', capture_error: null });
+  });
+
+  it('a capture gap survives the API finalizing the recording — capture_error is not the processing error', async () => {
+    const { body: m } = await start().expect(201);
+    await send(m.id, 0, chunk(1), 10_000).expect(200);
+    await stop(m.id, CHUNK, CHUNK).expect(200)
+      .expect((r) => expect(r.body.outcome).toBe('finalized'));
+    const { rows } = await db.pool.query('SELECT status, error, capture_error FROM meeting WHERE id=$1', [m.id]);
+    expect(rows[0].status).toBe('uploaded');
+    expect(rows[0].error).toBeNull();
+    expect(rows[0].capture_error?.code).toBe('capture_gap');
+  });
+
   it('the first chunk stamps recorded_at', async () => {
     const { body: m } = await start().expect(201);
     const before = await db.pool.query(`SELECT recorded_at FROM meeting WHERE id=$1`, [m.id]);
@@ -296,6 +331,19 @@ describe('live audio append', () => {
     const { rows } = await db.pool.query('SELECT capture_error FROM meeting WHERE id=$1', [m.id]);
     expect(rows[0].capture_error.code).toBe('capture_gap');
     expect(rows[0].capture_error.gap_ms).toBe(20000 - CHUNK / 32);
+  });
+
+  it('stop keeps the browser reason when the tail also shows a gap', async () => {
+    const { body: m } = await start().expect(201);
+    await send(m.id, 0, chunk(1)).expect(200);
+    await request(srv()).post(`/meetings/${m.id}/live/stop`)
+      .set('Content-Type', 'application/octet-stream')
+      .set('X-Audio-Offset', String(CHUNK)).set('X-Final-Offset', String(CHUNK))
+      .set('X-Capture-Error', 'device_ended')
+      .set('X-Capture-Elapsed', '20000')
+      .send(Buffer.alloc(0)).expect(200);
+    const { rows } = await db.pool.query('SELECT capture_error FROM meeting WHERE id=$1', [m.id]);
+    expect(rows[0].capture_error.code).toBe('device_ended');
   });
 
   it('two concurrent appends at the same offset — exactly one wins', async () => {

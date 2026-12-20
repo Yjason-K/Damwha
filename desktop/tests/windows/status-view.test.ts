@@ -2,6 +2,7 @@ import * as fs from "fs";
 import * as os from "os";
 import * as path from "path";
 import * as vm from "vm";
+import { restartRefused } from "../../src/services/supervisor";
 import { describe, expect, it } from "vitest";
 import { CAUSES } from "../../src/diagnostics/causes";
 import { DEGRADED_HINT, HINTS, RETRY_LAYERS } from "../../src/windows/shell-hints";
@@ -495,6 +496,9 @@ describe("화면이 싣는 해결 문구 — 완료 기준 P2-C7·C8·C9 (Task 1
         isPortOccupied: async () => false,
         onPendingMigrations: () => undefined,
         onMigrationCheckSkipped: () => undefined,
+        forkFn: () => {
+          throw new Error("packaged fork는 이 테스트에서 쓰지 않는다");
+        },
       },
     );
     const detail = r.kind === "failed" ? r.detail : "";
@@ -544,7 +548,7 @@ describe("정리 중인 서비스 (R-10c)", () => {
 
   it("marks the row so the restart button can disable itself", () => {
     const row = servicesView({ statuses: [cleaning()], restartNotice: null, logPathOf }).rows[0];
-    expect(row.restartRefused).toBe(true);
+    expect(row.restart.disabled).toBe(true);
   });
 
   it("marks an adopted and a stand-down row the same way, and leaves an owned healthy one alone", () => {
@@ -553,10 +557,10 @@ describe("정리 중인 서비스 (R-10c)", () => {
       restartNotice: null,
       logPathOf,
     });
-    expect(view.rows.map((r) => [r.id, r.restartRefused])).toEqual([
+    expect(view.rows.map((r) => [r.id, r.restart.disabled])).toEqual([
       ["embed", true],
       ["worker", true],
-      ["api", undefined],
+      ["api", false],
     ]);
   });
 
@@ -576,7 +580,7 @@ describe("정리 중인 서비스 (R-10c)", () => {
     }).rows[0];
     expect(row.tone).toBe("fail");
     expect(row.state).toBe("실패");
-    expect(row.restartRefused).toBeUndefined();
+    expect(row.restart.disabled).toBe(false);
   });
 });
 
@@ -678,6 +682,21 @@ describe("모델 준비 줄 (스펙 §6.9)", () => {
     expect(row.tone).toBe("fail");
   });
 
+  // #189-8: embed 다운로드의 디스크 부족은 코드 머리 없이 보이고, "다시 시작"만이 아니라 공간을 만들라는 안내가 붙는다.
+  it("shows an embed download's DISK_FULL without its code head and with the disk-full hint", () => {
+    const error = "DISK_FULL: 디스크 공간이 부족해요 — 남은 용량 1.2 GB, 필요한 용량 4.0 GB.";
+    const row = view([entry({ state: "failed", error, errorKind: "PERMANENT" })]).models[0];
+    expect(row.cause).toBe(CAUSES.modelDownloadFailed.text("BAAI/bge-m3", CAUSES.diskFull.text("1.2 GB", "4.0 GB")));
+    expect(row.hint).toBe(HINTS.diskFull);
+    expect(row.restart?.service).toBe("embed");
+  });
+
+  it("chooses the disk-full hint by the DISK_FULL code, not by the wording of its message", () => {
+    const row = (error: string) => view([entry({ state: "failed", error, errorKind: "PERMANENT" })]).models[0];
+    expect(row("DISK_FULL: no space left on device").hint).toBe(HINTS.diskFull);
+    expect(row("model_download_failed: 디스크 공간이 부족해요 — 아마도").hint).toBe(RETRY_LAYERS.service);
+  });
+
   it("코드를 알아볼 수 없으면 일반 PERMANENT 문구로 간다 (R-11a 폴백)", () => {
     for (const error of ["그냥 문장입니다", "Something: went wrong", null]) {
       const row = view([entry({ state: "failed", error, errorKind: "PERMANENT" })]).models[0];
@@ -734,11 +753,10 @@ describe("서비스 줄의 다시 시작 버튼 (스펙 §6.10 2층)", () => {
     const view = servicesView({ statuses: [adopted, cleaning], restartNotice: null, logPathOf });
     expect(view.rows[0].restart.disabled).toBe(true);
     expect(view.rows[0].restart.note).toBe(RESTART_NOT_OURS_NOTE);
-    expect(view.rows[0].restartRefused).toBe(true);
     expect(view.rows[1].restart.disabled).toBe(true);
     expect(view.rows[1].restart.note).toBe(RESTART_CLEANING_NOTE);
     // 버튼의 비활성과 감독자의 거부가 같은 술어에서 나온다.
-    for (const row of view.rows) expect(row.restart.disabled).toBe(row.restartRefused === true);
+    for (const [i, s] of [adopted, cleaning].entries()) expect(view.rows[i].restart.disabled).toBe(restartRefused(s));
   });
 
   it("아직 뜨지 않은 서비스는 막지 않는다 — 소유의 문제가 아니라 '띄운 적이 없다'이다", () => {

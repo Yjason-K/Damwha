@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { leftoverNotice, runQuitFlow, type QuitFlowDeps, type QuitNotice } from "../../src/app/quit-flow";
 import { quitReapDeps, reapOwnedOnQuit, stopThenReap, withReaped } from "../../src/app/reap-on-quit";
 import { CAUSES } from "../../src/diagnostics/causes";
@@ -496,6 +496,8 @@ describe("stopThenReap — main.ts stopServices()의 순서 (A층 → B층)", ()
       screenTimeoutMs: 50,
       stopRecording: async () => ({ stopped: true }),
       handshakeTimeoutMs: 50,
+      flushNotes: async () => undefined,
+      noteFlushTimeoutMs: 50,
       stopServices: () => stopThenReap(async () => ({ stopped: true, leaked: [] }), k.d),
       log: () => undefined,
       warn: async (notice) => {
@@ -582,5 +584,20 @@ describe("quitReapDeps — main.ts가 B층에 넘기는 배선", () => {
     expect(typeof d!.terminate).toBe("function");
     expect(typeof d!.sleep).toBe("function");
     expect(d!.exists(process.pid)).toBe(true);
+  });
+
+  it("sends the same kernel signals as the start reaper — SIGTERM to terminate, SIGKILL to kill", () => {
+    const sent = vi.spyOn(process, "kill").mockImplementation(() => true);
+    try {
+      const d = quitReapDeps({ runId: MINE, trees: TREES }, () => undefined)!;
+      d.terminate!(4242);
+      d.kill(4243);
+      expect(sent.mock.calls).toEqual([
+        [4242, "SIGTERM"],
+        [4243, "SIGKILL"],
+      ]);
+    } finally {
+      sent.mockRestore();
+    }
   });
 });

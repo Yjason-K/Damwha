@@ -54,4 +54,22 @@ describe("clearPostmasterLock", () => {
     await expect(clearPostmasterLock(deps({ psInfo: async () => { throw new Error("ps timed out"); } }))).rejects.toBeInstanceOf(ServiceFailure);
     expect(fs.existsSync(path.join(layout.pgdata, "postmaster.pid"))).toBe(true);
   });
+  // #189-2: 파일이 없을 때만 "락 없음"이다. 있는데 못 읽거나 내용이 깨졌으면 살아 있는 postmaster가 없다고
+  // 증명하지 못했다 — 데이터 가드가 그 위에서 스냅샷·교체를 하면 안 된다. PostgreSQL도 빈·깨진 락 파일로는
+  // 기동을 거부한다("lock file ... is empty" / "bogus data in lock file").
+  it("refuses and deletes nothing when the pid file exists but cannot be read", async () => {
+    fs.mkdirSync(path.join(layout.pgdata, "postmaster.pid"));
+    await expect(clearPostmasterLock(deps())).rejects.toBeInstanceOf(ServiceFailure);
+    expect(fs.existsSync(path.join(layout.pgdata, "postmaster.pid"))).toBe(true);
+  });
+  it.each([
+    ["empty", ""],
+    ["garbage", "not-a-pid\n"],
+    // 단일 사용자 모드의 postgres는 음수 pid를 쓴다 — 살아 있는 서버다.
+    ["a single-user backend's negative pid", "-4242\n/u/data/postgres\n"],
+  ])("refuses and deletes nothing when the pid file is %s", async (_name, text) => {
+    fs.writeFileSync(path.join(layout.pgdata, "postmaster.pid"), text);
+    await expect(clearPostmasterLock(deps())).rejects.toBeInstanceOf(ServiceFailure);
+    expect(fs.readFileSync(path.join(layout.pgdata, "postmaster.pid"), "utf8")).toBe(text);
+  });
 });

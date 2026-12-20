@@ -12,8 +12,7 @@ import { activeModelJob, conflict, jobRefs, lockModelKey, parseModelKey } from '
 
 /**
  * `GET /models`의 읽기 (모델 다운로드 관리 스펙 §5.1)와 (D2) 받기·삭제·취소 (§5.2·§5.3). `app_setting.model_inventory`·
- * `model_readiness`·처리 설정을 **읽기만** 한다 — 이 모듈에 app_setting 쓰기가 생기면 worker
- * 단일 writer 계약이 깨진다. job 테이블의 insert/update는 이 모듈이 쓰는 유일한 쓰기다.
+ * `model_readiness`·처리 설정을 읽는다. job 테이블의 insert/update가 이 모듈의 유일한 쓰기다.
  */
 @Injectable()
 export class ModelsService {
@@ -47,7 +46,6 @@ export class ModelsService {
       now: Date.now(),
       modelJobs,
     };
-    // 1단계: modelRefs 없이 조립해 "삭제 가능 후보"(역할이 지울 수 있고 지금 설정이 안 쓰는 행)를 뽑는다.
     const draft = buildModelsView({ ...base, modelRefs: new Set() });
     const candidates = draft.models.filter(
       (m) => (DELETABLE_ROLES as readonly string[]).includes(m.role) && m.inUseFor.length === 0,
@@ -67,7 +65,6 @@ export class ModelsService {
     }
   }
 
-  /** 논리 키마다 가장 최근 받기·삭제 job 하나. 못 읽으면 빈 배열(행마다 job: null이 된다). */
   private async readModelJobs(): Promise<ModelJobRow[]> {
     try {
       const r = await this.db.pool.query(
@@ -83,7 +80,6 @@ export class ModelsService {
         role: row.role,
         name: row.name,
         backend: row.backend ?? null,
-        // (D2 최종 리뷰) fe로는 안 보낸다 — buildModelsView의 pending 판정에만 쓴다(models-view.ts).
         updatedAt: new Date(row.updated_at).toISOString(),
         error:
           row.error && typeof row.error === 'object' && typeof row.error.code === 'string'
@@ -97,7 +93,7 @@ export class ModelsService {
   }
 
   /**
-   * "삭제 가능 후보" 행이 queued/running job이 쓰는 모델인지 **쿼리 한 번**으로 판정한다(브리프 Step 5 노트).
+   * "삭제 가능 후보" 행이 queued/running job이 쓰는 모델인지 **쿼리 한 번**으로 판정한다.
    * 오류가 나면 후보 전부를 "쓰는 중"(deletable: false)으로 본다 — 안전한 쪽.
    */
   private async readModelRefs(
@@ -195,7 +191,7 @@ export class ModelsService {
       throw new BadRequestException({ statusCode: 400, code: 'invalid_job', message: 'only download_model jobs can be cancelled' });
     }
     // 스펙 §5.3의 "queued면 바로 failed" 규칙은 **한 번도 안 돈**(attempts=0) job에만 안전하다.
-    // attempts>0인 queued는 TRANSIENT로 한 번 이상 재queue된 job이다 — worker가 이미 이 repo의
+    // attempts>0인 queued는 TRANSIENT로 재queue됐거나 claim 뒤 중단 회수된 job이다 — worker가 이미 이 repo의
     // model_readiness 항목을 썼을 수 있고, 그 키를 지우는 것은 worker/embed/llm_entry만 하는
     // app_setting 단일 writer 계약이다(§4.2, be/CLAUDE.md). 여기서 API가 바로 failed로 닫으면
     // readiness에 남은 항목이 desktop 상태 창에 "다시 시작"을 계속 띄운다(§7.4 — 최종 실패로

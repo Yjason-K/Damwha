@@ -92,6 +92,7 @@ const SAMPLE_ARGS: { [K in TemplateId]: ArgsOf<K> } = {
   pgVersionMismatch: ["15", "16"],
   pgControldataFailed: ["pg_controldata: 종료 코드 1"],
   pgLockUnprovable: [4242, "/u/data/postgres/postmaster.pid", "ps가 실패했어요"],
+  pgLockUnreadable: ["/u/data/postgres/postmaster.pid", "첫 줄이 pid가 아니에요"],
   pgOrphanStuck: [4242],
   pgInitdbFailed: ["initdb: 종료 코드 1"],
   pgCreatedbFailed: ["createdb: 종료 코드 1"],
@@ -128,6 +129,22 @@ describe("recoveryHint — 원인 목록 전체 (causes.ts에서 끌어온다)",
     const misread = CAUSE_IDS.filter((id) => causeIn(sampleOf(id)) !== id).map(
       (id) => `${id} → ${causeIn(sampleOf(id)) ?? "undefined"}`,
     );
+    expect(misread).toEqual([]);
+  });
+
+  it("a specific cause carried in the tail of a supervisor's generic message is recognised as the specific one", () => {
+    const GENERIC = ["readinessThrew", "healthProbeThrew"] as const;
+    // 꼬리에 실려 오지 않는 것: 줄 머리에만 맞는 블록 제목(migrationFailed)과, 프로브가 던지는 예외가 아니라
+    // 감독자 자신이 내는 판정(notAnswering·externalCheckFailed·restartStopFailed).
+    const NOT_A_TAIL: readonly CauseId[] = ["migrationFailed", "notAnswering", "externalCheckFailed", "restartStopFailed"];
+    const misread: string[] = [];
+    for (const g of GENERIC) {
+      const wrap = CAUSES[g].text as (reason: string) => string;
+      for (const id of CAUSE_IDS.filter((c) => !(GENERIC as readonly string[]).includes(c) && !NOT_A_TAIL.includes(c))) {
+        const got = causeIn(wrap(sampleOf(id)));
+        if (got !== id) misread.push(`${g}(${id}) → ${got ?? "undefined"}`);
+      }
+    }
     expect(misread).toEqual([]);
   });
 
@@ -217,6 +234,13 @@ describe("recoveryHint — 스펙 §6.12의 표가 말하는 것", () => {
     }
   });
 
+  // #189-10: 앱 경로에 공백이 있어도(`/Volumes/My Apps/…`) 번들 누락 안내가 붙는다.
+  it("recognises a missing bundled python under a path with spaces", () => {
+    const bin = "/Volumes/My Apps/Damwha.app/Contents/Resources/python/bin/python3.12";
+    expect(hintForDetail(CAUSES.spawnNotFound.text(bin), "worker")).toMatch(/다시 설치/);
+    expect(hintForDetail(`기동 실패 — spawn ${bin} ENOENT`, "embed")).toMatch(/다시 설치/);
+  });
+
   it("does not tell the API launcher about the Python bundle when pnpm is what went missing", () => {
     expect(recoveryHint(s({ id: "api", detail: CAUSES.spawnNotFound.text("pnpm") }))).toBeUndefined();
   });
@@ -301,6 +325,9 @@ describe("recoveryHint — 실제 어댑터가 낸 원인에서", () => {
     isPortOccupied: async () => false,
     onPendingMigrations: () => undefined,
     onMigrationCheckSkipped: () => undefined,
+    forkFn: () => {
+      throw new Error("packaged fork는 이 테스트에서 쓰지 않는다");
+    },
   };
 
   it("api: pending migrations gate", async () => {
@@ -533,7 +560,7 @@ describe("Phase 3 causes", () => {
  */
 describe("causeOf·recoveryHint — 정리 중 (R-10c)", () => {
   /**
-   * 이 원인의 안내는 **서비스별**이어야 한다 — 기다리는 시간의 근거가 worker(job 마무리 90초)와
+   * 이 원인의 안내는 **서비스별**이어야 한다 — 기다리는 시간의 근거가 worker(job을 안전한 지점까지 마무리)와
    * embed(받던 모델)에서 다르다. 좁히는 이 함수가 그 모양을 단언한다.
    */
   const wait = (id: ServiceId): string => {
@@ -551,6 +578,13 @@ describe("causeOf·recoveryHint — 정리 중 (R-10c)", () => {
     restarts: 0,
     cleaningUp: true,
     detail,
+  });
+
+  // #189-14: 이 안내가 뜨는 것은 종료 유예(90초)를 이미 넘긴 뒤다 — 마칠 시간을 약속하지 않는다. 끝난 뒤의 재기동도
+  // 약속하지 않는다 — 재시도 한도를 넘기면 scheduleRestart가 띄우지 않는다.
+  it("promises the worker neither a completion deadline nor a restart", () => {
+    expect(wait("worker")).not.toMatch(/\d|초|분/);
+    expect(wait("worker")).not.toMatch(/앱이 다시 띄웁니다/);
   });
 
   it("shows the cause even though the service is running, ok and owned", () => {

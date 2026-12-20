@@ -29,7 +29,6 @@ export function launchVite(options: ViteOptions): ProcessHandle {
     tail = (tail + b.toString()).slice(-8_000);
     process.stderr.write(`[vite!] ${b}`);
   });
-  /** 종료 알림은 한 번만 나간다. 'error' 뒤에 'exit'가 또 와도 먼저 기록된 코드가 유지된다. */
   const settle = (exitCode: number) => {
     if (code !== null) return;
     code = exitCode;
@@ -38,11 +37,8 @@ export function launchVite(options: ViteOptions): ProcessHandle {
   child.on("exit", (exitCode) => {
     settle(exitCode ?? 0);
   });
-  // spawn 자체가 실패하면 Node는 'exit'가 아니라 'error'를 낸다. 리스너가 없으면
-  // EventEmitter가 예외를 던져 Electron main 프로세스째 죽는다 — rendererTarget이
-  // 보여줄 수 있는 "Vite를 띄우지 못했어요" 화면 대신 앱이 통째로 사라진다.
-  // api-process.ts가 같은 이유로 같은 처리를 한다 (pnpm이 PATH에 없거나 corepack이
-  // GUI 실행 환경에서 활성화되지 않은 경우).
+  // 'error' 리스너가 없으면 main 프로세스째 죽어, "Vite를 띄우지 못했어요" 화면 대신 앱이 사라진다
+  // (pnpm이 PATH에 없거나 corepack이 GUI 실행 환경에서 꺼진 경우).
   child.on("error", (err: Error) => {
     tail = (tail + `spawn failed: ${err.message}\n`).slice(-8_000);
     settle(-1);
@@ -65,9 +61,7 @@ export function launchVite(options: ViteOptions): ProcessHandle {
     },
     alive: () => code === null,
     stderrTail: () => tail,
-    // Vite의 stdout은 쌓지 않고 곧장 process.stdout으로 흘려보낸다(위 참고) — 이
-    // 핸들을 마이그레이션 게이트처럼 stdout을 읽는 판정에 쓸 일이 없어 축적할 이유가
-    // 없다. ProcessHandle 타입만 맞춘다.
+    // stdout을 읽는 판정(마이그레이션 게이트 등)에 쓰지 않아 쌓지 않는다.
     stdoutTail: () => "",
     exitCode: () => code,
     onExit(listener) {

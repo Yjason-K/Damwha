@@ -1,6 +1,5 @@
-"""렌즈 추출 run의 running/영속/실패 전이.
-
-실패가 job이 아니라 `lens_extraction_run`에 기록되는 게 다른 type과 다른 점이다.
+"""실패는 job과 `lens_extraction_run`에 함께 기록하고 회의는 건드리지 않는다 — 회의를
+failed로 만드는 `fail_process_meeting`, 화자를 failed로 만드는 `fail_enroll`과 다른 점이다.
 """
 
 from psycopg.types.json import Jsonb
@@ -20,7 +19,6 @@ def _lens_stale_error() -> dict:
 def mark_lens_run_running(
     conn, *, job_id, worker_id, meeting_id, processing_version, run_id
 ) -> str:
-    """Claim the run only while this claimed job still represents its meeting version."""
     try:
         with conn.transaction():
             row = conn.execute(
@@ -61,7 +59,6 @@ def mark_lens_run_running(
 def persist_lens_extraction(
     conn, *, job_id, worker_id, meeting_id, processing_version, run_id, candidates
 ) -> str:
-    """Validate and merge candidates atomically under job/run/version ownership guards."""
     try:
         with conn.transaction():
             row = conn.execute(
@@ -237,7 +234,6 @@ def persist_lens_extraction(
 def fail_lens_extraction(
     conn, job_id: str, worker_id: str, run_id: str, processing_version: int, error: dict
 ) -> str:
-    """Finish an extraction failure, discarding it when its meeting version is stale."""
     try:
         with conn.transaction():
             row = conn.execute(

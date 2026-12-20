@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { buildSpecs, type SpecDeps } from "../../src/services/specs";
-import { externalPostgresSpec } from "../../src/services/postgres/service";
+import { embeddedPostgresSpec, externalPostgresSpec } from "../../src/services/postgres/service";
+import { pgBinaries, pgLayout } from "../../src/services/postgres/layout";
 import { orderOf } from "../../src/services/supervisor";
 
 /**
@@ -15,6 +16,9 @@ const fakes: SpecDeps = {
     isPortOccupied: async () => false,
     onPendingMigrations: () => undefined,
     onMigrationCheckSkipped: () => undefined,
+    forkFn: () => {
+      throw new Error("packaged fork는 이 테스트에서 쓰지 않는다");
+    },
   },
   embed: {
     probe: async () => ({ kind: "absent" as const }),
@@ -49,6 +53,36 @@ describe("buildSpecs", () => {
     const specs = buildSpecs(fakes);
     expect(specs.filter((s) => s.gate).map((s) => s.id)).toEqual(["postgres", "api"]);
     expect(specs.filter((s) => !s.gate).map((s) => s.id)).toEqual(["embed", "worker"]);
+  });
+
+  it("선언된 의존은 어느 모드에서나 모두 이 배열 안에 있다", () => {
+    // 내장 모드는 실제 spec을 만든다 — 만들기만 하고 launch하지 않으므로 경로는 쓰이지 않는다.
+    const embedded: SpecDeps = {
+      ...fakes,
+      postgres: embeddedPostgresSpec({
+        binaries: pgBinaries("/nonexistent/postgres"),
+        layout: pgLayout("/nonexistent/userData"),
+        runTool: async () => {
+          throw new Error("launch하지 않는다");
+        },
+        psInfo: async () => null,
+        spawnPostmaster: () => {
+          throw new Error("launch하지 않는다");
+        },
+        stopOrphan: async () => "fast",
+        log: () => undefined,
+      }),
+    };
+    for (const deps of [fakes, embedded]) {
+      const specs = buildSpecs(deps);
+      const ids = new Set(specs.map((s) => s.id));
+      for (const spec of specs) for (const dep of spec.dependsOn) expect(ids.has(dep), `${spec.id} → ${dep}`).toBe(true);
+    }
+  });
+
+  it("선언되지 않은 의존은 조용히 건너뛰지 않고 던진다", () => {
+    const specs = buildSpecs(fakes).filter((s) => s.id !== "postgres");
+    expect(() => orderOf(specs)).toThrow(/api depends on undeclared postgres/);
   });
 
   it("keeps the same shutdown order with a restart-capable postgres spec (embedded mode)", () => {

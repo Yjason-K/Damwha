@@ -18,12 +18,10 @@ export type SimStage =
   | "embed";
 
 /**
- * 각 stage의 시작 시각(ms)과 그 시점의 **전체** 진행률(%). 진행률은 워커가 실제로 쓰는 값
- * 그대로다(`process_meeting.py`의 enter_stage: vad 15 · diarize 35 · identify 50 · stt 75 ·
- * align 90 · persist 95) — 그래서 배너의 %가 stage마다 0→100을 반복하지 않고 파이프라인
- * 전체에서 한 번만 올라간다. 마지막 stage는 SIM_TOTAL_MS에서 끝난다.
+ * 각 stage의 시작 시각(ms)과 그 시점의 **전체** 진행률(%) — 배너의 %가 stage마다 0→100을
+ * 반복하지 않고 파이프라인 전체에서 한 번만 올라간다. 마지막 stage는 SIM_TOTAL_MS에서 끝난다.
  *
- * 간격은 narration 한 줄을 읽을 시간(stage당 2.5초 이상)에 맞춰 잡았다.
+ * 간격은 narration 한 줄을 읽을 시간(stage당 2.5~5초, 마지막 embed는 2초)에 맞춰 잡았다.
  */
 export const STAGE_TIMELINE: readonly [SimStage, number, number][] = [
   ["queued", 0, 0],
@@ -52,9 +50,8 @@ let timers: ReturnType<typeof setTimeout>[] = [];
 const listeners = new Set<Listener>();
 
 /**
- * 워커는 stage에 들어갈 때 progress를 한 번 쓰고 그 안에서는 고정이다. 예외는 가장 긴 stt로,
- * clip마다 75→90 구간을 채운다(`pipeline/progress.py`). 데모도 같은 모양으로 움직인다 —
- * stt는 timeline상 마지막이 아니므로 다음 항목이 항상 있다.
+ * stage 안에서는 progress가 고정이고, stt만 다음 항목의 값까지 보간한다 — stt는 timeline상
+ * 마지막이 아니므로 다음 항목이 항상 있다.
  */
 function stageAt(elapsed: number): { stage: SimStage; progress: number } {
   let idx = 0;

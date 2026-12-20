@@ -220,3 +220,22 @@ test("to를 준 행에서는 타임스탬프가 버튼이 아니다 — 행 전�
   ).not.toBeInTheDocument();
   expect(screen.getByText("회의에서 보기")).toBeInTheDocument();
 });
+
+test("active 발언은 액션 버튼을 hover 없이도 보인다", () => {
+  render(
+    <Utterance
+      time="01:13"
+      speaker={1}
+      name="민지"
+      active
+      onJump={() => {}}
+      onSaveToggle={() => {}}
+    >
+      다음 주에 결정합니다.
+    </Utterance>,
+  );
+
+  expect(
+    screen.getByRole("button", { name: "발언 저장" }).parentElement,
+  ).toHaveClass("opacity-100");
+});

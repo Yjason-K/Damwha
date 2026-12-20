@@ -18,6 +18,7 @@ import { SpeakerBounds, SpeakerBoundsSchema } from './speaker-bounds';
 import { loadEnv } from '../config/env';
 import { nextId } from '../common/id';
 import { isIso8601 } from '../common/iso8601';
+import { formatZodIssues } from '../common/zod-issues';
 import { LensExtractionService } from '../lenses/lens-extraction.service';
 import { SummaryService } from '../summary/summary.service';
 import { TagsRepository } from '../tags/tags.repository';
@@ -34,8 +35,7 @@ const SPEAKER_ID_RE = /^spk_[1-9][0-9]*$/;
 const TRANSCRIPT_DEFAULT_LIMIT = 200;
 const TRANSCRIPT_MAX_LIMIT = 500;
 
-// 쿼리스트링 정수 — 생략은 기본값, 음수·소수·문자는 400. limit=0은 next_offset이 전진하지
-// 않아 페이징 루프가 끝나지 않으므로 min 1로 막는다.
+// limit=0은 next_offset이 전진하지 않아 페이징 루프가 끝나지 않으므로 min 1로 막는다.
 function parseTranscriptInt(name: string, raw: string | undefined, dflt: number, min: number): number {
   if (raw === undefined) return dflt;
   if (!/^\d{1,9}$/.test(raw) || Number(raw) < min) {
@@ -52,7 +52,8 @@ function encodeMeetingCursor(c: { sort_at: string; id: string }): string {
 }
 
 // 커서는 불투명 토큰이지만 SQL 파라미터로 들어가므로 인코더가 내는 모양(Postgres timestamptz::text, 회의 id)만
-// 받는다 — 깨진 토큰은 500이 아니라 400. 달력상 불가능한 날짜(2월 31일)는 쿼리 단계의 22xxx 오류로 400 처리한다.
+// 받는다 — 깨진 토큰은 500이 아니라 400. 달력상 불가능한 날짜(2월 31일)는 쿼리 단계의 22xxx 오류로 400 처리한다
+// (오프셋 검증까지 묶은 근본 수정은 #219).
 const CURSOR_SORT_AT = /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01]) ([01]\d|2[0-3]):[0-5]\d:[0-5]\d(\.\d{1,6})?[+-]\d{2}(:\d{2})?$/;
 const CURSOR_ID = /^mtg_[1-9][0-9]*$/;
 
@@ -89,7 +90,7 @@ export class MeetingsService {
     private readonly sharesService: SharesService,
   ) {}
 
-  // Validation scope (Plan 1): MIME + extension + size only. Deep audio-integrity
+  // Validation scope (Plan 1): MIME + size only. Deep audio-integrity
   // validation (ffmpeg probe) happens in the Plan 2 worker normalize stage.
   async upload(
     file: Express.Multer.File | undefined,
@@ -114,7 +115,7 @@ export class MeetingsService {
       recordedAt = this.parseRecordedAt(body.recorded_at);
       folderId = parseFolderId(body.folder_id);
       if (folderId) await assertFolderExists(this.folders, this.db.pool, folderId);
-      const override = this.parseOverrideString(body.processing); // JSON.parse + zod, 오류는 BadRequest
+      const override = this.parseOverrideString(body.processing);
       speakers = this.parseSpeakersString(body.speakers);
       const global_ = await this.settings.getProcessingConfig();
       processing = resolveProcessingConfig(global_, override, (await this.caps.get()).gpu_eligible);
@@ -123,7 +124,7 @@ export class MeetingsService {
         summary: !this.parseDeferFlag(body.defer_summary, 'defer_summary'),
       };
     } catch (e) {
-      await unlinkQuietly(file.path); // 검증 실패 → 고아 파일 금지 (spec §5)
+      await unlinkQuietly(file.path);
       throw e;
     }
 
@@ -180,7 +181,7 @@ export class MeetingsService {
   private parseSpeakers(raw: unknown): SpeakerBounds | undefined {
     if (raw === undefined) return undefined;
     const r = SpeakerBoundsSchema.safeParse(raw);
-    if (!r.success) throw new BadRequestException(r.error.issues.map((i) => i.message).join('; '));
+    if (!r.success) throw new BadRequestException(formatZodIssues(r.error));
     return r.data;
   }
 
@@ -189,7 +190,7 @@ export class MeetingsService {
     let raw: unknown;
     try { raw = JSON.parse(s); } catch { throw new BadRequestException('processing must be a valid JSON string'); }
     const r = ProcessingOverrideSchema.safeParse(raw);
-    if (!r.success) throw new BadRequestException(r.error.issues.map((i) => i.message).join('; '));
+    if (!r.success) throw new BadRequestException(formatZodIssues(r.error));
     return r.data;
   }
 
@@ -200,7 +201,7 @@ export class MeetingsService {
   }
 
   // Manual validation (no global ValidationPipe): title must be string|null,
-  // recorded_at must be an ISO-8601 datetime. null is rejected — the column is
+  // recorded_at must be an ISO-8601 date or datetime. null is rejected — the column is
   // NOT NULL since migration 021 and every meeting keeps a reference time.
   async update(
     id: string, body: { title?: unknown; recorded_at?: unknown; folder_id?: unknown },
@@ -220,8 +221,8 @@ export class MeetingsService {
       }
       patch.recorded_at = body.recorded_at;
     }
-    // 회의는 늘 한 폴더에 있다 — null(폴더에서 빼기)은 받지 않는다. 녹음 중인 회의도 옮길 수 있다.
     if ('folder_id' in body) {
+      // 회의는 늘 한 폴더에 있다 — null(폴더에서 빼기)은 받지 않는다.
       const folderId = parseFolderId(body.folder_id);
       if (folderId === undefined) throw new BadRequestException('folder_id must be a folder id');
       await assertFolderExists(this.folders, this.db.pool, folderId);
@@ -234,7 +235,7 @@ export class MeetingsService {
 
   // Cascade removes clusters/utterances/embeddings/jobs; then drop on-disk files.
   // An in-flight worker holding this meeting's job is tolerated: its ownership
-  // guards discard when the job/meeting rows disappear (see db-schema notes).
+  // guards discard when the job/meeting rows disappear.
   // 공유 링크는 같은 트랜잭션에서 철회 대기로 돌린다(spec 2026-10-09 §2.7) — meeting_share는 SET NULL이라 행과
   // 삭제 토큰이 남고, 커밋 뒤 한 번 철회를 시도한다. 오프라인이면 pending으로 응답하고 스위퍼가 이어 간다.
   async remove(id: string): Promise<RevokeSummary> {
@@ -242,18 +243,19 @@ export class MeetingsService {
       // 회의 행을 먼저 잠근다 — 공유 확정(회의 FOR UPDATE → activate)이 내림과 삭제 사이에 커밋하면 새 active가
       // meeting_id NULL·키를 단 채 남아 아무도 멈추지 않는 링크가 된다. 잠그면 확정이 끝난 뒤에 그 행까지 내린다.
       await this.shares.lockMeeting(c, id);
+      const alreadyPending = await this.shares.listLivePending(c, id);
       const shares = await this.shares.markActiveRevokePending(c, id);
       const deleted = await this.meetings.deleteById(c, id);
-      return { deleted, shares };
+      return { deleted, shares, alreadyPending };
     });
     if (!result.deleted) throw new NotFoundException('meeting not found');
     await this.storage.deleteDir(this.storage.meetingDir(id));
-    return this.sharesService.revokeRows(result.shares);
+    return this.sharesService.revokeForDelete(result.shares, result.alreadyPending);
   }
 
   async list() { return this.meetings.list(this.db.pool); }
 
-  // 쿼리가 하나라도 있을 때만 페이지 응답. 없으면 list()의 배열 그대로 (fe는 쿼리 없이 부른다).
+  // limit이나 cursor가 있을 때만 페이지 응답. 없으면 list()의 배열 그대로 (fe는 쿼리 없이 부른다).
   async listPage(limitRaw?: string, cursorRaw?: string) {
     const limit = Math.min(parseTranscriptInt('limit', limitRaw, MEETING_PAGE_DEFAULT_LIMIT, 1), MEETING_PAGE_MAX_LIMIT);
     const after = cursorRaw === undefined ? null : decodeMeetingCursor(cursorRaw);
@@ -280,8 +282,7 @@ export class MeetingsService {
     return { ...meeting, tags, tag_suggestions, utterances, clusters, summary };
   }
 
-  // 전사 한 페이지. 에이전트 컨텍스트에 전체 전사가 들어가지 않도록 limit은 500으로 자른다
-  // (초과는 오류가 아니라 잘림). offset/limit 검증은 여기서 — 400은 BadRequestException.
+  // 전사 한 페이지. 에이전트 컨텍스트에 전체 전사가 들어가지 않도록 limit은 500으로 자른다.
   async getTranscript(id: string, offsetRaw?: string, limitRaw?: string) {
     const offset = parseTranscriptInt('offset', offsetRaw, 0, 0);
     const limit = Math.min(parseTranscriptInt('limit', limitRaw, TRANSCRIPT_DEFAULT_LIMIT, 1), TRANSCRIPT_MAX_LIMIT);
@@ -336,7 +337,7 @@ export class MeetingsService {
     let override: ProcessingOverride | undefined;
     if (body?.processing !== undefined) {
       const r = ProcessingOverrideSchema.safeParse(body.processing);
-      if (!r.success) throw new BadRequestException(r.error.issues.map((i) => i.message).join('; '));
+      if (!r.success) throw new BadRequestException(formatZodIssues(r.error));
       override = r.data;
     }
     const speakers = this.parseSpeakers(body?.speakers);
@@ -344,7 +345,6 @@ export class MeetingsService {
     const processing = resolveProcessingConfig(global_, override, (await this.caps.get()).gpu_eligible);
     return this.db.withTransaction(async (c) => {
       const version = await this.meetings.bumpVersionForReprocess(c, id);
-      // 위 사전 확인 뒤 다른 요청이 먼저 재처리(또는 상태 변경)했다.
       if (version === null) {
         throw new ConflictException('reprocess allowed only when status is done or failed');
       }
@@ -380,7 +380,6 @@ export class MeetingsService {
         : null;
       const meeting = await this.meetings.lockById(c, id);
       if (!meeting) throw new NotFoundException('meeting not found');
-      // job을 잠그는 사이 회의가 다른 job으로 옮겨갔으면 방금 잠근 job은 무의미하다.
       if (!job || meeting.current_job_id !== job.id
           || (job.status !== 'queued' && job.status !== 'running')) {
         throw new ConflictException('no processing in progress to cancel');
@@ -503,7 +502,6 @@ export class MeetingsService {
         }
       }
 
-      // unified bulk assign → updated_utterances = utterance count for this diar_label
       const updated = await this.meetings.bulkAssignSpeaker(
         c, meetingId, cluster.processing_version, cluster.diar_label, finalSpeakerId,
       );

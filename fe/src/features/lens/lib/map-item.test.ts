@@ -50,3 +50,8 @@ test("사용자 출처는 근거 없어도 hint가 아니다", () => {
   const v = mapItemView({ ...base, source: "user", evidence: [] });
   expect(v.source).toBe("user");
 });
+
+test("사용자가 고친 AI 항목도 근거 없어도 hint가 아니다", () => {
+  const v = mapItemView({ ...base, source: "edited", evidence: [] });
+  expect(v.source).toBe("edited");
+});

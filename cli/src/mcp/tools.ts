@@ -17,12 +17,8 @@ export interface McpDeps {
   makeClient(baseUrl: string): DamwhaClient;
   lang(): Promise<Lang>;
   stat(p: string): Promise<{ mtime: Date } | null>;
-  /** 확인 창 응답 대기 시간. 테스트에서만 줄인다. */
   elicitTimeoutMs?: number;
 }
-
-/** 도구 안에서 던진 오류를 isError 결과로 바꿀 때 쓴다. */
-class ToolFailure extends Error {}
 
 const ok = (body: unknown): CallToolResult => ({ content: [{ type: 'text', text: JSON.stringify(body) }] });
 const note = (text: string): CallToolResult => ({ content: [{ type: 'text', text }] });
@@ -42,16 +38,10 @@ export async function runTool(
     if (conn.kind !== 'ok') return fail(msg(lang, conn.kind === 'starting' ? 'starting' : 'notRunning'));
     return await fn(deps.makeClient(conn.baseUrl), lang);
   } catch (e) {
-    if (e instanceof ToolFailure || e instanceof ApiRequestError) return fail(e.message);
+    if (e instanceof ApiRequestError) return fail(e.message);
     if (e instanceof NotConnectedError) return fail(msg(lang, e.kind === 'starting' ? 'starting' : 'notRunning'));
     if (e instanceof FileNotReadableError) return fail(msg(lang, 'fileNotReadable', { path: e.path }));
-    if (e instanceof UsageError) {
-      return fail(
-        e.option && e.allowed
-          ? msg(lang, 'invalidOption', { option: e.option, allowed: e.allowed.join(', ') })
-          : e.message,
-      );
-    }
+    if (e instanceof UsageError) return fail(msg(lang, e.key, e.params));
     if (e instanceof SyntaxError) return fail(msg(lang, 'badResponse'));
     const reason = e instanceof Error ? (e.cause instanceof Error ? e.cause.message : e.message) : String(e);
     return fail(msg(lang, 'requestFailed', { reason: reason.split('\n')[0] }));
@@ -61,7 +51,7 @@ export async function runTool(
 const describe = (text: string) => `${text} ${UNTRUSTED_NOTICE}`;
 
 /**
- * 회의 응답은 허용 목록으로만 옮긴다 (spec §2.2 "응답은 잘라서"). be 행에는 audio_key·normalized_key 같은 내부 경로와
+ * 회의 응답은 허용 목록으로만 옮긴다 (spec §2.2). be 행에는 audio_key·normalized_key 같은 내부 경로와
  * 워커 오류 문장(error, capture_error), 카드용 집계가 같이 오는데, 빼는 목록으로 거르면 be에 필드가 늘 때마다 새어 나간다.
  */
 const has = (m: Record<string, unknown>, k: string) => m[k] !== undefined;
@@ -73,6 +63,7 @@ function meetingListView(m: Record<string, unknown>): Record<string, unknown> {
     folder_id: m.folder_id,
     status: m.status,
     ...(has(m, 'duration_ms') && { duration_ms: m.duration_ms }),
+    // be 목록 행에는 folder_name이 없어 이 분기는 지금 죽어 있다(이슈 247).
     ...untrusted({ title: m.title ?? null, ...(has(m, 'folder_name') && { folder_name: m.folder_name }) }),
   };
 }
@@ -83,7 +74,7 @@ const names = (v: unknown, key: string): string[] =>
     : [];
 
 function meetingDetailView(m: Record<string, unknown>): Record<string, unknown> {
-  // summary 행에는 상태·모델·오류도 실려 있다. 에이전트가 읽을 본문(topics·segments)만 남긴다.
+  // summary 행에는 상태·모델·오류도 실려 있다.
   const s = m.summary as Record<string, unknown> | null | undefined;
   return {
     id: m.id,
@@ -132,7 +123,7 @@ function lensView(l: LensItem, withEvidence: boolean): Record<string, unknown> {
 
 /**
  * 상태 응답에는 워커가 쓴 오류 문장(error, capture_error …)이 섞여 있고 거기에 전사·LLM 출력이 들어갈 수 있다.
- * 열거형·식별자·시각만 최상위에 남기고 나머지 문자열은 같은 경로로 untrusted 쪽에 옮긴다.
+ * 열거형·식별자·시각만 최상위에 남기고 나머지 문자열은 같은 경로로 untrusted 쪽에 옮긴다 — 앞으로 생길 필드도 같다.
  */
 const SAFE_STRING_KEY = /^(id|meeting_id|current_job_id|status|stage|state|model|meeting_status|.*_at)$/;
 
@@ -163,9 +154,11 @@ function splitStatus(v: unknown, key = '', inStages = false): { safe?: unknown; 
 const drop = <T extends object>(o: T): Partial<T> =>
   Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined)) as Partial<T>;
 
-/** MCP 입력은 snake_case(`stt_device`)로 받고 parseUploadOptions가 읽는 camelCase로 옮긴다. */
 const camel = (o: Record<string, unknown>): Record<string, unknown> =>
   Object.fromEntries(Object.entries(o).map(([k, v]) => [k.replace(/_([a-z])/g, (_, c: string) => c.toUpperCase()), v]));
+
+/** be가 회의·렌즈 목록을 자르는 값(`MEETING_PAGE_MAX_LIMIT`, `lenses.service.ts`의 `MAX_LIMIT`)과 같아야 한다. */
+const LIST_MAX_LIMIT = 100;
 
 export function registerReadTools(server: McpServer, deps: McpDeps): void {
   server.registerTool(
@@ -184,7 +177,7 @@ export function registerReadTools(server: McpServer, deps: McpDeps): void {
         due_to: z.string().optional().describe('ISO date; due date upper bound'),
         completion_status: z.enum(['open', 'done']).optional(),
         mine: z.boolean().optional().describe('Only items assigned to the user'),
-        limit: z.number().int().min(1).max(200).optional(),
+        limit: z.number().int().min(1).max(LIST_MAX_LIMIT).optional(),
         cursor: z.string().optional().describe('next_cursor from a previous page'),
       },
       annotations: { readOnlyHint: true },
@@ -220,17 +213,17 @@ export function registerReadTools(server: McpServer, deps: McpDeps): void {
       description: describe(
         'List meetings, newest recording first: id, recording time, status, folder, and title. ' +
           'Takes no filters — to find meetings by content, folder or date use search. ' +
-          '50 per page by default (max 200); pass next_cursor from the previous page to continue.',
+          '50 per page by default (max 100); pass next_cursor from the previous page to continue.',
       ),
       inputSchema: {
-        limit: z.number().int().min(1).max(200).optional(),
+        limit: z.number().int().min(1).max(LIST_MAX_LIMIT).optional(),
         cursor: z.string().optional().describe('next_cursor from a previous page'),
       },
       annotations: { readOnlyHint: true },
     },
     ({ limit, cursor }) =>
       runTool(deps, async (client) => {
-        // 쿼리를 안 주면 be가 옛 배열 응답을 주므로 limit을 항상 보낸다.
+        // 쿼리를 안 주면 be가 옛 배열 응답을 준다(이슈 247).
         const page = await client.listMeetings(drop({ limit: limit ?? 50, cursor }));
         return ok({ next_cursor: page.next_cursor, items: page.items.map((m) => meetingListView(m)) });
       }),
@@ -364,7 +357,7 @@ export function registerReadTools(server: McpServer, deps: McpDeps): void {
     (args) =>
       runTool(deps, async (client) => {
         const { path, ...rest } = args;
-        if (!isAbsolute(path)) throw new ToolFailure(`path must be absolute (got '${path}')`);
+        if (!isAbsolute(path)) throw new UsageError('pathNotAbsolute', { path });
         const opts = parseUploadOptions(camel(rest));
         const st = await deps.stat(path);
         if (!st) throw new FileNotReadableError(path);
@@ -379,9 +372,9 @@ export function registerReadTools(server: McpServer, deps: McpDeps): void {
 const ELICIT_TIMEOUT_MS = 10 * 60 * 1000;
 
 /**
- * 완료 처리는 되돌리기 어려운 쓰기라 사용자 확인 없이는 하지 않는다 (spec C2, §2.3).
- * 확인 창은 elicitation으로만 띄울 수 있어, 이 도구는 그걸 지원하는 클라이언트에만 등록한다.
+ * 완료 처리는 되돌리기 어려운 쓰기라 확인 창에서 accept가 올 때만 한다 — 사람이 눌렀는지는 알 수 없다 (spec C2, §2.3).
  * 창에 보이는 문장은 에이전트 인자가 아니라 API에서 다시 읽은 값으로 만든다.
+ * 확인 창은 elicitation으로만 띄울 수 있어, 이 도구는 form을 지원하는 클라이언트에만 등록한다(`server.ts`).
  */
 export function registerCompleteLens(server: McpServer, deps: McpDeps): void {
   server.registerTool(
@@ -424,7 +417,6 @@ export function registerCompleteLens(server: McpServer, deps: McpDeps): void {
           const reason = e instanceof Error ? e.message : String(e);
           return fail(msg(lang, 'completeFailed', { reason: stripControl(reason.split('\n')[0]) }));
         }
-        // accept 외에는 전부 미완료로 둔다. 이유는 에이전트가 읽을 수 있게 구분해 돌려준다 (spec §2.3).
         if (answer.action === 'decline') return note(msg(lang, 'completeDeclined'));
         if (answer.action !== 'accept') return note(msg(lang, 'completeCancelled'));
 

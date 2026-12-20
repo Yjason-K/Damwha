@@ -4,7 +4,7 @@ import { Button } from "@/shared/ui/button";
 import { useCancelModelJob, useDownloadModel } from "../api/models";
 import type { ModelRow } from "../api/types";
 import { conflictText, exceedsFreeSpace, jobErrorText, rowAction } from "../lib/actions";
-import { formatBytes } from "../lib/format";
+import { formatBytes } from "@/shared/lib/format-bytes";
 import { DeleteModelDialog } from "./delete-model-dialog";
 
 /** 서버 오류를 code로 고른 문구로 바꾼다 — 자유 문구를 짓지 않는다. */
@@ -18,11 +18,9 @@ function rowSig(row: ModelRow): string {
 }
 
 /**
- * 행 하나에 대한 오류 한 줄 — 그 오류가 난 시점의 행 상태({@link rowSig})와 함께 담아 둔다.
- * 렌더마다 지금 행의 sig와 비교해서, 그 사이 행 상태가 바뀌었으면(다른 성공·다른 job으로) 화면에
- * 내지 않는다 — 지우는 effect 없이 렌더 중 파생으로 처리한다. 그래도 "새 동작을 시작했다"는
- * 신호는 즉시 와야 하므로(다음 결과가 오기 전에 이전 오류가 남아 있으면 안 된다) `clear()`를 각
- * 동작 시작 시점에도 부른다.
+ * 행 상태가 바뀐 뒤의 낡은 오류는 지우는 effect 없이 렌더 중 파생({@link rowSig} 비교)으로 감춘다.
+ * 그래도 "새 동작을 시작했다"는 신호는 즉시 와야 하므로(다음 결과가 오기 전에 이전 오류가 남아
+ * 있으면 안 된다) `clear()`를 각 동작 시작 시점에도 부른다.
  */
 function useConflictFor(row: ModelRow) {
   const sig = rowSig(row);
@@ -34,7 +32,6 @@ function useConflictFor(row: ModelRow) {
   };
 }
 
-/** 받기 시작 공통 로직 (스펙 §6.4). */
 function useDownloadStart(
   row: ModelRow,
   conflict: { report: (e: unknown) => void; clear: () => void },
@@ -48,7 +45,6 @@ function useDownloadStart(
   return { start, isPending: download.isPending };
 }
 
-/** 요약(§6.1)의 안 받은 줄에 붙는 "미리 받기" — 행 동작과 같은 시작 로직을 쓴다. */
 export function DownloadNowButton({ row, label }: { row: ModelRow; label: string }) {
   const { conflict, report, clear } = useConflictFor(row);
   const { start, isPending } = useDownloadStart(row, { report, clear });
@@ -70,7 +66,7 @@ export function DownloadNowButton({ row, label }: { row: ModelRow; label: string
 }
 
 /**
- * 모델 행의 동작 (모델 다운로드 관리 스펙 §6.4). 받기는 확인 없이, 삭제는 확인 뒤 진행한다.
+ * 모델 행의 동작 (모델 다운로드 관리 스펙 §6.4).
  *
  * 받기·취소·삭제는 한 행에서 배타적(`rowAction`이 한 번에 하나만 고른다)이라 오류 한 줄을 셋이
  * 공유한다({@link useConflictFor}) — 어느 동작을 시작하거나(삭제는 확인 다이얼로그를 여는 시점)

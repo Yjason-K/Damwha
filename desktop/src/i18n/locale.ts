@@ -1,9 +1,9 @@
 /**
  * 화면 언어 규칙 — `@damwha/contracts`의 사본이다 (다국어 스펙 2026-09-26 §3.1).
  *
- * 사본인 이유: desktop에는 런타임 dependencies가 없고 asar에는 컴파일된 main만 들어간다
- * (electron-builder.yml). contracts를 들이면 패키징이 바뀐다. 두 벌이 어긋나면
- * tests/i18n/locale.test.ts가 잡는다 — 여기를 고치면 contracts도 고친다.
+ * 사본인 이유는 패키징이다 — main은 tsc로만 빌드하고, check-bundle이 runtime dependencies 0개·asar 안 node_modules
+ * 없음을 단언한다. desktop이 contracts에서 더 가져올 것이 없어 사본을 정책으로 둔다(#192). 두 벌이 어긋나면
+ * tests/i18n/locale.test.ts가 잡는다.
  */
 export const UI_LANGUAGES = ["ko", "en"] as const;
 export type UiLanguage = (typeof UI_LANGUAGES)[number];

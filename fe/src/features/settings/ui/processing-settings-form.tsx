@@ -17,7 +17,7 @@ import { Switch } from "@/shared/ui/switch";
 import { toast } from "@/shared/ui/use-toast";
 import { cn } from "@/shared/lib/utils";
 import { useModels } from "@/features/models/api/models";
-import { formatBytes } from "@/features/models/lib/format";
+import { formatBytes } from "@/shared/lib/format-bytes";
 import { presetDownloadNeed } from "@/features/models/lib/preset-need";
 import { ModelsInUse } from "@/features/models/ui/models-in-use";
 
@@ -46,12 +46,6 @@ import {
   WHISPER_MODEL_OPTIONS,
 } from "../lib/presets";
 
-/**
- * ProcessingSettingsForm — 전역 처리 설정 편집. 프리셋 라디오(권장 배지) +
- * 고급 펼침(whisper 모델/단계별 GPU). 고급 값 수정 시 custom 전환, 이름
- * 프리셋 저장은 이름+언어+요약 언어만 전송(서버가 resolve).
- */
-
 type FormState = {
   preset: PresetName | "custom";
   language: string;
@@ -72,7 +66,6 @@ function fromConfig(c: ProcessingConfig): FormState {
   };
 }
 
-/** 저장된 값과 폼이 같은가 — 저장 버튼을 켤지, "저장하지 않은 변경"을 알릴지 정한다. */
 function sameForm(a: FormState, b: FormState): boolean {
   return (
     a.preset === b.preset &&
@@ -85,7 +78,6 @@ function sameForm(a: FormState, b: FormState): boolean {
   );
 }
 
-/** 처리 방식 카드(프리셋 셋 + 사용자 지정)의 공통 모양 — 선택은 민트 면, 나머지는 hover 면. */
 function choiceCardClass(checked: boolean, disabled: boolean): string {
   return cn(
     "flex flex-col gap-1 rounded-md border p-3 text-left outline-none transition-colors duration-[80ms] focus-visible:[box-shadow:var(--focus-ring)]",
@@ -218,7 +210,6 @@ export function ProcessingSettingsForm() {
   const models = useModels();
 
   const [form, setForm] = React.useState<FormState | null>(null);
-  // 서버가 확인해 준 마지막 값 — 폼과 비교해 변경 여부를 판단한다.
   const [saved, setSaved] = React.useState<FormState | null>(null);
   const [advancedOpen, setAdvancedOpen] = React.useState(false);
 
@@ -229,8 +220,6 @@ export function ProcessingSettingsForm() {
     setSaved(fromConfig(settings.data));
   }
 
-  // 폼이 생긴 뒤에는 배경 재조회가 실패해도 편집 중인 값을 지우지 않는다 —
-  // 오류 화면은 아직 한 번도 받지 못했을 때만 보인다.
   if (form === null) {
     if (settings.isError) {
       return (
@@ -257,19 +246,16 @@ export function ProcessingSettingsForm() {
 
   const dirty = saved === null || !sameForm(form, saved);
   const caps = capabilities.data;
-  // 보수적 기본값(리뷰 #3): 조회 전/실패 시 GPU 불허 — 로딩 중엔 GPU 관련
-  // 컨트롤(프리셋 카드 + GPU 스위치)을 잠시 비활성화한다.
   const capsReady = capabilities.isSuccess;
   const gpuEligible = caps?.gpu_eligible === true;
-  const presetsDisabled = !capsReady || !gpuEligible; // 모든 프리셋이 diar gpu 포함
-  // GPU 스위치 비대칭 규칙(리뷰 #4): 켜기(cpu→gpu)는 비적격 시 차단하되,
-  // 이미 gpu인 기존 값을 cpu로 끄는 것은 항상 허용 (옮겨온 DB 등 복구 경로).
+  const presetsDisabled = !capsReady || !gpuEligible;
+  // 이미 gpu인 값을 cpu로 끄는 길은 비적격이어도 열어 둔다 — 옮겨온 DB 등 복구 경로.
   const gpuSwitchDisabled = (current: Device) =>
     !capsReady || (!gpuEligible && current === "cpu");
 
   const selectPreset = (name: PresetName) => {
     // 현재 서버 preset과 같은 카드를 고르면 서버 resolved 값을 시작값으로
-    // 사용(진실원 우선), 다른 카드는 FE 표시 상수 사용 (리뷰 #6 최소 대응).
+    // 사용(진실원 우선), 다른 카드는 FE 표시 상수 사용 (드리프트 최소 대응).
     const server = settings.data;
     const source =
       server && server.preset === name

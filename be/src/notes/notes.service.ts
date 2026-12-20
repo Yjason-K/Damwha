@@ -1,10 +1,11 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { SHARE_LIMITS } from '@damwha/share-format';
 import { DatabaseService } from '../database/database.service';
 import { NotesRepository } from './notes.repository';
 import type { NoteRow } from './notes.repository';
 
 const MEETING_ID_RE = /^mtg_[1-9][0-9]*$/;
-const MAX_LENGTH = 100000;
+const MAX_LENGTH = SHARE_LIMITS.noteChars;
 
 function map(row: NoteRow) {
   return { body_md: row.body_md, updated_at: row.updated_at };
@@ -29,7 +30,6 @@ export class NotesService {
     return { note: row ? map(row) : null };
   }
 
-  /** 저장된 경우 `{ note }`, 지운 경우 `null`(컨트롤러가 204로 변환). */
   async put(meetingId: string, body: { body_md?: unknown }) {
     await this.assertMeeting(meetingId);
     if (typeof body.body_md !== 'string') throw new BadRequestException('body_md must be a string');

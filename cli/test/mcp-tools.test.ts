@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { describe, expect, it, vi } from 'vitest';
-import type { DamwhaClient } from '../src/client';
+import { DamwhaClient } from '../src/client';
 import type { ConnectionResult } from '../src/connection';
 import { MESSAGES } from '../src/messages';
 import { createMcpServer } from '../src/mcp/server';
@@ -32,7 +32,88 @@ async function connect(fake: Fake = {}, conn: ConnectionResult = { kind: 'ok', b
 const text = (r: any): string => r.content[0].text;
 const json = (r: any) => JSON.parse(text(r));
 
+describe('list_meetings default limit', () => {
+  it.each([
+    [{}, null],
+    [{ cursor: 'c1' }, 'c1'],
+  ])('arguments %j without limit request limit=50 on the wire', async (args, cursor) => {
+    const urls: string[] = [];
+    const fetchImpl = (async (url: string) => {
+      urls.push(String(url));
+      return new Response(JSON.stringify({ items: [], next_cursor: null }), { headers: { 'content-type': 'application/json' } });
+    }) as unknown as typeof fetch;
+    const server = createMcpServer({
+      connect: async () => ({ kind: 'ok', baseUrl: 'http://h/api' }),
+      makeClient: (b) => new DamwhaClient(b, fetchImpl),
+      lang: async () => 'en',
+      stat: async () => null,
+    });
+    const client = new Client({ name: 't', version: '0' }, { capabilities: {} });
+    const [a, b] = InMemoryTransport.createLinkedPair();
+    await Promise.all([server.connect(a), client.connect(b)]);
+    const r = await client.callTool({ name: 'list_meetings', arguments: args });
+    expect(r.isError).toBeFalsy();
+    expect(urls).toHaveLength(1);
+    expect(new URL(urls[0]).searchParams.get('limit')).toBe('50');
+    expect(new URL(urls[0]).searchParams.get('cursor')).toBe(cursor);
+  });
+});
+
+describe('list tools page limit', () => {
+  // be가 두 목록을 100으로 자른다(MEETING_PAGE_MAX_LIMIT, lenses.service.ts의 MAX_LIMIT).
+  it.each(['list_meetings', 'list_lenses'])('%s advertises the maximum be honours (100)', async (name) => {
+    const tool = (await (await connect()).listTools()).tools.find((t) => t.name === name)!;
+    expect(tool.inputSchema.properties!.limit).toMatchObject({ minimum: 1, maximum: 100 });
+    expect(tool.description).not.toContain('200');
+  });
+});
+
 describe('untrusted', () => {
+  it.each([
+    ['evil.com/x', ''],
+    ['go evil.com/x?a=1 now', 'go now'],
+    ['go evil.example:8080 now', 'go now'],
+    ['go ..evil.com/x now', 'go now'],
+    ['링크는evil.com/x 참고', '링크는 참고'],
+    ['ht*tp://evil.example/x now', 'now'], // 기호를 지운 뒤에 URL이 되살아나지 않는다
+    ['<https://evil.example/x> now', 'now'],
+    ['Node.js and/or v1.2/3 at 10:30', 'Node.js and/or v1.2/3 at 10:30'],
+  ])('plainForPrompt drops URLs without a scheme too: %s', (raw, plain) => {
+    expect(plainForPrompt(raw)).toBe(plain);
+  });
+
+  it.each([
+    ['[a[b](https://evil.example/x) c', 'ab c'],
+    ['[a](b)[c](d) e)', 'ac e'],
+    ['[open](evil(1) now)', 'open now'],
+    ['[a](not closed', 'anot closed'],
+  ])('plainForPrompt keeps only the link label: %s', (raw, plain) => {
+    expect(plainForPrompt(raw)).toBe(plain);
+  });
+
+  it.each([['open brackets', '['.repeat(100_000)], ['unclosed links', '[]('.repeat(50_000)]])(
+    'plainForPrompt stays linear on broken links: %s',
+    (_, raw) => {
+      const started = performance.now();
+      expect(plainForPrompt(`${raw} 제목`)).toBe('제목');
+      expect(performance.now() - started).toBeLessThan(500); // 제곱이면 수 초가 걸린다
+    },
+  );
+
+  it.each([['one long label', 'a'.repeat(100_000)], ['many labels', 'a.'.repeat(50_000)]])(
+    'plainForPrompt stays linear on long text: %s',
+    (_, raw) => {
+      const started = performance.now();
+      expect(plainForPrompt(raw)).toHaveLength(200);
+      expect(performance.now() - started).toBeLessThan(500); // 제곱이면 수 초가 걸린다
+    },
+  );
+
+  it('plainForPrompt never exceeds max, ellipsis included', () => {
+    expect(plainForPrompt('a'.repeat(200))).toBe('a'.repeat(200));
+    expect(plainForPrompt('a'.repeat(201))).toBe(`${'a'.repeat(199)}…`);
+  });
+
   it('wraps data and strips control chars but keeps \\n and \\t', () => {
     expect(untrusted({ a: 1 })).toEqual({ untrusted_meeting_data: { a: 1 } });
     expect(stripControl('a\u0000b\u001b[31mc\nd\te\r\u0085')).toBe('ab[31mc\nd\te');

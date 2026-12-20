@@ -1,10 +1,4 @@
-/*
- * 색 값은 fe/src/index.css의 토큰을 그대로 옮긴 것이다(뷰어는 fe CSS를 import할 수 없다). 역할 대응:
- * --sv-bg = --surface-card(--gray-0), --sv-fg = --text-primary(--gray-12), --sv-muted = --text-secondary(--gray-9),
- * --sv-border = --border-default(--gray-4), --sv-chip = --surface-sunken(--gray-2),
- * --sv-accent = --accent-text(--accent-11, 링크·시각), --sv-link-bg = --accent-bg(--accent-2), --sv-focus = --focus-ring.
- * 다크는 fe의 `.dark` 블록 값이다. 값이 바뀌면 fe/src/index.css를 따라간다.
- */
+/* 뷰어는 fe CSS를 import할 수 없어 fe/src/index.css 의미 토큰의 값을 옮겨 둔다(이슈 247). */
 .sv-root {
   --sv-bg: #ffffff;
   --sv-fg: #0a0a0a;
