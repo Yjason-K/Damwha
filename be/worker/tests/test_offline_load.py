@@ -13,13 +13,12 @@ Task 9의 실측이 전제를 반증했다: `SentenceTransformer`(bge-m3)는 네
 import sys
 import types
 
+import huggingface_hub as hub
 import pytest
+from huggingface_hub import errors as hub_errors
 
 from damwha_worker import errors
 from damwha_worker.models import downloads
-
-hub = pytest.importorskip("huggingface_hub")
-from huggingface_hub import errors as hub_errors  # noqa: E402
 
 
 @pytest.fixture

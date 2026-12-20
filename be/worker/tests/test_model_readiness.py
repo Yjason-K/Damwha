@@ -9,6 +9,7 @@ import threading
 
 import httpx
 import pytest
+from huggingface_hub import errors as hub_errors
 from psycopg.types.json import Jsonb
 
 from damwha_worker import db, errors
@@ -261,9 +262,8 @@ def test_shared_state_off_writes_no_capabilities(conn, monkeypatch):
 
 
 def _hub_error(status):
-    hub = pytest.importorskip("huggingface_hub.errors")
     resp = httpx.Response(status, request=httpx.Request("GET", "https://huggingface.co/org/m"))
-    return hub.HfHubHTTPError(f"{status} Client Error", response=resp)
+    return hub_errors.HfHubHTTPError(f"{status} Client Error", response=resp)
 
 
 @pytest.mark.parametrize("status", [401, 403])
@@ -272,9 +272,10 @@ def test_auth_failures_are_permanent(status):
 
 
 def test_gated_repo_error_is_permanent():
-    hub = pytest.importorskip("huggingface_hub.errors")
     resp = httpx.Response(403, request=httpx.Request("GET", "https://huggingface.co/pyannote/x"))
-    assert classify_download(hub.GatedRepoError("gated", response=resp)) is ErrorKind.PERMANENT
+    assert (
+        classify_download(hub_errors.GatedRepoError("gated", response=resp)) is ErrorKind.PERMANENT
+    )
 
 
 def test_wrapped_auth_failure_is_still_permanent():
@@ -300,8 +301,9 @@ def test_network_failures_are_transient():
 
 
 def test_offline_cache_miss_is_transient():
-    hub = pytest.importorskip("huggingface_hub.errors")
-    assert classify_download(hub.LocalEntryNotFoundError("not cached")) is ErrorKind.TRANSIENT
+    assert (
+        classify_download(hub_errors.LocalEntryNotFoundError("not cached")) is ErrorKind.TRANSIENT
+    )
 
 
 def test_classify_routes_download_failures_through_classify_download():
@@ -314,8 +316,7 @@ def test_classify_routes_download_failures_through_classify_download():
 
 
 def test_classify_marks_network_download_failures_transient():
-    hub = pytest.importorskip("huggingface_hub.errors")
-    w = classify(hub.LocalEntryNotFoundError("connection error and not cached"))
+    w = classify(hub_errors.LocalEntryNotFoundError("connection error and not cached"))
     assert (w.code, w.kind) == (errors.MODEL_DOWNLOAD_FAILED, ErrorKind.TRANSIENT)
 
 

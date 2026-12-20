@@ -62,6 +62,10 @@ dev = [
     "pytest-httpx==0.36.2",
     "testcontainers[postgres]==4.14.2",
     "ruff==0.15.18",
+    # models extra에도 들어 있는 것 — extra 없이 도는 CI에서도 다운로드 훅과 embed 미들웨어를 시험한다.
+    # 훅은 huggingface_hub 내부에 붙으므로 실제로 설치되는 버전과 같아야 한다.
+    "huggingface-hub==1.20.1",
+    "fastapi==0.138.1",
 ]
 
 [tool.pytest.ini_options]

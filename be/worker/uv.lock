@@ -381,6 +381,8 @@ models = [
 
 [package.dev-dependencies]
 dev = [
+    { name = "fastapi" },
+    { name = "huggingface-hub" },
     { name = "pytest" },
     { name = "pytest-httpx" },
     { name = "ruff" },
@@ -413,6 +415,8 @@ provides-extras = ["models"]
 
 [package.metadata.requires-dev]
 dev = [
+    { name = "fastapi", specifier = "==0.138.1" },
+    { name = "huggingface-hub", specifier = "==1.20.1" },
     { name = "pytest", specifier = "==9.1.1" },
     { name = "pytest-httpx", specifier = "==0.36.2" },
     { name = "ruff", specifier = "==0.15.18" },
