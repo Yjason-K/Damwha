@@ -81,6 +81,21 @@ def _nearest_voiceprint(conn, vector, model, dimension) -> tuple[str, float] | N
         JOIN speaker s ON s.id = v.speaker_id
         WHERE v.model = %s AND v.dimension = %s
           AND s.enrollment_status = ANY(%s)
+          -- RC5 (#175): 재처리는 meeting_cluster를 지우지만 구버전 utterance는 렌즈 근거로
+          -- 남긴다(013). 그 utterance에만 매달려 GC를 피한 provisional 화자는 후보가 아니다.
+          -- 현행 버전의 utterance나 cluster(결합·제안)가 가리키는 provisional과 ready는 남는다.
+          AND NOT (
+            s.enrollment_status = 'provisional'
+            AND EXISTS (SELECT 1 FROM utterance u WHERE u.speaker_id = s.id)
+            AND NOT EXISTS (
+              SELECT 1 FROM utterance u JOIN meeting m ON m.id = u.meeting_id
+              WHERE u.speaker_id = s.id AND u.processing_version = m.processing_version
+            )
+            AND NOT EXISTS (
+              SELECT 1 FROM meeting_cluster mc
+              WHERE mc.resolved_speaker_id = s.id OR mc.suggested_speaker_id = s.id
+            )
+          )
         ORDER BY v.embedding <=> %s::vector ASC
         LIMIT 1
         """,
