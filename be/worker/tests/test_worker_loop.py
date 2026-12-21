@@ -5,7 +5,7 @@ from damwha_worker import db, llm_server
 from damwha_worker.__main__ import _reconnect, dispatch_claimed_job, handle_job, run_once
 from damwha_worker.contracts import LensCandidate
 from damwha_worker.errors import ErrorKind, WorkerError
-from damwha_worker.models.base import DiarSegment, Word
+from damwha_worker.models.base import DiarSegment, SpeechSpan, Word
 from damwha_worker.pipeline.ffmpeg import ProbeResult
 from damwha_worker.pipeline.process_meeting import Models
 from damwha_worker.storage import Storage
@@ -502,7 +502,13 @@ def test_dispatch_passes_prefix_through_to_persist(conn, tmp_path, monkeypatch):
         job,
         Storage(str(tmp_path)),
         settings,
-        build_models_fn=lambda payload, s: _models(),
+        # 화자는 'ok' 발화가 있는 라벨에만 생긴다(#175 RC4) — 발화가 전사되도록 speech 구간을 준다.
+        build_models_fn=lambda payload, s: Models(
+            FakeVAD([SpeechSpan(0, 1000)]),
+            FakeDiarizer([DiarSegment("S0", 0, 1000)]),
+            FakeEmbedder([[0.1] * 192]),
+            FakeTranscriber([Word("hi", 0, 500, 0.9)]),
+        ),
         build_embedder_fn=lambda payload, s: None,
         build_text_embedder_fn=lambda s: None,
         heartbeat_cm=_SpyCM(),

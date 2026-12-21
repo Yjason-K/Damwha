@@ -118,7 +118,16 @@ persist의 GC 조건(`NOT EXISTS utterance`)에 걸리지 않아 구버전 provi
   ② 구버전 utterance만 참조하는 provisional 화자를 정리하는 마이그레이션/정비 잡
   ③ `voiceprint`에서 `source_cluster_id IS NULL`이 된 `auto_cluster` 행을 식별 후보에서 제외.
   ③은 가장 좁고 되돌리기 쉬운 완화이며 ①/②와 독립적이다.
-- 상태: **미수정** (근거 확보 완료)
+- 상태: **해결(식별 후보 제외)** — #175. ③을 `source`가 아니라 **참조 기준**으로 고쳐 적용했다:
+  `_nearest_voiceprint`(`worker/damwha_worker/pipeline/identify.py`)가 "provisional이고, utterance가 가리키지만
+  현행 버전 utterance도 `meeting_cluster`(결합·제안)도 가리키지 않는" 화자를 후보에서 뺀다.
+  `source='auto_cluster' AND source_cluster_id IS NULL`로 거르면 안 되는 이유 둘: resolve의 upsert는
+  `speaker_id`만 바꾸고 `source`는 `auto_cluster`로 두므로 사용자가 확정한 화자의 성문이 재처리 뒤 빠지고,
+  재처리가 같은 provisional에 다시 결합하면 그 화자의 유일한 성문이 빠진다. 2026-12-21 로컬 DB 실측으로
+  후보 성문 19개 중 고아 `auto_cluster`가 9개, 그중 8개가 **ready** 화자 것이었다 — `source` 기준이었다면
+  확정 화자 8명이 식별에서 사라졌다. 새 조건이 이 DB에서 빼는 행은 0개(잔존 화자 0명, 아래 RC4와 같은 실측).
+  ①·②(잔존 화자 정리·UI 숨김)는 하지 않았다 — 구버전 `utterance.speaker_id` FK가 ON DELETE 없이 막고 있어
+  정리하려면 렌즈 근거의 화자 표시를 잃는다. 잔존 화자는 화자 목록에 계속 보인다.
 
 ### RC3 — 회의 내 과분할 클러스터를 병합하지 않는다 (P2)
 
@@ -144,7 +153,10 @@ persist의 GC 조건(`NOT EXISTS utterance`)에 걸리지 않아 구버전 provi
 - **수정 방향:** persist에서 `ok` 발화가 0건인 클러스터는 화자/voiceprint를 만들지 않고 cluster 행만 보존.
   경계값(최소 발화 길이/개수)은 `eval_speaker_id.py`의 health 섹션으로 정한다.
 - **주의:** 클러스터 행 자체는 남겨야 한다. 지우면 사용자가 그 라벨을 수동으로 화자에 붙일 방법이 사라진다.
-- 상태: **미수정**
+- 상태: **해결** — #175. `persist_process_meeting`(`worker/damwha_worker/db/meetings.py`)이 `ok` 발화가 0건인
+  라벨에는 화자·성문을 만들지 않고 미해결 `meeting_cluster` 행만 남긴다. 경계는 "ok 0건"으로 두었다 —
+  2026-12-21 `eval_speaker_id.py` health는 현 DB에서 phantom 0건·stranded 0명이라 더 높은 경계를 정할 데이터가
+  없다(라벨 파일의 mtg_2/mtg_3도 현 DB에 없어 policy 채점 불가). 이미 만들어진 0발화 화자는 정리하지 않는다.
 
 ### 보류 — 임베딩 평균 차감(centering)
 

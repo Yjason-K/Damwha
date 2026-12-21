@@ -93,13 +93,22 @@ def persist_process_meeting(
             # keeps that speaker; an unbound one mints a provisional speaker plus a
             # voiceprint carrying its provenance. Without a centroid or an embedding
             # model there is no voiceprint to insert, so such a label stays unresolved.
+            # A label with no 'ok' utterance (all silence/transcribe_failed, or none at
+            # all) never spoke: minting a speaker for it lists a "speaker who said
+            # nothing" and puts a noise centroid in the identify pool (RC4, #175).
+            spoken_labels = {u["diar_label"] for u in utterances if u["status"] == "ok"}
             label_to_new_speaker: dict[str, str] = {}
             for c in clusters:
                 centroid = c["centroid"]
                 bound = c["resolved_speaker_id"]
                 suggested = c.get("suggested_speaker_id")
                 similarity = c.get("suggested_similarity")
-                if bound is not None or centroid is None or embedding_model is None:
+                if (
+                    bound is not None
+                    or centroid is None
+                    or embedding_model is None
+                    or c["diar_label"] not in spoken_labels
+                ):
                     conn.execute(
                         """
                         INSERT INTO meeting_cluster(meeting_id, diar_label, centroid,

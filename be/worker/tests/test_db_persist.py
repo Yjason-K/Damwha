@@ -728,7 +728,7 @@ def test_persist_names_are_unique_across_two_meetings(conn):
             processing_version=0,
             normalized_key="k",
             duration_ms=1,
-            utterances=[],
+            utterances=[_utt("S0")],
             clusters=[{"diar_label": "S0", "centroid": [0.1] * 192, "resolved_speaker_id": None}],
             embedding_model="m",
             embedding_dim=192,
@@ -814,3 +814,43 @@ def test_follow_up_jobs_require_output_language(conn):
     assert conn.execute(
         "SELECT count(*) c FROM job WHERE meeting_id=%s AND type<>'process_meeting'", (mid,)
     ).fetchone()["c"] == 0
+
+
+def test_persist_cluster_without_ok_utterance_makes_no_speaker(conn):
+    # RC4 (#175): ok 발화가 0건인 클러스터(전부 silence·transcribe_failed이거나 발화 0건)는
+    # provisional 화자·성문을 만들지 않는다. 수동 보정 입구인 cluster 행은 남긴다.
+    mid, jid = _claimed_pm_job(conn, pv=0)
+    silent = {**_utt("S1", oi=1), "text": "", "status": "silence"}
+    out = db.persist_process_meeting(
+        conn,
+        job_id=jid,
+        worker_id="w1",
+        meeting_id=mid,
+        processing_version=0,
+        normalized_key="k",
+        duration_ms=1,
+        utterances=[_utt("S0", oi=0), silent],
+        clusters=[
+            {"diar_label": "S0", "centroid": [0.1] * 192, "resolved_speaker_id": None},
+            {"diar_label": "S1", "centroid": [0.2] * 192, "resolved_speaker_id": None},
+            {"diar_label": "S2", "centroid": [0.3] * 192, "resolved_speaker_id": None},
+        ],
+        embedding_model="m",
+        embedding_dim=192,
+    )
+    assert out == "committed"
+    assert conn.execute("SELECT count(*) c FROM speaker").fetchone()["c"] == 1
+    assert conn.execute("SELECT count(*) c FROM voiceprint").fetchone()["c"] == 1
+    cl = {
+        r["diar_label"]: r["resolved_speaker_id"]
+        for r in conn.execute(
+            "SELECT diar_label, resolved_speaker_id FROM meeting_cluster WHERE meeting_id=%s",
+            (mid,),
+        ).fetchall()
+    }
+    assert set(cl) == {"S0", "S1", "S2"}
+    assert cl["S0"] is not None and cl["S1"] is None and cl["S2"] is None
+    u = conn.execute(
+        "SELECT speaker_id FROM utterance WHERE meeting_id=%s AND diar_label='S1'", (mid,)
+    ).fetchone()
+    assert u["speaker_id"] is None
