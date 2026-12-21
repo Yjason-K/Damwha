@@ -22,7 +22,7 @@ describe('live session api', () => {
       })
       .compile();
     app = mod.createNestApplication();
-    await app.init();
+    await app.listen(0, '127.0.0.1');
     // live-orphan.e2e-spec.ts와 같은 이유 — 이 스위트도 job 행을 직접 SQL로 조작해 결정적인
     // 상태를 기대하므로, AppModule이 등록한 30초 주기 LiveOrphanService.sweepScheduled를 끈다.
     app.get(SchedulerRegistry).getCronJobs().forEach((job) => job.stop());

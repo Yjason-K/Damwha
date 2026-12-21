@@ -18,7 +18,7 @@ describe('GET /meetings/:id/status stages', () => {
       })
       .compile();
     app = mod.createNestApplication();
-    await app.init();
+    await app.listen(0, '127.0.0.1');
   });
   afterEach(async () => { await db.reset(); });
   afterAll(async () => { await app?.close(); await db?.stop(); });

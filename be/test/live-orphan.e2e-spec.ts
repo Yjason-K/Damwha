@@ -30,7 +30,7 @@ describe('live orphan sweeper', () => {
       })
       .compile();
     app = mod.createNestApplication();
-    await app.init();
+    await app.listen(0, '127.0.0.1');
     orphans = app.get(LiveOrphanService);
     // AppModule은 ScheduleModule.forRoot()를 등록하므로 LiveOrphanService.sweepScheduled가
     // 실제로 30초마다 돈다. 이 스위트의 장벽 테스트는 job 잠금을 1~2초 실제 시간 동안

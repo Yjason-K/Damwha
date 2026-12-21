@@ -13,7 +13,7 @@ describe('health', () => {
     db = await startTestDb();
     const mod = await Test.createTestingModule({ imports: [AppModule] }).compile();
     app = mod.createNestApplication();
-    await app.init();
+    await app.listen(0, '127.0.0.1');
   });
   afterAll(async () => { await app?.close(); await db?.stop(); });
 
@@ -56,7 +56,7 @@ describe('health when the DB is down', () => {
       .useValue({ query: () => Promise.reject(new Error('connection refused')) })
       .compile();
     app = mod.createNestApplication();
-    await app.init();
+    await app.listen(0, '127.0.0.1');
   });
   afterAll(async () => { await app?.close(); });
 
