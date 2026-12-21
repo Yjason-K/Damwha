@@ -126,7 +126,7 @@ No telemetry, no analytics, no account.
 flowchart TB
   subgraph app["Damwha.app — nothing leaves the machine"]
     direction TB
-    ui["App window<br/>React SPA served by the API"]
+    ui["App window<br/>React SPA on damwha://app"]
     api["NestJS API<br/>raw SQL, no ORM"]
     db[("PostgreSQL 16 · pgvector + pg_bigm<br/><b>job table = the only contract</b>")]
     storage[("Audio storage")]
@@ -225,6 +225,7 @@ your own.
   quietly degrades to keyword-only.
 - **`IDENTIFY_THRESHOLD` / `IDENTIFY_SUGGEST_THRESHOLD`**: measured with
   `be/worker/scripts/eval_speaker_id.py`. Re-measure with that script; don't eyeball them.
+  `IDENTIFY_SUGGEST_THRESHOLD` must not exceed `IDENTIFY_THRESHOLD`, or the API refuses to boot.
 - The API reads `.env` once at boot. Restart it after editing, because `--watch` does not
   pick up `.env` changes.
 
@@ -261,8 +262,8 @@ End-to-end smoke scripts and quality-measurement tooling: [`be/worker/SMOKE.md`]
 
 ```bash
 pnpm build                  # all packages
-pnpm test                   # be (jest, needs Docker) + fe (vitest)
-pnpm lint                   # fe
+pnpm test                   # every package (be's jest needs Docker)
+pnpm lint                   # cli, desktop, fe
 pnpm be <script>            # any damwha-be script, e.g. `pnpm be test:e2e`
 pnpm fe <script>            # any damwha-fe script
 pnpm cli build|test|lint    # damwha CLI / MCP server
