@@ -23,7 +23,7 @@ describe('settings', () => {
       })
       .compile();
     app = mod.createNestApplication();
-    await app.init();
+    await app.listen(0, '127.0.0.1');
 
     const modNoGpu = await Test.createTestingModule({ imports: [AppModule] })
       .overrideProvider(CAPABILITIES)
@@ -33,7 +33,7 @@ describe('settings', () => {
       })
       .compile();
     appNoGpu = modNoGpu.createNestApplication();
-    await appNoGpu.init();
+    await appNoGpu.listen(0, '127.0.0.1');
   });
   afterEach(async () => { await db.reset(); });
   afterAll(async () => { await app?.close(); await appNoGpu?.close(); await db?.stop(); });

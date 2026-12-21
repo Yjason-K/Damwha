@@ -16,7 +16,7 @@ describe('speakers management (DELETE)', () => {
     storageRoot = db.storageRoot;
     const mod = await Test.createTestingModule({ imports: [AppModule] }).compile();
     app = mod.createNestApplication();
-    await app.init();
+    await app.listen(0, '127.0.0.1');
   });
   afterEach(async () => { await db.reset(); });
   afterAll(async () => {

@@ -69,7 +69,7 @@ describe('연동 API', () => {
       .overrideProvider(INTEGRATIONS_ENABLED).useValue(enabled)
       .overrideProvider(INTEGRATIONS_DEPS).useValue(deps)
       .compile()).createNestApplication<NestExpressApplication>();
-    await app.init();
+    await app.listen(0, '127.0.0.1');
     return app;
   }
 

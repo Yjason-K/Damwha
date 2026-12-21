@@ -19,7 +19,7 @@ describe('GET /lenses/extraction-status', () => {
       })
       .compile();
     app = module.createNestApplication();
-    await app.init();
+    await app.listen(0, '127.0.0.1');
   });
 
   afterEach(async () => { await db.reset(); });

@@ -16,7 +16,7 @@ describe('meetings management (PATCH / DELETE)', () => {
     storageRoot = db.storageRoot; // startTestDb가 잡은 스위트 전용 임시 디렉터리
     const mod = await Test.createTestingModule({ imports: [AppModule] }).compile();
     app = mod.createNestApplication();
-    await app.init();
+    await app.listen(0, '127.0.0.1');
   });
   afterEach(async () => { await db.reset(); });
   afterAll(async () => {

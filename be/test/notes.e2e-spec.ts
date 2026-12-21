@@ -25,7 +25,7 @@ describe('meeting note api', () => {
     // 운영과 같은 configureHttp로 만든다 — 100,000자 메모(UTF-8로 ~300KB)가 Express 기본(100kb)에
     // 잘리지 않는지는 그 함수의 JSON 파서 상한이 정한다. 그래서 API 경로는 /api 아래다.
     configureHttp(app, { policy: buildAccessPolicy('', ''), publicDir: null });
-    await app.init();
+    await app.listen(0, '127.0.0.1');
   });
 
   afterEach(async () => { await db.reset(); });

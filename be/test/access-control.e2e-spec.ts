@@ -55,7 +55,7 @@ describe('local API access control', () => {
       .compile();
     app = mod.createNestApplication<NestExpressApplication>();
     configureHttp(app, { policy: buildAccessPolicy(`${DEV},${APP}`, DEMO_HOST), publicDir });
-    await app.init();
+    await app.listen(0, '127.0.0.1');
   });
   afterEach(async () => { await db.reset(); });
   afterAll(async () => {
@@ -265,7 +265,6 @@ describe('local API access control', () => {
      *  않으므로 ECONNRESET 경합이 없다. 파서가 먼저 도는 구성(변이 M5)은 본문을 기다리느라 아예 응답하지 않는다 → 'no-response'. */
     const statusOfOversized = async (contentType: string, declared: number): Promise<number | 'no-response'> => {
       const srv = app.getHttpServer() as Server;
-      if (!srv.listening) await new Promise<void>((r) => srv.listen(0, '127.0.0.1', r));
       const { port } = srv.address() as AddressInfo;
       return new Promise((resolve) => {
         const req = rawRequest({ host: '127.0.0.1', port, method: 'POST', path: '/api/folders', headers: {

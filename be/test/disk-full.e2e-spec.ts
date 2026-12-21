@@ -20,7 +20,7 @@ describe('DiskFullFilter 배선', () => {
       .useValue({ platform: 'darwin', arch: 'arm64', chip: 'test', memory_gb: 32, gpu_eligible: true, recommended_preset: 'standard' })
       .compile();
     app = mod.createNestApplication<NestExpressApplication>();
-    await app.init();
+    await app.listen(0, '127.0.0.1');
   });
   afterAll(async () => { await app?.close(); await db?.stop(); });
 

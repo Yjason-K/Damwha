@@ -35,7 +35,7 @@ describe('live audio append', () => {
       })
       .compile();
     app = mod.createNestApplication();
-    await app.init();
+    await app.listen(0, '127.0.0.1');
     // live-orphan.e2e-spec.ts와 같은 이유 — AppModule의 ScheduleModule.forRoot()가 등록한
     // LiveOrphanService.sweepScheduled가 30초마다 실제로 돈다. 이 스위트도 committed_bytes/
     // sealed_bytes를 직접 조작하는 job 행에 대해 결정적인 상태를 기대하므로 백그라운드

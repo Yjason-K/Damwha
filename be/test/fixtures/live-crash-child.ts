@@ -115,7 +115,7 @@ async function main(): Promise<void> {
     })
     .compile();
   const app = mod.createNestApplication();
-  await app.init();
+  await app.listen(0, '127.0.0.1');
   // 이 자식도 AppModule 전체를 띄우므로 LiveOrphanService.sweepScheduled가 30초마다 돈다.
   // 부모와 같은 DB·파일을 공유하는 채로 크래시 지점에서 영원히 멈춰 있는 자식이므로,
   // 배경 스윕이 그 사이 끼어들어 job/meeting을 건드리면 부모 쪽 어서션이 흔들린다.
