@@ -9,6 +9,7 @@ payload (normalized via `parse_models`). The STT backend follows `devices.stt`
 diarization folder and, off-app, the HF token.
 """
 
+from .. import errors
 from ..config import Settings
 from ..contracts import parse_models
 from ..pipeline.process_meeting import Models
@@ -16,17 +17,19 @@ from .device import torch_device
 from .ecapa_embed import EcapaEmbedder
 from .pyannote_diar import PyannoteDiarizer
 from .silero_vad import SileroVAD
-
-COHERE_STT_MODEL = "cohere-transcribe-2"
+from .specs import COHERE_STT_MODEL
 
 
 def _build_transcriber(m):
     if m.whisper_model == COHERE_STT_MODEL:
         # mlx-audio 구현뿐이다 — CPU 경로가 없다. 조용히 다른 백엔드로 내리지 않는다(재현성).
         if m.devices.stt != "gpu":
-            raise ValueError(
+            # API가 400으로 먼저 막는다. 여기 닿은 payload는 다시 돌려도 같으므로 PERMANENT.
+            raise errors.WorkerError(
+                errors.INVALID_PAYLOAD,
                 f"{COHERE_STT_MODEL} runs only on the MLX GPU path; "
-                f"got devices.stt={m.devices.stt!r} (expected 'gpu')"
+                f"got devices.stt={m.devices.stt!r} (expected 'gpu')",
+                errors.ErrorKind.PERMANENT,
             )
         from .cohere_mlx import CohereMlx
 
