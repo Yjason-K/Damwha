@@ -29,6 +29,7 @@ import unicodedata
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field, replace
 
+from ..errors import INVALID_PAYLOAD, ErrorKind, WorkerError
 from ..pipeline.stt_repetition import drop_repetition_loops
 from ..pipeline.stt_stock_phrases import drop_stock_hallucination
 from .base import AUTO_LANGUAGE, ProgressFn, SpeechSpan, Word, log_stt_filters
@@ -41,6 +42,9 @@ def _spec(model: str) -> ModelSpec | None:
     """받는 것(`download_model`)과 읽는 것이 갈리지 않게 받기 명세 한 곳에서 읽는다."""
     return spec_for("stt", model, "mlx") if model == COHERE_STT_MODEL else None
 
+
+# payload의 language로 올 수 있는 값 (@damwha/contracts STT_LANGUAGES).
+SUPPORTED_LANGUAGES = (AUTO_LANGUAGE, "ko", "en", "ja", "zh")
 
 SAMPLE_RATE = 16_000
 FRAME_MS = 10
@@ -447,10 +451,16 @@ def transcribe_spans(
         sep = "" if no_space_language(language, res.text) else " "
         return clip_to_piece(res, start, end, ctx_start, ctx_end, sep)
 
+    # 조각 하나를 처리하는 동안의 모델 호출 수와 그중 예외로 끝난 수.
+    model_calls = {"n": 0, "raised": 0, "last_exc": None}
+
     def _guarded(start: int, end: int) -> PieceResult:
+        model_calls["n"] += 1
         try:
             return run_piece(start, end)
         except Exception as exc:  # noqa: BLE001 — 의심 호출로 기록하고 재시도한다
+            model_calls["raised"] += 1
+            model_calls["last_exc"] = exc
             log.warning("cohere stt call %d-%d ms raised: %r", start, end, exc)
             return PieceResult(error=repr(exc))
 
@@ -465,6 +475,7 @@ def transcribe_spans(
         for start, end in zip(bounds, bounds[1:], strict=False):
             dur = end - start
             t0 = time.perf_counter()
+            model_calls.update(n=0, raised=0, last_exc=None)
             res = _guarded(start, end)
             reason = suspect_reason(res, dur)
             first_reason = reason
@@ -480,6 +491,10 @@ def transcribe_spans(
                     tried.append((alt, alt_reason))
                     if alt_reason is None:
                         break
+            if model_calls["raised"] == model_calls["n"]:
+                # 모델이 한 번도 출력을 내지 못했다(메모리 부족처럼 계속 나는 오류). 삼키면 회의가
+                # 빈 전사로 done이 된다 — Whisper 경로처럼 job을 실패시켜 분류·재시도에 맡긴다.
+                raise model_calls["last_exc"]
             # 의심 아닌 첫 시도를 쓴다. 전부 의심이면 루프 아닌 것 중 글자가 가장 많은 것.
             chosen, reason = next(((r, why) for r, why in tried if why is None), (None, None))
             if chosen is None:
@@ -496,6 +511,14 @@ def transcribe_spans(
                     reason,
                     text_chars(chosen.text),
                 )
+            elif attempts > 1:
+                log.warning(
+                    "cohere stt call %d-%d ms recovered after %d attempt(s) (%s)",
+                    start,
+                    end,
+                    attempts,
+                    first_reason,
+                )
 
             if chosen.settled:
                 timed, revived = chosen.timed, chosen.n_prerevived
@@ -507,6 +530,14 @@ def transcribe_spans(
                 for t, s, e in timed
                 if t.strip()
             ]
+            if revived:
+                log.warning(
+                    "cohere stt call %d-%d ms: %d word(s) had no alignment; "
+                    "their times are interpolated",
+                    start,
+                    end,
+                    revived,
+                )
             zero, ooo = count_anomalies(call_words)
             kept = drop_stock_hallucination(call_words)
             if call_words and not kept:
@@ -626,6 +657,15 @@ class CohereMlx:
         *,
         on_progress: ProgressFn | None = None,
     ) -> list[Word]:
+        if language not in SUPPORTED_LANGUAGES:
+            # 언어 목록이 생기기 전에 저장된 자유 문자열(`한국어`, `kor`)이 여기까지 올 수 있다.
+            # 모델이 호출마다 같은 오류를 내므로 재시도 없이 닫는다.
+            raise WorkerError(
+                INVALID_PAYLOAD,
+                f"cohere-transcribe-2 does not take language {language!r}; "
+                f"expected one of {', '.join(SUPPORTED_LANGUAGES)}",
+                ErrorKind.PERMANENT,
+            )
         self.last_stats = {
             "calls": [],
             "n_calls": 0,

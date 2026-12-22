@@ -7,6 +7,7 @@ from types import SimpleNamespace
 
 import pytest
 
+from damwha_worker import errors
 from damwha_worker.contracts import parse_models
 from damwha_worker.models import cohere_mlx as cm
 from damwha_worker.models.base import SpeechSpan, Word
@@ -301,7 +302,7 @@ def test_retry_splits_a_suspect_call_and_recovers(caplog):
 
 def test_retry_gives_up_marks_lost_and_logs(caplog):
     def run_piece(s, e):
-        raise RuntimeError("metal oom")
+        return cm.PieceResult()  # 매번 빈 출력 (매번 예외인 경우는 아래에서 다시 던진다)
 
     with caplog.at_level(logging.WARNING, logger="damwha_worker"):
         words, st = cm.transcribe_spans(
@@ -492,8 +493,11 @@ def test_registry_rejects_cohere_on_cpu(registry, builder):
     settings = type("S", (), {"hf_token": None, "diarization_model_dir": None})()
     process = _process_payload("cohere-transcribe-2", "cpu")
     payload = process if builder == "build_models" else {"process": process}
-    with pytest.raises(ValueError, match="only on the MLX GPU"):
+    # 다른 백엔드로 내리지 않고(재현성), 다시 돌려도 같은 payload라 PERMANENT다.
+    with pytest.raises(errors.WorkerError, match="only on the MLX GPU") as exc:
         getattr(registry, builder)(payload, settings)
+    assert exc.value.code == errors.INVALID_PAYLOAD
+    assert exc.value.kind is errors.ErrorKind.PERMANENT
 
 
 def test_retry_halves_keep_unaligned_index_within_each_half():
@@ -803,3 +807,103 @@ def test_snapshot_uses_the_spec_revision_and_patterns(monkeypatch):
     assert seen["revision"] == spec.revision
     assert tuple(seen["allow_patterns"]) == spec.allow_patterns
     assert seen["local_files_only"] is True
+
+
+# ── 복구되지 않는 예외, 언어 검증, 재시도 로그 ──────────────────────────
+
+
+def test_a_piece_whose_every_call_raises_reraises_the_last_exception():
+    # Metal 메모리 부족처럼 계속 나는 오류 — 삼키면 회의가 빈 전사로 done이 된다.
+    raised = []
+
+    def run_piece(s, e):
+        raised.append(RuntimeError(f"metal: out of memory {len(raised)}"))
+        raise raised[-1]
+
+    with pytest.raises(RuntimeError) as exc:
+        _run(run_piece)
+    assert len(raised) > 1  # 재시도는 했다
+    assert exc.value is raised[-1]
+
+
+def test_a_single_call_that_raises_is_reraised_when_retry_is_off():
+    boom = RuntimeError("boom")
+
+    def run_piece(s, e):
+        raise boom
+
+    with pytest.raises(RuntimeError) as exc:
+        cm.transcribe_spans(
+            [SpeechSpan(0, 30_000)], "ko", run_piece, _flat_energy,
+            max_chunk_ms=35_000, split_long=True, retry=False,
+        )
+    assert exc.value is boom
+
+
+def test_an_exception_followed_by_a_good_retry_is_recovered():
+    n = {"calls": 0}
+
+    def run_piece(s, e):
+        n["calls"] += 1
+        if n["calls"] == 1:
+            raise RuntimeError("transient")
+        return _speech(s, e)
+
+    words, st = _run(run_piece)
+    assert words
+    assert st["n_retried"] == 1 and st["n_lost"] == 0
+
+
+def test_exceptions_mixed_with_empty_output_stay_on_the_lost_path():
+    # 한 번이라도 모델이 출력을 냈다면(빈 출력 포함) 계속 나는 오류로 보지 않는다.
+    def run_piece(s, e):
+        if e - s == 30_000:
+            return cm.PieceResult()
+        raise RuntimeError("boom")
+
+    _, st = _run(run_piece)
+    assert st["n_lost"] == 1
+
+
+def test_every_piece_is_judged_on_its_own_calls():
+    # 앞 조각이 정상이었다고 뒤 조각의 "전부 예외"가 가려지지 않는다.
+    def run_piece(s, e):
+        if e > 30_000:  # 둘째 span에 닿는 호출 전부(앞 문맥을 붙인 재시도 포함)
+            raise RuntimeError("second span is broken")
+        return _speech(s, e)
+
+    with pytest.raises(RuntimeError, match="second span is broken"):
+        cm.transcribe_spans(
+            [SpeechSpan(0, 30_000), SpeechSpan(30_000, 60_000)], "ko", run_piece, _flat_energy,
+            max_chunk_ms=35_000, split_long=True, retry=True,
+        )
+
+
+def test_unsupported_language_fails_permanently_before_the_model_loads(monkeypatch):
+    # 언어 목록이 생기기 전에 저장된 자유 문자열. 재시도해도 같은 payload다.
+    t = cm.CohereMlx("cohere-transcribe-2")
+    monkeypatch.setattr(t, "_ensure_model", lambda: pytest.fail("model must not load"))
+
+    with pytest.raises(errors.WorkerError) as exc:
+        t.transcribe("x.wav", "한국어", [SpeechSpan(0, 1000)])
+    assert exc.value.code == errors.INVALID_PAYLOAD
+    assert exc.value.kind is errors.ErrorKind.PERMANENT
+    assert "한국어" in str(exc.value)
+
+
+def test_recovered_retries_are_logged_without_transcript_text(caplog):
+    n = {"calls": 0}
+
+    def run_piece(s, e):
+        n["calls"] += 1
+        if n["calls"] == 1:
+            return cm.PieceResult()  # 빈 출력 → 의심 → 재시도
+        return _speech(s, e, prefix="비밀단어")
+
+    with caplog.at_level(logging.WARNING, logger="damwha_worker"):
+        words, st = _run(run_piece, span=(12_000, 42_000))
+    assert words and st["n_retried"] == 1
+    recovered = [r.getMessage() for r in caplog.records if "recovered" in r.getMessage()]
+    assert len(recovered) == 1
+    assert "12000-42000 ms" in recovered[0] and "empty" in recovered[0]
+    assert "비밀단어" not in caplog.text

@@ -184,9 +184,14 @@ def _stt_rule() -> dict[str, str]:
     return {"gpu": on, "cpu": off}
 
 
-def _fake_registry(monkeypatch):
-    """무거운 어댑터를 가짜로 바꾼 registry와, 어떤 어댑터가 몇 번 만들어졌는지의 기록."""
-    made: dict[str, int] = {}
+@pytest.mark.parametrize("builder", ["build_models", "build_live_models"])
+@pytest.mark.parametrize("stt", ["gpu", "cpu"])
+def test_stt_backend_matches_contracts_stt_backend_for(monkeypatch, builder, stt):
+    """빌더를 실제로 불러 반환 모델의 transcriber가 contracts 규칙의 백엔드인지 본다.
+
+    무거운 모델 모듈은 가짜로 바꿔 끼운다 — registry는 CI에서 실제 모델을 import하지 않는다.
+    """
+    made = {}
 
     def fake(module: str, cls: str) -> None:
         def init(self, *a, **k):
@@ -199,7 +204,6 @@ def _fake_registry(monkeypatch):
 
     fake("whisper_mlx", "MlxWhisper")
     fake("whisper_faster", "FasterWhisper")
-    fake("cohere_mlx", "CohereMlx")
     fake("ecapa_embed", "EcapaEmbedder")
     fake("pyannote_diar", "PyannoteDiarizer")
     silero = type(sys)("damwha_worker.models.silero_vad")
@@ -217,10 +221,8 @@ def _fake_registry(monkeypatch):
     monkeypatch.delitem(sys.modules, name)
     monkeypatch.setattr(models_pkg, "registry", None, raising=False)
     monkeypatch.delattr(models_pkg, "registry")
-    return importlib.import_module(name), made
+    registry = importlib.import_module(name)
 
-
-def _build(registry, builder: str, whisper_model: str, stt: str):
     process = {
         "schema_version": 5,
         "meeting_id": "mtg_1",
@@ -228,7 +230,7 @@ def _build(registry, builder: str, whisper_model: str, stt: str):
         "processing_version": 0,
         "reprocess": False,
         "models": {
-            "whisper_model": whisper_model,
+            "whisper_model": "large-v3-turbo",
             "language": "ko",
             "devices": {"diarization": "cpu", "stt": stt},
             "preset": "standard",
@@ -242,50 +244,13 @@ def _build(registry, builder: str, whisper_model: str, stt: str):
     }
     settings = type("S", (), {"hf_token": None, "diarization_model_dir": None})()
     payload = process if builder == "build_models" else {"process": process}
-    return getattr(registry, builder)(payload, settings)
-
-
-_STT_ADAPTERS = {"whisper_mlx", "whisper_faster", "cohere_mlx"}
-
-
-@pytest.mark.parametrize("builder", ["build_models", "build_live_models"])
-@pytest.mark.parametrize("stt", ["gpu", "cpu"])
-def test_stt_backend_matches_contracts_stt_backend_for(monkeypatch, builder, stt):
-    """빌더를 실제로 불러 반환 모델의 transcriber가 contracts 규칙의 백엔드인지 본다.
-
-    무거운 모델 모듈은 가짜로 바꿔 끼운다 — registry는 CI에서 실제 모델을 import하지 않는다.
-    """
-    registry, made = _fake_registry(monkeypatch)
-    models = _build(registry, builder, "large-v3-turbo", stt)
+    models = getattr(registry, builder)(payload, settings)
 
     want = {"mlx": "whisper_mlx", "faster": "whisper_faster"}[_stt_rule()[stt]]
     assert getattr(models.transcriber, "backend", None) == want
     assert made.get(want) == 1
-    assert not (_STT_ADAPTERS - {want}) & made.keys()
-
-
-@pytest.mark.parametrize("builder", ["build_models", "build_live_models"])
-def test_cohere_on_gpu_builds_the_cohere_adapter(monkeypatch, builder):
-    registry, made = _fake_registry(monkeypatch)
-    models = _build(registry, builder, "cohere-transcribe-2", "gpu")
-
-    assert getattr(models.transcriber, "backend", None) == "cohere_mlx"
-    assert made.get("cohere_mlx") == 1
-    assert not {"whisper_mlx", "whisper_faster"} & made.keys()
-
-
-@pytest.mark.parametrize("builder", ["build_models", "build_live_models"])
-def test_cohere_on_cpu_fails_permanently_without_falling_back(monkeypatch, builder):
-    """MLX 구현뿐이다. 다른 백엔드로 내리지 않고(재현성), 재시도해도 같으니 PERMANENT다."""
-    from damwha_worker import errors
-
-    registry, made = _fake_registry(monkeypatch)
-    with pytest.raises(errors.WorkerError) as exc:
-        _build(registry, builder, "cohere-transcribe-2", "cpu")
-
-    assert exc.value.code == errors.INVALID_PAYLOAD
-    assert exc.value.kind is errors.ErrorKind.PERMANENT
-    assert not _STT_ADAPTERS & made.keys()
+    other = ({"whisper_mlx", "whisper_faster"} - {want}).pop()
+    assert other not in made
 
 
 def test_fe_pcm_constants_match_audio_source():
