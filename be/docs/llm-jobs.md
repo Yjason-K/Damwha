@@ -80,13 +80,17 @@ replaces the row wholesale. `summary_client.py` sends an explicit
 (512 on `mlx_lm.server`) truncates a long meeting's JSON mid-object; a
 `finish_reason='length'` reply is re-asked once with `temperature=0.3`, and a
 second one fails PERMANENT naming the budget rather than surfacing as
-unparseable JSON. Running out of budget is a repetition loop, not a long
+unparseable JSON. The client does not look for repetition — every `length`
+reply is re-asked. The observed cause was a repetition loop, not a long
 answer (#277): on a 358-utterance meeting the 4B model cycled the same seven
 bullets until 8192 tokens were gone, where a normal summary of that length
 takes about 2k. The prompt therefore caps bullets at 5 per segment. "At most
 5" alone was read as a quota and padded with duplicates, and a cap of 8 did
 not hold; asking for fewer when little was said and a new segment when there
-is more did.
+is more did. The re-ask only happens when the first reply finishes inside
+`lens_llm_timeout_seconds`: 4B took ~225s to burn 8192 tokens against the
+300s default, so a slower model looping the same way would time out first and
+fail PERMANENT without it (not measured on 9B or 27B).
 
 **Neither LLM client retries (except the summary's one `length` re-ask above,
 which changes the temperature), and an LLM timeout is PERMANENT.** Both used to

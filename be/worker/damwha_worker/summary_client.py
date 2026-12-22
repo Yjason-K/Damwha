@@ -168,7 +168,7 @@ def _render_transcript(utterances: list[dict[str, Any]]) -> str:
     return "\n".join(lines)
 
 
-# 출력 예산을 다 쓴 응답은 거의 항상 반복 루프다(#277). 서버 기본값(temperature=0)으로는
+# 출력 예산을 다 쓴 응답의 실측 원인은 반복 루프였다(#277). 서버 기본값(temperature=0)으로는
 # 같은 루프가 되풀이되므로 재시도만 이 값으로 부른다.
 _RETRY_TEMPERATURE = 0.3
 

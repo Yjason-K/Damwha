@@ -297,7 +297,7 @@ def test_summarize_calls_the_server_once(monkeypatch):
 
 
 def test_summarize_retries_a_truncated_response_once_with_temperature(monkeypatch):
-    # 예산 소진은 거의 항상 반복 루프다(#277). greedy는 같은 루프를 되풀이하므로
+    # 예산 소진의 실측 원인은 반복 루프였다(#277). greedy는 같은 루프를 되풀이하므로
     # 두 번째 요청만 temperature를 올린다 — 나머지 본문은 같아야 prompt cache를 탄다.
     calls = []
 
