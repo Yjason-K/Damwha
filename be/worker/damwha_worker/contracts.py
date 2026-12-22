@@ -27,6 +27,9 @@ NonEmptyText = Annotated[
 NonEmptyString = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
 
 WhisperModel = Literal["tiny", "base", "small", "medium", "large-v3", "large-v3-turbo"]
+# payload의 whisper_model 자리에 오는 STT 모델 전체. Cohere는 도입 테스트(#186) — TS 카탈로그
+# (`@damwha/contracts` WHISPER_MODELS)에는 아직 없어 API 경계를 넘지 못한다. 워커 쪽만 받는다.
+SttModel = Literal[WhisperModel, "cohere-transcribe-2"]
 Device = Literal["cpu", "gpu"]
 
 # 요약·렌즈 출력 언어 (다국어 스펙 §5). transcript = 녹취 언어 따름.
@@ -66,7 +69,7 @@ class ModelsV2(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    whisper_model: WhisperModel
+    whisper_model: SttModel
     language: str
     devices: Devices
     preset: str | None = None
@@ -81,7 +84,7 @@ class ModelsWireV3(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    whisper_model: WhisperModel
+    whisper_model: SttModel
     language: str
     devices: Devices
     preset: str | None = None
@@ -101,7 +104,7 @@ class ModelsConfig(BaseModel):
 
     summary_language는 v6부터 — 그 전 버전 유래는 transcript(당시의 실제 동작)다."""
 
-    whisper_model: WhisperModel
+    whisper_model: SttModel
     language: str
     devices: Devices
     preset: str | None = None
@@ -142,7 +145,7 @@ class ModelsWireV4(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    whisper_model: WhisperModel
+    whisper_model: SttModel
     language: str
     devices: Devices
     preset: str | None = None

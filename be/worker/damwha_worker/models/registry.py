@@ -17,18 +17,32 @@ from .ecapa_embed import EcapaEmbedder
 from .pyannote_diar import PyannoteDiarizer
 from .silero_vad import SileroVAD
 
+COHERE_STT_MODEL = "cohere-transcribe-2"
 
-def build_models(payload: dict, settings: Settings) -> Models:
-    m = parse_models(payload)
 
+def _build_transcriber(m):
+    if m.whisper_model == COHERE_STT_MODEL:
+        # mlx-audio 구현뿐이다 — CPU 경로가 없다. 조용히 다른 백엔드로 내리지 않는다(재현성).
+        if m.devices.stt != "gpu":
+            raise ValueError(
+                f"{COHERE_STT_MODEL} runs only on the MLX GPU path; "
+                f"got devices.stt={m.devices.stt!r} (expected 'gpu')"
+            )
+        from .cohere_mlx import CohereMlx
+
+        return CohereMlx(m.whisper_model)
     if m.devices.stt == "gpu":
         from .whisper_mlx import MlxWhisper  # ImportError → classify가 PERMANENT
 
-        transcriber = MlxWhisper(m.whisper_model)
-    else:
-        from .whisper_faster import FasterWhisper
+        return MlxWhisper(m.whisper_model)
+    from .whisper_faster import FasterWhisper
 
-        transcriber = FasterWhisper(m.whisper_model)
+    return FasterWhisper(m.whisper_model)
+
+
+def build_models(payload: dict, settings: Settings) -> Models:
+    m = parse_models(payload)
+    transcriber = _build_transcriber(m)
 
     diar_device = torch_device(m.devices.diarization)
     return Models(
@@ -61,14 +75,7 @@ def build_live_models(payload: dict, settings: Settings):
     from .silero_vad import StreamingSileroVAD
 
     m = parse_models(payload["process"])
-    if m.devices.stt == "gpu":
-        from .whisper_mlx import MlxWhisper
-
-        transcriber = MlxWhisper(m.whisper_model)
-    else:
-        from .whisper_faster import FasterWhisper
-
-        transcriber = FasterWhisper(m.whisper_model)
+    transcriber = _build_transcriber(m)
     return LiveModels(
         transcriber=transcriber,
         embedder=EcapaEmbedder(m.embedding.model, "cpu"),
