@@ -91,6 +91,11 @@ _SUMMARY_APPROX = {
     "mlx-community/Qwen3.5-27B-8bit": 29_528_168_817,
 }
 
+# Cohere Transcribe 2 STT (도입 테스트 #186, `cohere_mlx.py`).
+# 받기·readiness·inventory 배선은 아직 없다.
+COHERE_STT_REPO = "CohereLabs/cohere-transcribe-2.0"
+COHERE_STT_REVISION = "e7a14c47621a0b2f905fe22e42f601ac0e218201"
+
 # 리비전 고정 (옛 `bge_embed._PINNED_REVISIONS` — 이유는 bge_embed.py 머리 주석).
 PINNED_REVISIONS: dict[str, str] = {
     SEARCH_EMBEDDING_MODEL: "9a0624b896d81da7492a910ffa53731274b6cf3d"
