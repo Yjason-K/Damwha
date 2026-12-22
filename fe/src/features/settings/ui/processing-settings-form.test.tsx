@@ -693,3 +693,19 @@ test("GPU를 쓸 수 없는 기기에서는 Cohere 항목을 고를 수 없다",
   const whisper = screen.getByRole("option", { name: /large-v3-turbo/ });
   expect(whisper.getAttribute("aria-disabled")).not.toBe("true");
 });
+
+test("저장된 값이 Cohere + 전사 cpu여도 스위치를 직접 켜서 고칠 수 있다", async () => {
+  // 화면으로는 만들 수 없는 조합이지만 옮겨 온 DB에서는 올 수 있다. 꺼진 채 잠기면 빠져나갈 길이 없다.
+  mockApi({ ...customConfig("cpu"), whisper_model: "cohere-transcribe-2" });
+  renderForm();
+  await screen.findByRole("radio", { name: /사용자 지정/ });
+  fireEvent.click(screen.getByRole("button", { name: /고급 설정/ }));
+  const stt = () => screen.getByRole("switch", { name: "전사 GPU 사용" }) as HTMLInputElement;
+  expect(stt().checked).toBe(false);
+  expect(stt().disabled).toBe(false);
+
+  fireEvent.click(stt());
+
+  expect(stt().checked).toBe(true);
+  expect(stt().disabled).toBe(true);
+});

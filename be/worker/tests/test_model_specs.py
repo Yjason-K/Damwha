@@ -41,17 +41,20 @@ def test_stt_model_backends_match_contracts():
     src = CONTRACTS_TS.read_text()
     m = re.search(r"export const STT_MODEL_BACKENDS[^=]*= \{(.*?)\n\};", src, re.S)
     assert m, "STT_MODEL_BACKENDS not found"
-    ts = {
-        name: tuple(re.findall(r"'([^']+)'", backends))
-        for name, backends in re.findall(r"'?([\w.-]+)'?: \[([^\]]*)\]", m.group(1))
-    }
+    rows = re.findall(r"'?([\w.-]+)'?: \[([^\]]*)\]", m.group(1))
+    for _, backends in rows:
+        # 따옴표 문자열만 — 전개(`...x`)나 변수가 섞이면 아래 비교가 그것을 못 보고 통과한다.
+        assert re.fullmatch(r"\s*'[^']+'(\s*,\s*'[^']+')*\s*,?\s*", backends), backends
+    ts = {name: tuple(re.findall(r"'([^']+)'", backends)) for name, backends in rows}
     assert ts == specs.STT_MODEL_BACKENDS
     assert tuple(ts) == specs.STT_MODELS
 
 
 def test_table_covers_every_catalog_entry():
     keys = {(s.role, s.name, s.backend) for s in specs.all_specs()}
-    stt = {k for k in keys if k[0] == "stt"}
+    stt_rows = [(s.role, s.name, s.backend) for s in specs.all_specs() if s.role == "stt"]
+    stt = set(stt_rows)
+    assert len(stt_rows) == len(stt)  # 같은 조합의 행이 둘이면 안 된다
     want = {("stt", n, b) for n in specs.STT_MODELS for b in specs.STT_MODEL_BACKENDS[n]}
     assert stt == want  # 지원하는 조합은 전부 있고, 지원하지 않는 조합의 행은 없다
     for repo in specs.SUMMARY_MODELS:

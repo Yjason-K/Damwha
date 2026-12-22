@@ -256,8 +256,11 @@ export function ProcessingSettingsForm() {
   // 이미 gpu인 값을 cpu로 끄는 길은 비적격이어도 열어 둔다 — 옮겨온 DB 등 복구 경로.
   const gpuSwitchDisabled = (current: Device) =>
     !capsReady || (!gpuEligible && current === "cpu");
-  // Cohere처럼 GPU에서만 도는 모델이면 전사 GPU 스위치를 켠 채 잠근다.
-  const sttGpuOnly = !sttModelSupportsDevice(form.whisper_model, "cpu");
+  // Cohere처럼 GPU에서만 도는 모델이면 전사 GPU 스위치를 켠 채 잠근다. 꺼진 값(옮겨 온 DB의
+  // Cohere + cpu)은 잠그지 않는다 — 켜서 고칠 길을 남긴다.
+  const sttGpuOnly =
+    form.devices.stt === "gpu" &&
+    !sttModelSupportsDevice(form.whisper_model, "cpu");
 
   const selectPreset = (name: PresetName) => {
     // 현재 서버 preset과 같은 카드를 고르면 서버 resolved 값을 시작값으로
