@@ -907,3 +907,36 @@ def test_recovered_retries_are_logged_without_transcript_text(caplog):
     assert len(recovered) == 1
     assert "12000-42000 ms" in recovered[0] and "empty" in recovered[0]
     assert "비밀단어" not in caplog.text
+
+
+# ── codex 리뷰(PR 2)에서 나온 두 경우 ────────────────────────────────
+
+
+def test_clip_to_piece_keeps_an_empty_inner_window_suspect():
+    # 문맥 호출(최대 45초)은 모델 안에서 창 둘로 나뉜다. 한 창이 통째로 비었으면 남은 글자가
+    # 많아도 "복구"가 아니다 — 그 창의 발화가 빠졌다.
+    res = _speech(5_000, 40_000)
+    res.empty_windows_ms = [10_000]
+    out = cm.clip_to_piece(res, 10_000, 45_000, 5_000, 50_000, " ")
+    assert cm.suspect_reason(out, 35_000) == "empty_window"
+
+
+def test_a_loop_hidden_behind_another_reason_is_not_preferred():
+    # 쪼갠 재시도의 앞 조각은 빈 출력, 뒤 조각은 긴 반복 루프 — 합친 결과의 사유는 앞 조각의
+    # "empty"다. 사유만 보면 루프가 아닌 후보로 뽑혀 글자가 가장 많다는 이유로 채택된다.
+    # 두 낱말이 번갈아 도는 루프 — 같은 낱말의 연속만 지우는 마지막 반복 필터는 못 잡는다.
+    loop = [("반복" if i % 2 else "루프") for i in range(400)]
+    loop_text = " ".join(loop)
+
+    def run_piece(s, e):
+        if e - s == 30_000:
+            return _speech(s, e, words_per_s=0)  # 원 호출: 글자가 거의 없다(sparse)
+        if s == 0:
+            return cm.PieceResult()
+        return cm.PieceResult(text=loop_text, hit_token_budget=True,
+                              timed=[(t, s + i * 10, s + i * 10 + 5) for i, t in enumerate(loop)])
+
+    words, st = _run(run_piece)
+    c = st["calls"][0]
+    assert c["lost"]
+    assert "반복" not in "".join(w.text for w in words)

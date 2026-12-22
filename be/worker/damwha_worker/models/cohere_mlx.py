@@ -199,6 +199,12 @@ def suspect_reason(res: PieceResult, duration_ms: int) -> str | None:
     return None
 
 
+def has_loop(res: PieceResult, reason: str | None) -> bool:
+    """반복 루프가 섞인 결과인가. 사유만 보면 안 된다 — 쪼갠 조각을 이은 결과의 사유는 첫 조각의
+    것이라, 앞 조각이 빈 출력이고 뒤 조각이 루프면 사유는 "empty"다."""
+    return reason in LOOP_REASONS or res.hit_token_budget or bool(res.loop_windows_ms)
+
+
 def text_chars(text: str) -> int:
     return sum(1 for c in text if not c.isspace())
 
@@ -315,6 +321,8 @@ def clip_to_piece(
         n_windows=res.n_windows,
         hit_token_budget=res.hit_token_budget,
         loop_windows_ms=list(res.loop_windows_ms),  # 문맥 쪽 루프여도 보수적으로 의심한다
+        # 빈 창도 같다 — 지우면 창 하나가 통째로 빈 문맥 호출이 복구로 채택된다
+        empty_windows_ms=list(res.empty_windows_ms),
         error=res.error,
         alignment_error=res.alignment_error,
         n_prerevived=len(revived),
@@ -498,7 +506,7 @@ def transcribe_spans(
             # 의심 아닌 첫 시도를 쓴다. 전부 의심이면 루프 아닌 것 중 글자가 가장 많은 것.
             chosen, reason = next(((r, why) for r, why in tried if why is None), (None, None))
             if chosen is None:
-                pool = [t for t in tried if t[1] not in LOOP_REASONS] or tried
+                pool = [t for t in tried if not has_loop(t[0], t[1])] or tried
                 chosen, reason = max(pool, key=lambda t: text_chars(t[0].text))
             lost = reason is not None
             if lost:
