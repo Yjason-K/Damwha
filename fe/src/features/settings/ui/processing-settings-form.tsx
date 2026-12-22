@@ -1,6 +1,10 @@
 import * as React from "react";
 import { useTranslation } from "react-i18next";
-import { isSummaryLanguage, SUMMARY_LANGUAGES } from "@damwha/contracts";
+import {
+  isSummaryLanguage,
+  sttModelSupportsDevice,
+  SUMMARY_LANGUAGES,
+} from "@damwha/contracts";
 
 import { isDemoBlocked } from "@/shared/api/demo-read-only";
 import { isApiError } from "@/shared/api/client";
@@ -252,6 +256,8 @@ export function ProcessingSettingsForm() {
   // 이미 gpu인 값을 cpu로 끄는 길은 비적격이어도 열어 둔다 — 옮겨온 DB 등 복구 경로.
   const gpuSwitchDisabled = (current: Device) =>
     !capsReady || (!gpuEligible && current === "cpu");
+  // Cohere처럼 GPU에서만 도는 모델이면 전사 GPU 스위치를 켠 채 잠근다.
+  const sttGpuOnly = !sttModelSupportsDevice(form.whisper_model, "cpu");
 
   const selectPreset = (name: PresetName) => {
     // 현재 서버 preset과 같은 카드를 고르면 서버 resolved 값을 시작값으로
@@ -383,16 +389,32 @@ export function ProcessingSettingsForm() {
               </span>
               <Select
                 value={form.whisper_model}
-                onValueChange={(v) =>
-                  setKnob({ whisper_model: v as WhisperModel })
-                }
+                onValueChange={(v) => {
+                  const model = v as WhisperModel;
+                  // 모델이 지금 전사 장치에서 못 돌면(Cohere는 GPU뿐) 장치를 함께 맞춘다 —
+                  // 그대로 저장하면 서버가 400으로 거절한다.
+                  setKnob(
+                    sttModelSupportsDevice(model, form.devices.stt)
+                      ? { whisper_model: model }
+                      : {
+                          whisper_model: model,
+                          devices: { ...form.devices, stt: "gpu" },
+                        },
+                  );
+                }}
               >
                 <SelectTrigger aria-label="전사 모델">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
                   {WHISPER_MODEL_OPTIONS.map((o) => (
-                    <SelectItem key={o.value} value={o.value}>
+                    <SelectItem
+                      key={o.value}
+                      value={o.value}
+                      disabled={
+                        !gpuEligible && !sttModelSupportsDevice(o.value, "cpu")
+                      }
+                    >
                       {o.label}
                     </SelectItem>
                   ))}
@@ -442,9 +464,13 @@ export function ProcessingSettingsForm() {
             <Switch
               label="전사 GPU 사용"
               checked={form.devices.stt === "gpu"}
-              disabled={gpuSwitchDisabled(form.devices.stt)}
+              disabled={gpuSwitchDisabled(form.devices.stt) || sttGpuOnly}
               title={
-                gpuEligible ? undefined : "이 머신에서는 GPU를 켤 수 없어요"
+                sttGpuOnly
+                  ? "이 모델은 GPU에서만 돌아요"
+                  : gpuEligible
+                    ? undefined
+                    : "이 머신에서는 GPU를 켤 수 없어요"
               }
               onChange={(e) =>
                 setKnob({
