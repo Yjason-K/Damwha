@@ -78,6 +78,29 @@ describe("presetDownloadNeed", () => {
     expect(presetDownloadNeed(v, QUALITY)?.bytes).toBe(20_000_000_000);
   });
 
+  test("Cohere(gpu 전용)를 고르면 mlx 행의 용량을 센다 (#186)", () => {
+    const cohere = {
+      whisper_model: "cohere-transcribe-2" as const,
+      devices: { diarization: "gpu" as const, stt: "gpu" as const },
+      summary_model: "mlx-community/Qwen3.5-4B-8bit" as const,
+    };
+    const v = view([
+      row({
+        name: "cohere-transcribe-2",
+        backend: "mlx",
+        installed: "no",
+        sizeBytes: null,
+        approxBytes: 4_300_000_000,
+      }),
+      row({
+        role: "summary",
+        name: "mlx-community/Qwen3.5-4B-8bit",
+        backend: null,
+      }),
+    ]);
+    expect(presetDownloadNeed(v, cohere)?.bytes).toBe(4_300_000_000);
+  });
+
   test("전사 백엔드는 프리셋의 전사 장치로 고른다 (cpu → faster 행)", () => {
     const light = {
       whisper_model: "small" as const,

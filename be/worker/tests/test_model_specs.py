@@ -26,16 +26,37 @@ def _ts_list(name: str) -> tuple[str, ...]:
 
 def test_whisper_and_summary_lists_match_contracts():
     # worker가 목록을 따로 갖는 대가 — contracts와 어긋나면 여기서 깨진다.
-    assert specs.WHISPER_MODELS == _ts_list("WHISPER_MODELS")
+    # TS 카탈로그(이름은 WHISPER_MODELS지만 전사 모델 전체다)는 specs.STT_MODELS와 같다.
+    assert specs.STT_MODELS == _ts_list("WHISPER_MODELS")
     assert specs.SUMMARY_MODELS == _ts_list("SUMMARY_MODELS")
     assert specs.WHISPER_MODELS == typing.get_args(contracts.WhisperModel)
+    stt_literals = tuple(
+        v for arg in typing.get_args(contracts.SttModel) for v in (typing.get_args(arg) or (arg,))
+    )
+    assert specs.STT_MODELS == stt_literals
+
+
+def test_stt_model_backends_match_contracts():
+    """모델이 도는 백엔드 — contracts `STT_MODEL_BACKENDS`와 같은 표여야 한다."""
+    src = CONTRACTS_TS.read_text()
+    m = re.search(r"export const STT_MODEL_BACKENDS[^=]*= \{(.*?)\n\};", src, re.S)
+    assert m, "STT_MODEL_BACKENDS not found"
+    rows = re.findall(r"'?([\w.-]+)'?: \[([^\]]*)\]", m.group(1))
+    for _, backends in rows:
+        # 따옴표 문자열만 — 전개(`...x`)나 변수가 섞이면 아래 비교가 그것을 못 보고 통과한다.
+        assert re.fullmatch(r"\s*'[^']+'(\s*,\s*'[^']+')*\s*,?\s*", backends), backends
+    ts = {name: tuple(re.findall(r"'([^']+)'", backends)) for name, backends in rows}
+    assert ts == specs.STT_MODEL_BACKENDS
+    assert tuple(ts) == specs.STT_MODELS
 
 
 def test_table_covers_every_catalog_entry():
     keys = {(s.role, s.name, s.backend) for s in specs.all_specs()}
-    for size in specs.WHISPER_MODELS:
-        for backend in specs.STT_BACKENDS:
-            assert ("stt", size, backend) in keys
+    stt_rows = [(s.role, s.name, s.backend) for s in specs.all_specs() if s.role == "stt"]
+    stt = set(stt_rows)
+    assert len(stt_rows) == len(stt)  # 같은 조합의 행이 둘이면 안 된다
+    want = {("stt", n, b) for n in specs.STT_MODELS for b in specs.STT_MODEL_BACKENDS[n]}
+    assert stt == want  # 지원하는 조합은 전부 있고, 지원하지 않는 조합의 행은 없다
     for repo in specs.SUMMARY_MODELS:
         assert ("summary", repo, None) in keys
     assert ("diarization", "pyannote/speaker-diarization-community-1", None) in keys

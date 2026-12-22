@@ -144,6 +144,21 @@ describe('settings', () => {
     expect(res.status).toBe(400);
   });
 
+  it('PUT custom: cohere-transcribe-2 + 전사 cpu → 400, gpu → 200이고 그대로 읽힌다 (#186)', async () => {
+    const body = (stt: 'cpu' | 'gpu') => ({
+      preset: 'custom', language: 'ko', summary_language: 'transcript',
+      whisper_model: 'cohere-transcribe-2', devices: { diarization: 'gpu', stt },
+      summary_model: 'mlx-community/Qwen3.5-4B-8bit',
+    });
+    const bad = await request(srv()).put('/settings/processing').send(body('cpu'));
+    expect(bad.status).toBe(400);
+    expect(bad.body.message).toBe("whisper_model 'cohere-transcribe-2' requires devices.stt='gpu' (got 'cpu')");
+
+    await request(srv()).put('/settings/processing').send(body('gpu')).expect(200);
+    const got = await request(srv()).get('/settings/processing').expect(200);
+    expect(got.body).toMatchObject({ whisper_model: 'cohere-transcribe-2', devices: { stt: 'gpu' } });
+  });
+
   it('PUT custom에 summary_model 누락 → 400', async () => {
     const res = await request(srv()).put('/settings/processing').send({
       preset: 'custom', language: 'ko', summary_language: 'transcript', whisper_model: 'small',

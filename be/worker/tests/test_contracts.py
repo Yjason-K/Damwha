@@ -275,3 +275,10 @@ def test_summary_response_requires_known_utterance_id_shape():
 def test_unregistered_job_type_is_rejected():
     with pytest.raises(ValueError, match="unknown job type"):
         parse_payload("transcode_meeting", {"schema_version": 1})
+
+
+def test_cohere_stt_payload_parses():
+    # 전사 모델이 Cohere인 v6 payload — zod(contract-fixtures.spec.ts)와 같은 픽스처다 (#186).
+    p = parse_payload("process_meeting", load("process_meeting.v6.cohere.valid.json"))
+    assert p.models.whisper_model == "cohere-transcribe-2"
+    assert p.models.devices.stt == "gpu"
