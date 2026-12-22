@@ -32,6 +32,15 @@ SUMMARY_MODELS: tuple[str, ...] = (
 )
 STT_BACKENDS: tuple[str, ...] = ("mlx", "faster")
 
+# 전사 모델 전체(@damwha/contracts `WHISPER_MODELS`)와 모델이 도는 백엔드(`STT_MODEL_BACKENDS`).
+# `WHISPER_MODELS`는 Whisper 전용 표(저장소·크기)를 도는 목록이라 Cohere를 넣지 않는다.
+COHERE_STT_MODEL = "cohere-transcribe-2"
+STT_MODELS: tuple[str, ...] = (*WHISPER_MODELS, COHERE_STT_MODEL)
+STT_MODEL_BACKENDS: dict[str, tuple[str, ...]] = {
+    **{size: STT_BACKENDS for size in WHISPER_MODELS},
+    COHERE_STT_MODEL: ("mlx",),
+}
+
 DIARIZATION_MODEL = "pyannote/speaker-diarization-community-1"
 SPEAKER_EMBEDDING_MODEL = "speechbrain/spkrec-ecapa-voxceleb"
 SEARCH_EMBEDDING_MODEL = "BAAI/bge-m3"
@@ -92,7 +101,6 @@ _SUMMARY_APPROX = {
 }
 
 # Cohere Transcribe 2 STT (#186, `cohere_mlx.py`). MLX 구현뿐이라 faster 행이 없다.
-COHERE_STT_MODEL = "cohere-transcribe-2"
 COHERE_STT_REPO = "CohereLabs/cohere-transcribe-2.0"
 COHERE_STT_REVISION = "e7a14c47621a0b2f905fe22e42f601ac0e218201"
 # 와일드카드를 쓰지 않는다 — fnmatch의 `*`는 `/`도 넘어서 `*.json`이 저장소의

@@ -27,8 +27,7 @@ NonEmptyText = Annotated[
 NonEmptyString = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
 
 WhisperModel = Literal["tiny", "base", "small", "medium", "large-v3", "large-v3-turbo"]
-# payload의 whisper_model 자리에 오는 STT 모델 전체. Cohere는 도입 테스트(#186) — TS 카탈로그
-# (`@damwha/contracts` WHISPER_MODELS)에는 아직 없어 API 경계를 넘지 못한다. 워커 쪽만 받는다.
+# payload의 whisper_model 자리에 오는 전사 모델 전체 (`@damwha/contracts` WHISPER_MODELS와 같다).
 SttModel = Literal[WhisperModel, "cohere-transcribe-2"]
 Device = Literal["cpu", "gpu"]
 
