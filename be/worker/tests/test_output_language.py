@@ -16,7 +16,8 @@ OLD_LENS_TAIL = "Write text in the language of the transcript."
 #   git show 600de2e:be/worker/damwha_worker/summary_client.py  (_SUMMARY_SYSTEM_PROMPT)
 #   git show 600de2e:be/worker/damwha_worker/lens_client.py     (_EXTRACTION_SYSTEM_PROMPT)
 # transcript일 때 지금 프롬프트가 이것과 바이트 단위로 같아야 한다
-# (다국어 스펙 §5.3, global-constraints).
+# (다국어 스펙 §5.3, global-constraints). 요약 프롬프트는 그 뒤 불릿 상한·반복 금지를
+# 일부러 넣었다(#277) — 아래는 그 판의 전문이다.
 OLD_SUMMARY_SYSTEM_PROMPT = (
     "You are given a meeting transcript. Each line is one utterance, formatted as "
     "`<index> <speaker>: <text>`, in chronological order. "
@@ -27,8 +28,10 @@ OLD_SUMMARY_SYSTEM_PROMPT = (
     "index values from the supplied utterances, in the order given. Segments must "
     "not overlap: each segment starts after the previous one ends, and no index "
     "appears in two segments. "
-    "bullets are short sentences restating what was said in that segment. Do not "
-    "output timestamps. Do not speculate. Write topics, title, and bullets in the "
+    "bullets are short sentences restating what was said in that segment. "
+    "Use at most 5 bullets per segment, fewer when little was said; when there is "
+    "more to say, start a new segment instead. Never repeat a bullet. "
+    "Do not output timestamps. Do not speculate. Write topics, title, and bullets in the "
     "language of the transcript."
 )
 

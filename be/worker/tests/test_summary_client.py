@@ -296,7 +296,30 @@ def test_summarize_calls_the_server_once(monkeypatch):
     assert len(calls) == 1
 
 
-def test_summarize_does_not_retry_a_truncated_response(monkeypatch):
+def test_summarize_retries_a_truncated_response_once_with_temperature(monkeypatch):
+    # 예산 소진은 거의 항상 반복 루프다(#277). greedy는 같은 루프를 되풀이하므로
+    # 두 번째 요청만 temperature를 올린다 — 나머지 본문은 같아야 prompt cache를 탄다.
+    calls = []
+
+    def handler(url, kw):
+        calls.append(kw["json"])
+        if len(calls) == 1:
+            return _ok('{"topics": ["a"], "segm', finish_reason="length")
+        return _ok(json.dumps(BODY, ensure_ascii=False), finish_reason="stop")
+
+    _mount(monkeypatch, handler)
+    result = SummaryClient("http://x", None, 5.0).summarize(
+        output_language="transcript", model="m", utterances=UTTS
+    )
+    assert result.topics == ["파이프라인 실행 순서"]
+    assert len(calls) == 2
+    first, second = calls
+    assert "temperature" not in first
+    assert second.pop("temperature") > 0
+    assert second == first
+
+
+def test_summarize_gives_up_when_the_retry_is_truncated_too(monkeypatch):
     calls = []
 
     def handler(url, kw):
@@ -310,7 +333,7 @@ def test_summarize_does_not_retry_a_truncated_response(monkeypatch):
         )
     assert exc.value.kind is ErrorKind.PERMANENT
     assert "max_tokens" in exc.value.message
-    assert len(calls) == 1
+    assert len(calls) == 2
 
 
 def test_summarize_treats_a_timeout_as_permanent(monkeypatch):

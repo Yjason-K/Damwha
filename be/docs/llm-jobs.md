@@ -78,10 +78,18 @@ no per-item edit path, no `source` column, and no merge; regeneration
 replaces the row wholesale. `summary_client.py` sends an explicit
 `max_tokens` (`lens_llm_max_tokens`, default 8192) because the server default
 (512 on `mlx_lm.server`) truncates a long meeting's JSON mid-object; a
-`finish_reason='length'` reply fails PERMANENT naming the budget rather than
-surfacing as unparseable JSON.
+`finish_reason='length'` reply is re-asked once with `temperature=0.3`, and a
+second one fails PERMANENT naming the budget rather than surfacing as
+unparseable JSON. Running out of budget is a repetition loop, not a long
+answer (#277): on a 358-utterance meeting the 4B model cycled the same seven
+bullets until 8192 tokens were gone, where a normal summary of that length
+takes about 2k. The prompt therefore caps bullets at 5 per segment. "At most
+5" alone was read as a quota and padded with duplicates, and a cap of 8 did
+not hold; asking for fewer when little was said and a new segment when there
+is more did.
 
-**Neither LLM client retries, and an LLM timeout is PERMANENT.** Both used to
+**Neither LLM client retries (except the summary's one `length` re-ask above,
+which changes the temperature), and an LLM timeout is PERMANENT.** Both used to
 requeue on `httpx.TimeoutException`, and `summary_client` additionally re-asked
 once with the validation error fed back. Both are gone: the prompt, the model,
 and `temperature=0` are all unchanged between attempts, so the reply is the
