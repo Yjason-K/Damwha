@@ -9,6 +9,6 @@
 #
 # **핀을 올릴 때**: be/worker/pyproject.toml의 mlx 버전과 아래 VERSION이 같아야 한다.
 # 스크립트가 다르면 멈춘다. 새 URL은 PyPI의 그 버전 JSON에서 macosx_15_0_arm64 휠을 찾는다.
-VERSION=0.31.2
-mlx https://files.pythonhosted.org/packages/08/e7/a851a451b1327af9fb4df3991b9ae87d066b6f6630e854af55c288b0995a/mlx-0.31.2-cp312-cp312-macosx_15_0_arm64.whl edb9797db7d852477ca1c99708058654ee860d4148fe5765f0d55528e2b1aa22
-mlx-metal https://files.pythonhosted.org/packages/4f/5d/4c690d5b93c30ba002656c37363159d978705bf8eb801b8481840fb942c2/mlx_metal-0.31.2-py3-none-macosx_15_0_arm64.whl e9d4e5fce6ca10a87a0e388597f99519ad594d09e674708b5312bd8bd4f5997d
+VERSION=0.32.5
+mlx https://files.pythonhosted.org/packages/bc/0f/7627a22bb471231c4e0c4bd0e451d30920a3dd7e4b51f09ebbb2b0a5eb02/mlx-0.32.5-cp312-cp312-macosx_15_0_arm64.whl 2d6eb9f9253459670177caada380e6ff7bada9fadd86344ed02465d1d0fc6cef
+mlx-metal https://files.pythonhosted.org/packages/28/1a/7c90ef75e831b9cc8ce01b8461d04b05ce9579318c77723131e1097ddfc6/mlx_metal-0.32.5-py3-none-macosx_15_0_arm64.whl 4d1803083d1d04092ebb0fdbc1e204bbc6c4c1ddce3732a2409b33ff3b04e26c
