@@ -32,14 +32,30 @@ describe('JobsRepository', () => {
     expect(claimed!.stage).toBeNull(); // claim does not set stage
   });
 
-  it('claim은 계획이 어떻든 정확히 한 건만 running으로 만든다 (#271)', async () => {
+  it('서브쿼리가 다시 실행되는 계획에서도 claim은 정확히 한 건만 running으로 만든다 (#271)', async () => {
     // job이 한 행일 때 통계가 잡히면 `IN (SELECT … LIMIT 1 FOR UPDATE SKIP LOCKED)`의 서브쿼리가
-    // 바깥 행마다 다시 돌아 claim 한 번이 두 건을 잡는다 — 반환은 한 건뿐이라 하나가 버려진다.
+    // 바깥 행마다 다시 실행되고 그때마다 다음 행을 골라 claim 한 번이 두 건을 잡는다 — 반환은 한 건뿐이다.
     await db.pool.query(`INSERT INTO job(type, payload, status) VALUES('index_meeting', '{}'::jsonb, 'done')`);
     await db.pool.query(`VACUUM ANALYZE job`);
     const ids = (await db.pool.query(
       `INSERT INTO job(type, payload) VALUES('summarize_meeting', '{}'::jsonb), ('extract_lenses', '{}'::jsonb) RETURNING id`,
     )).rows.map((r) => r.id);
+
+    // 전제 확인: 이 상태에서 옛 모양의 쿼리는 두 건을 잡는다. 플래너가 달라져 이 단언이 실패하면
+    // 아래 단언은 옛 구현에서도 통과한다 — 재현 조건을 고쳐야 한다.
+    const c = await db.pool.connect();
+    try {
+      await c.query('BEGIN');
+      const old = await c.query(
+        `UPDATE job SET status='running' WHERE id IN (
+           SELECT id FROM job WHERE status='queued' ORDER BY created_at FOR UPDATE SKIP LOCKED LIMIT 1
+         ) RETURNING id`,
+      );
+      expect(old.rowCount).toBe(2);
+      await c.query('ROLLBACK');
+    } finally {
+      c.release();
+    }
 
     const claimed = await repo.claim(db.pool, 'worker-1');
 

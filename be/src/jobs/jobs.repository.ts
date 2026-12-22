@@ -29,7 +29,7 @@ export class JobsRepository {
   async claim(exec: Queryable, workerId: string): Promise<JobRow | null> {
     const { rows } = await exec.query<JobRow>(
       // MATERIALIZED CTE로 한 번만 고른다. `WHERE id IN (SELECT … LIMIT 1 FOR UPDATE SKIP LOCKED)`는
-      // 계획에 따라 서브쿼리가 바깥 행마다 다시 돌아 claim 한 번이 여러 job을 잡는다 (#271).
+      // 계획에 따라 서브쿼리가 바깥 행마다 다시 실행되고 그때마다 다음 행을 골라, claim 한 번이 여러 job을 잡는다 (#271).
       `WITH next AS MATERIALIZED (
          SELECT id FROM job
          WHERE status='queued'
