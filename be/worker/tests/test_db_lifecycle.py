@@ -1,3 +1,5 @@
+import psycopg
+
 from damwha_worker import db
 from tests.conftest import seed_job, seed_meeting, seed_speaker
 
@@ -565,3 +567,38 @@ def test_peek_queued_ignores_jobs_waiting_out_a_backoff(conn):
     assert db.peek_queued(conn) is False
     conn.execute("UPDATE job SET next_attempt_at = now() - interval '1 second'")
     assert db.peek_queued(conn) is True
+
+
+# #271 이전의 claim. 아래 테스트가 "그 계획"을 실제로 만들었는지 확인하는 데만 쓴다.
+_OLD_CLAIM_SHAPE = """
+    UPDATE job SET status='running'
+    WHERE id IN (
+      SELECT id FROM job WHERE status='queued'
+      ORDER BY created_at FOR UPDATE SKIP LOCKED LIMIT 1
+    ) RETURNING id
+"""
+
+
+def test_claim_takes_exactly_one_job_under_the_rescanning_plan(conn):
+    """`WHERE id IN (SELECT … LIMIT 1 FOR UPDATE SKIP LOCKED)`는 계획에 따라 서브쿼리가 바깥
+    행마다 다시 실행되고 그때마다 다음 행을 고른다 — claim 한 번이 job 둘을 running으로 만들고
+    워커는 하나만 받는다(#271). job이 한 행일 때 통계가 잡히면 그 계획이 나온다: persist가
+    요약·렌즈를 함께 큐에 넣는 바로 그 순간이다."""
+    conn.execute("DELETE FROM job")
+    mid = seed_meeting(conn)
+    seed_job(conn, meeting_id=mid, status="done")
+    conn.execute("VACUUM ANALYZE job")
+    first = seed_job(conn, type="summarize_meeting")
+    second = seed_job(conn, type="extract_lenses")
+
+    # 전제 확인: 이 상태에서 옛 모양의 쿼리는 두 건을 잡는다. 플래너가 달라져 이 줄이 실패하면
+    # 아래 단언은 옛 구현에서도 통과한다 — 재현 조건을 고쳐야 한다.
+    with conn.transaction():  # Rollback은 이 블록이 삼킨다
+        assert len(conn.execute(_OLD_CLAIM_SHAPE).fetchall()) == 2
+        raise psycopg.Rollback
+
+    got = db.claim(conn, "w1")
+
+    running = conn.execute("SELECT id FROM job WHERE status='running'").fetchall()
+    assert [r["id"] for r in running] == [got["id"]] == [first]
+    assert db.claim(conn, "w1")["id"] == second
