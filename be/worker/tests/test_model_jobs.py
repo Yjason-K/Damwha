@@ -367,3 +367,36 @@ def test_delete_handler_retries_a_transient_failure(conn, monkeypatch):
     out = dispatch.run_job(conn, job, JobContext(storage=None, worker_id=W))
     assert out == "requeued"
     assert _status(conn, job["id"])["status"] == "queued"
+
+
+# 전사 모델은 받기 명세가 전부다 — 명세 없는 조합(Cohere는 mlx뿐)을 이름으로 받으러 가지 않는다.
+_COHERE_FASTER = {
+    "schema_version": 1, "role": "stt", "name": "cohere-transcribe-2", "backend": "faster",
+}
+
+
+def test_download_refuses_an_stt_model_without_a_spec(conn):
+    job = _running(conn, "download_model", _COHERE_FASTER)
+    calls = []
+    with pytest.raises(errors.WorkerError) as exc:
+        model_jobs.run_download_model(
+            conn,
+            job,
+            ModelJobPayload.model_validate(_COHERE_FASTER),
+            worker_id=W,
+            hf_token=None,
+            snapshot=lambda **kw: calls.append(kw) or "/x",
+        )
+    assert exc.value.code == errors.INVALID_PAYLOAD
+    assert exc.value.kind is errors.ErrorKind.PERMANENT
+    assert calls == []
+
+
+def test_delete_refuses_an_stt_model_without_a_spec_and_keeps_files(conn, tmp_path):
+    # 폴백대로면 저장소 이름을 "cohere-transcribe-2"로 보고 그 폴더를 지운다.
+    make_repo(tmp_path, "cohere-transcribe-2", {"config.json": b"{}"})
+    with pytest.raises(errors.WorkerError) as exc:
+        _del(conn, tmp_path, _COHERE_FASTER)
+    assert exc.value.code == errors.INVALID_PAYLOAD
+    assert exc.value.kind is errors.ErrorKind.PERMANENT
+    assert (tmp_path / "models--cohere-transcribe-2").exists()

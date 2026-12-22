@@ -82,3 +82,7 @@ target-version = "py312"
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B", "BLE001", "RUF100"]
+
+[tool.ruff.lint.per-file-ignores]
+# #186 측정 스크립트 — 표·명령 예시의 긴 줄을 그대로 둔다.
+"scripts/bench_cohere_*.py" = ["E501"]

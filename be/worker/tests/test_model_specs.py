@@ -151,3 +151,22 @@ def test_faster_repo_id_reads_library_table_when_present():
     specs._faster_models.cache_clear()
     assert specs.faster_repo_id("large-v3-turbo") == "mobiuslabsgmbh/faster-whisper-large-v3-turbo"
     assert specs.faster_repo_id("small") == "Systran/faster-whisper-small"
+
+
+def test_cohere_stt_spec_is_mlx_only_and_pinned():
+    s = specs.spec_for("stt", "cohere-transcribe-2", "mlx")
+    assert s is not None
+    assert s.repo_id == "CohereLabs/cohere-transcribe-2.0"
+    assert s.revision == "e7a14c47621a0b2f905fe22e42f601ac0e218201"
+    assert "alignment_tokenizer/tokenizer.json" in s.allow_patterns
+    # fnmatch의 `*`는 `/`도 넘는다 — `*.json`은 저장소의 tests/samples.json까지 받는다.
+    assert not any(p.startswith("tests") or "*" in p for p in s.allow_patterns)
+    assert set(s.required) == {
+        "config.json",
+        "model.safetensors",
+        "tokenizer.json",
+        "alignment_tokenizer/tokenizer.json",
+    }
+    assert set(s.required) <= set(s.allow_patterns)
+    assert 4_200_000_000 < s.approx_bytes < 4_400_000_000
+    assert specs.spec_for("stt", "cohere-transcribe-2", "faster") is None

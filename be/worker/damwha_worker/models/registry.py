@@ -9,6 +9,7 @@ payload (normalized via `parse_models`). The STT backend follows `devices.stt`
 diarization folder and, off-app, the HF token.
 """
 
+from .. import errors
 from ..config import Settings
 from ..contracts import parse_models
 from ..pipeline.process_meeting import Models
@@ -16,19 +17,35 @@ from .device import torch_device
 from .ecapa_embed import EcapaEmbedder
 from .pyannote_diar import PyannoteDiarizer
 from .silero_vad import SileroVAD
+from .specs import COHERE_STT_MODEL
+
+
+def _build_transcriber(m):
+    if m.whisper_model == COHERE_STT_MODEL:
+        # mlx-audio 구현뿐이다 — CPU 경로가 없다. 조용히 다른 백엔드로 내리지 않는다(재현성).
+        if m.devices.stt != "gpu":
+            # API가 400으로 먼저 막는다. 여기 닿은 payload는 다시 돌려도 같으므로 PERMANENT.
+            raise errors.WorkerError(
+                errors.INVALID_PAYLOAD,
+                f"{COHERE_STT_MODEL} runs only on the MLX GPU path; "
+                f"got devices.stt={m.devices.stt!r} (expected 'gpu')",
+                errors.ErrorKind.PERMANENT,
+            )
+        from .cohere_mlx import CohereMlx
+
+        return CohereMlx(m.whisper_model)
+    if m.devices.stt == "gpu":
+        from .whisper_mlx import MlxWhisper  # ImportError → classify가 PERMANENT
+
+        return MlxWhisper(m.whisper_model)
+    from .whisper_faster import FasterWhisper
+
+    return FasterWhisper(m.whisper_model)
 
 
 def build_models(payload: dict, settings: Settings) -> Models:
     m = parse_models(payload)
-
-    if m.devices.stt == "gpu":
-        from .whisper_mlx import MlxWhisper  # ImportError → classify가 PERMANENT
-
-        transcriber = MlxWhisper(m.whisper_model)
-    else:
-        from .whisper_faster import FasterWhisper
-
-        transcriber = FasterWhisper(m.whisper_model)
+    transcriber = _build_transcriber(m)
 
     diar_device = torch_device(m.devices.diarization)
     return Models(
@@ -61,14 +78,7 @@ def build_live_models(payload: dict, settings: Settings):
     from .silero_vad import StreamingSileroVAD
 
     m = parse_models(payload["process"])
-    if m.devices.stt == "gpu":
-        from .whisper_mlx import MlxWhisper
-
-        transcriber = MlxWhisper(m.whisper_model)
-    else:
-        from .whisper_faster import FasterWhisper
-
-        transcriber = FasterWhisper(m.whisper_model)
+    transcriber = _build_transcriber(m)
     return LiveModels(
         transcriber=transcriber,
         embedder=EcapaEmbedder(m.embedding.model, "cpu"),

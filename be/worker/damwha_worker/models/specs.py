@@ -91,6 +91,26 @@ _SUMMARY_APPROX = {
     "mlx-community/Qwen3.5-27B-8bit": 29_528_168_817,
 }
 
+# Cohere Transcribe 2 STT (#186, `cohere_mlx.py`). MLX 구현뿐이라 faster 행이 없다.
+COHERE_STT_MODEL = "cohere-transcribe-2"
+COHERE_STT_REPO = "CohereLabs/cohere-transcribe-2.0"
+COHERE_STT_REVISION = "e7a14c47621a0b2f905fe22e42f601ac0e218201"
+# 와일드카드를 쓰지 않는다 — fnmatch의 `*`는 `/`도 넘어서 `*.json`이 저장소의
+# tests/samples.json(과 그 옆 음성 샘플 경로)까지 받는다. `alignment_tokenizer/`가 빠지면
+# 단어 시각 정렬이 실패한다.
+COHERE_STT_ALLOW: tuple[str, ...] = (
+    "config.json",
+    "generation_config.json",
+    "processor_config.json",
+    "chat_template.jinja",
+    "special_tokens_map.json",
+    "tokenizer.json",
+    "tokenizer_config.json",
+    "model.safetensors",
+    "alignment_tokenizer/tokenizer.json",
+    "alignment_tokenizer/tokenizer_config.json",
+)
+
 # 리비전 고정 (옛 `bge_embed._PINNED_REVISIONS` — 이유는 bge_embed.py 머리 주석).
 PINNED_REVISIONS: dict[str, str] = {
     SEARCH_EMBEDDING_MODEL: "9a0624b896d81da7492a910ffa53731274b6cf3d"
@@ -209,6 +229,23 @@ def _stt_specs() -> list[ModelSpec]:
                 approx_bytes=_FASTER_APPROX[size],
             )
         )
+    out.append(
+        ModelSpec(
+            role="stt",
+            name=COHERE_STT_MODEL,
+            backend="mlx",
+            repo_id=COHERE_STT_REPO,
+            revision=COHERE_STT_REVISION,
+            allow_patterns=COHERE_STT_ALLOW,
+            required=(
+                "config.json",
+                "model.safetensors",
+                "tokenizer.json",
+                "alignment_tokenizer/tokenizer.json",
+            ),
+            approx_bytes=4_300_000_000,
+        )
+    )
     return out
 
 
