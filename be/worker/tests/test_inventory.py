@@ -50,7 +50,9 @@ def test_build_inventory_shape(tmp_path):
     assert value["repos"]["someone/else"]["complete"] is True
     assert {"role": "stt", "name": "small", "backend": "mlx",
             "repo_id": "mlx-community/whisper-small-mlx"} in value["resolved"]
-    assert len(value["resolved"]) == 12  # 6 크기 × 2 백엔드
+    assert {"role": "stt", "name": "cohere-transcribe-2", "backend": "mlx",
+            "repo_id": "CohereLabs/cohere-transcribe-2.0"} in value["resolved"]
+    assert len(value["resolved"]) == 13  # Whisper 6 크기 × 2 백엔드 + Cohere(mlx만)
     assert all(r["role"] == "stt" for r in value["resolved"])
     assert value["approx"]["BAAI/bge-m3"] == 2_293_250_249
     assert value["worker_llm"] == {"lens_model": "L", "summary_fallback": "S"}

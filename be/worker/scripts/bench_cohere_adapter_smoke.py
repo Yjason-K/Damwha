@@ -20,7 +20,8 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from damwha_worker.models.base import SpeechSpan
-from damwha_worker.models.cohere_mlx import MODELS, CohereMlx
+from damwha_worker.models.cohere_mlx import CohereMlx
+from damwha_worker.models.specs import COHERE_STT_REPO, COHERE_STT_REVISION
 
 # Nano(450M)는 제품 선택지가 아니다 — 스모크에서만 어댑터 로직에 태운다(실패 재현용).
 NANO = ("CohereLabs/cohere-transcribe-2.0-nano", "d99838e261282b5198596c33d7a106ca66230ff0")
@@ -30,7 +31,7 @@ _LOADED: dict = {}
 def _snapshot(nano: bool = False) -> Path:
     from huggingface_hub import snapshot_download
 
-    repo, rev = NANO if nano else MODELS["cohere-transcribe-2"]
+    repo, rev = NANO if nano else (COHERE_STT_REPO, COHERE_STT_REVISION)
     return Path(snapshot_download(repo_id=repo, revision=rev, local_files_only=True))
 
 

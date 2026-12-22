@@ -786,3 +786,20 @@ def test_context_retry_does_not_reach_past_the_end_of_the_audio():
 
     _run(run_piece, span=(10_000, 40_000), audio_end_ms=40_000)
     assert seen[-1] == (5_000, 40_000)
+
+
+def test_snapshot_uses_the_spec_revision_and_patterns(monkeypatch):
+    from damwha_worker.models import specs
+
+    seen = {}
+    hub = type(sys)("huggingface_hub")
+    hub.snapshot_download = lambda **kw: seen.update(kw) or "/x"
+    monkeypatch.setitem(sys.modules, "huggingface_hub", hub)
+
+    assert cm.CohereMlx("cohere-transcribe-2")._snapshot(local_files_only=True) == "/x"
+
+    spec = specs.spec_for("stt", "cohere-transcribe-2", "mlx")
+    assert seen["repo_id"] == spec.repo_id
+    assert seen["revision"] == spec.revision
+    assert tuple(seen["allow_patterns"]) == spec.allow_patterns
+    assert seen["local_files_only"] is True

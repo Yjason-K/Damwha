@@ -32,13 +32,15 @@ from dataclasses import dataclass, field, replace
 from ..pipeline.stt_repetition import drop_repetition_loops
 from ..pipeline.stt_stock_phrases import drop_stock_hallucination
 from .base import AUTO_LANGUAGE, ProgressFn, SpeechSpan, Word, log_stt_filters
-from .specs import COHERE_STT_REPO, COHERE_STT_REVISION
+from .specs import COHERE_STT_MODEL, ModelSpec, spec_for
 
 log = logging.getLogger("damwha_worker")
 
-MODELS: dict[str, tuple[str, str]] = {
-    "cohere-transcribe-2": (COHERE_STT_REPO, COHERE_STT_REVISION),
-}
+
+def _spec(model: str) -> ModelSpec | None:
+    """받는 것(`download_model`)과 읽는 것이 갈리지 않게 받기 명세 한 곳에서 읽는다."""
+    return spec_for("stt", model, "mlx") if model == COHERE_STT_MODEL else None
+
 
 SAMPLE_RATE = 16_000
 FRAME_MS = 10
@@ -570,12 +572,14 @@ class CohereMlx:
         retry: bool = True,
         memory_limit_bytes: int | None = None,
     ) -> None:
-        if model not in MODELS:
-            raise ValueError(f"unknown cohere stt model {model!r}; expected one of {list(MODELS)}")
+        spec = _spec(model)
+        if spec is None:
+            raise ValueError(f"unknown cohere stt model {model!r}; expected {COHERE_STT_MODEL!r}")
         if not 0 < max_chunk_s <= 35.0:
             # 35초를 넘으면 mlx-audio가 조각을 다시 35초 창으로 쪼갠다 — 미리 자르는 의미가 없다
             raise ValueError("max_chunk_s must be in (0, 35]")
-        self._repo, self._revision = MODELS[model]
+        self._spec = spec
+        self._repo = spec.repo_id
         self.max_chunk_ms = int(max_chunk_s * 1000)
         self.split_long = split_long
         self.retry = retry
@@ -587,7 +591,10 @@ class CohereMlx:
         from huggingface_hub import snapshot_download
 
         return snapshot_download(
-            repo_id=self._repo, revision=self._revision, local_files_only=local_files_only
+            repo_id=self._spec.repo_id,
+            revision=self._spec.revision,
+            allow_patterns=list(self._spec.allow_patterns),
+            local_files_only=local_files_only,
         )
 
     def _ensure_model(self) -> float:
