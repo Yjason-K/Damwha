@@ -28,16 +28,20 @@ export class JobsRepository {
 
   async claim(exec: Queryable, workerId: string): Promise<JobRow | null> {
     const { rows } = await exec.query<JobRow>(
-      `UPDATE job SET status='running', locked_by=$1, locked_at=now(),
-                      attempts = attempts + 1, next_attempt_at=NULL, updated_at=now()
-       WHERE id IN (
+      // MATERIALIZED CTE로 한 번만 고른다. `WHERE id IN (SELECT … LIMIT 1 FOR UPDATE SKIP LOCKED)`는
+      // 계획에 따라 서브쿼리가 바깥 행마다 다시 돌아 claim 한 번이 여러 job을 잡는다 (#271).
+      `WITH next AS MATERIALIZED (
          SELECT id FROM job
          WHERE status='queued'
            AND (next_attempt_at IS NULL OR next_attempt_at <= now())
          -- 라이브 세션은 사람이 회의 중이다 — 밀린 색인·요약보다 먼저 집는다 (설계 §3.3).
          ORDER BY (type = 'live_session') DESC, next_attempt_at NULLS FIRST, created_at
          FOR UPDATE SKIP LOCKED LIMIT 1
-       ) RETURNING *`,
+       )
+       UPDATE job SET status='running', locked_by=$1, locked_at=now(),
+                      attempts = attempts + 1, next_attempt_at=NULL, updated_at=now()
+       FROM next WHERE job.id = next.id
+       RETURNING job.*`,
       [workerId],
     );
     return rows[0] ?? null;

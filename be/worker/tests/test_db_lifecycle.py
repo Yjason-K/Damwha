@@ -565,3 +565,22 @@ def test_peek_queued_ignores_jobs_waiting_out_a_backoff(conn):
     assert db.peek_queued(conn) is False
     conn.execute("UPDATE job SET next_attempt_at = now() - interval '1 second'")
     assert db.peek_queued(conn) is True
+
+
+def test_claim_takes_exactly_one_job_whatever_the_plan(conn):
+    """`WHERE id IN (SELECT … LIMIT 1 FOR UPDATE SKIP LOCKED)`는 계획에 따라 서브쿼리가 바깥
+    행마다 다시 돌아 매번 다음 행을 잠근다 — claim 한 번이 job 둘을 running으로 만들고 워커는
+    하나만 받는다(#271). job이 한 행일 때 통계가 잡히면 그 계획이 나온다: persist가 요약·렌즈를
+    함께 큐에 넣는 바로 그 순간이다."""
+    conn.execute("DELETE FROM job")
+    mid = seed_meeting(conn)
+    seed_job(conn, meeting_id=mid, status="done")
+    conn.execute("VACUUM ANALYZE job")
+    first = seed_job(conn, type="summarize_meeting")
+    second = seed_job(conn, type="extract_lenses")
+
+    got = db.claim(conn, "w1")
+
+    running = conn.execute("SELECT id FROM job WHERE status='running'").fetchall()
+    assert [r["id"] for r in running] == [got["id"]] == [first]
+    assert db.claim(conn, "w1")["id"] == second

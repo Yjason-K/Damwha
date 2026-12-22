@@ -32,6 +32,22 @@ describe('JobsRepository', () => {
     expect(claimed!.stage).toBeNull(); // claim does not set stage
   });
 
+  it('claim은 계획이 어떻든 정확히 한 건만 running으로 만든다 (#271)', async () => {
+    // job이 한 행일 때 통계가 잡히면 `IN (SELECT … LIMIT 1 FOR UPDATE SKIP LOCKED)`의 서브쿼리가
+    // 바깥 행마다 다시 돌아 claim 한 번이 두 건을 잡는다 — 반환은 한 건뿐이라 하나가 버려진다.
+    await db.pool.query(`INSERT INTO job(type, payload, status) VALUES('index_meeting', '{}'::jsonb, 'done')`);
+    await db.pool.query(`VACUUM ANALYZE job`);
+    const ids = (await db.pool.query(
+      `INSERT INTO job(type, payload) VALUES('summarize_meeting', '{}'::jsonb), ('extract_lenses', '{}'::jsonb) RETURNING id`,
+    )).rows.map((r) => r.id);
+
+    const claimed = await repo.claim(db.pool, 'worker-1');
+
+    const running = await db.pool.query(`SELECT id FROM job WHERE status='running'`);
+    expect(running.rows.map((r) => r.id)).toEqual([claimed!.id]);
+    expect(ids).toContain(claimed!.id);
+  });
+
   it('two concurrent claims never get the same job', async () => {
     const mid = await seedMeeting();
     await repo.enqueue(db.pool, { type: 'process_meeting', meetingId: mid, payload: {} });
