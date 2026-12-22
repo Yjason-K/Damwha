@@ -15,7 +15,7 @@ const RESOLVED: ModelInventory['resolved'] = ['tiny', 'base', 'small', 'medium',
     { role: 'stt' as const, name, backend: 'mlx' as const, repoId: `mlx/${name}` },
     { role: 'stt' as const, name, backend: 'faster' as const, repoId: `fw/${name}` },
   ],
-);
+).concat([{ role: 'stt' as const, name: 'cohere-transcribe-2', backend: 'mlx' as const, repoId: 'cohere/2b' }]);
 
 function inv(over: Partial<ModelInventory> = {}): ModelInventory {
   return {
@@ -63,13 +63,35 @@ describe('buildModelsView', () => {
     expect(v.models.every((m) => m.installed === 'unknown')).toBe(true);
   });
 
-  it('전사: 현재 백엔드 6개 + 다른 백엔드는 받아 둔 것만', () => {
+  it('전사: 현재 백엔드의 Whisper 6개 + Cohere(mlx) + 다른 백엔드는 받아 둔 것만', () => {
     const v = buildModelsView(input({ inventory: inv({ repos: { 'fw/small': { sizeBytes: 486, complete: true } } }) }));
     const stt = v.models.filter((m) => m.role === 'stt');
     expect(stt.map((m) => `${m.name}:${m.backend}`)).toEqual([
-      'tiny:mlx', 'base:mlx', 'small:mlx', 'medium:mlx', 'large-v3:mlx', 'large-v3-turbo:mlx', 'small:faster',
+      'tiny:mlx', 'base:mlx', 'small:mlx', 'medium:mlx', 'large-v3:mlx', 'large-v3-turbo:mlx',
+      'cohere-transcribe-2:mlx', 'small:faster',
     ]);
     expect(find(v, 'stt', 'small', 'faster')).toMatchObject({ installed: 'yes', sizeBytes: 486, repoId: 'fw/small' });
+  });
+
+  describe('cohere-transcribe-2는 mlx 행 하나뿐이다 (#186)', () => {
+    const cpu = { whisper_model: 'small' as const, devices: { diarization: 'gpu' as const, stt: 'cpu' as const },
+      summary_model: 'mlx-community/Qwen3.5-9B-8bit' as const };
+
+    it('전사 장치가 cpu인 설정에서도 mlx 행으로 한 번 나오고 faster 행은 없다', () => {
+      const v = buildModelsView(input({
+        config: cpu, inventory: inv({ repos: { 'cohere/2b': { sizeBytes: 4300, complete: true } } }),
+      }));
+      const rows = v.models.filter((m) => m.name === 'cohere-transcribe-2');
+      expect(rows.map((m) => m.backend)).toEqual(['mlx']);
+      expect(rows[0]).toMatchObject({ repoId: 'cohere/2b', installed: 'yes', sizeBytes: 4300, inUseFor: [], deletable: true });
+    });
+    it('설정의 전사 모델이면 사용 중이고 지울 수 없다', () => {
+      const v = buildModelsView(input({
+        config: { ...cpu, whisper_model: 'cohere-transcribe-2', devices: { diarization: 'gpu', stt: 'gpu' } },
+      }));
+      expect(find(v, 'stt', 'cohere-transcribe-2', 'mlx')).toMatchObject({ inUseFor: ['stt'], deletable: false });
+      expect(v.models.filter((m) => m.name === 'cohere-transcribe-2')).toHaveLength(1);
+    });
   });
 
   it('inUseFor — 전사는 이름과 백엔드가 모두 맞아야 한다', () => {

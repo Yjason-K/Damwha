@@ -72,6 +72,15 @@ describe('model_job_refs', () => {
     expect(await refs('summary', 'mlx-community/Qwen3.5-27B-8bit', null)).toEqual([s, l].sort());
   });
 
+  it('cohere-transcribe-2(gpu)를 쓰는 process_meeting·live_session은 (stt, 이름, mlx)로 잡힌다 (#186)', async () => {
+    const cohere = v5({ models: { whisper_model: 'cohere-transcribe-2', devices: { diarization: 'gpu', stt: 'gpu' },
+      summary_model: 'mlx-community/Qwen3.5-9B-8bit' } });
+    const batch = await job('process_meeting', cohere);
+    const live = await job('live_session', { schema_version: 1, process: cohere }, 'running');
+    expect(await refs('stt', 'cohere-transcribe-2', 'mlx')).toEqual([batch, live].sort());
+    expect(await refs('stt', 'cohere-transcribe-2', 'faster')).toEqual([]);
+  });
+
   it('live_session은 process 블록의 전사·요약을 본다', async () => {
     const id = await job('live_session', { schema_version: 1, process: v5() });
     expect(await refs('stt', 'small', 'faster')).toEqual([id]);
