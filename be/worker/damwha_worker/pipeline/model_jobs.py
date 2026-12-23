@@ -27,8 +27,21 @@ def _snapshot(**kwargs):
     return snapshot_download(**kwargs)
 
 
-def _download_kwargs(payload, hf_token):
+def _spec_or_refuse(payload):
+    """명세가 없어도 되는 것은 env로 바꾼 고정·렌즈 모델뿐이다. 전사 모델은 명세가 전부라,
+    없는 조합(Cohere + faster 등)을 `payload.name`이라는 저장소로 받거나 지우러 가지 않는다."""
     spec = specs.spec_for(payload.role, payload.name, payload.backend)
+    if spec is None and payload.role == "stt":
+        raise errors.WorkerError(
+            errors.INVALID_PAYLOAD,
+            f"no download spec for stt model {payload.name!r} on backend {payload.backend!r}",
+            errors.ErrorKind.PERMANENT,
+        )
+    return spec
+
+
+def _download_kwargs(payload, hf_token):
+    spec = _spec_or_refuse(payload)
     if spec is None:
         # 명세 없는 모델: env가 고정·렌즈 모델을 표 밖 저장소로 바꾼 경우.
         return {"repo_id": payload.name, "token": hf_token}
@@ -92,7 +105,7 @@ def run_delete_model(conn, job, payload, *, worker_id, lens_models, summary_fall
         raise errors.WorkerError(
             errors.MODEL_IN_USE, f"in use by {', '.join(users)}", errors.ErrorKind.PERMANENT,
         )
-    spec = specs.spec_for(payload.role, payload.name, payload.backend)
+    spec = _spec_or_refuse(payload)
     repo = spec.repo_id if spec is not None else payload.name
     root = cache_root or cache_scan.hub_cache_dir()
     path = os.path.join(root, cache_scan.repo_folder(repo))

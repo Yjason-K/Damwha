@@ -1,5 +1,7 @@
 import { BadRequestException, ConflictException } from '@nestjs/common';
-import { MODEL_ROLES, STT_BACKENDS, SUMMARY_MODELS, WHISPER_MODELS, ModelRole, SttBackend } from '@damwha/contracts';
+import {
+  MODEL_ROLES, STT_BACKENDS, STT_MODEL_BACKENDS, SUMMARY_MODELS, WHISPER_MODELS, ModelRole, SttBackend, WhisperModel,
+} from '@damwha/contracts';
 import { PoolClient } from 'pg';
 import { modelKey } from './models-view';
 
@@ -34,6 +36,11 @@ export function parseModelKey(
     }
     if (!(WHISPER_MODELS as readonly string[]).includes(name)) {
       throw invalid(`name for stt must be one of ${WHISPER_MODELS.join(', ')}`);
+    }
+    // 모델이 그 백엔드에서 도는가 — Cohere는 mlx뿐이라 faster 사본은 존재하지 않는다.
+    const supported = STT_MODEL_BACKENDS[name as WhisperModel];
+    if (!supported.includes(backend as SttBackend)) {
+      throw invalid(`backend for ${name} must be one of ${supported.join(', ')}`);
     }
     return { role, name, backend: backend as SttBackend };
   }

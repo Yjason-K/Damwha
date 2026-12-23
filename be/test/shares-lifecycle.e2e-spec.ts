@@ -29,7 +29,7 @@ describe('공유 수명 주기', () => {
     process.env.SHARE_API_URL = fake.url;
     const mod = await Test.createTestingModule({ imports: [AppModule] }).overrideProvider(CAPABILITIES).useValue(CAPS).compile();
     app = mod.createNestApplication<NestExpressApplication>();
-    await app.init();
+    await app.listen(0, '127.0.0.1');
     sweeper = app.get(SharesSweeper);
     await sweeper.ready; // 기동 스위프가 끝난 뒤에 시작한다 — 테스트의 행과 겹치지 않게
   });
@@ -302,7 +302,7 @@ describe('공유가 꺼진 실행의 스위퍼', () => {
       .overrideProvider(SHARE_ENABLED).useValue(false)
       .compile();
     app = mod.createNestApplication<NestExpressApplication>();
-    await app.init();
+    await app.listen(0, '127.0.0.1');
   });
   afterAll(async () => { await app?.close(); await fake?.close(); await db?.stop(); delete process.env.SHARE_API_URL; });
 

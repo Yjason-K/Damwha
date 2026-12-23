@@ -27,6 +27,10 @@ export const SUMMARY_MODELS = [
 ] as const;
 export type SummaryModel = (typeof SUMMARY_MODELS)[number];
 
+/**
+ * 전사 모델 전체. 이름에 Whisper가 남은 것은 설정 키·payload 필드 `whisper_model`과 같은 이유다 —
+ * 바꾸면 payload 버전, 저장된 설정, SQL 함수 `model_job_refs`, CLI 옵션까지 번진다 (#186).
+ */
 export const WHISPER_MODELS = [
   'tiny',
   'base',
@@ -34,6 +38,7 @@ export const WHISPER_MODELS = [
   'medium',
   'large-v3',
   'large-v3-turbo',
+  'cohere-transcribe-2',
 ] as const;
 export type WhisperModel = (typeof WHISPER_MODELS)[number];
 
@@ -75,6 +80,24 @@ export type SttBackend = (typeof STT_BACKENDS)[number];
 
 export function sttBackendFor(stt: Device): SttBackend {
   return stt === 'gpu' ? 'mlx' : 'faster';
+}
+
+/**
+ * 모델이 도는 백엔드. Cohere Transcribe 2는 MLX 구현뿐이라 전사 장치가 gpu여야 한다 — 어느 층도
+ * 장치를 대신 바꿔 주지 않는다. worker의 받기 명세(`models/specs.py` `STT_MODEL_BACKENDS`)와 같은 표다.
+ */
+export const STT_MODEL_BACKENDS: Record<WhisperModel, readonly SttBackend[]> = {
+  'tiny': ['mlx', 'faster'],
+  'base': ['mlx', 'faster'],
+  'small': ['mlx', 'faster'],
+  'medium': ['mlx', 'faster'],
+  'large-v3': ['mlx', 'faster'],
+  'large-v3-turbo': ['mlx', 'faster'],
+  'cohere-transcribe-2': ['mlx'],
+};
+
+export function sttModelSupportsDevice(model: WhisperModel, device: Device): boolean {
+  return STT_MODEL_BACKENDS[model].includes(sttBackendFor(device));
 }
 
 /**

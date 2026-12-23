@@ -44,7 +44,11 @@ models = [
     # mlx는 mlx-whisper·mlx-lm의 전이 의존이지만 여기서 명시 고정한다. Electron Phase 4가
     # 이 파일을 번들 설치의 단일 진실 원천으로 쓰기 때문이다 — 전이 해석에 맡기면 빌드마다
     # 다른 버전이 들어가고 그것이 STT 출력을 바꿔도 아무 데도 기록이 남지 않는다.
-    "mlx==0.31.2 ; sys_platform == 'darwin' and platform_machine == 'arm64'",
+    "mlx==0.32.5 ; sys_platform == 'darwin' and platform_machine == 'arm64'",
+    # Cohere Transcribe 2(#186)의 MLX 런타임. 버전을 안 박으면 uv가 0.2.7(Cohere v2 없음,
+    # gradio 등 94개 패키지 동반)을 고른다. 전이 의존은 `uv lock -P`로 mlx-audio 하한의 최소
+    # 버전에 맞춘다 — transformers는 5.14.x에서 멈춘다(그 위는 huggingface-hub 2.x를 끌고 온다).
+    "mlx-audio==0.6.12 ; sys_platform == 'darwin' and platform_machine == 'arm64'",
     # 렌즈·요약의 LLM 서버. 2026-09-16까지 이 패키지는 pyproject·uv.lock·.venv 어디에도 없었고
     # `uv tool install mlx-lm`으로 깐 ~/.local/bin/mlx_lm.server에 의존했다. 개발 도구가 없는
     # 맥에는 그 경로가 없으므로 번들에 넣지 않으면 두 기능이 통째로 죽는다.
@@ -53,7 +57,7 @@ models = [
     "sentence-transformers==5.6.0",
     "fastapi==0.138.1",
     "uvicorn==0.49.0",
-    "sounddevice==0.5.2",
+    "sounddevice==0.5.3",
 ]
 
 [dependency-groups]
@@ -78,3 +82,7 @@ target-version = "py312"
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B", "BLE001", "RUF100"]
+
+[tool.ruff.lint.per-file-ignores]
+# #186 측정 스크립트 — 표·명령 예시의 긴 줄을 그대로 둔다.
+"scripts/bench_cohere_*.py" = ["E501"]

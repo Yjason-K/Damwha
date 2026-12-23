@@ -74,3 +74,9 @@ test("sttLanguageOptions — 카탈로그 밖 저장값은 목록 끝에 얹는�
   expect(options.at(-1)?.value).toBe("fr");
   expect(sttLanguageOptions(STT_LANGUAGES[0])).toEqual(STT_LANGUAGE_OPTIONS);
 });
+
+test("Cohere Transcribe 2가 전사 모델 목록에 있고 검증 범위와 GPU 전용임을 적는다 (#186)", () => {
+  const option = WHISPER_MODEL_OPTIONS.find((o) => o.value === "cohere-transcribe-2");
+  expect(option?.label).toBe("Cohere Transcribe 2 — 한국어에서 검증, GPU 전용");
+  expect(modelShortLabel("stt", "cohere-transcribe-2")).toBe("Cohere Transcribe 2");
+});

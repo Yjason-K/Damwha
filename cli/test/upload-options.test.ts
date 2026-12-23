@@ -119,6 +119,14 @@ describe('parseUploadOptions', () => {
     expect(() => parseUploadOptions({ 'recorded-at': 'yesterday' })).toThrow(UsageError);
   });
 
+  it('cohere-transcribe-2는 카탈로그 값이라 받는다 — 전사 장치와의 조합은 API가 판정한다 (#186)', () => {
+    // light 프리셋은 전사 장치가 cpu라 서버가 400으로 거절한다. CLI는 규칙을 따로 갖지 않는다.
+    expect(parseUploadOptions({ preset: 'light', 'whisper-model': 'cohere-transcribe-2' })).toMatchObject({
+      preset: 'light',
+      whisperModel: 'cohere-transcribe-2',
+    });
+  });
+
   it('accepts camelCase keys (MCP) the same as kebab-case (CLI)', () => {
     expect(parseUploadOptions({ sttDevice: 'gpu', minSpeakers: 2 })).toMatchObject({
       sttDevice: 'gpu',

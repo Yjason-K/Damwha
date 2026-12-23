@@ -27,7 +27,7 @@ async function makeApp(enabled: boolean, client?: ShareClient) {
   if (client) b = b.overrideProvider(ShareClient).useValue(client);
   const app = (await b.compile()).createNestApplication<NestExpressApplication>();
   app.useBodyParser('json', { limit: '1mb' });
-  await app.init();
+  await app.listen(0, '127.0.0.1');
   return app;
 }
 

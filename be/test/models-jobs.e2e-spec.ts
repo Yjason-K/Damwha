@@ -15,7 +15,7 @@ describe('POST /models/*', () => {
     db = await startTestDb();
     const mod = await Test.createTestingModule({ imports: [AppModule] }).compile();
     app = mod.createNestApplication();
-    await app.init();
+    await app.listen(0, '127.0.0.1');
   });
   afterEach(async () => { await db.reset(); });
   afterAll(async () => { await app?.close(); await db?.stop(); });
@@ -132,6 +132,17 @@ describe('POST /models/*', () => {
     expect(res.status).toBe(400);
     expect(res.body.code).toBe('invalid_model');
     expect(res.body.message).toContain(field);
+  });
+
+  it('400 invalid_model — cohere-transcribe-2는 mlx만, faster 받기·삭제는 거절 (#186)', async () => {
+    for (const path of ['/models/download', '/models/delete']) {
+      const res = await request(srv()).post(path).send({ role: 'stt', name: 'cohere-transcribe-2', backend: 'faster' });
+      expect(res.status).toBe(400);
+      expect(res.body.code).toBe('invalid_model');
+      expect(res.body.message).toBe('backend for cohere-transcribe-2 must be one of mlx');
+    }
+    const ok = await request(srv()).post('/models/download').send({ role: 'stt', name: 'cohere-transcribe-2', backend: 'mlx' });
+    expect(ok.status).toBe(201);
   });
 
   it('목록 밖이어도 렌즈 모델(BE env)은 받을 수 있다', async () => {

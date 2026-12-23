@@ -257,3 +257,103 @@ def test_every_match_sets_at_most_one_id_and_similarity_iff_an_id(conn):
         assert not (m.speaker_id and m.suggested_speaker_id), label
         has_id = m.speaker_id is not None or m.suggested_speaker_id is not None
         assert (m.similarity is not None) == has_id, label
+
+
+# --- RC5 (#175): 재처리로 구버전 utterance에만 남은 provisional 화자는 후보가 아니다 ---
+# 실제 경로(persist 두 번)로 상태를 만든다: 재처리는 meeting_cluster를 지우고(성문의
+# source_cluster_id → NULL) 구버전 utterance는 렌즈 근거로 남긴다(마이그레이션 013).
+
+_M = "speechbrain/spkrec-ecapa-voxceleb"
+_A = [1.0, 0.0] + [0.0] * 190
+_B = [0.0, 1.0] + [0.0] * 190  # _A와 직교
+
+
+def _utt(label):
+    return {
+        "speaker_id": None,
+        "diar_label": label,
+        "start_ms": 0,
+        "end_ms": 1,
+        "text": "x",
+        "confidence": None,
+        "status": "ok",
+        "transcript_error": None,
+        "order_index": 0,
+    }
+
+
+def _persist_version(conn, mid, pv, label, centroid, resolved=None):
+    from damwha_worker import db
+    from tests.conftest import seed_job
+
+    jid = seed_job(conn, meeting_id=mid)
+    conn.execute(
+        "UPDATE meeting SET processing_version=%s, current_job_id=%s, status='processing' "
+        "WHERE id=%s",
+        (pv, jid, mid),
+    )
+    conn.execute(
+        "UPDATE job SET status='running', locked_by='w1', locked_at=now(), attempts=1 WHERE id=%s",
+        (jid,),
+    )
+    out = db.persist_process_meeting(
+        conn,
+        job_id=jid,
+        worker_id="w1",
+        meeting_id=mid,
+        processing_version=pv,
+        normalized_key="k",
+        duration_ms=1,
+        utterances=[_utt(label)],
+        clusters=[{"diar_label": label, "centroid": centroid, "resolved_speaker_id": resolved}],
+        embedding_model=_M,
+        embedding_dim=192,
+    )
+    assert out == "committed"
+
+
+def _first_provisional(conn):
+    return conn.execute("SELECT id FROM speaker ORDER BY created_at, id LIMIT 1").fetchone()["id"]
+
+
+def test_identify_skips_provisional_kept_only_by_prior_version_utterances(conn):
+    from tests.conftest import seed_meeting
+
+    mid = seed_meeting(conn, status="processing")
+    _persist_version(conn, mid, 0, "S0", _A)
+    stale = _first_provisional(conn)
+    _persist_version(conn, mid, 1, "S0", _B)  # 새 버전은 다른 화자로 갈렸다
+    out = identify_clusters(conn, {"S0": _A}, model=_M, dimension=192, threshold=0.5)
+    assert out["S0"].speaker_id != stale
+    assert out["S0"].speaker_id is None
+
+
+def test_identify_keeps_provisional_rebound_by_current_version(conn):
+    # 재처리가 같은 화자에 다시 결합하면 성문의 source_cluster_id는 NULL이 되지만
+    # 화자는 현행 버전이 참조한다 — 여전히 후보다.
+    from tests.conftest import seed_meeting
+
+    mid = seed_meeting(conn, status="processing")
+    _persist_version(conn, mid, 0, "S0", _A)
+    prov = _first_provisional(conn)
+    _persist_version(conn, mid, 1, "S0", _A, resolved=prov)
+    orphan = conn.execute(
+        "SELECT source_cluster_id FROM voiceprint WHERE speaker_id=%s", (prov,)
+    ).fetchone()
+    assert orphan["source_cluster_id"] is None
+    out = identify_clusters(conn, {"S0": _A}, model=_M, dimension=192, threshold=0.5)
+    assert out["S0"].speaker_id == prov
+
+
+def test_identify_keeps_ready_speaker_whose_auto_cluster_voiceprint_lost_its_cluster(conn):
+    # resolve·이름 확정으로 ready가 된 화자의 성문은 source='auto_cluster'인 채 남는다.
+    # 재처리로 구버전에만 남아도 사용자가 확정한 화자이므로 후보에서 빠지면 안 된다.
+    from tests.conftest import seed_meeting
+
+    mid = seed_meeting(conn, status="processing")
+    _persist_version(conn, mid, 0, "S0", _A)
+    sid = _first_provisional(conn)
+    conn.execute("UPDATE speaker SET enrollment_status='ready' WHERE id=%s", (sid,))
+    _persist_version(conn, mid, 1, "S1", _B)
+    out = identify_clusters(conn, {"S0": _A}, model=_M, dimension=192, threshold=0.5)
+    assert out["S0"].speaker_id == sid

@@ -20,7 +20,7 @@ describe('system', () => {
       .useValue(CONTAINER_VIEW)
       .compile();
     const a = mod.createNestApplication();
-    await a.init();
+    await a.listen(0, '127.0.0.1');
     return a;
   };
 
@@ -89,7 +89,7 @@ describe('system', () => {
       .useValue({ ...CONTAINER_VIEW, platform: 'darwin', arch: 'arm64', gpu_eligible: true })
       .compile();
     const rosetta = mod.createNestApplication();
-    await rosetta.init();
+    await rosetta.listen(0, '127.0.0.1');
     try {
       const res = await request(rosetta.getHttpServer())
         .put('/settings/processing')

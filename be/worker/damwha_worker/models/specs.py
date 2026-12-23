@@ -32,6 +32,15 @@ SUMMARY_MODELS: tuple[str, ...] = (
 )
 STT_BACKENDS: tuple[str, ...] = ("mlx", "faster")
 
+# 전사 모델 전체(@damwha/contracts `WHISPER_MODELS`)와 모델이 도는 백엔드(`STT_MODEL_BACKENDS`).
+# `WHISPER_MODELS`는 Whisper 전용 표(저장소·크기)를 도는 목록이라 Cohere를 넣지 않는다.
+COHERE_STT_MODEL = "cohere-transcribe-2"
+STT_MODELS: tuple[str, ...] = (*WHISPER_MODELS, COHERE_STT_MODEL)
+STT_MODEL_BACKENDS: dict[str, tuple[str, ...]] = {
+    **{size: STT_BACKENDS for size in WHISPER_MODELS},
+    COHERE_STT_MODEL: ("mlx",),
+}
+
 DIARIZATION_MODEL = "pyannote/speaker-diarization-community-1"
 SPEAKER_EMBEDDING_MODEL = "speechbrain/spkrec-ecapa-voxceleb"
 SEARCH_EMBEDDING_MODEL = "BAAI/bge-m3"
@@ -90,6 +99,25 @@ _SUMMARY_APPROX = {
     "mlx-community/Qwen3.5-9B-8bit": 10_453_442_419,
     "mlx-community/Qwen3.5-27B-8bit": 29_528_168_817,
 }
+
+# Cohere Transcribe 2 STT (#186, `cohere_mlx.py`). MLX 구현뿐이라 faster 행이 없다.
+COHERE_STT_REPO = "CohereLabs/cohere-transcribe-2.0"
+COHERE_STT_REVISION = "e7a14c47621a0b2f905fe22e42f601ac0e218201"
+# 와일드카드를 쓰지 않는다 — fnmatch의 `*`는 `/`도 넘어서 `*.json`이 저장소의
+# tests/samples.json(과 그 옆 음성 샘플 경로)까지 받는다. `alignment_tokenizer/`가 빠지면
+# 단어 시각 정렬이 실패한다.
+COHERE_STT_ALLOW: tuple[str, ...] = (
+    "config.json",
+    "generation_config.json",
+    "processor_config.json",
+    "chat_template.jinja",
+    "special_tokens_map.json",
+    "tokenizer.json",
+    "tokenizer_config.json",
+    "model.safetensors",
+    "alignment_tokenizer/tokenizer.json",
+    "alignment_tokenizer/tokenizer_config.json",
+)
 
 # 리비전 고정 (옛 `bge_embed._PINNED_REVISIONS` — 이유는 bge_embed.py 머리 주석).
 PINNED_REVISIONS: dict[str, str] = {
@@ -209,6 +237,23 @@ def _stt_specs() -> list[ModelSpec]:
                 approx_bytes=_FASTER_APPROX[size],
             )
         )
+    out.append(
+        ModelSpec(
+            role="stt",
+            name=COHERE_STT_MODEL,
+            backend="mlx",
+            repo_id=COHERE_STT_REPO,
+            revision=COHERE_STT_REVISION,
+            allow_patterns=COHERE_STT_ALLOW,
+            required=(
+                "config.json",
+                "model.safetensors",
+                "tokenizer.json",
+                "alignment_tokenizer/tokenizer.json",
+            ),
+            approx_bytes=4_300_000_000,
+        )
+    )
     return out
 
 

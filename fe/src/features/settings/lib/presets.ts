@@ -69,6 +69,7 @@ const WHISPER_MODEL_LABELS: Record<WhisperModel, string> = {
   medium: "medium",
   "large-v3": "large-v3 — 가장 정확, 느림",
   "large-v3-turbo": "large-v3-turbo — 권장 균형",
+  "cohere-transcribe-2": "Cohere Transcribe 2 — 한국어에서 검증, GPU 전용",
 };
 
 export const WHISPER_MODEL_OPTIONS: { value: WhisperModel; label: string }[] =

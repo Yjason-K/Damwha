@@ -28,6 +28,43 @@ describe('resolveProcessingConfig', () => {
   it('gpu 비적격 + 결과에 gpu → BadRequestException', () => {
     expect(() => resolveProcessingConfig(global_, undefined, false)).toThrow(/gpu/);
   });
+  describe('cohere-transcribe-2는 전사 장치가 gpu여야 한다 (#186)', () => {
+    const cohereGpu = { ...global_, preset: 'custom' as const, preset_revision: null,
+      whisper_model: 'cohere-transcribe-2' as const };
+
+    it('전사 장치가 cpu인 설정에 모델만 덮어쓰면 400 — 장치를 대신 바꿔 주지 않는다', () => {
+      const cpu = resolvePreset('light', 'ko', 'en');
+      expect(() => resolveProcessingConfig(cpu, { whisper_model: 'cohere-transcribe-2' }, true))
+        .toThrow("whisper_model 'cohere-transcribe-2' requires devices.stt='gpu' (got 'cpu')");
+    });
+    it('light 프리셋에 모델만 덮어써도 400 (프리셋의 전사 장치가 cpu)', () => {
+      expect(() => resolveProcessingConfig(
+        global_, { preset: 'light', whisper_model: 'cohere-transcribe-2' }, true,
+      )).toThrow(/requires devices\.stt='gpu'/);
+    });
+    it('장치를 함께 gpu로 주면 통과한다', () => {
+      const cpu = resolvePreset('light', 'ko', 'en');
+      const r = resolveProcessingConfig(
+        cpu, { whisper_model: 'cohere-transcribe-2', devices: { stt: 'gpu' } }, true,
+      );
+      expect(r.whisper_model).toBe('cohere-transcribe-2');
+      expect(r.devices.stt).toBe('gpu');
+    });
+    it('전역이 Cohere + gpu인데 이 기기가 gpu를 못 쓰면 기존 gpu 400으로 막힌다', () => {
+      expect(() => resolveProcessingConfig(cohereGpu, undefined, false))
+        .toThrow('gpu is not available on this machine (gpu_eligible=false)');
+    });
+    it('전역이 Cohere여도 light 프리셋으로 덮으면 프리셋의 모델로 바뀌어 통과한다', () => {
+      const r = resolveProcessingConfig(cohereGpu, { preset: 'light' }, true);
+      expect(r.whisper_model).toBe('small');
+      expect(r.devices.stt).toBe('cpu');
+    });
+    it('전역이 Cohere + gpu일 때 전사 장치만 cpu로 덮으면 400', () => {
+      expect(() => resolveProcessingConfig(cohereGpu, { devices: { stt: 'cpu' } }, true))
+        .toThrow(/requires devices\.stt='gpu'/);
+    });
+  });
+
   it('스키마: 알 수 없는 필드 거부', () => {
     expect(ProcessingOverrideSchema.safeParse({ nope: 1 }).success).toBe(false);
   });

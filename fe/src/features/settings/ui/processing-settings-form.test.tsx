@@ -630,3 +630,82 @@ test("편집 중인 폼은 배경 재조회가 실패해도 그대로 남는다"
   ).toBe("true");
   expect(screen.getByText("저장하지 않은 변경이 있어요")).toBeTruthy();
 });
+
+// ── Cohere Transcribe 2는 GPU에서만 돈다 (#186) ───────────────────────
+
+async function pickSttModel(name: RegExp) {
+  // Radix Select는 jsdom에서 mousedown으로 열리지 않는다 — 포커스 후 ArrowDown.
+  const trigger = screen.getByLabelText("전사 모델");
+  trigger.focus();
+  fireEvent.keyDown(trigger, { key: "ArrowDown" });
+  fireEvent.click(await screen.findByRole("option", { name }));
+}
+
+test("전사 GPU가 꺼진 채 Cohere를 고르면 스위치가 켜진 채 잠기고 gpu로 저장한다", async () => {
+  mockApi(customConfig("cpu"));
+  const put = vi
+    .spyOn(apiClient, "put")
+    .mockResolvedValue({ data: customConfig("gpu") } as never);
+  renderForm();
+  await screen.findByRole("radio", { name: /사용자 지정/ });
+  fireEvent.click(screen.getByRole("button", { name: /고급 설정/ }));
+
+  await pickSttModel(/Cohere Transcribe 2/);
+
+  const stt = screen.getByRole("switch", { name: "전사 GPU 사용" }) as HTMLInputElement;
+  expect(stt.checked).toBe(true);
+  expect(stt.disabled).toBe(true);
+  expect(stt.title).toBe("이 모델은 GPU에서만 돌아요");
+
+  fireEvent.click(screen.getByRole("button", { name: "저장" }));
+  await waitFor(() => expect(put).toHaveBeenCalledTimes(1));
+  expect(put.mock.calls[0][1]).toMatchObject({
+    preset: "custom",
+    whisper_model: "cohere-transcribe-2",
+    devices: { diarization: "cpu", stt: "gpu" },
+  });
+});
+
+test("Cohere에서 다른 모델로 바꾸면 전사 GPU 스위치가 풀리고 값은 gpu 그대로다", async () => {
+  mockApi({ ...customConfig("gpu"), whisper_model: "cohere-transcribe-2" });
+  renderForm();
+  await screen.findByRole("radio", { name: /사용자 지정/ });
+  fireEvent.click(screen.getByRole("button", { name: /고급 설정/ }));
+  const stt = () => screen.getByRole("switch", { name: "전사 GPU 사용" }) as HTMLInputElement;
+  expect(stt().disabled).toBe(true);
+
+  await pickSttModel(/large-v3-turbo/);
+
+  expect(stt().disabled).toBe(false);
+  expect(stt().checked).toBe(true);
+});
+
+test("GPU를 쓸 수 없는 기기에서는 Cohere 항목을 고를 수 없다", async () => {
+  mockApi(customConfig("cpu"), { ...CAPS, gpu_eligible: false, recommended_preset: null });
+  renderForm();
+  await screen.findByRole("radio", { name: /사용자 지정/ });
+  fireEvent.click(screen.getByRole("button", { name: /고급 설정/ }));
+  const trigger = screen.getByLabelText("전사 모델");
+  trigger.focus();
+  fireEvent.keyDown(trigger, { key: "ArrowDown" });
+  const option = await screen.findByRole("option", { name: /Cohere Transcribe 2/ });
+  expect(option.getAttribute("aria-disabled")).toBe("true");
+  const whisper = screen.getByRole("option", { name: /large-v3-turbo/ });
+  expect(whisper.getAttribute("aria-disabled")).not.toBe("true");
+});
+
+test("저장된 값이 Cohere + 전사 cpu여도 스위치를 직접 켜서 고칠 수 있다", async () => {
+  // 화면으로는 만들 수 없는 조합이지만 옮겨 온 DB에서는 올 수 있다. 꺼진 채 잠기면 빠져나갈 길이 없다.
+  mockApi({ ...customConfig("cpu"), whisper_model: "cohere-transcribe-2" });
+  renderForm();
+  await screen.findByRole("radio", { name: /사용자 지정/ });
+  fireEvent.click(screen.getByRole("button", { name: /고급 설정/ }));
+  const stt = () => screen.getByRole("switch", { name: "전사 GPU 사용" }) as HTMLInputElement;
+  expect(stt().checked).toBe(false);
+  expect(stt().disabled).toBe(false);
+
+  fireEvent.click(stt());
+
+  expect(stt().checked).toBe(true);
+  expect(stt().disabled).toBe(true);
+});

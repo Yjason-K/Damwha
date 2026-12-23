@@ -7,18 +7,25 @@ from psycopg.types.json import Jsonb
 
 
 def claim(conn, worker_id: str) -> dict | None:
-    """live_session은 사람이 회의 중이라 밀린 job보다 먼저 집는다."""
+    """live_session은 사람이 회의 중이라 밀린 job보다 먼저 집는다.
+
+    고르는 쿼리는 MATERIALIZED CTE로 한 번만 돌린다. `WHERE id IN (SELECT … LIMIT 1 FOR UPDATE
+    SKIP LOCKED)`로 쓰면 계획에 따라 서브쿼리가 바깥 행마다 다시 실행되고, 실행될 때마다 다음
+    행을 고른다 — claim 한 번이 여러 job을 running으로 만든다(#271).
+    """
     return conn.execute(
         """
-        UPDATE job SET status='running', locked_by=%s, locked_at=now(),
-               attempts = attempts + 1, next_attempt_at=NULL, updated_at=now()
-        WHERE id IN (
+        WITH next AS MATERIALIZED (
           SELECT id FROM job
           WHERE status='queued'
             AND (next_attempt_at IS NULL OR next_attempt_at <= now())
           ORDER BY (type = 'live_session') DESC, next_attempt_at NULLS FIRST, created_at
           FOR UPDATE SKIP LOCKED LIMIT 1
-        ) RETURNING *
+        )
+        UPDATE job SET status='running', locked_by=%s, locked_at=now(),
+               attempts = attempts + 1, next_attempt_at=NULL, updated_at=now()
+        FROM next WHERE job.id = next.id
+        RETURNING job.*
         """,
         (worker_id,),
     ).fetchone()

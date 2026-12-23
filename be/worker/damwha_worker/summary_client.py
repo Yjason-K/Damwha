@@ -1,4 +1,5 @@
 import json
+import logging
 from typing import Any
 
 import httpx
@@ -13,10 +14,16 @@ from .errors import (
 )
 from .output_language import output_language_instruction
 
+log = logging.getLogger("damwha_worker")
+
 # 모델은 utterance id가 아니라 1-based index로 경계를 지목한다. 4B급 로컬 모델은
 # "utt_5626" 같은 id 수백 개를 그대로 복사하다 프롬프트에 없는 id를 지어내곤 한다
 # (숫자 보간) — 작은 정수는 그 실패 모드가 없고 프롬프트도 짧아진다. 실제 id로의
 # 역매핑은 이 클라이언트가 한다.
+#
+# 불릿 상한이 없으면 4B 모델이 한 구간에서 같은 불릿 묶음을 예산이 다할 때까지
+# 되풀이할 수 있다(#277). "최대 5개"만 쓰면 모델이 5를 할당량으로 읽어 같은 불릿으로
+# 채우므로, 적으면 덜 쓰고 많으면 구간을 나누라는 말까지 함께 싣는다.
 _SUMMARY_SYSTEM_PROMPT_BASE = (
     "You are given a meeting transcript. Each line is one utterance, formatted as "
     "`<index> <speaker>: <text>`, in chronological order. "
@@ -27,8 +34,10 @@ _SUMMARY_SYSTEM_PROMPT_BASE = (
     "index values from the supplied utterances, in the order given. Segments must "
     "not overlap: each segment starts after the previous one ends, and no index "
     "appears in two segments. "
-    "bullets are short sentences restating what was said in that segment. Do not "
-    "output timestamps. Do not speculate. "
+    "bullets are short sentences restating what was said in that segment. "
+    "Use at most 5 bullets per segment, fewer when little was said; when there is "
+    "more to say, start a new segment instead. Never repeat a bullet. "
+    "Do not output timestamps. Do not speculate. "
 )
 
 
@@ -159,6 +168,11 @@ def _render_transcript(utterances: list[dict[str, Any]]) -> str:
     return "\n".join(lines)
 
 
+# 출력 예산을 다 쓴 응답의 실측 원인은 반복 루프였다(#277). 서버 기본값(temperature=0)으로는
+# 같은 루프가 되풀이되므로 재시도만 이 값으로 부른다.
+_RETRY_TEMPERATURE = 0.3
+
+
 class SummaryClient:
     def __init__(
         self,
@@ -194,7 +208,15 @@ class SummaryClient:
         ]
         content, finish_reason = self._request(model=model, messages=messages)
         if finish_reason == "length":
-            # 예산 부족은 모델을 다시 불러도 같은 자리에서 잘린다.
+            log.warning(
+                "summary hit the %s-token budget — retrying once with temperature=%s",
+                self._max_tokens,
+                _RETRY_TEMPERATURE,
+            )
+            content, finish_reason = self._request(
+                model=model, messages=messages, temperature=_RETRY_TEMPERATURE
+            )
+        if finish_reason == "length":
             raise WorkerError(
                 LLM_INVALID_RESPONSE,
                 f"response hit the {self._max_tokens}-token max_tokens budget "
@@ -207,7 +229,9 @@ class SummaryClient:
         except (json.JSONDecodeError, ValidationError) as exc:
             raise WorkerError(LLM_INVALID_RESPONSE, str(exc), ErrorKind.PERMANENT) from exc
 
-    def _request(self, *, model: str, messages: list[dict[str, str]]) -> tuple[str, str | None]:
+    def _request(
+        self, *, model: str, messages: list[dict[str, str]], temperature: float | None = None
+    ) -> tuple[str, str | None]:
         headers = {"Authorization": f"Bearer {self._api_key}"} if self._api_key else {}
         payload = {
             "model": model,
@@ -223,6 +247,8 @@ class SummaryClient:
             # failure — so the cap is stated here instead of inherited.
             "max_tokens": self._max_tokens,
         }
+        if temperature is not None:
+            payload["temperature"] = temperature
         try:
             with httpx.Client(timeout=self._timeout_seconds) as client:
                 response = client.post(

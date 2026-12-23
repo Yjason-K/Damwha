@@ -1,6 +1,7 @@
 import {
   DELETABLE_ROLES,
   ModelRole,
+  STT_MODEL_BACKENDS,
   SUMMARY_MODELS,
   SttBackend,
   sttBackendFor,
@@ -117,11 +118,17 @@ export function buildModelsView(input: ModelsViewInput): ModelsView {
 
   const models: ModelRow[] = [];
   const other: SttBackend = current === 'mlx' ? 'faster' : 'mlx';
+  // 모델이 지원하는 백엔드의 행만 만든다. 현재 백엔드를 지원하지 않는 모델(Cohere는 mlx뿐)은
+  // 지원하는 백엔드의 행으로 나온다 — 전사 장치가 cpu인 설정에서도 받아 둘 수 있어야 한다.
+  const primary = (name: (typeof WHISPER_MODELS)[number]): SttBackend =>
+    STT_MODEL_BACKENDS[name].includes(current) ? current : STT_MODEL_BACKENDS[name][0];
   for (const name of WHISPER_MODELS) {
-    const inUse: InUse[] = name === config.whisper_model ? ['stt'] : [];
-    models.push(row('stt', name, current, resolve(name, current), inUse));
+    const backend = primary(name);
+    const inUse: InUse[] = name === config.whisper_model && backend === current ? ['stt'] : [];
+    models.push(row('stt', name, backend, resolve(name, backend), inUse));
   }
   for (const name of WHISPER_MODELS) {
+    if (primary(name) === other || !STT_MODEL_BACKENDS[name].includes(other)) continue;
     const repoId = resolve(name, other);
     if (repoId && inventory?.repos[repoId]) models.push(row('stt', name, other, repoId, []));
   }

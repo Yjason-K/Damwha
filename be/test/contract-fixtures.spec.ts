@@ -130,6 +130,10 @@ describe('contract fixtures (shared with pydantic worker)', () => {
     expect(() => LiveSessionPayloadSchema.parse(bad)).toThrow();
   });
 
+  it('validates process_meeting.v6.cohere.valid.json — 전사 모델이 Cohere인 payload (#186)', () => {
+    const p = ProcessMeetingPayloadSchema.parse(read('process_meeting.v6.cohere.valid.json'));
+    expect(p.models).toMatchObject({ whisper_model: 'cohere-transcribe-2', devices: { stt: 'gpu' } });
+  });
   it('validates process_meeting.v6.valid.json', () => {
     const p = ProcessMeetingPayloadSchema.parse(read('process_meeting.v6.valid.json'));
     expect(p.schema_version).toBe(6);

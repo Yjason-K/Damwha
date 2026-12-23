@@ -46,7 +46,7 @@ describe('lenses api', () => {
       })
       .compile();
     app = mod.createNestApplication();
-    await app.init();
+    await app.listen(0, '127.0.0.1');
     service = app.get(LensesService);
   });
   afterEach(async () => { await db.reset(); });

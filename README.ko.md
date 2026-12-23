@@ -116,7 +116,7 @@ damwha upload interview.m4a --wait
 flowchart TB
   subgraph app["Damwha.app — 외부로 나가는 것 없음"]
     direction TB
-    ui["앱 창<br/>API가 서빙하는 React SPA"]
+    ui["앱 창<br/>damwha://app의 React SPA"]
     api["NestJS API<br/>raw SQL, ORM 없음"]
     db[("PostgreSQL 16 · pgvector + pg_bigm<br/><b>job 테이블 = 유일한 계약</b>")]
     storage[("오디오 스토리지")]
@@ -210,7 +210,8 @@ pnpm desktop:dev                # 또는 전체를 Electron 앱으로
   어긋나면 검색이 조용히 키워드 전용으로 떨어진다.
 - **`IDENTIFY_THRESHOLD` / `IDENTIFY_SUGGEST_THRESHOLD`** —
   `be/worker/scripts/eval_speaker_id.py`로 측정한 값이다. 바꾸려면 그 스크립트로 다시
-  잰다. 눈대중으로 고치지 않는다.
+  잰다. 눈대중으로 고치지 않는다. `IDENTIFY_SUGGEST_THRESHOLD`가 `IDENTIFY_THRESHOLD`보다
+  크면 API가 부팅하지 않는다.
 - API는 `.env`를 부팅 때 한 번만 읽는다. `--watch`는 `.env` 변경을 잡지 않으므로,
   고쳤으면 재시작한다.
 
@@ -247,8 +248,8 @@ pnpm embed             # 127.0.0.1:8100의 bge-m3. API의 검색 쿼리만 쓴�
 
 ```bash
 pnpm build                  # 전체 패키지
-pnpm test                   # be(jest, Docker 필요) + fe(vitest)
-pnpm lint                   # fe
+pnpm test                   # 전체 패키지(be의 jest는 Docker 필요)
+pnpm lint                   # cli·desktop·fe
 pnpm be <script>            # damwha-be의 아무 스크립트, 예: `pnpm be test:e2e`
 pnpm fe <script>            # damwha-fe의 아무 스크립트
 pnpm cli build|test|lint    # damwha CLI / MCP 서버

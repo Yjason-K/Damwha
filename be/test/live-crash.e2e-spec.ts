@@ -42,7 +42,7 @@ describe('live audio crash recovery', () => {
       })
       .compile();
     app = mod.createNestApplication();
-    await app.init();
+    await app.listen(0, '127.0.0.1');
     storage = app.get(StorageService);
     // live-orphan.e2e-spec.ts와 같은 이유 — 이 부모 앱도 AppModule을 통째로 띄우므로
     // LiveOrphanService.sweepScheduled가 30초마다 실제로 돈다. 크래시 자식들이 부모와

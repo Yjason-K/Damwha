@@ -19,7 +19,7 @@ describe('search', () => {
       .overrideProvider(EmbedClient).useValue(fakeEmbed)
       .compile();
     app = mod.createNestApplication();
-    await app.init();
+    await app.listen(0, '127.0.0.1');
   });
   afterEach(async () => { jest.restoreAllMocks(); await db.reset(); fakeEmbed.embed = async () => oneHot(0); });
   afterAll(async () => { await app?.close(); await db?.stop(); });
