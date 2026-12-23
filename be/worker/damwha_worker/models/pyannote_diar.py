@@ -122,13 +122,15 @@ class PyannoteDiarizer:
                     "check HF_TOKEN and that the model license is accepted on HuggingFace"
                 )
         # device는 registry가 torch_device()로 이미 검증한 'mps'|'cpu' — 폴백 없음 (spec §6)
+        self._device = device
         self._pipeline = pipeline.to(torch.device(device))
         share_chunk_frames(self._pipeline)
 
     @classmethod
-    def from_pipeline(cls, pipeline) -> "PyannoteDiarizer":
+    def from_pipeline(cls, pipeline, device: str = "cpu") -> "PyannoteDiarizer":
         """테스트용 — 게이트 모델 없이 호출 계약을 검증한다."""
         self = cls.__new__(cls)
+        self._device = device
         self._pipeline = pipeline
         return self
 
@@ -147,6 +149,13 @@ class PyannoteDiarizer:
             if v is not None
         }
         output = self._pipeline({"waveform": wav.unsqueeze(0), "sample_rate": sr}, **bounds)
+        if self._device == "mps":
+            import torch
+
+            # torch는 끝난 추론의 GPU 메모리를 캐시로 쥐고 있고 MLX의 메모리 상한에는 잡히지 않는다.
+            # 같은 프로세스가 이어서 전사 모델을 올리므로 여기서 돌려준다 (#285). 실측 2026-12-23
+            # (M2 16GB, 31분 회의, 각 3회 평균): 프로세스 메모리 피크 12.7 → 10.8GiB.
+            torch.mps.empty_cache()
         # pyannote 4.x returns a DiarizeOutput dataclass; .speaker_diarization is
         # the Annotation. Older versions return the Annotation directly.
         annotation = getattr(output, "speaker_diarization", output)

@@ -1,3 +1,6 @@
+import sys
+import types
+
 import pytest
 
 from damwha_worker.models.base import DiarSegment
@@ -27,11 +30,11 @@ class _Pipeline:
         return _Annotation([(0.0, 1.0, "SPEAKER_00")])
 
 
-def _diarizer(monkeypatch, pipeline):
+def _diarizer(monkeypatch, pipeline, device="cpu"):
     monkeypatch.setattr(
         "damwha_worker.models.audio_io.load_mono_tensor", lambda p: (_FakeTensor(), 16000)
     )
-    return PyannoteDiarizer.from_pipeline(pipeline)
+    return PyannoteDiarizer.from_pipeline(pipeline, device)
 
 
 class _FakeTensor:
@@ -52,6 +55,25 @@ def test_unbounded_call_passes_no_speaker_kwargs(monkeypatch):
     segs = diar.diarize("x.wav")
     assert pipeline.calls == [{}]
     assert segs == [DiarSegment("SPEAKER_00", 0, 1000)]
+
+
+@pytest.mark.parametrize(
+    ("device", "expected"), [("mps", ["diarize", "empty_cache"]), ("cpu", ["diarize"])]
+)
+def test_gpu_cache_is_released_after_diarizing_on_mps_only(monkeypatch, device, expected):
+    events = []
+    torch = types.ModuleType("torch")
+    torch.mps = types.SimpleNamespace(empty_cache=lambda: events.append("empty_cache"))
+    monkeypatch.setitem(sys.modules, "torch", torch)
+
+    class Pipeline(_Pipeline):
+        def __call__(self, file, **kwargs):
+            events.append("diarize")
+            return super().__call__(file, **kwargs)
+
+    _diarizer(monkeypatch, Pipeline(), device).diarize("x.wav")
+
+    assert events == expected
 
 
 # ── 401·403 보존 (스펙 §8, P4-C8) ─────────────────────────────────────

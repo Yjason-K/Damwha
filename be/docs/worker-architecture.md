@@ -548,7 +548,7 @@ pnpm worker
 
 - worker는 동기 직렬 처리다. supervisor 부모가 자식 하나를 spawn하고 종료를 기다린 뒤에야 다음을 처리하므로, 한 번에 여러 job이 동시 실행되지 않는다.
 - 각 job은 별도 자식 프로세스에서 모델 adapter를 새로 생성해 처리하고, 자식이 exit하면 OS가 그 프로세스의 GPU 메모리(MLX·torch)를 전부 회수한다. 이 격리가 job 간 GPU 메모리 누적으로 인한 OOM(특히 16GB Apple Silicon)을 막는 핵심이다. 대신 job마다 모델 warm-up(파이썬·모델 로드) 비용이 다시 든다 — process_meeting은 분 단위라 무시할 만하고, 초 단위인 index_meeting은 상대 비용이 크다.
-- job 내부 GPU 피크 억제를 위해 mlx-whisper는 active 메모리 상한(`mx.set_memory_limit`, 물리 메모리의 절반)을 두고, 텍스트 임베더(BGE-M3)는 파이프라인 GPU 모델과 경쟁하지 않도록 CPU에 올린다.
+- job 내부 GPU 피크 억제를 위해 mlx-whisper는 active 메모리 상한(`mx.set_memory_limit`, 물리 메모리의 절반)을 두고, 텍스트 임베더(BGE-M3)는 파이프라인 GPU 모델과 경쟁하지 않도록 CPU에 올린다. torch의 GPU 캐시는 MLX 상한에 잡히지 않으므로, GPU로 화자 분리를 끝내면 `torch.mps.empty_cache()`로 돌려준 뒤 전사로 넘어간다(`pyannote_diar.py`, 31분 회의에서 프로세스 피크 12.7 → 10.8GiB).
 - `process_meeting`의 정규화 파일은 존재하면 재사용한다. 새 파일은 임시 경로에서 probe 성공 후 atomic replace로만 publish되므로 중단된 ffmpeg의 부분 파일은 재사용되지 않는다. 원본 변경 여부를 hash로 검증하지는 않는다.
 - GPU `process_meeting`, CPU 색인/등록, LLM 렌즈 추출은 여전히 하나의 직렬 queue를 공유한다. 짧은 CPU/LLM job이 회의 처리 뒤에서 대기해 명시한 latency SLO를 위반하거나 backlog가 지속될 때 type-filtered supervisor로 분리한다.
 - 수동 chunk 분할은 하지 않는다. MLX/faster-whisper 내부 처리를 따른다(`STT_CHUNK_MINUTES` 설정은 2026-12-16에 지웠다).
