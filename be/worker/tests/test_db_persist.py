@@ -335,6 +335,32 @@ def test_persist_enqueues_index_and_linked_lens_extraction_run_on_commit(conn):
     }
 
 
+def test_followups_are_claimed_summary_first(conn):
+    mid, jid = _claimed_pm_job(conn, pv=0)
+    db.persist_process_meeting(
+        conn,
+        job_id=jid,
+        worker_id="w1",
+        meeting_id=mid,
+        processing_version=0,
+        normalized_key="k",
+        duration_ms=1,
+        utterances=[],
+        clusters=[],
+        index_search_model="BAAI/bge-m3",
+        index_search_dim=1024,
+        lens_llm_model="qwen",
+        summary_llm_model="model",
+        output_language="transcript",
+    )
+    claimed = [db.claim(conn, "w1")["type"] for _ in range(3)]
+    assert claimed == ["summarize_meeting", "index_meeting", "extract_lenses"]
+    created = conn.execute(
+        "SELECT count(DISTINCT created_at) AS n FROM job WHERE meeting_id=%s AND id<>%s", (mid, jid)
+    ).fetchone()
+    assert created["n"] == 3  # 같은 시각이면 claim 순서는 우연이다
+
+
 def test_persist_no_index_job_when_discarded(conn):
     mid, jid = _claimed_pm_job(conn, pv=0)
     newer = seed_job(conn, meeting_id=mid)

@@ -4,8 +4,10 @@ from types import SimpleNamespace
 import pytest
 
 from damwha_worker import db
+from damwha_worker.__main__ import handle_job
 from damwha_worker.errors import ErrorKind, WorkerError
 from damwha_worker.pipeline.extract_lenses import run_extract_lenses
+from damwha_worker.storage import Storage
 from tests.conftest import seed_job, seed_meeting
 
 
@@ -96,7 +98,10 @@ def test_extract_lenses_stage_is_permitted_by_job_constraint(conn):
 def test_extract_persists_ai_item_and_primary_evidence(conn, extraction_job, fake_client):
     job, ids = extraction_job
     fake_client.extract = lambda **_kwargs: [_candidate("action", ids["utt_1"], [ids["utt_2"]])]
-    assert run_extract_lenses(conn, job, _payload(job), fake_client, worker_id="w") == "committed"
+    assert (
+        run_extract_lenses(conn, job, _payload(job), fake_client.extract, worker_id="w")
+        == "committed"
+    )
     assert _one(conn, "SELECT source FROM lens_item")["source"] == "ai"
     assert (
         _one(conn, "SELECT relation FROM lens_evidence WHERE utterance_id=%s", (ids["utt_1"],))[
@@ -104,6 +109,24 @@ def test_extract_persists_ai_item_and_primary_evidence(conn, extraction_job, fak
         ]
         == "primary"
     )
+
+
+def test_empty_transcript_finishes_without_starting_the_model_server(
+    conn, extraction_job, tmp_path
+):
+    job, ids = extraction_job
+    conn.execute(
+        "UPDATE utterance SET status='transcribe_failed' WHERE meeting_id=%s", (ids["meeting_id"],)
+    )
+
+    def unavailable_server(_model):
+        raise AssertionError("an empty transcript must not start the model server")
+
+    outcome = handle_job(conn, job, Storage(str(tmp_path)), "w", llm_server=unavailable_server)
+
+    assert outcome == "committed"
+    run = _one(conn, "SELECT status, error FROM lens_extraction_run WHERE id=%s", (ids["run_id"],))
+    assert run == {"status": "done", "error": None}
 
 
 def test_extract_uses_payload_model_and_speaker_display_name(conn, extraction_job, fake_client):
@@ -120,7 +143,10 @@ def test_extract_uses_payload_model_and_speaker_display_name(conn, extraction_jo
 
     fake_client.extract = extract
 
-    assert run_extract_lenses(conn, job, _payload(job), fake_client, worker_id="w") == "committed"
+    assert (
+        run_extract_lenses(conn, job, _payload(job), fake_client.extract, worker_id="w")
+        == "committed"
+    )
     assert captured["model"] == "model"
     assert captured["utterances"] == [
         {
@@ -152,7 +178,7 @@ def test_extract_passes_payload_output_language(conn, extraction_job, fake_clien
         return []
 
     fake_client.extract = extract
-    run_extract_lenses(conn, job, _payload(job), fake_client, worker_id="w")
+    run_extract_lenses(conn, job, _payload(job), fake_client.extract, worker_id="w")
     assert captured["output_language"] == "ko"
 
 
@@ -163,7 +189,7 @@ def test_foreign_candidate_rolls_back_every_candidate(conn, extraction_job, fake
         _candidate("decision", "utt_999"),
     ]
     with pytest.raises(WorkerError):
-        run_extract_lenses(conn, job, _payload(job), fake_client, worker_id="w")
+        run_extract_lenses(conn, job, _payload(job), fake_client.extract, worker_id="w")
     assert _one(conn, "SELECT count(*) AS n FROM lens_item")["n"] == 0
 
 
@@ -190,7 +216,10 @@ def test_merge_preserves_user_modified_and_completed_items(conn, extraction_job,
             (hands_off, ids["utt_1"], done_item, ids["utt_2"]),
         )
     fake_client.extract = lambda **_kwargs: [_candidate("action", ids["utt_1"])]
-    assert run_extract_lenses(conn, job, _payload(job), fake_client, worker_id="w") == "committed"
+    assert (
+        run_extract_lenses(conn, job, _payload(job), fake_client.extract, worker_id="w")
+        == "committed"
+    )
     rows = conn.execute("SELECT text, lifecycle_status FROM lens_item ORDER BY text").fetchall()
     assert [(r["text"], r["lifecycle_status"]) for r in rows] == [
         ("done item", "active"),
@@ -213,7 +242,10 @@ def test_merge_archives_unmatched_eligible_ai_item(conn, extraction_job, fake_cl
             (old_id, ids["utt_2"]),
         )
     fake_client.extract = lambda **_kwargs: [_candidate("decision", ids["utt_1"])]
-    assert run_extract_lenses(conn, job, _payload(job), fake_client, worker_id="w") == "committed"
+    assert (
+        run_extract_lenses(conn, job, _payload(job), fake_client.extract, worker_id="w")
+        == "committed"
+    )
     assert (
         _one(conn, "SELECT lifecycle_status FROM lens_item WHERE id=%s", (old_id,))[
             "lifecycle_status"
@@ -240,7 +272,10 @@ def test_merge_does_not_revive_a_dismissed_item(conn, extraction_job, fake_clien
         _candidate("decision", ids["utt_1"]),
         _candidate("action", ids["utt_1"], confidence="medium"),
     ]
-    assert run_extract_lenses(conn, job, _payload(job), fake_client, worker_id="w") == "committed"
+    assert (
+        run_extract_lenses(conn, job, _payload(job), fake_client.extract, worker_id="w")
+        == "committed"
+    )
     rows = conn.execute(
         "SELECT kind, lifecycle_status, confidence FROM lens_item ORDER BY kind"
     ).fetchall()
@@ -254,7 +289,10 @@ def test_stale_version_discards_without_writing_lenses(conn, extraction_job, fak
     job, ids = extraction_job
     conn.execute("UPDATE meeting SET processing_version=1 WHERE id=%s", (ids["meeting_id"],))
     fake_client.extract = lambda **_kwargs: [_candidate("action", ids["utt_1"])]
-    assert run_extract_lenses(conn, job, _payload(job), fake_client, worker_id="w") == "discarded"
+    assert (
+        run_extract_lenses(conn, job, _payload(job), fake_client.extract, worker_id="w")
+        == "discarded"
+    )
     assert _one(conn, "SELECT count(*) AS n FROM lens_item")["n"] == 0
     assert (
         _one(conn, "SELECT status FROM lens_extraction_run WHERE id=%s", (ids["run_id"],))["status"]
@@ -301,7 +339,7 @@ def test_llm_call_is_timed_and_logged(conn, extraction_job, caplog):
     job, ids = extraction_job
     client = SimpleNamespace(extract=lambda **_kwargs: [_candidate("action", ids["utt_1"])])
     with caplog.at_level("INFO", logger="damwha_worker"):
-        run_extract_lenses(conn, job, _payload(job), client, worker_id="w")
+        run_extract_lenses(conn, job, _payload(job), client.extract, worker_id="w")
     text = "\n".join(r.getMessage() for r in caplog.records)
     assert f"job={job['id']} meeting={ids['meeting_id']} stage=extract_lenses done" in text
     assert "utterances=2 candidates=1" in text
@@ -323,7 +361,7 @@ def test_extract_passes_the_meeting_date_in_the_configured_timezone(conn, extrac
         conn,
         job,
         _payload(job),
-        SimpleNamespace(extract=_extract),
+        _extract,
         worker_id="w",
         meeting_timezone="Asia/Seoul",
     )

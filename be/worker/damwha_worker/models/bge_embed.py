@@ -13,6 +13,25 @@
 # 표에 없는 모델은 main을 쓰되 safetensors 한정은 같다.
 from .specs import PINNED_REVISIONS as _PINNED_REVISIONS
 
+# 배치는 가장 긴 문장 길이로 패딩된다. 개수(기본 32)로만 묶으면 긴 발화 하나가 짧은 발화
+# 31개를 같은 길이로 늘린다. 실측 2026-12-23(M2, CPU, 합성 문장): 10~1,700자가 섞인 36개가
+# 31.7초 → 6.4초, 60자 이하 150개는 3.2초로 그대로이고 벡터는 같다(cosine 1.000000).
+_MAX_BATCH_CHARS = 2000
+_MAX_BATCH_TEXTS = 32
+
+
+def _length_batches(texts: list[str]) -> list[list[int]]:
+    """입력 위치를 긴 문장부터 묶는다. 패딩을 포함한 글자 수가 상한을 넘으면 새 배치를 연다."""
+    batches: list[list[int]] = []
+    for i in sorted(range(len(texts)), key=lambda i: len(texts[i]), reverse=True):
+        batch = batches[-1] if batches else []
+        padded_chars = len(texts[batch[0]]) * (len(batch) + 1) if batch else 0
+        if batch and len(batch) < _MAX_BATCH_TEXTS and padded_chars <= _MAX_BATCH_CHARS:
+            batch.append(i)
+        else:
+            batches.append([i])
+    return batches
+
 
 class BgeM3TextEmbedder:
     def __init__(self, model_name: str = "BAAI/bge-m3") -> None:
@@ -52,7 +71,15 @@ class BgeM3TextEmbedder:
         )
 
     def embed_texts(self, texts: list[str]) -> list[list[float]]:
-        vecs = self._model.encode(
-            texts, normalize_embeddings=True, convert_to_numpy=True, show_progress_bar=False
-        )
-        return [v.tolist() for v in vecs]
+        vectors: list[list[float]] = [[] for _ in texts]
+        for batch in _length_batches(texts):
+            encoded = self._model.encode(
+                [texts[i] for i in batch],
+                batch_size=len(batch),
+                normalize_embeddings=True,
+                convert_to_numpy=True,
+                show_progress_bar=False,
+            )
+            for i, vector in zip(batch, encoded, strict=True):
+                vectors[i] = vector.tolist()
+        return vectors

@@ -52,9 +52,11 @@ upload's `defer_summary=true` sets), while the API's manual regeneration
 (`POST /meetings/:id/summary/generate`) uses the global processing
 setting's `summary_model` unless the request body overrides it, and
 returns `409` if a different model is already in flight for that meeting.
-The two jobs are queued together in the `persist` transaction and are
-otherwise **independent** — a summary failure leaves lens items untouched
-and vice versa. **The LLM supplies only boundary indexes (the client maps them to `utterance_id`s); `start_ms`/`end_ms`
+The two jobs are queued together in the `persist` transaction — summary
+first, then the index job, then lenses, because the summary is what the user
+is waiting for — and are otherwise **independent**: a summary failure leaves
+lens items untouched and vice versa. A meeting with no usable utterance
+finishes either job without starting the LLM server. **The LLM supplies only boundary indexes (the client maps them to `utterance_id`s); `start_ms`/`end_ms`
 are derived from the DB rows** (`_resolve_segments`), so a model cannot
 invent timestamps. **The prompt carries only `<index> <speaker>: <text>`
 lines** — not the DB rows. Sending each utterance as a JSON object with

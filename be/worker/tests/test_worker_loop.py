@@ -686,11 +686,11 @@ def test_extract_lenses_runs_inside_llm_server_for_the_payload_model(conn, tmp_p
     spy = _SpyLlmServer()
 
     class Client:
-        def extract(self, *, model, utterances, output_language="transcript"):
+        def extract(self, *, model, utterances, meeting_date=None, output_language="transcript"):
             assert spy.entered == 1 and spy.exited == 0  # LLM 호출 시점엔 서버가 살아 있다
             return []
 
-    handle_job(
+    outcome = handle_job(
         conn,
         job,
         Storage(str(tmp_path)),
@@ -698,6 +698,7 @@ def test_extract_lenses_runs_inside_llm_server_for_the_payload_model(conn, tmp_p
         build_lens_client=lambda: Client(),
         llm_server=spy,
     )
+    assert outcome == "committed"
     assert spy.models == ["repo/lens-a"]
     assert spy.entered == spy.exited == 1
 
