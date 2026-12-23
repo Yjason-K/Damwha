@@ -1,9 +1,9 @@
 import threading
+from collections.abc import Callable
 from zoneinfo import ZoneInfo
 
 from .. import db
-from ..contracts import ExtractLensesPayload
-from ..llm_server import run_guarding_disk_full
+from ..contracts import ExtractLensesPayload, LensCandidate
 from .stage import enter_stage
 from .timing import timed_stage
 
@@ -12,12 +12,11 @@ def run_extract_lenses(
     conn,
     job: dict,
     payload: ExtractLensesPayload,
-    client,
+    extract: Callable[..., list[LensCandidate]],
     *,
     worker_id: str,
     shutdown_event: threading.Event | None = None,
     meeting_timezone: str = "Asia/Seoul",
-    proc=None,
 ) -> str:
     outcome = db.mark_lens_run_running(
         conn,
@@ -39,31 +38,28 @@ def run_extract_lenses(
            ORDER BY u.order_index, u.id""",
         (payload.meeting_id, payload.processing_version),
     ).fetchall()
-    # payload가 아니라 DB에서 읽는다 — recorded_at은 enqueue 시점의 결정이 아니라
-    # 사실이고, 사용자가 PATCH로 고친 뒤 재추출하면 고친 값이 반영돼야 한다.
-    row = conn.execute(
-        "SELECT recorded_at FROM meeting WHERE id=%s", (payload.meeting_id,)
-    ).fetchone()
-    if row is None:
-        # 가드와 이 읽기 사이에 회의가 삭제됐다 (job.meeting_id는 ON DELETE CASCADE).
-        # 결과를 쓸 곳이 사라졌으니 조용히 반납한다 — TypeError로 터지면 설정 오류처럼
-        # 보이는 uncategorized TRANSIENT 경고가 로그에 남는다.
-        return "lost"
-    meeting_date = row["recorded_at"].astimezone(ZoneInfo(meeting_timezone)).date()
-    # `run_guarding_disk_full`로 감싸는 이유는 요약 job(`jobs.py` SummarizeMeetingHandler)과
-    # 같다(Ruling R16) — extract_lenses도 같은 managed_llm_server를 통해 같은 mlx_lm.server를
-    # 띄우고, 같은 요청 스레드 안 지연 로드에서 DISK_FULL이 삼켜지는 경로를 그대로 공유한다.
-    with timed_stage("extract_lenses", f"job={job['id']} meeting={payload.meeting_id}") as t:
-        candidates = run_guarding_disk_full(
-            proc,
-            lambda: client.extract(
+    candidates = []
+    if rows:
+        # payload가 아니라 DB에서 읽는다 — recorded_at은 enqueue 시점의 결정이 아니라
+        # 사실이고, 사용자가 PATCH로 고친 뒤 재추출하면 고친 값이 반영돼야 한다.
+        row = conn.execute(
+            "SELECT recorded_at FROM meeting WHERE id=%s", (payload.meeting_id,)
+        ).fetchone()
+        if row is None:
+            # 가드와 이 읽기 사이에 회의가 삭제됐다 (job.meeting_id는 ON DELETE CASCADE).
+            # 결과를 쓸 곳이 사라졌으니 조용히 반납한다 — TypeError로 터지면 설정 오류처럼
+            # 보이는 uncategorized TRANSIENT 경고가 로그에 남는다.
+            return "lost"
+        meeting_date = row["recorded_at"].astimezone(ZoneInfo(meeting_timezone)).date()
+        # 서버 시작도 이 콜백 안에서 한다. 빈 전사에는 모델을 준비할 필요가 없다.
+        with timed_stage("extract_lenses", f"job={job['id']} meeting={payload.meeting_id}") as t:
+            candidates = extract(
                 model=payload.model,
                 utterances=[dict(row) for row in rows],
                 meeting_date=meeting_date,
                 output_language=payload.output_language,
-            ),
-        )
-        t["detail"] = f"utterances={len(rows)} candidates={len(candidates)}"
+            )
+            t["detail"] = f"utterances={len(rows)} candidates={len(candidates)}"
     enter_stage(conn, job["id"], worker_id, "persist_lenses", 80, shutdown_event)
     return db.persist_lens_extraction(
         conn,

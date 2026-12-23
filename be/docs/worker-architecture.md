@@ -329,7 +329,7 @@ flowchart TD
 7. **Align** — word midpoint가 속한 diarization segment에 word를 귀속하고 segment 단위 발언을 만든다. text가 없는 구간도 `silence` 또는 `transcribe_failed` row로 남긴다. 단, **1초 미만 무단어 세그먼트는 row를 만들지 않는다**(`MIN_WORDLESS_SEGMENT_MS=1000`, `align.py`) — 화자 겹침에서 나오는 sub-second diarization 파편이 노이즈 row로 쌓이는 것을 막는다(mtg_1 검증: non-ok row 19→2, 2026-07-24). 단어가 붙은 세그먼트는 길이와 무관하게 유지된다.
    - **겹침 구간의 단어는 더 늦게 시작한 세그먼트에 준다**(`_segment_for`). pyannote는 앞 화자 구간의 끝을 다음 화자의 시작 위로 늘려 내놓는 경우가 많아, 예전 규칙(더 긴 세그먼트)은 이어 말한 사람의 첫마디를 앞 사람에게 넘겼다(클로바노트 대비 턴 첫 12글자의 22.7%, 2026-09-29).
    - 이어서 **백채널 스무딩**(같은 화자 사이에 낀 짧은 다른 화자 run을 임베딩 판정자로 흡수/보존)과 **조각 흡수**(두 단어 이하 또는 1초 미만 run을 앞·뒤 화자 중 ECAPA centroid가 더 가까운 쪽으로)를 거친 뒤, 같은 화자의 1.5초 미만 간격 발언을 합친다. 판정자·조각 판정은 스팬 임베딩을 캐시한다 — 스무딩 루프가 변경마다 처음부터 다시 훑어 캐시 없이는 같은 스팬을 수십 번 임베딩했다(43분 녹음 align 443초 → 16초). 근거와 측정: `docs/reports/2026-09-29-overlap-speaker-attribution.md`.
-8. **Persist** — ML 계산은 transaction 밖에서 수행하고, 최종 결과 교체만 짧은 transaction에서 원자적으로 처리한다. 같은 transaction에서 후속 `index_meeting` job을 enqueue하고, worker에 `lens_llm_model`이 설정돼 있으면 `lens_extraction_run`과 `extract_lenses` job을, `summary_llm_model`이 설정돼 있으면 `summarize_meeting` job을 함께 enqueue한다(각각 설정이 없으면 해당 후속 job을 건너뛴다). `index_meeting`·`extract_lenses`·`summarize_meeting` 세 후속 job은 서로 독립적으로 실행·재시도·실패한다 — 예를 들어 요약이 실패해도 렌즈 항목이나 색인은 영향받지 않고, 그 반대도 마찬가지다.
+8. **Persist** — ML 계산은 transaction 밖에서 수행하고, 최종 결과 교체만 짧은 transaction에서 원자적으로 처리한다. 같은 transaction에서 후속 `index_meeting` job을 enqueue하고, worker에 `lens_llm_model`이 설정돼 있으면 `lens_extraction_run`과 `extract_lenses` job을, `summary_llm_model`이 설정돼 있으면 `summarize_meeting` job을 함께 enqueue한다(각각 설정이 없으면 해당 후속 job을 건너뛴다). 등록한 순서대로 실행된다 — 요약 → 색인 → 렌즈. `created_at`의 기본값 `now()`는 한 transaction 안에서 모두 같아 claim 순서를 정하지 못하므로 셋 다 `clock_timestamp()`로 넣는다. `index_meeting`·`extract_lenses`·`summarize_meeting` 세 후속 job은 서로 독립적으로 실행·재시도·실패한다 — 예를 들어 요약이 실패해도 렌즈 항목이나 색인은 영향받지 않고, 그 반대도 마찬가지다.
 
 ### 미확인 화자 자동 생성
 
@@ -383,7 +383,7 @@ flowchart LR
 
 - 정상 처리된 `process_meeting` transaction이 `index_meeting`을 자동 enqueue한다.
 - `POST /meetings/:id/reindex`, `POST /meetings/reindex-missing`으로 수동 enqueue도 가능하다.
-- 현재 processing version의 `status='ok'`이고 text가 있는 utterance만 BGE-M3로 변환한다.
+- 현재 processing version의 `status='ok'`이고 text가 있는 utterance만 BGE-M3로 변환한다. 길이가 비슷한 발화끼리 묶고 배치 하나를 패딩 포함 2,000자로 제한한다(`bge_embed.py`의 `_length_batches`) — 개수로만 묶으면 긴 발화 하나가 배치 전체를 그 길이로 패딩시킨다.
 - `(utterance_id, model)` unique key로 upsert한다.
 - persist 전에 job ownership과 meeting processing version을 확인한다. 새 재처리가 추월했으면 embedding을 쓰지 않고 stale discard한다.
 - 색인 실패는 회의 처리 결과를 무효화하지 않는다. meeting은 `done`을 유지하고 keyword 검색은 계속 가능하다.
@@ -419,7 +419,7 @@ flowchart LR
 
 - **enqueue** — API가 아니라 `persist_process_meeting` transaction이 `lens_extraction_run`(키: `meeting + processing_version`)과 `extract_lenses` job을 함께 만든다. worker에 `lens_llm_model`이 없으면 생략한다. `POST /meetings/:id/lenses/extract` 등 API 측 수동 enqueue도 활성 run을 재사용한다(idempotent).
 - **run guard** — `mark_lens_run_running`은 job 소유권(`locked_by`+`running`), run↔job 연결, `meeting.processing_version`이 payload와 일치할 때만 run을 `running`으로 바꾼다. 버전이 stale하면 job/run을 `done`으로 닫고 `discarded`, 소유권을 잃었으면 `lost`.
-- **select** — 현재 `processing_version`의 `status='ok'`이고 text가 있는 발언만 order 순으로 읽어 화자 이름과 함께 LLM에 넘긴다.
+- **select** — 현재 `processing_version`의 `status='ok'`이고 text가 있는 발언만 order 순으로 읽어 화자 이름과 함께 LLM에 넘긴다. 그런 발언이 없으면 LLM 서버를 띄우지 않고 후보 0건으로 persist한다(요약 job도 같다).
 - **LLM 서버 기동** — `LENS_LLM_MANAGED=true`(기본)면 자식이 `llm_server.py::managed_llm_server`로 `mlx_lm.server`를 payload의 모델로 띄우고, job이 끝나면 `finally`에서 SIGTERM(무시하면 SIGKILL)으로 내린다. 큐가 빈 동안 모델(8bit 27B ~28GB)이 메모리를 쥐고 있지 않게 하는 것이 목적이고, 대가는 job당 로드 1회다. 이미 떠 있는 서버는 사람이 띄운 것으로 보고 재사용만 하며 죽이지 않는다. 실패는 `llm_server_start_failed`(바이너리 없음·포트 없는 base URL = PERMANENT, 기동 타임아웃·조기 종료 = TRANSIENT).
 - **LLM 호출** — `lens_client.py`가 `reasoning_effort=none`, `response_format=json_object`로 chat completion을 호출한다. 기본 endpoint는 `http://127.0.0.1:8000/v1`, 모델 `mlx-community/Qwen3.5-4B-8bit`. **어댑터는 런타임 비의존적이다** — Ollama 의존성은 없고, 로컬 런타임은 `mlx_lm.server`가 HF repo를 직접 서빙한다(설정과 함정은 `worker/SMOKE.md`). code fence로 감싼 응답이나 wrapper 없는 배열도 관대하게 파싱한 뒤 Pydantic으로 검증한다. 로컬 런타임에서 `response_format`은 권고사항이라 모델이 nullable 필드를 생략한다 — `LensCandidate.assignee_speaker_id`/`due_at`은 기본값 `None`이고(생략 = 명시적 null), `extra="forbid"`가 없는 필드 생성은 계속 막는다.
 - **persist/재검증** — `persist_lens_extraction`이 동일 guard를 다시 적용하고, 모든 후보의 `primary`/`supporting` utterance id와 `assignee_speaker_id`가 그 meeting·version에 실제 존재하는지 서버 측에서 재확인한다. 하나라도 어긋나면 후보 전체를 커밋하지 않고 영구 오류(`invalid_lens_candidate`)로 실패한다.
