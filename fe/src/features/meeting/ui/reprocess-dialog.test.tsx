@@ -75,6 +75,25 @@ test("오버라이드 선택 시 body에 processing이 실린다", async () => {
   );
 });
 
+test("전사 언어를 고르면 body의 processing에 실린다", async () => {
+  const post = setup(
+    vi.fn().mockResolvedValue({
+      data: { meeting_id: "m1", processing_version: 1, job_id: "job_2" },
+    }),
+  );
+  const trigger = screen.getByLabelText("전사 언어");
+  await waitFor(() => expect(trigger).toHaveTextContent("한국어"));
+  trigger.focus();
+  fireEvent.keyDown(trigger, { key: "ArrowDown" });
+  fireEvent.click(await screen.findByRole("option", { name: "영어" }));
+  fireEvent.click(screen.getByRole("button", { name: "재처리 시작" }));
+  await waitFor(() =>
+    expect(post).toHaveBeenCalledWith("/meetings/m1/reprocess", {
+      processing: { language: "en" },
+    }),
+  );
+});
+
 test("화자 수를 입력하면 body에 speakers가 실린다", async () => {
   const post = setup(
     vi.fn().mockResolvedValue({

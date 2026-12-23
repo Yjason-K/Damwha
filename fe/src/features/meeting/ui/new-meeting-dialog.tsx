@@ -24,8 +24,12 @@ import { SegmentedControl } from "@/shared/ui/segmented-control";
 import { Switch } from "@/shared/ui/switch";
 import { TimePicker } from "@/shared/ui/time-picker";
 import { toast } from "@/shared/ui/use-toast";
-import type { ProcessingOverride } from "@/features/settings/api/types";
+import type {
+  ProcessingOverride,
+  SttLanguage,
+} from "@/features/settings/api/types";
 import { OverrideSection } from "@/features/settings/ui/override-section";
+import { SttLanguageField } from "@/features/settings/ui/stt-language-field";
 
 import {
   Select,
@@ -211,6 +215,13 @@ export function NewMeetingDialog({
   const [processing, setProcessing] = React.useState<
     ProcessingOverride | undefined
   >(undefined);
+  // OverrideSection은 접힐 때 자기 값을 통째로 비우므로 언어는 따로 들고 있다가 보낼 때 합친다.
+  const [sttLanguage, setSttLanguage] = React.useState<SttLanguage | undefined>(
+    undefined,
+  );
+  const jobProcessing = sttLanguage
+    ? { ...processing, language: sttLanguage }
+    : processing;
   const [speakers, setSpeakers] = React.useState<SpeakerBounds | undefined>(
     undefined,
   );
@@ -325,6 +336,7 @@ export function NewMeetingDialog({
     setRecordedDate(null);
     setRecordedTime("");
     setProcessing(undefined);
+    setSttLanguage(undefined);
     setSpeakers(undefined);
     setDeferLens(false);
     setDeferSummary(false);
@@ -394,7 +406,7 @@ export function NewMeetingDialog({
           creating = true;
           return start.mutateAsync({
             title: title.trim() || defaultLiveTitle(),
-            processing,
+            processing: jobProcessing,
             speakers,
             defer_lens: deferLens || undefined,
             defer_summary: deferSummary || undefined,
@@ -474,7 +486,7 @@ export function NewMeetingDialog({
         recordedAt: recordedDate
           ? combineToISO(recordedDate, recordedTime)
           : undefined,
-        processing,
+        processing: jobProcessing,
         speakers,
         deferLens,
         deferSummary,
@@ -735,6 +747,8 @@ export function NewMeetingDialog({
               </Select>
             </div>
           ) : null}
+
+          <SttLanguageField value={sttLanguage} onChange={setSttLanguage} />
 
           <SpeakerCountField value={speakers} onChange={setSpeakers} />
 

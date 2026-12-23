@@ -223,7 +223,7 @@ test("요청 중에는 탭 전환과 닫기를 막아 중복 실행을 방지한
   expect(onOpenChange).not.toHaveBeenCalled();
 });
 
-test("같은 모달을 닫고 다시 열면 입력은 비우고 선택한 탭은 유지한다", () => {
+test("같은 모달을 닫고 다시 열면 입력은 비우고 선택한 탭은 유지한다", async () => {
   function Harness() {
     const [open, setOpen] = useState(true);
     return (
@@ -249,6 +249,7 @@ test("같은 모달을 닫고 다시 열면 입력은 비우고 선택한 탭은
   fireEvent.change(document.querySelector('input[type="file"]')!, {
     target: { files: [new File(["a"], "a.m4a", { type: "audio/mp4" })] },
   });
+  await pickLanguage("영어");
   selectSource("실시간 녹음");
   fireEvent.click(screen.getByRole("button", { name: "취소" }));
   expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
@@ -258,6 +259,7 @@ test("같은 모달을 닫고 다시 열면 입력은 비우고 선택한 탭은
     "true",
   );
   expect(screen.getByLabelText("제목 (선택)")).toHaveValue("");
+  expect(screen.getByLabelText("전사 언어")).not.toHaveTextContent("영어");
   selectSource("오디오 파일");
   expect(screen.getByText("선택된 파일이 없어요")).toBeInTheDocument();
   expect(screen.getByRole("button", { name: "업로드 시작" })).toBeDisabled();
@@ -356,4 +358,71 @@ test("폴더 목록을 못 받으면 선택을 숨기고 folder_id를 보내지 
   await waitFor(() => expect(post).toHaveBeenCalledTimes(1));
   expect(screen.queryByLabelText("폴더")).not.toBeInTheDocument();
   expect((post.mock.calls[0][1] as FormData).has("folder_id")).toBe(false);
+});
+
+async function pick(label: string, option: string | RegExp) {
+  const trigger = screen.getByLabelText(label);
+  trigger.focus();
+  fireEvent.keyDown(trigger, { key: "ArrowDown" });
+  fireEvent.click(await screen.findByRole("option", { name: option }));
+}
+
+const pickLanguage = (name: string) => pick("전사 언어", name);
+
+/** 전역 설정(한국어)이 도착한 업로드 폼. */
+async function renderWithSettings() {
+  vi.spyOn(apiClient, "get").mockImplementation(async (url: string) =>
+    url === "/folders"
+      ? ({ data: FOLDERS } as never)
+      : ({
+          data: {
+            preset: "standard",
+            preset_revision: null,
+            language: "ko",
+            whisper_model: "large-v3-turbo",
+            summary_model: "mlx-community/Qwen3.5-9B-8bit",
+            devices: { diarization: "gpu", stt: "gpu" },
+          },
+        } as never),
+  );
+  const post = renderWithFile();
+  await waitFor(() =>
+    expect(screen.getByLabelText("전사 언어")).toHaveTextContent("한국어"),
+  );
+  return post;
+}
+
+async function submittedProcessing(post: { mock: { calls: unknown[][] } }) {
+  fireEvent.click(screen.getByRole("button", { name: "업로드 시작" }));
+  await waitFor(() => expect(post.mock.calls).toHaveLength(1));
+  return (post.mock.calls[0][1] as FormData).get("processing");
+}
+
+test("전사 언어를 건드리지 않으면 processing이 실리지 않는다", async () => {
+  const post = await renderWithSettings();
+  expect(await submittedProcessing(post)).toBeNull();
+});
+
+test("고른 전사 언어는 프리셋 오버라이드와 함께 실린다", async () => {
+  const post = await renderWithSettings();
+  await pickLanguage("영어");
+  fireEvent.click(
+    screen.getByRole("button", { name: /이번 작업만 다른 설정/ }),
+  );
+  await pick("이번 작업 프리셋", /가볍게/);
+  expect(await submittedProcessing(post)).toBe(
+    JSON.stringify({ preset: "light", language: "en" }),
+  );
+});
+
+test("이번 작업만 다른 설정을 접어도 고른 전사 언어는 남는다", async () => {
+  const post = await renderWithSettings();
+  await pickLanguage("영어");
+  const toggle = screen.getByRole("button", { name: /이번 작업만 다른 설정/ });
+  fireEvent.click(toggle);
+  await pick("이번 작업 프리셋", /가볍게/);
+  fireEvent.click(toggle);
+  expect(await submittedProcessing(post)).toBe(
+    JSON.stringify({ language: "en" }),
+  );
 });
