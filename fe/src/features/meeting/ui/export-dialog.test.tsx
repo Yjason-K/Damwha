@@ -8,8 +8,8 @@ const MEETING: ExportMeeting = {
   title: "주간 회의",
   date: "2026-08-27",
   speakers: {
-    1: { id: "spk_1", name: "김영재", role: "", spk: 1 },
-    2: { id: "spk_2", name: "홍길동", role: "", spk: 2 },
+    1: { id: "spk_1", name: "김영재", role: "", spk: 1, tint: 1 },
+    2: { id: "spk_2", name: "홍길동", role: "", spk: 2, tint: 2 },
   } as Meeting["speakers"],
   utterances: [
     {

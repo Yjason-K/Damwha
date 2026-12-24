@@ -140,12 +140,15 @@ test("화자 목록을 렌더한다", async () => {
   ).toBeInTheDocument();
 });
 
-test("아바타 색은 섹션이 아니라 전체 목록 순서로 정한다", async () => {
+test("아바타 색은 목록 순서가 아니라 화자 id로 정한다", async () => {
+  // API는 최근에 만든 화자부터 준다 — 순번으로 칠하면 화자가 늘 때마다 색이 바뀐다.
+  vi.mocked(apiClient.get).mockResolvedValueOnce({
+    data: [...fx.speakers].reverse(),
+  });
   renderPage();
   await screen.findByText("이수민");
   const tintOf = (name: string) =>
     screen.getByRole("img", { name }).style.getPropertyValue("--_solid");
-  // 이수민·박도윤은 확인 필요 섹션의 1·2번째지만 전체 목록에서는 2·3번째다.
   expect(["김영재", "이수민", "박도윤"].map(tintOf)).toEqual([
     "var(--spk-1-solid)",
     "var(--spk-2-solid)",

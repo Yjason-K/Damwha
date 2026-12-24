@@ -34,22 +34,12 @@ export function LensDashboard({ lens, onLens, onJumpEvidence }: Props) {
   const { mutate: dismiss } = useDismissLens();
 
   const speakers = useSpeakers();
-  // 화자 tint는 화자 목록 순번(1..n)이다 — 회의 상세(발화 등장 순)와는 다르다.
-  const speakerIndex = React.useMemo(() => {
-    const map = new Map<string, number>();
-    (speakers.data ?? []).forEach((s, i) => map.set(s.id, i + 1));
-    return map;
-  }, [speakers.data]);
   const speakerName = React.useCallback(
     (id: string | null) =>
       id
         ? ((speakers.data ?? []).find((s) => s.id === id)?.name ?? null)
         : null,
     [speakers.data],
-  );
-  const speakerTint = React.useCallback(
-    (id: string | null) => (id ? speakerIndex.get(id) : undefined),
-    [speakerIndex],
   );
 
   // LensList는 onLoadMore의 identity가 바뀔 때마다 IntersectionObserver를
@@ -148,7 +138,6 @@ export function LensDashboard({ lens, onLens, onJumpEvidence }: Props) {
               onDismiss={dismiss}
               onJumpEvidence={onJumpEvidence}
               speakerName={speakerName}
-              speakerTint={speakerTint}
             />
           )}
         </div>

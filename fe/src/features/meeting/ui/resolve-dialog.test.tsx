@@ -28,6 +28,7 @@ function cluster(over: Partial<ClusterInfo> = {}): ClusterInfo {
     id: "clu_1",
     diarLabel: "SPEAKER_00",
     spk: 1,
+    tint: 1,
     resolvedSpeakerId: "spk_50",
     speakerName: "Speaker_050",
     speakerStatus: "provisional",

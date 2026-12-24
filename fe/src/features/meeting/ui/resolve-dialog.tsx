@@ -50,16 +50,15 @@ function SampleRow({
   sample,
   playing,
   elapsed,
-  spk,
+  tint,
   onToggle,
 }: {
   sample: Sample;
   playing: boolean;
   elapsed: number;
-  spk: number;
+  tint: number;
   onToggle: () => void;
 }) {
-  const k = ((spk - 1) % 8) + 1;
   const length = sample.end - sample.start;
   const clamped = Math.min(elapsed, length);
   const pct = length > 0 ? Math.round((clamped / length) * 100) : 0;
@@ -81,8 +80,8 @@ function SampleRow({
         <span
           className="inline-flex size-6 shrink-0 items-center justify-center rounded-full"
           style={{
-            background: `var(--spk-${k}-bg)`,
-            color: `var(--spk-${k}-text)`,
+            background: `var(--spk-${tint}-bg)`,
+            color: `var(--spk-${tint}-text)`,
           }}
         >
           <Icon name={playing ? "pause" : "play"} size={13} />
@@ -105,7 +104,7 @@ function SampleRow({
         >
           <span
             className="block h-full rounded-full transition-[width] duration-150"
-            style={{ width: `${pct}%`, background: `var(--spk-${k}-text)` }}
+            style={{ width: `${pct}%`, background: `var(--spk-${tint}-text)` }}
           />
         </span>
       ) : null}
@@ -146,7 +145,6 @@ function ResolveRow({
   const [choice, setChoice] = React.useState(cluster.suggestedSpeakerId ?? "");
   const [newName, setNewName] = React.useState("");
 
-  const k = ((cluster.spk - 1) % 8) + 1;
   const label = cluster.speakerName ?? `화자 ${cluster.spk}`;
   const isNew = choice === NEW_SPEAKER;
   const canSubmit = isNew ? newName.trim().length > 0 : choice.length > 0;
@@ -180,10 +178,10 @@ function ResolveRow({
       )}
     >
       <div className="flex items-center gap-2.5">
-        <Avatar name={label} speaker={cluster.spk} unconfirmed size="md" />
+        <Avatar name={label} speaker={cluster.tint} unconfirmed size="md" />
         <div
           className="min-w-0 flex-1 truncate text-sm font-semibold"
-          style={{ color: `var(--spk-${k}-text)` }}
+          style={{ color: `var(--spk-${cluster.tint}-text)` }}
         >
           {label}
         </div>
@@ -194,7 +192,7 @@ function ResolveRow({
           sample={sample}
           playing={playing}
           elapsed={elapsed}
-          spk={cluster.spk}
+          tint={cluster.tint}
           onToggle={() => onToggleSample(sample)}
         />
       ) : null}

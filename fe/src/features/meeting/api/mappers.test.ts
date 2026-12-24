@@ -320,10 +320,24 @@ describe("toMeetingDetail", () => {
   it("spk를 등장 순 distinct 화자 식별에 1..n으로 부여한다", () => {
     expect(detail.attendees).toEqual([1, 2, 3]);
     expect(detail.speakers).toEqual({
-      1: { id: "spk_1", name: "김영재", role: "", spk: 1 },
-      2: { id: null, name: "화자 2", role: "", spk: 2 },
-      3: { id: "spk_2", name: "Speaker_001", role: "", spk: 3 },
+      1: { id: "spk_1", name: "김영재", role: "", spk: 1, tint: 1 },
+      2: { id: null, name: "화자 2", role: "", spk: 2, tint: 3 },
+      3: { id: "spk_2", name: "Speaker_001", role: "", spk: 3, tint: 2 },
     });
+  });
+
+  it("색은 등장 순서가 아니라 화자 id를 따르고, 레인과 클러스터도 같은 색을 쓴다", () => {
+    const tints = new Map(
+      Object.values(detail.speakers).map((s) => [s.spk, s.tint]),
+    );
+    expect(detail.tracks.map((t) => t.tint)).toEqual(
+      detail.tracks.map((t) => tints.get(t.spk)),
+    );
+    const known = detail.clusters.filter((c) => tints.has(c.spk));
+    expect(known.length).toBeGreaterThan(0);
+    expect(known.map((c) => c.tint)).toEqual(
+      known.map((c) => tints.get(c.spk)),
+    );
   });
 
   it("unverified는 미해결(speaker_id null) 또는 provisional 화자의 spk다", () => {
@@ -425,6 +439,7 @@ describe("toMeetingDetail", () => {
         id: "clu_1",
         diarLabel: "SPEAKER_00",
         spk: 1,
+        tint: 1,
         resolvedSpeakerId: "spk_1",
         speakerName: "김영재",
         speakerStatus: "ready",
@@ -436,6 +451,7 @@ describe("toMeetingDetail", () => {
         id: "clu_2",
         diarLabel: "SPEAKER_01",
         spk: 2,
+        tint: 3,
         resolvedSpeakerId: null,
         speakerName: null,
         speakerStatus: null,
@@ -447,6 +463,7 @@ describe("toMeetingDetail", () => {
         id: "clu_3",
         diarLabel: "SPEAKER_02",
         spk: 3,
+        tint: 2,
         resolvedSpeakerId: "spk_2",
         speakerName: "Speaker_001",
         speakerStatus: "provisional",
@@ -991,8 +1008,8 @@ describe("toMeetingDetail — captureError", () => {
 
 describe("mapMeetingLenses", () => {
   const SPEAKERS = {
-    1: { id: "spk_1", name: "김영재", role: "", spk: 1 },
-    2: { id: "spk_2", name: "박민수", role: "", spk: 2 },
+    1: { id: "spk_1", name: "김영재", role: "", spk: 1, tint: 1 },
+    2: { id: "spk_2", name: "박민수", role: "", spk: 2, tint: 2 },
   };
 
   function wireItem(over: Partial<LensWireItem> = {}): LensWireItem {

@@ -8,7 +8,7 @@ import {
 } from "./export-transcript";
 
 function speaker(spk: number, name: string): SpeakerRef {
-  return { id: `spk_${spk}`, name, role: "", spk };
+  return { id: `spk_${spk}`, name, role: "", spk, tint: spk };
 }
 
 /** 병합 블록 1개 — sources를 주지 않으면 블록 전체가 발화 1개인 셈으로 만든다. */
