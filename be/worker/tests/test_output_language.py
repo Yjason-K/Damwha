@@ -1,4 +1,5 @@
 import json
+from contextlib import contextmanager
 
 import httpx
 import pytest
@@ -90,7 +91,14 @@ def _capture(monkeypatch, body):
             request=httpx.Request("POST", url),
         )
 
+    @contextmanager
+    def stream(self, method, url, **kw):  # 요약은 스트림으로 받는다
+        captured.update(kw)
+        choice = {"delta": {"content": json.dumps(body)}, "finish_reason": "stop"}
+        yield httpx.Response(200, text=f"data: {json.dumps({'choices': [choice]})}\n\n")
+
     monkeypatch.setattr(httpx.Client, "post", post)
+    monkeypatch.setattr(httpx.Client, "stream", stream)
     return captured
 
 
