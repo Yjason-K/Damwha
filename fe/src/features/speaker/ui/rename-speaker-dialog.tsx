@@ -6,6 +6,7 @@ import {
   Dialog,
   DialogClose,
   DialogContent,
+  DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
@@ -79,6 +80,9 @@ function RenameForm({
     <form onSubmit={handleSubmit} className="flex flex-col gap-4">
       <DialogHeader>
         <DialogTitle>이름 변경</DialogTitle>
+        <DialogDescription>
+          이 화자가 나온 모든 회의에 반영돼요.
+        </DialogDescription>
       </DialogHeader>
 
       <Input

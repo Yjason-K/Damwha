@@ -36,6 +36,10 @@ import {
 } from "@/features/meeting/lib/live-session";
 import type { Meeting } from "@/features/meeting/model/types";
 import { CenterState, Spinner } from "@/features/meeting/ui/center-state";
+import {
+  EditSpeakerDialogs,
+  type SpeakerEdit,
+} from "@/features/meeting/ui/edit-speaker-dialogs";
 import { Icon } from "@/features/meeting/ui/icons";
 import { InsightPane } from "@/features/meeting/ui/insight-pane";
 import {
@@ -372,6 +376,9 @@ function MeetingView({ meetingId, speed, onSpeed }: MeetingViewProps) {
   const { data: meetingLensData } = useMeetingLenses(
     meetingId,
     meeting?.status,
+  );
+  const [speakerEdit, setSpeakerEdit] = React.useState<SpeakerEdit | null>(
+    null,
   );
   const setLensCompletion = useSetLensCompletion();
   const dismissLens = useDismissLens();
@@ -723,6 +730,17 @@ function MeetingView({ meetingId, speed, onSpeed }: MeetingViewProps) {
           extracting={extractLenses.isPending}
           onCancelSummary={() => cancelSummary.mutate(meeting.id)}
           onCancelLenses={() => cancelExtraction.mutate(meeting.id)}
+          onRenameSpeaker={(speakerId) =>
+            setSpeakerEdit({ kind: "rename", speakerId })
+          }
+          onReassignSpeaker={(speakerId) =>
+            setSpeakerEdit({ kind: "reassign", speakerId })
+          }
+        />
+        <EditSpeakerDialogs
+          meeting={meeting}
+          edit={speakerEdit}
+          onClose={() => setSpeakerEdit(null)}
         />
       </>
     );

@@ -71,6 +71,8 @@ function renderPane(
     extracting: false,
     onCancelSummary: vi.fn(),
     onCancelLenses: vi.fn(),
+    onRenameSpeaker: vi.fn(),
+    onReassignSpeaker: vi.fn(),
     ...props,
   };
   render(<InsightPane {...merged} />);
@@ -86,6 +88,35 @@ describe("InsightPane", () => {
     ).not.toBeInTheDocument();
     expect(screen.queryByRole("tab", { name: /파일/ })).not.toBeInTheDocument();
     expect(screen.getByRole("tab", { name: "메모" })).toBeInTheDocument();
+  });
+
+  it("참석자를 누르면 이름 바꾸기와 다른 화자로 바꾸기를 고를 수 있다", () => {
+    const props = renderPane();
+    const open = () =>
+      fireEvent.keyDown(
+        screen.getByRole("button", { name: "김영재 화자 고치기" }),
+        { key: "Enter" },
+      );
+    open();
+    fireEvent.click(screen.getByRole("menuitem", { name: "이름 바꾸기" }));
+    expect(props.onRenameSpeaker).toHaveBeenCalledWith("spk_1");
+    open();
+    fireEvent.click(
+      screen.getByRole("menuitem", { name: "다른 화자로 바꾸기" }),
+    );
+    expect(props.onReassignSpeaker).toHaveBeenCalledWith("spk_1");
+  });
+
+  it("등록되지 않은 참석자에는 고치기 메뉴가 없다 — 화자 확인 배너가 맡는다", () => {
+    renderPane({
+      meeting: meeting({
+        speakers: { 1: { id: null, name: "화자 1", role: "", spk: 1 } },
+      }),
+    });
+    expect(screen.getByText("화자 1")).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: /화자 고치기/ }),
+    ).not.toBeInTheDocument();
   });
 
   it("요약 탭은 단락별 요약을 맨 위에, 주요 주제와 참석자를 그 아래에 둔다", () => {
