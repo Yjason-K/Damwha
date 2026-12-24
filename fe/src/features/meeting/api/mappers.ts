@@ -1,4 +1,5 @@
 import { apiBase } from "@/shared/api/api-base";
+import { assignTints, speakerTint } from "@/features/speaker/lib/tint";
 import { needsReview } from "../lib/needs-review";
 import type { LensWireItem } from "@/features/lens/model/types";
 import type {
@@ -142,13 +143,15 @@ export function toMeetingDetail(wire: WireMeetingDetail): Meeting {
     if (!sampleBySpk.has(spk)) sampleBySpk.set(spk, u);
   }
 
+  const tints = assignTints([...sampleBySpk.values()].map((u) => u.speaker_id));
   const speakers: Record<number, SpeakerRef> = {};
-  for (const [spk, u] of sampleBySpk) {
+  for (const [i, [spk, u]] of [...sampleBySpk].entries()) {
     speakers[spk] = {
       id: u.speaker_id,
       name: u.speaker_name ?? `화자 ${spk}`,
       role: "",
       spk,
+      tint: tints[i],
     };
   }
 
@@ -197,6 +200,7 @@ export function toMeetingDetail(wire: WireMeetingDetail): Meeting {
           );
           return {
             spk,
+            tint: speakers[spk].tint,
             name: speakers[spk].name,
             dur: formatClock(spokenMs),
             segments: own.map((u) => ({
@@ -223,6 +227,10 @@ export function toMeetingDetail(wire: WireMeetingDetail): Meeting {
       id: c.id,
       diarLabel: c.diar_label,
       spk,
+      // 발화가 없는 클러스터는 speakers에 없다.
+      tint:
+        speakers[spk]?.tint ??
+        speakerTint(c.resolved_speaker_id ?? `spk_${spk}`),
       resolvedSpeakerId: c.resolved_speaker_id,
       speakerName: c.speaker_name,
       speakerStatus: c.speaker_status,

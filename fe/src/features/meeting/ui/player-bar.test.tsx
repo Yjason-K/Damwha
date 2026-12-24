@@ -9,7 +9,13 @@ import { PlayerBar } from "@/features/meeting/ui/player-bar";
 afterEach(cleanup);
 
 const TRACKS = [
-  { spk: 1, name: "김영재", dur: "01:00", segments: [{ start: 0, end: 0.5 }] },
+  {
+    spk: 1,
+    tint: 1,
+    name: "김영재",
+    dur: "01:00",
+    segments: [{ start: 0, end: 0.5 }],
+  },
 ];
 
 function firePointer(el: Element, type: string, clientX: number) {
@@ -143,6 +149,7 @@ test("기능 없는 파형·전체화면 버튼은 없다", () => {
 
 const FIVE = [1, 2, 3, 4, 5].map((spk) => ({
   spk,
+  tint: spk,
   name: `화자${spk}`,
   dur: "01:00",
   segments: [{ start: 0, end: 0.1 }],

@@ -2,7 +2,7 @@ import * as React from "react";
 
 import { formatClock } from "@/features/meeting/api/mappers";
 import { Icon } from "@/features/meeting/ui/icons";
-import { useSpeakers } from "@/features/speaker/api/speakers";
+import { speakerTint } from "@/features/speaker/lib/tint";
 import { isDemoBlocked } from "@/shared/api/demo-read-only";
 import { MeetingGroupHeader } from "@/shared/ui/meeting-group-header";
 import { Utterance } from "@/shared/ui/utterance";
@@ -35,7 +35,6 @@ function groupByMeeting(items: SavedUtterance[]): MeetingGroup[] {
 export function SavedUtteranceDashboard() {
   const list = useSavedUtterances();
   const remove = useRemoveSavedUtterance();
-  const speakers = useSpeakers();
   const sentinel = React.useRef<HTMLDivElement>(null);
 
   const items = React.useMemo(
@@ -43,13 +42,6 @@ export function SavedUtteranceDashboard() {
     [list.data],
   );
   const groups = React.useMemo(() => groupByMeeting(items), [items]);
-
-  // 화자 tint는 렌즈 대시보드와 같은 화자 목록 순번(1..n)이다 — 회의 상세(발화 등장 순)와는 다르다.
-  const speakerTint = React.useMemo(() => {
-    const index = new Map<string, number>();
-    (speakers.data ?? []).forEach((s, i) => index.set(s.id, i + 1));
-    return (id: string | null) => (id ? index.get(id) : undefined);
-  }, [speakers.data]);
 
   React.useEffect(() => {
     const target = sentinel.current;
@@ -129,7 +121,9 @@ export function SavedUtteranceDashboard() {
                       key={item.id}
                       className="scroll-mt-14"
                       time={formatClock(item.startMs)}
-                      speaker={speakerTint(item.speakerId)}
+                      speaker={
+                        item.speakerId ? speakerTint(item.speakerId) : undefined
+                      }
                       name={item.speakerName ?? "알 수 없음"}
                       saved
                       savedBadge={false}

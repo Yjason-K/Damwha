@@ -183,6 +183,7 @@ export function PlayerBar({
         <SpeakerTimeline
           tracks={tracks.map((t) => ({
             spk: t.spk,
+            tint: t.tint,
             name: t.name,
             segments: t.segments,
           }))}

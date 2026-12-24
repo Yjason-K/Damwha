@@ -7,6 +7,7 @@ import { Card } from "@/shared/ui/card";
 import { cn } from "@/shared/lib/utils";
 import { Icon } from "@/features/meeting/ui/icons";
 import { useSpeakers } from "@/features/speaker/api/speakers";
+import { speakerTint } from "@/features/speaker/lib/tint";
 
 import { useLensOverview } from "../api/lenses";
 import { dueDay } from "../lib/due-day";
@@ -218,11 +219,10 @@ export function LensOverview({ folderId }: { folderId?: string }) {
   const speakers = useSpeakers();
   const now = new Date();
   const speakerOf = (id: string | null) => {
-    const list = speakers.data ?? [];
-    const index = id ? list.findIndex((s) => s.id === id) : -1;
-    return index < 0
-      ? { name: null, tint: undefined }
-      : { name: list[index].name, tint: index + 1 };
+    const speaker = (speakers.data ?? []).find((s) => s.id === id);
+    return speaker
+      ? { name: speaker.name, tint: speakerTint(speaker.id) }
+      : { name: null, tint: undefined };
   };
 
   const decisions = useLensOverview("decision", folderId);
