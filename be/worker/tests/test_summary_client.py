@@ -1,24 +1,42 @@
 import json
+import threading
+import time
+from contextlib import contextmanager
+from http.server import BaseHTTPRequestHandler, HTTPServer
 
 import httpx
 import pytest
 
-from damwha_worker.errors import ErrorKind, WorkerError
+from damwha_worker.errors import LLM_REQUEST_FAILED, ErrorKind, WorkerError
 from damwha_worker.summary_client import SummaryClient
 
 
 def _mount(monkeypatch, handler):
-    """httpx.Client.post를 handler로 대체한다."""
-    monkeypatch.setattr(httpx.Client, "post", lambda self, url, **kw: handler(url, kw))
+    """httpx.Client.stream을 handler로 대체한다."""
+
+    @contextmanager
+    def stream(self, method, url, **kw):
+        yield handler(url, kw)
+
+    monkeypatch.setattr(httpx.Client, "stream", stream)
 
 
-def _ok(content: str, status: int = 200, finish_reason: str | None = None):
-    choice: dict = {"message": {"content": content}}
-    if finish_reason is not None:
-        choice["finish_reason"] = finish_reason
+def _sse(content: str, finish_reason: str | None) -> list[bytes]:
+    """mlx_lm.server의 스트림 모양 — prefill 동안의 keepalive 주석, 조각, 종료 조각."""
+    half = len(content) // 2
+    choices = [
+        {"delta": {"content": content[:half]}, "finish_reason": None},
+        {"delta": {"content": content[half:]}, "finish_reason": None},
+        {"delta": {}, "finish_reason": finish_reason},
+    ]
+    events = [f"data: {json.dumps({'choices': [c]})}\n\n".encode() for c in choices]
+    return [b": keepalive 1/2\n\n", *events, b"data: [DONE]\n\n"]
+
+
+def _ok(content: str, status: int = 200, finish_reason: str | None = "stop"):
     return httpx.Response(
         status,
-        json={"choices": [choice]},
+        content=b"".join(_sse(content, finish_reason)),
         request=httpx.Request("POST", "http://x/chat/completions"),
     )
 
@@ -334,6 +352,65 @@ def test_summarize_gives_up_when_the_retry_is_truncated_too(monkeypatch):
     assert exc.value.kind is ErrorKind.PERMANENT
     assert "max_tokens" in exc.value.message
     assert len(calls) == 2
+
+
+def test_summarize_retries_a_loop_that_outlasts_the_timeout():
+    """타임아웃은 응답 전체가 아니라 서버가 조용한 시간에 걸린다 (#283).
+
+    M2 16GB의 4B는 8192토큰에 약 10분이 걸린다. 응답을 통째로 기다리면 루프가 예산을
+    다 쓰기 전에 300초가 먼저 지나 재시도가 시작되지 못했다. 시간이 검증 대상이라 실제
+    소켓으로 조각을 나눠 보낸다 — 조각 간격은 타임아웃보다 짧고 합은 그보다 길다.
+    """
+    timeout, gap = 1.0, 0.25
+    replies = [
+        _sse('{"topics": ["a"], "segm', "length"),
+        _sse(json.dumps(BODY, ensure_ascii=False), "stop"),
+    ]
+    temperatures = []
+
+    class Handler(BaseHTTPRequestHandler):
+        def do_POST(self):
+            body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+            events = replies[len(temperatures)]
+            temperatures.append(body.get("temperature"))
+            self.send_response(200)
+            self.end_headers()
+            if not body.get("stream"):  # 스트림이 아니면 서버는 끝날 때까지 조용하다
+                time.sleep(gap * len(events))
+                return
+            for event in events:
+                time.sleep(gap)
+                self.wfile.write(event)
+                self.wfile.flush()
+
+        def log_message(self, *args):
+            pass
+
+    assert gap * len(replies[0]) > timeout
+    with HTTPServer(("127.0.0.1", 0), Handler) as server:
+        thread = threading.Thread(target=server.serve_forever)
+        thread.start()
+        try:
+            result = SummaryClient(
+                f"http://127.0.0.1:{server.server_port}", None, timeout
+            ).summarize(output_language="transcript", model="m", utterances=UTTS)
+        finally:
+            server.shutdown()
+            thread.join()
+    assert result.topics == ["파이프라인 실행 순서"]
+    assert temperatures[0] is None
+    assert temperatures[1] > 0
+
+
+def test_summarize_treats_a_stream_cut_before_the_end_as_transient(monkeypatch):
+    # 서버가 생성 도중 죽으면 연결이 종료 조각 없이 닫힌다 — 잘린 JSON 탓이 아니다
+    _mount(monkeypatch, lambda url, kw: _ok('{"topics": ["a"], "segm', finish_reason=None))
+    with pytest.raises(WorkerError) as exc:
+        SummaryClient("http://x", None, 5.0).summarize(
+            output_language="transcript", model="m", utterances=UTTS
+        )
+    assert exc.value.code == LLM_REQUEST_FAILED
+    assert exc.value.kind is ErrorKind.TRANSIENT
 
 
 def test_summarize_treats_a_timeout_as_permanent(monkeypatch):
