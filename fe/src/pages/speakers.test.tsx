@@ -251,6 +251,40 @@ test("행 동작은 더보기 메뉴 하나에 모여 있다", async () => {
   expect(menuItem("삭제")).toBeInTheDocument();
 });
 
+test("이름을 다른 화자와 같게 바꾸려 하면 알린다 — 자기 이름은 알리지 않는다", async () => {
+  renderPage();
+  await screen.findByText("김영재");
+  openRowMenu("김영재");
+  fireEvent.click(menuItem("이름 변경"));
+  const dialog = within(await screen.findByRole("dialog"));
+  expect(dialog.queryByText(/이미 있는 이름이에요/)).not.toBeInTheDocument();
+
+  fireEvent.change(dialog.getByLabelText("이름"), {
+    target: { value: "이수민" },
+  });
+  expect(dialog.getByText(/이미 있는 이름이에요/)).toBeInTheDocument();
+  fireEvent.click(dialog.getByRole("button", { name: "그래도 변경" }));
+  await waitFor(() =>
+    expect(apiClient.patch).toHaveBeenCalledWith("/speakers/sp_1", {
+      name: "이수민",
+    }),
+  );
+});
+
+test("화자 등록에서 이미 있는 이름을 넣으면 알린다", async () => {
+  renderPage();
+  await screen.findByText("김영재");
+  fireEvent.click(screen.getByRole("button", { name: "화자 등록" }));
+  const dialog = within(await screen.findByRole("dialog"));
+  fireEvent.change(dialog.getByLabelText("이름"), {
+    target: { value: "김영재" },
+  });
+  expect(dialog.getByText(/이미 있는 이름이에요/)).toBeInTheDocument();
+  expect(
+    dialog.getByRole("button", { name: "그래도 등록" }),
+  ).toBeInTheDocument();
+});
+
 test("'나'로 지정된 화자에만 나 배지와 해제 버튼이 붙는다", async () => {
   renderPage();
   await screen.findByText("김영재");
