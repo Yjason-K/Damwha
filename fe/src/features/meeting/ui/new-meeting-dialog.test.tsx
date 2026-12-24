@@ -49,6 +49,22 @@ function renderWithFile(onOpenChange: (open: boolean) => void = () => {}) {
   return post;
 }
 
+test("오디오가 아닌 파일을 고르면 올리기 전에 알리고 받지 않는다 (#297)", async () => {
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <NewMeetingDialog open onOpenChange={() => {}} onCreated={() => {}} />
+      <Toaster />
+    </QueryClientProvider>,
+  );
+  fireEvent.change(document.querySelector('input[type="file"]')!, {
+    target: { files: [new File(["a"], "notes.txt", { type: "text/plain" })] },
+  });
+  expect(
+    await screen.findByText("오디오 파일만 올릴 수 있어요"),
+  ).toBeInTheDocument();
+  expect(screen.getByText("선택된 파일이 없어요")).toBeInTheDocument();
+});
+
 test("회의 기록 방식은 모달용 choice 탭으로 표시한다", () => {
   const qc = new QueryClient();
   render(
