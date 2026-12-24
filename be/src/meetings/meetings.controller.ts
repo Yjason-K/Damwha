@@ -28,7 +28,7 @@ export class MeetingsController {
       required: ['audio'],
       properties: {
         audio: { type: 'string', format: 'binary', description: '오디오 파일' },
-        title: { type: 'string', description: '회의 제목 (선택)' },
+        title: { type: 'string', description: '회의 제목 (선택, 비우면 확장자를 뺀 파일명)' },
         recorded_at: {
           type: 'string', format: 'date-time',
           description: '녹음 시각 ISO8601 (선택). 생략하면 업로드 시각으로 기록된다.',
