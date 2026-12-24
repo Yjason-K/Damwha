@@ -1742,7 +1742,7 @@ test("의미 검색이 빠진 결과는 그렇다고 알리고, 팔레트를 다
     { target: { value: "홈 구조" } },
   );
   expect(
-    await screen.findByText(/뜻이 비슷한 발언은 빠졌을 수 있어요/),
+    await screen.findByText(/키워드 일치 결과만 표시 중입니다/),
   ).toBeInTheDocument();
 
   semantic = true;
@@ -1753,7 +1753,7 @@ test("의미 검색이 빠진 결과는 그렇다고 알리고, 팔레트를 다
   ).findAllByRole("option");
   expect(options.length).toBeGreaterThan(0);
   expect(
-    screen.queryByText(/뜻이 비슷한 발언은 빠졌을 수 있어요/),
+    screen.queryByText(/키워드 일치 결과만 표시 중입니다/),
   ).not.toBeInTheDocument();
 });
 
