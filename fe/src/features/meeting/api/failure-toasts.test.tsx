@@ -39,11 +39,15 @@ const CASES = [
   ["useCancelProcessing", useCancelProcessing, "취소하지 못했어요."],
   ["useReindexMeeting", useReindexMeeting, "다시 색인하지 못했어요."],
   ["useCancelSummary", useCancelSummary, "요약을 취소하지 못했어요."],
-  ["useRetryExtraction", useRetryExtraction, "렌즈 찾기를 시작하지 못했어요."],
+  [
+    "useRetryExtraction",
+    useRetryExtraction,
+    "할 일·결정·약속 찾기를 시작하지 못했어요.",
+  ],
   [
     "useCancelExtraction",
     useCancelExtraction,
-    "렌즈 찾기를 취소하지 못했어요.",
+    "할 일·결정·약속 찾기를 취소하지 못했어요.",
   ],
 ] as const;
 

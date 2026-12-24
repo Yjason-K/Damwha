@@ -773,8 +773,8 @@ export function NewMeetingDialog({
               className="mt-0.5 flex flex-col gap-3"
             >
               <FollowupRow
-                task="렌즈 추출"
-                description="할 일·결정·약속을 뽑아내요."
+                task="할 일·결정·약속 찾기"
+                description="대화에서 나온 것을 골라 모아요."
                 deferred={deferLens}
                 onDeferredChange={setDeferLens}
               />
