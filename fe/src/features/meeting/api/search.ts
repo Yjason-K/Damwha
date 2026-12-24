@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { useQuery, type UseQueryResult } from "@tanstack/react-query";
 import { apiClient } from "@/shared/api/client";
+import { DEFAULT_STALE_TIME_MS } from "@/shared/api/query-client";
 import type { SearchResponse, SearchResult } from "./types";
 
 export type SearchHit = {
@@ -10,6 +11,12 @@ export type SearchHit = {
   text: string;
   startMs: number;
   speakerName: string | null;
+};
+
+export type SearchHits = {
+  hits: SearchHit[];
+  /** 임베딩 서비스가 제때 답하지 않아 의미 검색 없이 낱말로만 찾은 결과인가. */
+  degraded: boolean;
 };
 
 function toSearchHit(result: SearchResult): SearchHit {
@@ -58,13 +65,14 @@ const SEARCH_LIMIT = 50;
  * `enabled`는 팔레트가 열려 있는 동안만 조회하기 위한 것이다. 셸이 모든 화면에
  * 상주하게 되면서, 이게 없으면 사용자가 팔레트를 연 적도 없는 화자 관리·처리
  * 설정 페이지를 열 때마다 빈 질의 검색이 나간다. staleTime(60초) 덕에 팔레트를
- * 다시 열 때는 캐시가 받아주므로 "열자마자 결과" 성질은 유지된다.
+ * 다시 열 때는 캐시가 받아주므로 "열자마자 결과" 성질은 유지된다. `degraded` 결과만 예외로
+ * 바로 낡는다 — 임베딩이 잠깐 느렸던 것이라 다시 찾으면 나올 수 있다(이슈 290).
  */
 export function useSearch(
   q: string,
   enabled = true,
   filters: SearchFilters = {},
-): UseQueryResult<SearchHit[]> {
+): UseQueryResult<SearchHits> {
   const query = useDebouncedValue(q.trim(), 250);
   const {
     tagId = null,
@@ -75,7 +83,9 @@ export function useSearch(
   return useQuery({
     queryKey: ["search", query, tagId, folderId, speakerId, since],
     enabled,
-    queryFn: async () => {
+    staleTime: ({ state }) =>
+      state.data?.degraded ? 0 : DEFAULT_STALE_TIME_MS,
+    queryFn: async (): Promise<SearchHits> => {
       const wire = {
         ...(tagId ? { tagIds: [tagId] } : {}),
         ...(folderId ? { folderIds: [folderId] } : {}),
@@ -87,7 +97,10 @@ export function useSearch(
         limit: SEARCH_LIMIT,
         ...(Object.keys(wire).length ? { filters: wire } : {}),
       });
-      return data.results.map(toSearchHit);
+      return {
+        hits: data.results.map(toSearchHit),
+        degraded: data.mode === "keyword",
+      };
     },
   });
 }

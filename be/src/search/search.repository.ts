@@ -30,6 +30,13 @@ function params(): { list: unknown[]; p: (v: unknown) => string } {
   return { list, p: (v) => { list.push(v); return `$${list.length}`; } };
 }
 
+/** 두 글자 이상인 낱말만 고른다 — '안'·'수' 같은 한 글자는 어디에나 들어 있다. 한 글자뿐인 질의는 그대로 쓴다. */
+function searchWords(q: string): string[] {
+  const words = [...new Set(q.split(/\s+/).filter(Boolean))];
+  const long = words.filter((w) => w.length >= 2);
+  return long.length ? long : words;
+}
+
 type FilterRefs = Record<'from' | 'to' | 'speakers' | 'meetings' | 'tags' | 'folders', string>;
 
 function filterRefs(f: SearchFilters, p: (v: unknown) => string): FilterRefs {
@@ -110,16 +117,23 @@ export class SearchRepository {
     exec: Queryable, args: { q: string; filters: SearchFilters; limit: number },
   ): Promise<SearchRow[]> {
     // 순위가 하나라 hybrid처럼 후보를 더 받아 재정렬하지 않고 limit+1을 바로 읽는다.
+    // 의미 검색이 빠진 자리라 구문 일치가 아니라 낱말로 찾는다(이슈 290). 조사가 붙어 안 맞는 낱말을
+    // 감안해 절반 이상이면 받고, 많이 맞는 것을 앞에 둔다. 유사도는 1 이하라 일치 수가 같을 때만 가른다.
     const { list, p } = params();
     const q = p(args.q), limit = p(args.limit + 1);
+    const words = searchWords(args.q);
+    // OR로 펼치는 것은 낱말마다 bigm GIN 색인을 타게 하려는 것이다.
+    const matches = words.map((w) => `u.text LIKE likequery(${p(w)})`);
+    const hits = matches.map((m) => `(${m})::int`).join(' + ');
+    const minHits = p(Math.ceil(words.length / 2));
     const sql = `
-      SELECT ${SELECT_COLS}, bigm_similarity(u.text, ${q}) AS score
+      SELECT ${SELECT_COLS}, (${hits}) + bigm_similarity(u.text, ${q}) AS score
       FROM utterance u
       JOIN meeting m ON m.id = u.meeting_id
       LEFT JOIN speaker s ON s.id = u.speaker_id
-      WHERE u.status='ok' AND u.text IS NOT NULL AND u.text LIKE likequery(${q})
+      WHERE u.status='ok' AND u.text IS NOT NULL AND (${matches.join(' OR ')}) AND (${hits}) >= ${minHits}
             ${filterSql('u', filterRefs(args.filters, p))}
-      ORDER BY bigm_similarity(u.text, ${q}) DESC, u.meeting_id, u.order_index
+      ORDER BY score DESC, u.meeting_id, u.order_index
       LIMIT ${limit}`;
     const { rows } = await exec.query<SearchRow>(sql, list);
     return rows;

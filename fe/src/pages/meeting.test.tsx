@@ -1717,6 +1717,46 @@ test("검색이 성공했지만 결과가 비면 결과 없음을 보인다 — 
   expect(screen.queryByText(/검색하지 못했어요/)).not.toBeInTheDocument();
 });
 
+test("의미 검색이 빠진 결과는 그렇다고 알리고, 팔레트를 다시 열면 새로 검색한다", async () => {
+  let semantic = false;
+  mockSearch(() =>
+    semantic
+      ? fx.postResponse("/search")
+      : Promise.resolve({
+          data: {
+            mode: "keyword",
+            semantic: false,
+            hasMore: false,
+            results: [],
+          },
+        }),
+  );
+  renderShell();
+  await screen.findByRole("heading", {
+    level: 1,
+    name: "기획회의 — UI 개선안",
+  });
+  fireEvent.keyDown(window, { key: "k", metaKey: true });
+  fireEvent.change(
+    await screen.findByPlaceholderText("회의 · 발언 · 참석자 검색…"),
+    { target: { value: "홈 구조" } },
+  );
+  expect(
+    await screen.findByText(/뜻이 비슷한 발언은 빠졌을 수 있어요/),
+  ).toBeInTheDocument();
+
+  semantic = true;
+  fireEvent.keyDown(window, { key: "k", metaKey: true });
+  fireEvent.keyDown(window, { key: "k", metaKey: true });
+  const options = await within(
+    await screen.findByRole("listbox"),
+  ).findAllByRole("option");
+  expect(options.length).toBeGreaterThan(0);
+  expect(
+    screen.queryByText(/뜻이 비슷한 발언은 빠졌을 수 있어요/),
+  ).not.toBeInTheDocument();
+});
+
 test("검색 응답을 기다리는 동안에는 결과 없음 대신 검색 중을 보인다", async () => {
   mockSearch(() => new Promise(() => {}));
   renderShell();

@@ -49,6 +49,26 @@ describe('SearchRepository', () => {
     expect(rows.map((r) => r.text)).not.toContain('점심 메뉴 이야기');
   });
 
+  // 임베딩이 빠지면 이 경로뿐이라, 원문과 표현이 조금 달라도 찾아야 한다 (이슈 290).
+  it('keyword arm matches by word, best match first', async () => {
+    const m = await seedMeeting('m', null);
+    await seedUtterance(m, 0, '아, 규정집 안 읽는 열정적인 인턴이요?', 'ok', null);
+    await seedUtterance(m, 1, '회사 규정집은 절대 안 읽는 자신감 넘치는 신입 인턴 같아요.', 'ok', null);
+    await seedUtterance(m, 2, '점심은 안 먹었어요.', 'ok', null);
+    const search = async (q: string) =>
+      (await repo.keyword(db.pool, { q, filters: noFilters, limit: 10 })).map((r) => r.text);
+
+    // 조사가 붙은 '규정집을'은 원문에 없다. 한 글자 '안'만 맞는 발화는 결과가 아니다.
+    expect(await search('규정집을 안 읽는 신입')).toEqual([
+      '회사 규정집은 절대 안 읽는 자신감 넘치는 신입 인턴 같아요.',
+    ]);
+    expect(await search('규정집 신입')).toEqual([
+      '회사 규정집은 절대 안 읽는 자신감 넘치는 신입 인턴 같아요.',
+      '아, 규정집 안 읽는 열정적인 인턴이요?',
+    ]);
+    expect(await search('바나나 케이크')).toEqual([]);
+  });
+
   it('keyword arm excludes silence/null-text utterances', async () => {
     const m = await seedMeeting('m', null);
     await seedUtterance(m, 0, null, 'silence', null);
