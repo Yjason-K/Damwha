@@ -57,7 +57,8 @@ const EnvSchema = z.object({
     .default(1024)
     .refine((n) => n === 1024, 'SEARCH_EMBEDDING_DIM must be 1024 (utterance_embedding is vector(1024))'),
   EMBED_SERVICE_URL: z.string().default('http://127.0.0.1:8100'),
-  EMBED_SERVICE_TIMEOUT_MS: z.coerce.number().default(800),
+  // Mac이 바쁘면 첫 응답이 1.4초까지 늦었다(이슈 290). 서비스가 꺼져 있으면 연결이 바로 거절돼 기다리지 않는다.
+  EMBED_SERVICE_TIMEOUT_MS: z.coerce.number().default(3000),
   EMBED_SERVICE_ALLOW_NON_LOOPBACK: z.string().default('false'),
   SEARCH_RRF_K: z.coerce.number().default(60),
   SEARCH_CANDIDATE_K: z.coerce.number().default(100),
