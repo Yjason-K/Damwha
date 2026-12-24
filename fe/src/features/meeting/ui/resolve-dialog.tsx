@@ -23,9 +23,11 @@ import {
 } from "@/shared/ui/select";
 import { toast } from "@/shared/ui/use-toast";
 import { useSpeakers, type SpeakerItem } from "@/features/speaker/api/speakers";
+import { findSameName } from "@/features/speaker/lib/same-name";
 
 import { formatClock } from "../api/mappers";
 import { useResolveCluster } from "../api/meetings";
+import type { ResolveClusterRequest } from "../api/types";
 import { cn } from "@/shared/lib/utils";
 import { useSamplePlayer } from "@/shared/lib/use-sample-player";
 import { pickSample, type Sample } from "../model/sample";
@@ -150,11 +152,13 @@ function ResolveRow({
   const label = cluster.speakerName ?? `화자 ${cluster.spk}`;
   const isNew = choice === NEW_SPEAKER;
   const canSubmit = isNew ? newName.trim().length > 0 : choice.length > 0;
+  const sameName = isNew
+    ? findSameName([...named, ...auto], newName)
+    : undefined;
   const hintId = `resolve-hint-${cluster.id}`;
   const hasHint = cluster.suggestedSpeakerId != null;
 
-  const submit = () => {
-    const body = isNew ? { new_name: newName.trim() } : { speaker_id: choice };
+  const connect = (body: ResolveClusterRequest) => {
     resolve.mutate(
       { meetingId, clusterId: cluster.id, body },
       {
@@ -254,14 +258,38 @@ function ResolveRow({
         )}
         <Button
           size="sm"
-          onClick={submit}
+          onClick={() =>
+            connect(
+              isNew ? { new_name: newName.trim() } : { speaker_id: choice },
+            )
+          }
           loading={resolve.isPending}
           disabled={!canSubmit}
           className="shrink-0"
         >
-          연결
+          {sameName ? "다른 사람으로 등록" : "연결"}
         </Button>
       </div>
+
+      {sameName ? (
+        <div
+          role="status"
+          className="flex items-center justify-between gap-2 rounded-sm bg-warning-bg px-2.5 py-1.5 text-xs text-warning-text"
+        >
+          <span className="min-w-0">
+            이미 있는 이름이에요. 같은 사람인가요?
+          </span>
+          <Button
+            size="sm"
+            variant="secondary"
+            disabled={resolve.isPending}
+            onClick={() => connect({ speaker_id: sameName.id })}
+            className="shrink-0"
+          >
+            기존 화자에 연결
+          </Button>
+        </div>
+      ) : null}
     </div>
   );
 }
