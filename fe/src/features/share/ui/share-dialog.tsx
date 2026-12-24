@@ -215,6 +215,11 @@ function CreateView({
           checked={scope.note}
           onChange={toggle("note")}
         />
+        {(scope.summary || scope.lenses) && (
+          <p className="text-xs text-[color:var(--text-muted)]">
+            {t("dialog.aiHint")}
+          </p>
+        )}
       </fieldset>
 
       <div className="flex flex-col gap-1">

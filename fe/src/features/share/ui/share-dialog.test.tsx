@@ -239,6 +239,17 @@ test("익명화 토글 아래에 자유 텍스트 한계를 적는다", () => {
   ).toBeInTheDocument();
 });
 
+test("AI가 만든 내용을 고르면 원문과 대조하라고 알린다 — 메모만 고르면 알리지 않는다", () => {
+  renderDialog();
+  const hint = /AI가 만들어 틀릴 수 있어요/;
+  expect(screen.getByText(hint)).toBeInTheDocument();
+  fireEvent.click(screen.getByLabelText("요약"));
+  expect(screen.getByText(hint)).toBeInTheDocument();
+  fireEvent.click(screen.getByLabelText("할 일·결정·약속"));
+  fireEvent.click(screen.getByLabelText("메모"));
+  expect(screen.queryByText(hint)).not.toBeInTheDocument();
+});
+
 test("이미 공유 중이면 새 링크 화면에 기존 링크 중지 경고가 뜬다", () => {
   renderDialog({ current: ACTIVE });
   fireEvent.click(screen.getByRole("button", { name: "새 링크 만들기" }));
