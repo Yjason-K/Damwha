@@ -18,6 +18,7 @@ export const share = {
       note: "Notes",
     },
     summaryUnavailable: "No summary yet",
+    aiHint: "The summary, action items, decisions, and promises are written by AI and can be wrong. Check them against the transcript before you share.",
     anonymize: "Hide speaker names",
     anonymizeHint: "Names written inside summary or action-item sentences stay as they are. Check the preview.",
     durationLabel: "Share for",
