@@ -18,6 +18,8 @@ type TimelineSegment = { start: number; end: number; soft?: boolean };
 
 type TimelineTrack = {
   spk: number;
+  /** 색 번호. 생략하면 `spk`를 쓴다. */
+  tint?: number;
   name: React.ReactNode;
   segments?: TimelineSegment[];
   duration?: React.ReactNode;
@@ -78,7 +80,7 @@ function SpeakerTimeline({
                   style={{
                     left: `${seg.start * 100}%`,
                     width: `${(seg.end - seg.start) * 100}%`,
-                    background: `var(--spk-${((t.spk - 1) % 8) + 1}-solid)`,
+                    background: `var(--spk-${(((t.tint ?? t.spk) - 1) % 8) + 1}-solid)`,
                     opacity: seg.soft ? 0.5 : 0.92,
                   }}
                 />
@@ -92,7 +94,7 @@ function SpeakerTimeline({
           {tracks.map((t) => (
             <SpeakerTrack
               key={t.spk}
-              speaker={t.spk}
+              speaker={t.tint ?? t.spk}
               name={t.name}
               segments={t.segments}
               duration={t.duration}

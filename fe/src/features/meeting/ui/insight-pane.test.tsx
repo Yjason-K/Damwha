@@ -39,7 +39,9 @@ function meeting(over: Partial<Meeting> = {}): Meeting {
     recordedAtIso: "2026-08-11T10:00:00.000Z",
     audioUrl: "",
     totalSeconds: 600,
-    speakers: { 1: { id: "spk_1", name: "김영재", role: "PM", spk: 1 } },
+    speakers: {
+      1: { id: "spk_1", name: "김영재", role: "PM", spk: 1, tint: 1 },
+    },
     clusters: [],
     ...over,
   };
@@ -110,7 +112,9 @@ describe("InsightPane", () => {
   it("등록되지 않은 참석자에는 고치기 메뉴가 없다 — 화자 확인 배너가 맡는다", () => {
     renderPane({
       meeting: meeting({
-        speakers: { 1: { id: null, name: "화자 1", role: "", spk: 1 } },
+        speakers: {
+          1: { id: null, name: "화자 1", role: "", spk: 1, tint: 1 },
+        },
       }),
     });
     expect(screen.getByText("화자 1")).toBeInTheDocument();

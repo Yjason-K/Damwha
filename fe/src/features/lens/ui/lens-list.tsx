@@ -1,4 +1,5 @@
 import * as React from "react";
+import { speakerTint } from "@/features/speaker/lib/tint";
 import { LensItem } from "@/shared/ui/lens-item";
 import { MeetingGroupHeader } from "@/shared/ui/meeting-group-header";
 import type { LensListPage } from "../model/types";
@@ -14,7 +15,6 @@ type LensListProps = {
   onDismiss: (id: string) => void;
   onJumpEvidence: (meetingId: string, utteranceId: string) => void;
   speakerName: (id: string | null) => string | null;
-  speakerTint: (id: string | null) => number | undefined;
 };
 
 export function LensList({
@@ -26,7 +26,6 @@ export function LensList({
   onDismiss,
   onJumpEvidence,
   speakerName,
-  speakerTint,
 }: LensListProps) {
   const sentinel = React.useRef<HTMLDivElement>(null);
   React.useEffect(() => {
@@ -72,7 +71,11 @@ export function LensList({
                 onToggle(item.id, item.completion_status !== "done")
               }
               assignee={name ?? undefined}
-              assigneeSpeaker={speakerTint(item.assignee_speaker_id)}
+              assigneeSpeaker={
+                item.assignee_speaker_id
+                  ? speakerTint(item.assignee_speaker_id)
+                  : undefined
+              }
               evidence={v.timecode ?? undefined}
               onJump={
                 v.primary

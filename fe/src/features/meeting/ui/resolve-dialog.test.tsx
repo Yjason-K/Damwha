@@ -28,6 +28,7 @@ function cluster(over: Partial<ClusterInfo> = {}): ClusterInfo {
     id: "clu_1",
     diarLabel: "SPEAKER_00",
     spk: 1,
+    tint: 1,
     resolvedSpeakerId: "spk_50",
     speakerName: "Speaker_050",
     speakerStatus: "provisional",
@@ -202,6 +203,42 @@ test("화자를 넘기면 이미 연결된 그 화자를 다른 등록 화자로
     ),
   );
   await waitFor(() => expect(post.onOpenChange).toHaveBeenCalledWith(false));
+});
+
+/** 새 화자로 등록을 고르고 이름을 넣는다. */
+async function typeNewName(name: string) {
+  const listbox = await openPicker();
+  fireEvent.click(within(listbox).getByText("+ 새 화자로 등록"));
+  fireEvent.change(await screen.findByLabelText("새 화자 이름"), {
+    target: { value: name },
+  });
+}
+
+const RESOLVE_URL = "/meetings/mtg_1/clusters/clu_1/resolve";
+
+test("이미 있는 이름을 새로 넣으면 알리고, 그 화자에 바로 연결할 수 있다", async () => {
+  const post = setup(
+    [{ id: "spk_1", name: "박지훈", enrollment_status: "ready" }],
+    [cluster()],
+  );
+  await typeNewName(" 박지훈 ");
+  expect(screen.getByText(/이미 있는 이름이에요/)).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "기존 화자에 연결" }));
+  await waitFor(() =>
+    expect(post).toHaveBeenCalledWith(RESOLVE_URL, { speaker_id: "spk_1" }),
+  );
+});
+
+test("동명이인은 다른 사람으로 등록할 수 있다", async () => {
+  const post = setup(
+    [{ id: "spk_1", name: "박지훈", enrollment_status: "ready" }],
+    [cluster()],
+  );
+  await typeNewName("박지훈");
+  fireEvent.click(screen.getByRole("button", { name: "다른 사람으로 등록" }));
+  await waitFor(() =>
+    expect(post).toHaveBeenCalledWith(RESOLVE_URL, { new_name: "박지훈" }),
+  );
 });
 
 // ── 오디오 샘플 미리듣기 ──────────────────────────────────────────────

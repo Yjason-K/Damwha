@@ -140,12 +140,15 @@ test("화자 목록을 렌더한다", async () => {
   ).toBeInTheDocument();
 });
 
-test("아바타 색은 섹션이 아니라 전체 목록 순서로 정한다", async () => {
+test("아바타 색은 목록 순서가 아니라 화자 id로 정한다", async () => {
+  // API는 최근에 만든 화자부터 준다 — 순번으로 칠하면 화자가 늘 때마다 색이 바뀐다.
+  vi.mocked(apiClient.get).mockResolvedValueOnce({
+    data: [...fx.speakers].reverse(),
+  });
   renderPage();
   await screen.findByText("이수민");
   const tintOf = (name: string) =>
     screen.getByRole("img", { name }).style.getPropertyValue("--_solid");
-  // 이수민·박도윤은 확인 필요 섹션의 1·2번째지만 전체 목록에서는 2·3번째다.
   expect(["김영재", "이수민", "박도윤"].map(tintOf)).toEqual([
     "var(--spk-1-solid)",
     "var(--spk-2-solid)",
@@ -246,6 +249,40 @@ test("행 동작은 더보기 메뉴 하나에 모여 있다", async () => {
   expect(menuItem("이름 변경")).toBeInTheDocument();
   expect(menuItem("나 지정 해제")).toBeInTheDocument();
   expect(menuItem("삭제")).toBeInTheDocument();
+});
+
+test("이름을 다른 화자와 같게 바꾸려 하면 알린다 — 자기 이름은 알리지 않는다", async () => {
+  renderPage();
+  await screen.findByText("김영재");
+  openRowMenu("김영재");
+  fireEvent.click(menuItem("이름 변경"));
+  const dialog = within(await screen.findByRole("dialog"));
+  expect(dialog.queryByText(/이미 있는 이름이에요/)).not.toBeInTheDocument();
+
+  fireEvent.change(dialog.getByLabelText("이름"), {
+    target: { value: "이수민" },
+  });
+  expect(dialog.getByText(/이미 있는 이름이에요/)).toBeInTheDocument();
+  fireEvent.click(dialog.getByRole("button", { name: "그래도 변경" }));
+  await waitFor(() =>
+    expect(apiClient.patch).toHaveBeenCalledWith("/speakers/sp_1", {
+      name: "이수민",
+    }),
+  );
+});
+
+test("화자 등록에서 이미 있는 이름을 넣으면 알린다", async () => {
+  renderPage();
+  await screen.findByText("김영재");
+  fireEvent.click(screen.getByRole("button", { name: "화자 등록" }));
+  const dialog = within(await screen.findByRole("dialog"));
+  fireEvent.change(dialog.getByLabelText("이름"), {
+    target: { value: "김영재" },
+  });
+  expect(dialog.getByText(/이미 있는 이름이에요/)).toBeInTheDocument();
+  expect(
+    dialog.getByRole("button", { name: "그래도 등록" }),
+  ).toBeInTheDocument();
 });
 
 test("'나'로 지정된 화자에만 나 배지와 해제 버튼이 붙는다", async () => {

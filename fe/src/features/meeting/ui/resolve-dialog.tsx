@@ -23,9 +23,11 @@ import {
 } from "@/shared/ui/select";
 import { toast } from "@/shared/ui/use-toast";
 import { useSpeakers, type SpeakerItem } from "@/features/speaker/api/speakers";
+import { findSameName } from "@/features/speaker/lib/same-name";
 
 import { formatClock } from "../api/mappers";
 import { useResolveCluster } from "../api/meetings";
+import type { ResolveClusterRequest } from "../api/types";
 import { cn } from "@/shared/lib/utils";
 import { useSamplePlayer } from "@/shared/lib/use-sample-player";
 import { pickSample, type Sample } from "../model/sample";
@@ -50,16 +52,15 @@ function SampleRow({
   sample,
   playing,
   elapsed,
-  spk,
+  tint,
   onToggle,
 }: {
   sample: Sample;
   playing: boolean;
   elapsed: number;
-  spk: number;
+  tint: number;
   onToggle: () => void;
 }) {
-  const k = ((spk - 1) % 8) + 1;
   const length = sample.end - sample.start;
   const clamped = Math.min(elapsed, length);
   const pct = length > 0 ? Math.round((clamped / length) * 100) : 0;
@@ -81,8 +82,8 @@ function SampleRow({
         <span
           className="inline-flex size-6 shrink-0 items-center justify-center rounded-full"
           style={{
-            background: `var(--spk-${k}-bg)`,
-            color: `var(--spk-${k}-text)`,
+            background: `var(--spk-${tint}-bg)`,
+            color: `var(--spk-${tint}-text)`,
           }}
         >
           <Icon name={playing ? "pause" : "play"} size={13} />
@@ -105,7 +106,7 @@ function SampleRow({
         >
           <span
             className="block h-full rounded-full transition-[width] duration-150"
-            style={{ width: `${pct}%`, background: `var(--spk-${k}-text)` }}
+            style={{ width: `${pct}%`, background: `var(--spk-${tint}-text)` }}
           />
         </span>
       ) : null}
@@ -148,15 +149,16 @@ function ResolveRow({
   const [choice, setChoice] = React.useState(cluster.suggestedSpeakerId ?? "");
   const [newName, setNewName] = React.useState("");
 
-  const k = ((cluster.spk - 1) % 8) + 1;
   const label = cluster.speakerName ?? `화자 ${cluster.spk}`;
   const isNew = choice === NEW_SPEAKER;
   const canSubmit = isNew ? newName.trim().length > 0 : choice.length > 0;
+  const sameName = isNew
+    ? findSameName([...named, ...auto], newName)
+    : undefined;
   const hintId = `resolve-hint-${cluster.id}`;
   const hasHint = cluster.suggestedSpeakerId != null;
 
-  const submit = () => {
-    const body = isNew ? { new_name: newName.trim() } : { speaker_id: choice };
+  const connect = (body: ResolveClusterRequest) => {
     resolve.mutate(
       { meetingId, clusterId: cluster.id, body },
       {
@@ -184,10 +186,10 @@ function ResolveRow({
       )}
     >
       <div className="flex items-center gap-2.5">
-        <Avatar name={label} speaker={cluster.spk} unconfirmed size="md" />
+        <Avatar name={label} speaker={cluster.tint} unconfirmed size="md" />
         <div
           className="min-w-0 flex-1 truncate text-sm font-semibold"
-          style={{ color: `var(--spk-${k}-text)` }}
+          style={{ color: `var(--spk-${cluster.tint}-text)` }}
         >
           {label}
         </div>
@@ -198,7 +200,7 @@ function ResolveRow({
           sample={sample}
           playing={playing}
           elapsed={elapsed}
-          spk={cluster.spk}
+          tint={cluster.tint}
           onToggle={() => onToggleSample(sample)}
         />
       ) : null}
@@ -264,14 +266,38 @@ function ResolveRow({
         )}
         <Button
           size="sm"
-          onClick={submit}
+          onClick={() =>
+            connect(
+              isNew ? { new_name: newName.trim() } : { speaker_id: choice },
+            )
+          }
           loading={resolve.isPending}
           disabled={!canSubmit}
           className="shrink-0"
         >
-          연결
+          {sameName ? "다른 사람으로 등록" : "연결"}
         </Button>
       </div>
+
+      {sameName ? (
+        <div
+          role="status"
+          className="flex items-center justify-between gap-2 rounded-sm bg-warning-bg px-2.5 py-1.5 text-xs text-warning-text"
+        >
+          <span className="min-w-0">
+            이미 있는 이름이에요. 같은 사람인가요?
+          </span>
+          <Button
+            size="sm"
+            variant="secondary"
+            disabled={resolve.isPending}
+            onClick={() => connect({ speaker_id: sameName.id })}
+            className="shrink-0"
+          >
+            기존 화자에 연결
+          </Button>
+        </div>
+      ) : null}
     </div>
   );
 }

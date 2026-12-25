@@ -135,7 +135,7 @@ function Attendees({
             <>
               <Avatar
                 name={s.name}
-                speaker={s.spk}
+                speaker={s.tint}
                 size="sm"
                 unconfirmed={(meeting.unverified ?? []).includes(a)}
               />
@@ -341,7 +341,6 @@ function Todos({
       <div className="flex flex-col gap-[11px]">
         {items.map((it) => {
           const w = it.who ? meeting.speakers[it.who] : null;
-          const k = w ? ((w.spk - 1) % 8) + 1 : null;
           return (
             <div key={it.id} className="group/entry flex items-start gap-[9px]">
               <span className="mt-px">
@@ -363,18 +362,18 @@ function Todos({
                 />
                 <EntryMeta entry={it} meeting={meeting} />
               </span>
-              {w && k && (
+              {w && (
                 <span className="inline-flex shrink-0 items-center gap-[5px]">
                   <span
                     className="inline-flex items-center gap-1 rounded-full py-0.5 pr-[7px] pl-0.5 text-2xs font-semibold"
                     style={{
-                      color: `var(--spk-${k}-text)`,
-                      background: `var(--spk-${k}-bg)`,
+                      color: `var(--spk-${w.tint}-text)`,
+                      background: `var(--spk-${w.tint}-bg)`,
                     }}
                   >
                     <span
                       className="inline-flex size-3.5 items-center justify-center rounded-full text-[8px] font-semibold text-white"
-                      style={{ background: `var(--spk-${k}-solid)` }}
+                      style={{ background: `var(--spk-${w.tint}-solid)` }}
                     >
                       {w.name.slice(-2, -1)}
                     </span>

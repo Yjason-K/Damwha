@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { Link } from "react-router";
 
+import { assignTints } from "@/features/speaker/lib/tint";
 import { Avatar } from "@/shared/ui/avatar";
 import { Badge } from "@/shared/ui/badge";
 import { Card } from "@/shared/ui/card";
@@ -37,6 +38,7 @@ function Participants({
   if (participants.length === 0) return null;
   const shown = participants.slice(0, MAX_AVATARS);
   const rest = participants.length - shown.length;
+  const tints = assignTints(participants.map((p) => p.id));
   return (
     <span
       className="flex items-center"
@@ -47,7 +49,7 @@ function Participants({
         <Avatar
           key={p.id}
           name={p.name}
-          speaker={i + 1}
+          speaker={tints[i]}
           size="sm"
           unconfirmed={p.provisional}
           className="-ml-1 ring-2 ring-[var(--surface-card)] first:ml-0"
