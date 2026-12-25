@@ -22,8 +22,8 @@ const MEETING: ExportMeeting = {
   topics: ["출시 일정"],
   segments: [],
   speakers: {
-    1: { id: "spk_1", name: "김영재", role: "", spk: 1 },
-    2: { id: "spk_2", name: "홍길동", role: "", spk: 2 },
+    1: { id: "spk_1", name: "김영재", role: "", spk: 1, tint: 1 },
+    2: { id: "spk_2", name: "홍길동", role: "", spk: 2, tint: 2 },
   } as Meeting["speakers"],
   utterances: [
     {

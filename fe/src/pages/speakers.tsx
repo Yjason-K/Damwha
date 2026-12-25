@@ -4,6 +4,7 @@ import { Button } from "@/shared/ui/button";
 import { Card } from "@/shared/ui/card";
 import { useSamplePlayer } from "@/shared/lib/use-sample-player";
 import { useSpeakers, type SpeakerItem } from "@/features/speaker/api/speakers";
+import { speakerTint } from "@/features/speaker/lib/tint";
 import { SpeakerRow } from "@/features/speaker/ui/speaker-row";
 import { EnrollSpeakerDialog } from "@/features/speaker/ui/enroll-speaker-dialog";
 import { toErrorMessage } from "@/features/speaker/ui/error";
@@ -105,13 +106,11 @@ function SpeakerSection({
   title,
   description,
   speakers,
-  tintOf,
   player,
 }: {
   title: string;
   description?: string;
   speakers: SpeakerItem[];
-  tintOf: (id: string) => number;
   player: ReturnType<typeof useSamplePlayer>;
 }) {
   if (speakers.length === 0) return null;
@@ -135,7 +134,7 @@ function SpeakerSection({
           <li key={speaker.id}>
             <SpeakerRow
               speaker={speaker}
-              tint={tintOf(speaker.id)}
+              tint={speakerTint(speaker.id)}
               playing={player.playingId === speaker.id}
               onToggleSample={() => {
                 if (speaker.sample) player.toggle(speaker.id, speaker.sample);
@@ -152,8 +151,6 @@ export function SpeakersPage() {
   const [enrollOpen, setEnrollOpen] = React.useState(false);
   const speakers = useSpeakers();
   const player = useSamplePlayer();
-  const tintOf = (id: string) =>
-    (speakers.data?.findIndex((s) => s.id === id) ?? 0) + 1;
 
   return (
     <main
@@ -191,13 +188,11 @@ export function SpeakersPage() {
               title="확인 필요"
               description="회의에서 자동으로 찾은 목소리예요. 이미 있는 사람이면 병합하고, 새 사람이면 이름을 지어 주세요."
               speakers={speakers.data.filter((s) => s.status === "provisional")}
-              tintOf={tintOf}
               player={player}
             />
             <SpeakerSection
               title="등록된 화자"
               speakers={speakers.data.filter((s) => s.status !== "provisional")}
-              tintOf={tintOf}
               player={player}
             />
           </>

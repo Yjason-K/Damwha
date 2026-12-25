@@ -26,7 +26,7 @@ import { MergeSpeakerDialog } from "./merge-speaker-dialog";
 
 type SpeakerRowProps = {
   speaker: SpeakerItem;
-  /** 아바타 틴트 — 화자 목록 순번(1부터). 8색으로 접는 것은 Avatar다. */
+  /** 아바타 색 번호(`lib/tint.ts`). */
   tint: number;
   /** 이 행의 미리듣기가 재생 중인지 — 재생은 목록이 하나로 관리한다. */
   playing: boolean;

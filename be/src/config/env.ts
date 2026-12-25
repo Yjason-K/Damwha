@@ -57,10 +57,14 @@ const EnvSchema = z.object({
     .default(1024)
     .refine((n) => n === 1024, 'SEARCH_EMBEDDING_DIM must be 1024 (utterance_embedding is vector(1024))'),
   EMBED_SERVICE_URL: z.string().default('http://127.0.0.1:8100'),
-  EMBED_SERVICE_TIMEOUT_MS: z.coerce.number().default(800),
+  // Mac이 바쁘면 첫 응답이 1.4초까지 늦었다(이슈 290). 서비스가 꺼져 있으면 연결이 바로 거절돼 기다리지 않는다.
+  EMBED_SERVICE_TIMEOUT_MS: z.coerce.number().default(3000),
   EMBED_SERVICE_ALLOW_NON_LOOPBACK: z.string().default('false'),
   SEARCH_RRF_K: z.coerce.number().default(60),
   SEARCH_CANDIDATE_K: z.coerce.number().default(100),
+  // 의미 검색이 받아들이는 최대 코사인 거리. bge-m3로 잰 값이다 — 맞는 질의 12개의 1위는 모두 0.454 이하,
+  // 무관한 질의 12개 중 10개는 0.513 이상(이슈 295). 모델을 바꾸면 다시 잰다.
+  SEARCH_MAX_DISTANCE: z.coerce.number().default(0.5),
   LENS_LLM_MODEL: z.string().default('mlx-community/Qwen3.5-4B-8bit'),
   // 목록 밖 값이면 API가 시작에 실패한다 — 의도된 breaking change (spec §2).
   // 조용히 목록 안 값으로 강등하면 "고른 적 없는 모델로 요약"이 된다.

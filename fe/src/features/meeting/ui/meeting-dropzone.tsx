@@ -1,9 +1,9 @@
 import * as React from "react";
 
+import { acceptAudio } from "@/shared/lib/accept-audio";
 import { cn } from "@/shared/lib/utils";
 import { Button } from "@/shared/ui/button";
 import { Kbd } from "@/shared/ui/kbd";
-import { toast } from "@/shared/ui/use-toast";
 
 import { Icon } from "./icons";
 
@@ -12,8 +12,6 @@ type MeetingDropzoneProps = {
   onFile: (file: File) => void;
   onRecord: () => void;
 };
-
-const isAudio = (file: File) => file.type.startsWith("audio/");
 
 /**
  * 파일을 바로 올리지 않는 것은 새 회의 모달에서 옵션을 고른 뒤 올리기 위해서다.
@@ -27,16 +25,8 @@ export function MeetingDropzone({
   const [dragging, setDragging] = React.useState(false);
 
   const accept = (file: File | undefined) => {
-    if (!file) return;
-    if (!isAudio(file)) {
-      toast({
-        variant: "error",
-        title: "오디오 파일만 올릴 수 있어요",
-        description: file.name,
-      });
-      return;
-    }
-    onFile(file);
+    const audio = acceptAudio(file);
+    if (audio) onFile(audio);
   };
 
   const pickFile = React.useEffectEvent(() => inputRef.current?.click());

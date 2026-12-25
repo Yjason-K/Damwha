@@ -15,12 +15,13 @@ export type MeetingStatus =
   | "done"
   | "failed";
 
-/** 회의별 등장 화자. `spk`는 틴트 번호. */
+/** 회의별 등장 화자. `spk`는 회의 안 번호(등장 순), `tint`는 색 번호(`speaker/lib/tint.ts`). */
 export type SpeakerRef = {
   id: string | null;
   name: string;
   role: string;
   spk: number;
+  tint: number;
 };
 
 /** 화자 타임라인 구간 — start/end는 회의 전체 길이 대비 0–1 비율. */
@@ -28,6 +29,7 @@ export type TrackSegment = { start: number; end: number; soft?: boolean };
 
 export type SpeakerLane = {
   spk: number;
+  tint: number;
   name: string;
   dur: string;
   segments: TrackSegment[];
@@ -67,7 +69,7 @@ export type LensEntry = {
   text: string;
   source: LensSource;
   who?: number;
-  /** 근거 발화를 말한 화자의 틴트 번호(spk). 누가 한 말인지 보여 주어 오탐을 가르게 한다. */
+  /** 근거 발화를 말한 화자의 번호(spk). 누가 한 말인지 보여 주어 오탐을 가르게 한다. */
   speaker?: number;
   confidence?: "high" | "medium" | "low" | null;
   ev: string;
@@ -93,6 +95,7 @@ export type ClusterInfo = {
   id: string;
   diarLabel: string;
   spk: number;
+  tint: number;
   resolvedSpeakerId: string | null;
   speakerName: string | null;
   speakerStatus: "pending" | "ready" | "provisional" | "failed" | null;

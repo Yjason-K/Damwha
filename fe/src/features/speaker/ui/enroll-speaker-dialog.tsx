@@ -1,6 +1,7 @@
 import * as React from "react";
 
 import { isDemoBlocked } from "@/shared/api/demo-read-only";
+import { acceptAudio } from "@/shared/lib/accept-audio";
 import { Button } from "@/shared/ui/button";
 import {
   Dialog,
@@ -13,7 +14,8 @@ import {
 } from "@/shared/ui/dialog";
 import { Input } from "@/shared/ui/input";
 import { toast } from "@/shared/ui/use-toast";
-import { useEnrollSpeaker } from "@/features/speaker/api/speakers";
+import { useEnrollSpeaker, useSpeakers } from "@/features/speaker/api/speakers";
+import { findSameName } from "../lib/same-name";
 import { toErrorMessage } from "./error";
 
 type EnrollSpeakerDialogProps = {
@@ -40,6 +42,8 @@ function EnrollForm({ onDone }: { onDone: () => void }) {
   const [file, setFile] = React.useState<File | null>(null);
   const fileId = React.useId();
   const enroll = useEnrollSpeaker();
+  const speakers = useSpeakers();
+  const duplicated = findSameName(speakers.data ?? [], name) !== undefined;
 
   const trimmed = name.trim();
   const canSubmit = trimmed.length > 0 && file !== null && !enroll.isPending;
@@ -84,6 +88,13 @@ function EnrollForm({ onDone }: { onDone: () => void }) {
         placeholder="예: 김지훈"
         value={name}
         onChange={(e) => setName(e.target.value)}
+        hint={
+          duplicated ? (
+            <span className="text-warning-text">
+              이미 있는 이름이에요. 다른 사람이면 구분되는 이름이 좋아요.
+            </span>
+          ) : undefined
+        }
         autoFocus
       />
 
@@ -98,7 +109,11 @@ function EnrollForm({ onDone }: { onDone: () => void }) {
           id={fileId}
           type="file"
           accept="audio/*"
-          onChange={(e) => setFile(e.target.files?.[0] ?? null)}
+          onChange={(e) => {
+            const audio = acceptAudio(e.target.files?.[0]);
+            if (!audio) e.target.value = "";
+            setFile(audio);
+          }}
           className="cursor-pointer text-sm text-[color:var(--text-secondary)] file:mr-3 file:cursor-pointer file:rounded-sm file:border-0 file:bg-[var(--gray-2)] file:px-2.5 file:py-1.5 file:text-sm file:font-medium file:text-foreground hover:file:bg-[var(--gray-3)]"
         />
         <span className="text-xs text-[color:var(--text-muted)]">
@@ -111,7 +126,7 @@ function EnrollForm({ onDone }: { onDone: () => void }) {
           <Button variant="ghost">취소</Button>
         </DialogClose>
         <Button type="submit" loading={enroll.isPending} disabled={!canSubmit}>
-          등록
+          {duplicated ? "그래도 등록" : "등록"}
         </Button>
       </DialogFooter>
     </form>

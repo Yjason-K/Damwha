@@ -7,8 +7,8 @@ const SOURCE: SummarySource = {
   timeRange: "2026-08-27 (목) 10:00 – 10:30",
   attendees: [1, 2],
   speakers: {
-    1: { id: "spk_1", name: "김영재", role: "", spk: 1 },
-    2: { id: "spk_2", name: "홍길동", role: "", spk: 2 },
+    1: { id: "spk_1", name: "김영재", role: "", spk: 1, tint: 1 },
+    2: { id: "spk_2", name: "홍길동", role: "", spk: 2, tint: 2 },
   },
   topics: ["출시 일정"],
   segments: [

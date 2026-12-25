@@ -8,6 +8,7 @@ import { env } from "@/shared/config/env";
 import { isTourActive } from "@/features/demo/model/tour-active";
 import { DemoUploadSource } from "@/features/demo/ui/demo-upload-source";
 import { startUploadSimulation } from "@/features/demo/model/upload-simulation";
+import { acceptAudio } from "@/shared/lib/accept-audio";
 import { Button } from "@/shared/ui/button";
 import {
   Dialog,
@@ -588,7 +589,7 @@ export function NewMeetingDialog({
                     type="file"
                     accept="audio/*"
                     className="hidden"
-                    onChange={(e) => setFile(e.target.files?.[0] ?? null)}
+                    onChange={(e) => setFile(acceptAudio(e.target.files?.[0]))}
                   />
                 </div>
               )}
@@ -719,7 +720,7 @@ export function NewMeetingDialog({
             placeholder={
               source === "live"
                 ? "비우면 녹음 날짜와 시간으로 저장돼요"
-                : "회의 제목"
+                : "비우면 파일 이름으로 저장돼요"
             }
             value={title}
             onChange={(e) => setTitle(e.target.value)}

@@ -56,7 +56,9 @@ function meeting(over: Partial<Meeting> = {}): Meeting {
     recordedAtIso: "2026-08-11T10:00:00.000Z",
     audioUrl: "",
     totalSeconds: 600,
-    speakers: { 1: { id: "spk_1", name: "김영재", role: "PM", spk: 1 } },
+    speakers: {
+      1: { id: "spk_1", name: "김영재", role: "PM", spk: 1, tint: 1 },
+    },
     clusters: [],
     ...over,
   };
@@ -610,6 +612,7 @@ test("확인 배너는 미해결·자동 생성 화자의 클러스터만 센다
     id,
     diarLabel: id,
     spk: 1,
+    tint: 1,
     resolvedSpeakerId,
     speakerName: null,
     speakerStatus,
