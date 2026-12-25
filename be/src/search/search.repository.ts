@@ -70,12 +70,12 @@ const SELECT_COLS = `
 export class SearchRepository {
   async hybrid(
     exec: Queryable,
-    args: { q: string; qvec: number[] | null; filters: SearchFilters; limit: number; candK: number; rrfK: number; model: string; dim: number },
+    args: { q: string; qvec: number[] | null; filters: SearchFilters; limit: number; candK: number; rrfK: number; model: string; dim: number; maxDistance: number },
   ): Promise<SearchRow[]> {
     const vec = args.qvec ? '[' + args.qvec.join(',') + ']' : null;
     const { list, p } = params();
     const q = p(args.q), candK = p(args.candK), qvec = p(vec), model = p(args.model), dim = p(args.dim);
-    const rrfK = p(args.rrfK), limit = p(args.limit + 1);
+    const rrfK = p(args.rrfK), limit = p(args.limit + 1), maxDistance = p(args.maxDistance);
     const fr = filterRefs(args.filters, p);
     const sql = `
       WITH kw AS (
@@ -88,6 +88,7 @@ export class SearchRepository {
       ),
       sem AS (
         SELECT u.id AS utterance_id,
+               e.embedding <=> ${qvec}::vector AS distance,
                row_number() OVER (ORDER BY e.embedding <=> ${qvec}::vector) AS rnk
         FROM utterance_embedding e
         JOIN utterance u ON u.id = e.utterance_id
@@ -97,10 +98,12 @@ export class SearchRepository {
               ${filterSql('u', fr)}
         ORDER BY e.embedding <=> ${qvec}::vector LIMIT ${candK}
       ),
+      -- 거리 조건을 sem의 WHERE에 넣으면 HNSW 반복 스캔이 candK를 채우려고 먼 발화까지 훑는다.
+      near AS (SELECT utterance_id, rnk FROM sem WHERE distance <= ${maxDistance}),
       fused AS (
-        SELECT COALESCE(kw.utterance_id, sem.utterance_id) AS utterance_id,
-               COALESCE(1.0/(${rrfK} + kw.rnk), 0) + COALESCE(1.0/(${rrfK} + sem.rnk), 0) AS score
-        FROM kw FULL OUTER JOIN sem USING (utterance_id)
+        SELECT COALESCE(kw.utterance_id, near.utterance_id) AS utterance_id,
+               COALESCE(1.0/(${rrfK} + kw.rnk), 0) + COALESCE(1.0/(${rrfK} + near.rnk), 0) AS score
+        FROM kw FULL OUTER JOIN near USING (utterance_id)
       )
       SELECT ${SELECT_COLS}, f.score
       FROM fused f

@@ -62,6 +62,9 @@ const EnvSchema = z.object({
   EMBED_SERVICE_ALLOW_NON_LOOPBACK: z.string().default('false'),
   SEARCH_RRF_K: z.coerce.number().default(60),
   SEARCH_CANDIDATE_K: z.coerce.number().default(100),
+  // 의미 검색이 받아들이는 최대 코사인 거리. bge-m3로 잰 값이다 — 맞는 질의 12개의 1위는 모두 0.454 이하,
+  // 무관한 질의 12개 중 10개는 0.513 이상(이슈 295). 모델을 바꾸면 다시 잰다.
+  SEARCH_MAX_DISTANCE: z.coerce.number().default(0.5),
   LENS_LLM_MODEL: z.string().default('mlx-community/Qwen3.5-4B-8bit'),
   // 목록 밖 값이면 API가 시작에 실패한다 — 의도된 breaking change (spec §2).
   // 조용히 목록 안 값으로 강등하면 "고른 적 없는 모델로 요약"이 된다.
