@@ -1,0 +1,12 @@
+/* 공유 뷰어는 받는 사람의 시스템 설정을 따르지만, 앱의 미리보기는 앱에서 고른 테마를 따른다(이슈 312).
+   짝은 share-view의 share-document.test.tsx가 대조하는 역할표와 같다. */
+.share-preview .sv-root {
+  --sv-bg: var(--surface-card);
+  --sv-fg: var(--text-primary);
+  --sv-muted: var(--text-secondary);
+  --sv-border: var(--border-default);
+  --sv-chip: var(--surface-sunken);
+  --sv-accent: var(--accent-text);
+  --sv-accent-bg: var(--accent-bg);
+  --sv-focus: var(--focus-ring);
+}
