@@ -32,6 +32,7 @@ import {
   type ShareView,
 } from "../api/share";
 import { daysLeft, formatShareDate } from "../lib/dates";
+import "./share-preview.css";
 
 type Props = {
   meeting: Meeting;
@@ -258,7 +259,7 @@ function CreateView({
           >
             {t("dialog.previewTitle")}
           </h3>
-          <div className="max-h-[320px] overflow-y-auto rounded-md border border-[color:var(--border-subtle)]">
+          <div className="share-preview max-h-[320px] overflow-y-auto rounded-md border border-[color:var(--border-subtle)]">
             {preview.isPending ? (
               <p
                 role="status"
