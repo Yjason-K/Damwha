@@ -68,10 +68,17 @@ export function buildTranscriptExport(
   return format === "srt" ? buildSrt(source, opts) : buildTxt(source, opts);
 }
 
+export function transcriptHeader(
+  meeting: Pick<Meeting, "title" | "timeRange">,
+): string {
+  return `${meeting.title}\n${meeting.timeRange}\n\n`;
+}
+
 export function exportFilename(
   meeting: Pick<Meeting, "title" | "date">,
-  format: ExportFormat,
+  format: ExportFormat | "md",
 ): string {
   const safe = meeting.title.replace(/[/\\:*?"<>|]/g, "_").trim() || "회의";
-  return `${safe}_${meeting.date}.${format}`;
+  const suffix = format === "md" ? "_요약" : "";
+  return `${safe}_${meeting.date}${suffix}.${format}`;
 }

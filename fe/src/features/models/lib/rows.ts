@@ -172,7 +172,7 @@ export function summaryLines(view: ModelsView, pick?: ModelPick): SummaryLine[] 
     const l = r.inUseFor.includes("lens");
     if (!s && !l) continue;
     lines.push({
-      label: s && l ? "요약·렌즈 추출" : s ? "요약" : "렌즈 추출",
+      label: s && l ? "요약·할 일·결정·약속" : s ? "요약" : "할 일·결정·약속",
       value: modelShortLabel("summary", r.name),
       status: inUseStatus(r),
       row: r,

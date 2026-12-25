@@ -15,6 +15,7 @@ export const share = {
       note: "메모",
     },
     summaryUnavailable: "요약이 아직 없어요",
+    aiHint: "요약과 할 일·결정·약속은 AI가 만들어 틀릴 수 있어요. 보내기 전에 원문과 대조해 주세요.",
     anonymize: "화자 이름 가리기",
     anonymizeHint: "요약·할 일 문장 안에 적힌 이름은 그대로 남아요. 미리보기에서 확인해 주세요.",
     durationLabel: "공유 기간",

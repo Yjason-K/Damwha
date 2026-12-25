@@ -15,7 +15,7 @@ from contextlib import contextmanager, nullcontext
 from dataclasses import dataclass
 
 from . import db, errors
-from .contracts import LiveSessionPayload, SummaryResponse
+from .contracts import LensCandidate, LiveSessionPayload, SummaryResponse
 from .errors import AUDIO_DEVICE_FAILED, ErrorKind, WorkerError
 from .llm_server import run_guarding_disk_full
 from .models import specs
@@ -192,18 +192,20 @@ class ExtractLensesHandler(JobHandler):
     type = "extract_lenses"
 
     def run(self, conn, job, payload, ctx):
-        with ctx.llm_server(payload.model) as proc, llm_abort_hook(ctx.register_abort, proc):
-            client = ctx.build_lens_client()
-            return run_extract_lenses(
-                conn,
-                job,
-                payload,
-                client,
-                worker_id=ctx.worker_id,
-                shutdown_event=ctx.shutdown_event,
-                meeting_timezone=ctx.meeting_timezone,
-                proc=proc,
-            )
+        def extract(**kwargs) -> list[LensCandidate]:
+            with ctx.llm_server(payload.model) as proc, llm_abort_hook(ctx.register_abort, proc):
+                client = ctx.build_lens_client()
+                return run_guarding_disk_full(proc, lambda: client.extract(**kwargs))
+
+        return run_extract_lenses(
+            conn,
+            job,
+            payload,
+            extract,
+            worker_id=ctx.worker_id,
+            shutdown_event=ctx.shutdown_event,
+            meeting_timezone=ctx.meeting_timezone,
+        )
 
     def on_failure(self, conn, job, ctx, error, *, retry):
         def close():

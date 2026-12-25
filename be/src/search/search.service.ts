@@ -127,6 +127,7 @@ export class SearchService {
       return this.repo.hybrid(tx, {
         q, qvec, filters, limit, candK, rrfK: env.SEARCH_RRF_K,
         model: env.SEARCH_EMBEDDING_MODEL, dim: env.SEARCH_EMBEDDING_DIM,
+        maxDistance: env.SEARCH_MAX_DISTANCE,
       });
     });
     return this.shape('hybrid', true, rows, limit);

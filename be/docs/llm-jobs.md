@@ -52,9 +52,11 @@ upload's `defer_summary=true` sets), while the API's manual regeneration
 (`POST /meetings/:id/summary/generate`) uses the global processing
 setting's `summary_model` unless the request body overrides it, and
 returns `409` if a different model is already in flight for that meeting.
-The two jobs are queued together in the `persist` transaction and are
-otherwise **independent** — a summary failure leaves lens items untouched
-and vice versa. **The LLM supplies only boundary indexes (the client maps them to `utterance_id`s); `start_ms`/`end_ms`
+The two jobs are queued together in the `persist` transaction — summary
+first, then the index job, then lenses, because the summary is what the user
+is waiting for — and are otherwise **independent**: a summary failure leaves
+lens items untouched and vice versa. A meeting with no usable utterance
+finishes either job without starting the LLM server. **The LLM supplies only boundary indexes (the client maps them to `utterance_id`s); `start_ms`/`end_ms`
 are derived from the DB rows** (`_resolve_segments`), so a model cannot
 invent timestamps. **The prompt carries only `<index> <speaker>: <text>`
 lines** — not the DB rows. Sending each utterance as a JSON object with
@@ -87,10 +89,16 @@ bullets until 8192 tokens were gone, where a normal summary of that length
 takes about 2k. The prompt therefore caps bullets at 5 per segment. "At most
 5" alone was read as a quota and padded with duplicates, and a cap of 8 did
 not hold; asking for fewer when little was said and a new segment when there
-is more did. The re-ask only happens when the first reply finishes inside
-`lens_llm_timeout_seconds`: 4B took ~225s to burn 8192 tokens against the
-300s default, so a slower model looping the same way would time out first and
-fail PERMANENT without it (not measured on 9B or 27B).
+is more did. **The summary reply is streamed**, so `lens_llm_timeout_seconds`
+bounds how long the server may stay silent, not the whole generation; the
+length of a run is bounded by `max_tokens`. Unstreamed, the 300s default
+covered the whole reply, which a slow Mac cannot meet (#283): on an M2 16GB
+the 4B model generates ~13 tokens/s, so a normal 3,671-token summary of a
+357-utterance meeting took 341s, and a loop needs over 10 minutes to reach
+8192 tokens and trigger the re-ask. Lowering `max_tokens` to fit 300s
+(~3,000 tokens) would have truncated that normal summary. A stream that ends
+without a `finish_reason` means the server died mid-reply and is TRANSIENT.
+The lens client is not streamed; its timeout still covers the whole reply.
 
 **Neither LLM client retries (except the summary's one `length` re-ask above,
 which changes the temperature), and an LLM timeout is PERMANENT.** Both used to

@@ -28,6 +28,7 @@ function cluster(over: Partial<ClusterInfo> = {}): ClusterInfo {
     id: "clu_1",
     diarLabel: "SPEAKER_00",
     spk: 1,
+    tint: 1,
     resolvedSpeakerId: "spk_50",
     speakerName: "Speaker_050",
     speakerStatus: "provisional",
@@ -38,7 +39,11 @@ function cluster(over: Partial<ClusterInfo> = {}): ClusterInfo {
   };
 }
 
-function setup(speakers: SpeakerSeed[], clusters: ClusterInfo[]) {
+function setup(
+  speakers: SpeakerSeed[],
+  clusters: ClusterInfo[],
+  speaker?: { id: string; name: string },
+) {
   const post = vi.fn().mockResolvedValue({
     data: {
       speaker_id: "spk_1",
@@ -50,17 +55,19 @@ function setup(speakers: SpeakerSeed[], clusters: ClusterInfo[]) {
     data: speakers.map((s) => makeWireSpeaker(s)),
   } as never);
   vi.spyOn(apiClient, "post").mockImplementation(post as never);
+  const onOpenChange = vi.fn();
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <QueryClientProvider client={qc}>
       <ResolveDialog
         open
-        onOpenChange={() => {}}
+        onOpenChange={onOpenChange}
         meeting={{ id: "mtg_1", clusters } as Meeting}
+        speaker={speaker}
       />
     </QueryClientProvider>,
   );
-  return post;
+  return Object.assign(post, { onOpenChange });
 }
 
 /** Radix Select doesn't open on a jsdom click — focus the trigger, then ArrowDown. */
@@ -156,6 +163,82 @@ test("제안이 없으면 아무것도 미리 고르지 않아 연결 버튼이 
   );
   expect(screen.queryByText("추천")).not.toBeInTheDocument();
   expect(await screen.findByRole("button", { name: "연결" })).toBeDisabled();
+});
+
+test("화자를 넘기면 이미 연결된 그 화자를 다른 등록 화자로 다시 연결한다", async () => {
+  const ready = { speakerStatus: "ready" as const };
+  const post = setup(
+    [
+      { id: "spk_1", name: "김영재", enrollment_status: "ready" },
+      { id: "spk_2", name: "박지훈", enrollment_status: "ready" },
+    ],
+    [
+      cluster({
+        ...ready,
+        id: "clu_1",
+        resolvedSpeakerId: "spk_1",
+        speakerName: "김영재",
+      }),
+      cluster({
+        ...ready,
+        id: "clu_2",
+        resolvedSpeakerId: "spk_2",
+        speakerName: "박지훈",
+      }),
+    ],
+    { id: "spk_1", name: "김영재" },
+  );
+  // clu_2는 다른 화자라 나오지 않는다 — 고르는 칸이 하나뿐이다.
+  const listbox = await openPicker();
+  // 등록된 화자의 클러스터에 새 이름을 보내면 서버가 409로 거절한다.
+  expect(
+    within(listbox).queryByText("+ 새 화자로 등록"),
+  ).not.toBeInTheDocument();
+  fireEvent.click(within(listbox).getByText("박지훈"));
+  fireEvent.click(screen.getByRole("button", { name: "연결" }));
+  await waitFor(() =>
+    expect(post).toHaveBeenCalledWith(
+      "/meetings/mtg_1/clusters/clu_1/resolve",
+      { speaker_id: "spk_2" },
+    ),
+  );
+  await waitFor(() => expect(post.onOpenChange).toHaveBeenCalledWith(false));
+});
+
+/** 새 화자로 등록을 고르고 이름을 넣는다. */
+async function typeNewName(name: string) {
+  const listbox = await openPicker();
+  fireEvent.click(within(listbox).getByText("+ 새 화자로 등록"));
+  fireEvent.change(await screen.findByLabelText("새 화자 이름"), {
+    target: { value: name },
+  });
+}
+
+const RESOLVE_URL = "/meetings/mtg_1/clusters/clu_1/resolve";
+
+test("이미 있는 이름을 새로 넣으면 알리고, 그 화자에 바로 연결할 수 있다", async () => {
+  const post = setup(
+    [{ id: "spk_1", name: "박지훈", enrollment_status: "ready" }],
+    [cluster()],
+  );
+  await typeNewName(" 박지훈 ");
+  expect(screen.getByText(/이미 있는 이름이에요/)).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "기존 화자에 연결" }));
+  await waitFor(() =>
+    expect(post).toHaveBeenCalledWith(RESOLVE_URL, { speaker_id: "spk_1" }),
+  );
+});
+
+test("동명이인은 다른 사람으로 등록할 수 있다", async () => {
+  const post = setup(
+    [{ id: "spk_1", name: "박지훈", enrollment_status: "ready" }],
+    [cluster()],
+  );
+  await typeNewName("박지훈");
+  fireEvent.click(screen.getByRole("button", { name: "다른 사람으로 등록" }));
+  await waitFor(() =>
+    expect(post).toHaveBeenCalledWith(RESOLVE_URL, { new_name: "박지훈" }),
+  );
 });
 
 // ── 오디오 샘플 미리듣기 ──────────────────────────────────────────────

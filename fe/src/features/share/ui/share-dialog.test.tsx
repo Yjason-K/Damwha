@@ -216,6 +216,9 @@ test("내용을 하나도 고르지 않으면 버튼이 꺼진다", () => {
   fireEvent.click(screen.getByRole("checkbox", { name: "요약" }));
   fireEvent.click(screen.getByRole("checkbox", { name: "할 일·결정·약속" }));
   expect(submit()).toBeDisabled();
+  expect(
+    screen.queryByText("받는 사람에게 이렇게 보여요"),
+  ).not.toBeInTheDocument();
 });
 
 test("미리보기는 be가 만든 페이로드를 공유 렌더러로 그린다", async () => {
@@ -237,6 +240,17 @@ test("익명화 토글 아래에 자유 텍스트 한계를 적는다", () => {
       "요약·할 일 문장 안에 적힌 이름은 그대로 남아요. 미리보기에서 확인해 주세요.",
     ),
   ).toBeInTheDocument();
+});
+
+test("AI가 만든 내용을 고르면 원문과 대조하라고 알린다 — 메모만 고르면 알리지 않는다", () => {
+  renderDialog();
+  const hint = /AI가 만들어 틀릴 수 있어요/;
+  expect(screen.getByText(hint)).toBeInTheDocument();
+  fireEvent.click(screen.getByLabelText("요약"));
+  expect(screen.getByText(hint)).toBeInTheDocument();
+  fireEvent.click(screen.getByLabelText("할 일·결정·약속"));
+  fireEvent.click(screen.getByLabelText("메모"));
+  expect(screen.queryByText(hint)).not.toBeInTheDocument();
 });
 
 test("이미 공유 중이면 새 링크 화면에 기존 링크 중지 경고가 뜬다", () => {

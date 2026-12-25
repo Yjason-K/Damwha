@@ -213,62 +213,14 @@ def persist_process_meeting(
                 "UPDATE job SET status='done', progress=100, updated_at=now() WHERE id=%s",
                 (job_id,),
             )
-            if index_search_model is not None and index_search_dim is not None:
-                conn.execute(
-                    "INSERT INTO job(type, meeting_id, payload) VALUES('index_meeting', %s, %s)",
-                    (
-                        meeting_id,
-                        Jsonb(
-                            {
-                                "schema_version": 1,
-                                "meeting_id": str(meeting_id),
-                                "processing_version": processing_version,
-                                "search_embedding": {
-                                    "model": index_search_model,
-                                    "dimension": index_search_dim,
-                                },
-                            }
-                        ),
-                    ),
-                )
-            if lens_llm_model is not None:
-                run_id = conn.execute(
-                    """
-                    INSERT INTO lens_extraction_run(meeting_id, processing_version, status, model)
-                    VALUES (%s, %s, 'queued', %s)
-                    RETURNING id
-                    """,
-                    (meeting_id, processing_version, lens_llm_model),
-                ).fetchone()["id"]
-                extraction_job_id = conn.execute(
-                    """
-                    INSERT INTO job(type, meeting_id, payload)
-                    VALUES ('extract_lenses', %s, %s)
-                    RETURNING id
-                    """,
-                    (
-                        meeting_id,
-                        Jsonb(
-                            {
-                                "schema_version": 2,
-                                "meeting_id": str(meeting_id),
-                                "processing_version": processing_version,
-                                "extraction_run_id": str(run_id),
-                                "model": lens_llm_model,
-                                "output_language": output_language,
-                            }
-                        ),
-                    ),
-                ).fetchone()["id"]
-                conn.execute(
-                    "UPDATE lens_extraction_run SET job_id=%s WHERE id=%s",
-                    (extraction_job_id, run_id),
-                )
+            # 후속 job은 넣은 순서대로 실행된다. 사용자가 가장 기다리는 요약이 먼저다.
+            # created_at의 기본값 now()는 트랜잭션 안에서 모두 같아 claim 순서를 정하지
+            # 못하므로 clock_timestamp()로 넣는다.
             if summary_llm_model is not None:
                 summary_job_id = conn.execute(
                     """
-                    INSERT INTO job(type, meeting_id, payload)
-                    VALUES ('summarize_meeting', %s, %s)
+                    INSERT INTO job(type, meeting_id, payload, created_at)
+                    VALUES ('summarize_meeting', %s, %s, clock_timestamp())
                     RETURNING id
                     """,
                     (
@@ -296,6 +248,60 @@ def persist_process_meeting(
                         suggested_tags='[]'::jsonb, error=NULL, updated_at=now()
                     """,
                     (meeting_id, processing_version, summary_job_id, summary_llm_model),
+                )
+            if index_search_model is not None and index_search_dim is not None:
+                conn.execute(
+                    """
+                    INSERT INTO job(type, meeting_id, payload, created_at)
+                    VALUES ('index_meeting', %s, %s, clock_timestamp())
+                    """,
+                    (
+                        meeting_id,
+                        Jsonb(
+                            {
+                                "schema_version": 1,
+                                "meeting_id": str(meeting_id),
+                                "processing_version": processing_version,
+                                "search_embedding": {
+                                    "model": index_search_model,
+                                    "dimension": index_search_dim,
+                                },
+                            }
+                        ),
+                    ),
+                )
+            if lens_llm_model is not None:
+                run_id = conn.execute(
+                    """
+                    INSERT INTO lens_extraction_run(meeting_id, processing_version, status, model)
+                    VALUES (%s, %s, 'queued', %s)
+                    RETURNING id
+                    """,
+                    (meeting_id, processing_version, lens_llm_model),
+                ).fetchone()["id"]
+                extraction_job_id = conn.execute(
+                    """
+                    INSERT INTO job(type, meeting_id, payload, created_at)
+                    VALUES ('extract_lenses', %s, %s, clock_timestamp())
+                    RETURNING id
+                    """,
+                    (
+                        meeting_id,
+                        Jsonb(
+                            {
+                                "schema_version": 2,
+                                "meeting_id": str(meeting_id),
+                                "processing_version": processing_version,
+                                "extraction_run_id": str(run_id),
+                                "model": lens_llm_model,
+                                "output_language": output_language,
+                            }
+                        ),
+                    ),
+                ).fetchone()["id"]
+                conn.execute(
+                    "UPDATE lens_extraction_run SET job_id=%s WHERE id=%s",
+                    (extraction_job_id, run_id),
                 )
             return "committed"
     except _Abort:

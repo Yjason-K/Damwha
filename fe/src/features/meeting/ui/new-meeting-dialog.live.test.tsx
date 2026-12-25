@@ -499,6 +499,23 @@ test("ready ACK 뒤에야 회의를 만들고, begun ACK 뒤에 상세로 이동
   expect(mic.stopTrack).not.toHaveBeenCalled();
 });
 
+test("고른 전사 언어로 녹음 회의를 만든다", async () => {
+  stubCapture();
+  const { post, onStarted } = renderDialog();
+  await passGate();
+  const trigger = screen.getByLabelText("전사 언어");
+  trigger.focus();
+  fireEvent.keyDown(trigger, { key: "ArrowDown" });
+  fireEvent.click(await screen.findByRole("option", { name: "영어" }));
+
+  click("녹음 시작");
+  await waitFor(() => expect(onStarted).toHaveBeenCalledWith("m7"));
+
+  expect(startCalls(post)[0][1]).toMatchObject({
+    processing: { language: "en" },
+  });
+});
+
 test("생성 요청이 409면 준비한 캡처를 정리하고 begin을 보내지 않는다", async () => {
   const mic = stubCapture();
   const { onStarted } = renderDialog();

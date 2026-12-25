@@ -173,6 +173,28 @@ def _render_transcript(utterances: list[dict[str, Any]]) -> str:
 _RETRY_TEMPERATURE = 0.3
 
 
+def _read_stream(response: httpx.Response) -> tuple[str, str]:
+    """SSE 조각을 이어 (본문, finish_reason)으로 돌려준다."""
+    parts: list[str] = []
+    finish_reason = None
+    for line in response.iter_lines():
+        if not line.startswith("data:"):  # prefill 동안의 keepalive 주석과 빈 줄
+            continue
+        data = line.removeprefix("data:").strip()
+        if data == "[DONE]":
+            break
+        choice = json.loads(data)["choices"][0]
+        parts.append(choice["delta"].get("content") or "")
+        finish_reason = choice.get("finish_reason") or finish_reason
+    if finish_reason is None:
+        # mlx_lm.server는 길이를 알리지 않고 연결을 닫아 끝낸다. 생성 도중 죽어도 httpx에는
+        # 정상 종료로 보이므로 여기서 연결 실패로 가른다.
+        raise WorkerError(
+            LLM_REQUEST_FAILED, "stream ended without a finish_reason", ErrorKind.TRANSIENT
+        )
+    return "".join(parts), finish_reason
+
+
 class SummaryClient:
     def __init__(
         self,
@@ -231,7 +253,7 @@ class SummaryClient:
 
     def _request(
         self, *, model: str, messages: list[dict[str, str]], temperature: float | None = None
-    ) -> tuple[str, str | None]:
+    ) -> tuple[str, str]:
         headers = {"Authorization": f"Bearer {self._api_key}"} if self._api_key else {}
         payload = {
             "model": model,
@@ -246,14 +268,29 @@ class SummaryClient:
             # array mid-string, which surfaces as an unparseable-JSON PERMANENT
             # failure — so the cap is stated here instead of inherited.
             "max_tokens": self._max_tokens,
+            # 통째로 받으면 타임아웃이 생성 전체에 걸린다. M2 16GB의 4B는 초당 약 13토큰이라
+            # 3.7k토큰짜리 정상 요약도 300초를 넘고, 루프는 예산을 다 쓰기 전에 끊겨 위의
+            # 재시도가 시작되지 못했다(#283). 스트림이면 서버가 조용한 시간에만 걸린다.
+            "stream": True,
         }
         if temperature is not None:
             payload["temperature"] = temperature
         try:
-            with httpx.Client(timeout=self._timeout_seconds) as client:
-                response = client.post(
-                    f"{self._base_url}/chat/completions", headers=headers, json=payload
-                )
+            with (
+                httpx.Client(timeout=self._timeout_seconds) as client,
+                client.stream(
+                    "POST", f"{self._base_url}/chat/completions", headers=headers, json=payload
+                ) as response,
+            ):
+                if response.status_code >= 400:
+                    response.read()
+                    retryable = response.status_code in {408, 429} or response.status_code >= 500
+                    raise WorkerError(
+                        LLM_REQUEST_FAILED,
+                        response.text,
+                        ErrorKind.TRANSIENT if retryable else ErrorKind.PERMANENT,
+                    )
+                return _read_stream(response)
         except httpx.TimeoutException as exc:
             # 타임아웃은 TRANSIENT가 아니다. 프롬프트도 모델도 temperature=0도 그대로라
             # 다음 시도는 같은 자리에서 같은 시간을 쓰고 죽는다 — 게다가 관리형 서버는
@@ -263,14 +300,5 @@ class SummaryClient:
         except httpx.RequestError as exc:
             # 연결 실패는 다르다 — 서버가 아직 안 떴거나 재기동 중일 수 있다.
             raise WorkerError(LLM_REQUEST_FAILED, str(exc), ErrorKind.TRANSIENT) from exc
-
-        if response.status_code in {408, 429} or response.status_code >= 500:
-            raise WorkerError(LLM_REQUEST_FAILED, response.text, ErrorKind.TRANSIENT)
-        if response.status_code >= 400:
-            raise WorkerError(LLM_REQUEST_FAILED, response.text, ErrorKind.PERMANENT)
-
-        try:
-            choice = response.json()["choices"][0]
-            return choice["message"]["content"], choice.get("finish_reason")
         except (IndexError, KeyError, TypeError, json.JSONDecodeError) as exc:
             raise WorkerError(LLM_INVALID_RESPONSE, str(exc), ErrorKind.PERMANENT) from exc

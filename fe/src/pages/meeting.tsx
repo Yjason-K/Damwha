@@ -36,6 +36,10 @@ import {
 } from "@/features/meeting/lib/live-session";
 import type { Meeting } from "@/features/meeting/model/types";
 import { CenterState, Spinner } from "@/features/meeting/ui/center-state";
+import {
+  EditSpeakerDialogs,
+  type SpeakerEdit,
+} from "@/features/meeting/ui/edit-speaker-dialogs";
 import { Icon } from "@/features/meeting/ui/icons";
 import { InsightPane } from "@/features/meeting/ui/insight-pane";
 import {
@@ -65,6 +69,64 @@ const STAGE_LABELS: Record<string, string> = {
   align: "정렬",
   persist: "저장",
   embed: "색인",
+};
+
+type FailureCopy = { title: string; hint: string };
+
+const FAILURE_FALLBACK: FailureCopy = {
+  title: "처리에 실패했어요",
+  hint: "다시 업로드하거나 잠시 후 시도해 주세요.",
+};
+
+const UNREADABLE_AUDIO: FailureCopy = {
+  title: "오디오 파일을 읽지 못했어요",
+  hint: "파일이 손상됐을 수 있어요. 다른 앱에서 재생되는지 확인한 뒤 새로 올려 주세요.",
+};
+
+// 토큰 시절(0.4.x) 화자 분리 실패. 이제 모델은 앱에 들어 있어 재처리만 하면 풀린다 — 토큰 이야기는 하지 않는다.
+const LEGACY_TOKEN: FailureCopy = {
+  title: FAILURE_FALLBACK.title,
+  hint: "재처리하면 앱에 포함된 모델로 다시 처리해요.",
+};
+
+/** 처리 실패 코드(worker `errors.py`) → 배너 문구. */
+const FAILURE_COPY: Partial<Record<string, FailureCopy>> = {
+  // 운영자 취소도 failed로 저장된다(reprocess 가드를 그대로 타기 위해) — 문구만 가른다.
+  cancelled: {
+    title: "처리를 취소했어요",
+    hint: "재처리로 다시 시작할 수 있어요.",
+  },
+  audio_device_failed: {
+    title: "마이크를 열지 못했어요",
+    hint: "시스템 설정 › 개인정보 보호 및 보안 › 마이크에서 담화를 허용한 뒤 다시 녹음해 주세요.",
+  },
+  // 앱에 실린 화자 분리 모델이 불완전하다 (bundle-diarization-model 스펙 §5.2)
+  diarization_bundle_missing: {
+    title: "앱에 포함된 화자 분리 모델을 찾을 수 없어요",
+    hint: "앱을 다시 설치해 주세요.",
+  },
+  // 처리 중 worker 자식 프로세스가 죽었다 (worker describe_exit, 이슈 104). SIGKILL만으로 OOM을 단정할 수
+  // 없어 가능성으로만 말한다.
+  worker_crashed: {
+    title: "처리 중 작업이 중단됐어요",
+    hint: "메모리가 부족했을 수 있어요. 더 가벼운 프리셋으로 재처리해 보세요.",
+  },
+  hf_token_invalid: LEGACY_TOKEN,
+  hf_gate_not_accepted: LEGACY_TOKEN,
+  corrupt_audio: UNREADABLE_AUDIO,
+  unsupported_format: UNREADABLE_AUDIO,
+  no_audio_track: {
+    title: "소리가 없는 파일이에요",
+    hint: "소리가 담긴 파일을 새로 올려 주세요.",
+  },
+  source_missing: {
+    title: "원본 오디오를 찾을 수 없어요",
+    hint: "파일을 다시 올려 주세요.",
+  },
+  DISK_FULL: {
+    title: "디스크 공간이 부족해요",
+    hint: "다른 파일을 정리해 공간을 만든 뒤 재처리해 주세요.",
+  },
 };
 
 const STAGE_ELAPSED_SHOW_MS = 60_000;
@@ -129,18 +191,8 @@ function ProcessingBanner({
   );
 
   if (meeting.status === "failed") {
-    // 운영자 취소도 failed로 저장된다(reprocess 가드를 그대로 타기 위해) — 문구만 가른다.
-    const cancelled = meeting.error?.code === "cancelled";
-    const noMic = meeting.error?.code === "audio_device_failed";
-    // 앱에 실린 화자 분리 모델이 불완전하다 (worker errors.DIARIZATION_BUNDLE_MISSING, bundle-diarization-model 스펙 §5.2)
-    const bundleMissing = meeting.error?.code === "diarization_bundle_missing";
-    // 처리 중 worker 자식 프로세스가 죽었다 (worker describe_exit, 이슈 104). SIGKILL만으로 OOM을 단정할 수
-    // 없어 가능성으로만 말한다.
-    const crashed = meeting.error?.code === "worker_crashed";
-    // 토큰 시절(0.4.x) 화자 분리 실패. 이제 모델은 앱에 들어 있어 재처리만 하면 풀린다 — 토큰 이야기는 하지 않는다.
-    const legacyToken =
-      meeting.error?.code === "hf_token_invalid" ||
-      meeting.error?.code === "hf_gate_not_accepted";
+    const { title, hint } =
+      FAILURE_COPY[meeting.error?.code ?? ""] ?? FAILURE_FALLBACK;
     return (
       <div
         role="alert"
@@ -152,29 +204,9 @@ function ProcessingBanner({
           className="shrink-0 text-[color:var(--red-text)]"
         />
         <span className="font-semibold text-[color:var(--red-text)]">
-          {cancelled
-            ? "처리를 취소했어요"
-            : bundleMissing
-              ? "앱에 포함된 화자 분리 모델을 찾을 수 없어요"
-              : noMic
-                ? "마이크를 열지 못했어요"
-                : crashed
-                  ? "처리 중 작업이 중단됐어요"
-                  : "처리에 실패했어요"}
+          {title}
         </span>
-        <span className="text-[color:var(--text-secondary)]">
-          {cancelled
-            ? "재처리로 다시 시작할 수 있어요."
-            : bundleMissing
-              ? "앱을 다시 설치해 주세요."
-              : noMic
-                ? "시스템 설정 › 개인정보 보호 및 보안 › 마이크에서 담화를 허용한 뒤 다시 녹음해 주세요."
-                : legacyToken
-                  ? "재처리하면 앱에 포함된 모델로 다시 처리해요."
-                  : crashed
-                    ? "메모리가 부족했을 수 있어요. 더 가벼운 프리셋으로 재처리해 보세요."
-                    : "다시 업로드하거나 잠시 후 시도해 주세요."}
-        </span>
+        <span className="text-[color:var(--text-secondary)]">{hint}</span>
       </div>
     );
   }
@@ -372,6 +404,9 @@ function MeetingView({ meetingId, speed, onSpeed }: MeetingViewProps) {
   const { data: meetingLensData } = useMeetingLenses(
     meetingId,
     meeting?.status,
+  );
+  const [speakerEdit, setSpeakerEdit] = React.useState<SpeakerEdit | null>(
+    null,
   );
   const setLensCompletion = useSetLensCompletion();
   const dismissLens = useDismissLens();
@@ -681,7 +716,7 @@ function MeetingView({ meetingId, speed, onSpeed }: MeetingViewProps) {
               className="text-[color:var(--text-faint)]"
             />
             <p className="mt-2 text-sm text-[color:var(--text-muted)]">
-              녹음이 끝나면 요약과 렌즈가 만들어져요
+              녹음이 끝나면 요약과 할 일·결정·약속을 정리해요
             </p>
           </aside>
         </>
@@ -723,6 +758,17 @@ function MeetingView({ meetingId, speed, onSpeed }: MeetingViewProps) {
           extracting={extractLenses.isPending}
           onCancelSummary={() => cancelSummary.mutate(meeting.id)}
           onCancelLenses={() => cancelExtraction.mutate(meeting.id)}
+          onRenameSpeaker={(speakerId) =>
+            setSpeakerEdit({ kind: "rename", speakerId })
+          }
+          onReassignSpeaker={(speakerId) =>
+            setSpeakerEdit({ kind: "reassign", speakerId })
+          }
+        />
+        <EditSpeakerDialogs
+          meeting={meeting}
+          edit={speakerEdit}
+          onClose={() => setSpeakerEdit(null)}
         />
       </>
     );

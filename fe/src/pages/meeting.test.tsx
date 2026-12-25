@@ -1585,6 +1585,29 @@ test("작업 프로세스가 죽어 실패했으면 메모리 가능성과 가�
   expect(screen.queryByText(/처리에 실패했어요/)).toBeNull();
 });
 
+test.each([
+  ["corrupt_audio", /오디오 파일을 읽지 못했어요/, /파일이 손상됐을 수 있어요/],
+  [
+    "unsupported_format",
+    /오디오 파일을 읽지 못했어요/,
+    /파일이 손상됐을 수 있어요/,
+  ],
+  ["no_audio_track", /소리가 없는 파일이에요/, /소리가 담긴 파일을/],
+  ["source_missing", /원본 오디오를 찾을 수 없어요/, /파일을 다시 올려/],
+  ["DISK_FULL", /디스크 공간이 부족해요/, /공간을 만든 뒤 재처리/],
+])("%s로 실패하면 이유와 할 일을 알린다 (#297)", async (code, title, hint) => {
+  fx.setDetailOverride("m3", {
+    ...fx.detailOf("m3"),
+    status: "failed",
+    current_job_id: null,
+    error: { code, stage: "normalize", message: "ffmpeg normalize failed" },
+  });
+  renderShell("/meetings/m3");
+  expect(await screen.findByText(title)).toBeInTheDocument();
+  expect(screen.getByText(hint)).toBeInTheDocument();
+  expect(screen.queryByText(/처리에 실패했어요/)).toBeNull();
+});
+
 test.each(["hf_token_invalid", "hf_gate_not_accepted"])(
   "예전 토큰 오류(%s)로 실패한 회의는 재처리를 안내한다",
   async (code) => {
@@ -1717,6 +1740,46 @@ test("검색이 성공했지만 결과가 비면 결과 없음을 보인다 — 
   expect(screen.queryByText(/검색하지 못했어요/)).not.toBeInTheDocument();
 });
 
+test("의미 검색이 빠진 결과는 그렇다고 알리고, 팔레트를 다시 열면 새로 검색한다", async () => {
+  let semantic = false;
+  mockSearch(() =>
+    semantic
+      ? fx.postResponse("/search")
+      : Promise.resolve({
+          data: {
+            mode: "keyword",
+            semantic: false,
+            hasMore: false,
+            results: [],
+          },
+        }),
+  );
+  renderShell();
+  await screen.findByRole("heading", {
+    level: 1,
+    name: "기획회의 — UI 개선안",
+  });
+  fireEvent.keyDown(window, { key: "k", metaKey: true });
+  fireEvent.change(
+    await screen.findByPlaceholderText("회의 · 발언 · 참석자 검색…"),
+    { target: { value: "홈 구조" } },
+  );
+  expect(
+    await screen.findByText(/키워드 일치 결과만 표시 중입니다/),
+  ).toBeInTheDocument();
+
+  semantic = true;
+  fireEvent.keyDown(window, { key: "k", metaKey: true });
+  fireEvent.keyDown(window, { key: "k", metaKey: true });
+  const options = await within(
+    await screen.findByRole("listbox"),
+  ).findAllByRole("option");
+  expect(options.length).toBeGreaterThan(0);
+  expect(
+    screen.queryByText(/키워드 일치 결과만 표시 중입니다/),
+  ).not.toBeInTheDocument();
+});
+
 test("검색 응답을 기다리는 동안에는 결과 없음 대신 검색 중을 보인다", async () => {
   mockSearch(() => new Promise(() => {}));
   renderShell();
@@ -1790,6 +1853,37 @@ test("연속된 같은 화자 발화는 한 블록으로 병합 렌더된다", a
     "리뷰 사이클이 짧아진 게 컸어요. 다음 스프린트도 이어가죠",
   );
   expect(log.querySelector('[data-uid="v3"]')).toBeNull();
+});
+
+test("검색창에 참석자 이름을 넣으면 그 화자가 맨 위에 나오고, 고르면 그 화자의 발언만 찾는다", async () => {
+  renderShell();
+  await screen.findByRole("heading", {
+    level: 1,
+    name: "기획회의 — UI 개선안",
+  });
+  fireEvent.keyDown(window, { key: "k", metaKey: true });
+  const input =
+    await screen.findByPlaceholderText("회의 · 발언 · 참석자 검색…");
+  fireEvent.change(input, { target: { value: "수민" } });
+  const person = await within(screen.getByRole("listbox")).findByRole(
+    "option",
+    { name: /이수민.*발언 모두 보기/ },
+  );
+  expect(within(screen.getByRole("listbox")).getAllByRole("option")[0]).toBe(
+    person,
+  );
+
+  fireEvent.click(person);
+  // 팔레트는 열린 채 그 화자의 발언 목록으로 바뀐다.
+  expect(input).toHaveValue("");
+  expect(screen.getByRole("combobox", { name: "화자" })).toHaveValue("sp_2");
+  await waitFor(() =>
+    expect(apiClient.post).toHaveBeenCalledWith("/search", {
+      q: "",
+      limit: 50,
+      filters: { speakerIds: ["sp_2"] },
+    }),
+  );
 });
 
 test("다른 회의의 병합 블록 중간 발화로 검색 점프하면 해당 시점으로 seek되고 블록이 하이라이트된다", async () => {

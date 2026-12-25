@@ -604,7 +604,7 @@ export function TranscriptPane({
                 data-uid={u.id}
                 {...(i === 0 ? { "data-tour": "utterance" } : {})}
                 tabIndex={-1}
-                speaker={meeting.speakers[u.spk].spk}
+                speaker={meeting.speakers[u.spk].tint}
                 name={meeting.speakers[u.spk].name}
                 time={u.t}
                 active={activeBlockId === u.id}

@@ -290,7 +290,7 @@ test("녹음 중인 회의는 라이브 배너와 라이브 전사를 그리고 
   expect(screen.getByRole("button", { name: "종료" })).toBeInTheDocument();
   expect(screen.queryByRole("slider")).toBeNull();
   expect(
-    screen.getByText("녹음이 끝나면 요약과 렌즈가 만들어져요"),
+    screen.getByText("녹음이 끝나면 요약과 할 일·결정·약속을 정리해요"),
   ).toBeInTheDocument();
 });
 

@@ -8,6 +8,7 @@ import { env } from "@/shared/config/env";
 import { isTourActive } from "@/features/demo/model/tour-active";
 import { DemoUploadSource } from "@/features/demo/ui/demo-upload-source";
 import { startUploadSimulation } from "@/features/demo/model/upload-simulation";
+import { acceptAudio } from "@/shared/lib/accept-audio";
 import { Button } from "@/shared/ui/button";
 import {
   Dialog,
@@ -24,8 +25,12 @@ import { SegmentedControl } from "@/shared/ui/segmented-control";
 import { Switch } from "@/shared/ui/switch";
 import { TimePicker } from "@/shared/ui/time-picker";
 import { toast } from "@/shared/ui/use-toast";
-import type { ProcessingOverride } from "@/features/settings/api/types";
+import type {
+  ProcessingOverride,
+  SttLanguage,
+} from "@/features/settings/api/types";
 import { OverrideSection } from "@/features/settings/ui/override-section";
+import { SttLanguageField } from "@/features/settings/ui/stt-language-field";
 
 import {
   Select,
@@ -211,6 +216,13 @@ export function NewMeetingDialog({
   const [processing, setProcessing] = React.useState<
     ProcessingOverride | undefined
   >(undefined);
+  // OverrideSection은 접힐 때 자기 값을 통째로 비우므로 언어는 따로 들고 있다가 보낼 때 합친다.
+  const [sttLanguage, setSttLanguage] = React.useState<SttLanguage | undefined>(
+    undefined,
+  );
+  const jobProcessing = sttLanguage
+    ? { ...processing, language: sttLanguage }
+    : processing;
   const [speakers, setSpeakers] = React.useState<SpeakerBounds | undefined>(
     undefined,
   );
@@ -325,6 +337,7 @@ export function NewMeetingDialog({
     setRecordedDate(null);
     setRecordedTime("");
     setProcessing(undefined);
+    setSttLanguage(undefined);
     setSpeakers(undefined);
     setDeferLens(false);
     setDeferSummary(false);
@@ -394,7 +407,7 @@ export function NewMeetingDialog({
           creating = true;
           return start.mutateAsync({
             title: title.trim() || defaultLiveTitle(),
-            processing,
+            processing: jobProcessing,
             speakers,
             defer_lens: deferLens || undefined,
             defer_summary: deferSummary || undefined,
@@ -474,7 +487,7 @@ export function NewMeetingDialog({
         recordedAt: recordedDate
           ? combineToISO(recordedDate, recordedTime)
           : undefined,
-        processing,
+        processing: jobProcessing,
         speakers,
         deferLens,
         deferSummary,
@@ -576,7 +589,7 @@ export function NewMeetingDialog({
                     type="file"
                     accept="audio/*"
                     className="hidden"
-                    onChange={(e) => setFile(e.target.files?.[0] ?? null)}
+                    onChange={(e) => setFile(acceptAudio(e.target.files?.[0]))}
                   />
                 </div>
               )}
@@ -707,7 +720,7 @@ export function NewMeetingDialog({
             placeholder={
               source === "live"
                 ? "비우면 녹음 날짜와 시간으로 저장돼요"
-                : "회의 제목"
+                : "비우면 파일 이름으로 저장돼요"
             }
             value={title}
             onChange={(e) => setTitle(e.target.value)}
@@ -736,6 +749,8 @@ export function NewMeetingDialog({
             </div>
           ) : null}
 
+          <SttLanguageField value={sttLanguage} onChange={setSttLanguage} />
+
           <SpeakerCountField value={speakers} onChange={setSpeakers} />
 
           <div className="flex flex-col gap-1.5">
@@ -759,8 +774,8 @@ export function NewMeetingDialog({
               className="mt-0.5 flex flex-col gap-3"
             >
               <FollowupRow
-                task="렌즈 추출"
-                description="할 일·결정·약속을 뽑아내요."
+                task="할 일·결정·약속 찾기"
+                description="대화에서 나온 것을 골라 모아요."
                 deferred={deferLens}
                 onDeferredChange={setDeferLens}
               />

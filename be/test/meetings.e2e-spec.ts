@@ -114,6 +114,20 @@ describe('meetings', () => {
     expect(row.rows[0].original_filename).toBe(koreanName);
   });
 
+  it('POST /meetings without a title uses the filename without its extension', async () => {
+    const upload = async (filename: string, title?: string) => {
+      const req = request(srv()).post('/meetings');
+      if (title !== undefined) req.field('title', title);
+      const res = await req.attach('audio', Buffer.from('fake-audio'), { filename, contentType: 'audio/mp4' });
+      expect(res.status).toBe(201);
+      return res.body.title;
+    };
+    // macOS는 한글 파일명을 자모로 푼 NFD로 보낸다. 그대로 두면 제목 검색(NFC 입력)에 걸리지 않는다.
+    expect(await upload('주간 회의.2차.m4a'.normalize('NFD'))).toBe('주간 회의.2차');
+    expect(await upload('rec.m4a', '  ')).toBe('rec');
+    expect(await upload('rec.m4a', '기획회의')).toBe('기획회의');
+  });
+
   it('POST /meetings rejects non-audio mime', async () => {
     const res = await request(srv())
       .post('/meetings')
