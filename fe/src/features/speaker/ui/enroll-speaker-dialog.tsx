@@ -1,6 +1,7 @@
 import * as React from "react";
 
 import { isDemoBlocked } from "@/shared/api/demo-read-only";
+import { acceptAudio } from "@/shared/lib/accept-audio";
 import { Button } from "@/shared/ui/button";
 import {
   Dialog,
@@ -108,7 +109,11 @@ function EnrollForm({ onDone }: { onDone: () => void }) {
           id={fileId}
           type="file"
           accept="audio/*"
-          onChange={(e) => setFile(e.target.files?.[0] ?? null)}
+          onChange={(e) => {
+            const audio = acceptAudio(e.target.files?.[0]);
+            if (!audio) e.target.value = "";
+            setFile(audio);
+          }}
           className="cursor-pointer text-sm text-[color:var(--text-secondary)] file:mr-3 file:cursor-pointer file:rounded-sm file:border-0 file:bg-[var(--gray-2)] file:px-2.5 file:py-1.5 file:text-sm file:font-medium file:text-foreground hover:file:bg-[var(--gray-3)]"
         />
         <span className="text-xs text-[color:var(--text-muted)]">

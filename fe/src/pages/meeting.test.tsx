@@ -1585,6 +1585,29 @@ test("작업 프로세스가 죽어 실패했으면 메모리 가능성과 가�
   expect(screen.queryByText(/처리에 실패했어요/)).toBeNull();
 });
 
+test.each([
+  ["corrupt_audio", /오디오 파일을 읽지 못했어요/, /파일이 손상됐을 수 있어요/],
+  [
+    "unsupported_format",
+    /오디오 파일을 읽지 못했어요/,
+    /파일이 손상됐을 수 있어요/,
+  ],
+  ["no_audio_track", /소리가 없는 파일이에요/, /소리가 담긴 파일을/],
+  ["source_missing", /원본 오디오를 찾을 수 없어요/, /파일을 다시 올려/],
+  ["DISK_FULL", /디스크 공간이 부족해요/, /공간을 만든 뒤 재처리/],
+])("%s로 실패하면 이유와 할 일을 알린다 (#297)", async (code, title, hint) => {
+  fx.setDetailOverride("m3", {
+    ...fx.detailOf("m3"),
+    status: "failed",
+    current_job_id: null,
+    error: { code, stage: "normalize", message: "ffmpeg normalize failed" },
+  });
+  renderShell("/meetings/m3");
+  expect(await screen.findByText(title)).toBeInTheDocument();
+  expect(screen.getByText(hint)).toBeInTheDocument();
+  expect(screen.queryByText(/처리에 실패했어요/)).toBeNull();
+});
+
 test.each(["hf_token_invalid", "hf_gate_not_accepted"])(
   "예전 토큰 오류(%s)로 실패한 회의는 재처리를 안내한다",
   async (code) => {

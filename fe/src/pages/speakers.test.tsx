@@ -168,6 +168,23 @@ test("화자 등록 버튼으로 등록 다이얼로그를 연다", async () => 
   expect(screen.getByRole("button", { name: "등록" })).toBeInTheDocument();
 });
 
+test("화자 등록은 오디오가 아닌 파일을 받지 않는다 (#297)", async () => {
+  renderPage();
+  await screen.findByText("김영재");
+  fireEvent.click(screen.getByRole("button", { name: "화자 등록" }));
+  const dialog = within(await screen.findByRole("dialog"));
+  fireEvent.change(dialog.getByLabelText("이름"), {
+    target: { value: "최하늘" },
+  });
+  fireEvent.change(dialog.getByLabelText("오디오 샘플"), {
+    target: { files: [new File(["a"], "notes.txt", { type: "text/plain" })] },
+  });
+  expect(toastSpy).toHaveBeenCalledWith(
+    expect.objectContaining({ title: "오디오 파일만 올릴 수 있어요" }),
+  );
+  expect(dialog.getByRole("button", { name: "등록" })).toBeDisabled();
+});
+
 test("화자가 없을 때도 등록 버튼은 헤더의 하나뿐이다", async () => {
   vi.mocked(apiClient.get).mockResolvedValueOnce({ data: [] });
   renderPage();
