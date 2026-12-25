@@ -216,6 +216,9 @@ test("내용을 하나도 고르지 않으면 버튼이 꺼진다", () => {
   fireEvent.click(screen.getByRole("checkbox", { name: "요약" }));
   fireEvent.click(screen.getByRole("checkbox", { name: "할 일·결정·약속" }));
   expect(submit()).toBeDisabled();
+  expect(
+    screen.queryByText("받는 사람에게 이렇게 보여요"),
+  ).not.toBeInTheDocument();
 });
 
 test("미리보기는 be가 만든 페이로드를 공유 렌더러로 그린다", async () => {

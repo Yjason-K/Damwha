@@ -247,37 +247,39 @@ function CreateView({
         />
       </div>
 
-      <section
-        aria-labelledby="share-preview-title"
-        className="rounded-md border border-[color:var(--border-subtle)]"
-      >
-        <h3
-          id="share-preview-title"
-          className="px-4 pt-3 text-sm font-medium text-[color:var(--text-secondary)]"
+      {hasContent && (
+        <section
+          aria-labelledby="share-preview-title"
+          className="flex flex-col gap-1.5"
         >
-          {t("dialog.previewTitle")}
-        </h3>
-        <div className="max-h-[320px] overflow-y-auto">
-          {!hasContent ? null : preview.isPending ? (
-            <p
-              role="status"
-              className="p-4 text-sm text-[color:var(--text-muted)]"
-            >
-              {t("dialog.previewLoading")}
-            </p>
-          ) : preview.isError ? (
-            <p className="p-4 text-sm text-[color:var(--text-muted)]">
-              {t("dialog.previewFailed")}
-            </p>
-          ) : (
-            <ShareDocument
-              payload={preview.data.payload}
-              lang={lang}
-              expiresAt={preview.data.expiresAtEstimate}
-            />
-          )}
-        </div>
-      </section>
+          <h3
+            id="share-preview-title"
+            className="text-sm font-medium text-[color:var(--text-secondary)]"
+          >
+            {t("dialog.previewTitle")}
+          </h3>
+          <div className="max-h-[320px] overflow-y-auto rounded-md border border-[color:var(--border-subtle)]">
+            {preview.isPending ? (
+              <p
+                role="status"
+                className="p-4 text-sm text-[color:var(--text-muted)]"
+              >
+                {t("dialog.previewLoading")}
+              </p>
+            ) : preview.isError ? (
+              <p className="p-4 text-sm text-[color:var(--text-muted)]">
+                {t("dialog.previewFailed")}
+              </p>
+            ) : (
+              <ShareDocument
+                payload={preview.data.payload}
+                lang={lang}
+                expiresAt={preview.data.expiresAtEstimate}
+              />
+            )}
+          </div>
+        </section>
+      )}
 
       <div className="flex flex-col gap-3 rounded-md bg-[var(--surface-sunken)] p-4 text-sm">
         <p>
