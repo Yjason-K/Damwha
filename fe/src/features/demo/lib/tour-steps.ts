@@ -34,7 +34,8 @@ const NARRATION: Record<SimStage, string> = {
   stt: "받아쓰기 — Whisper가 구간별로 텍스트를 만들어요.",
   align: "정렬 — 텍스트를 화자·시각에 맞춰 발화 단위로 붙여요.",
   persist: "저장 — 발화를 DB에 쓰고 원본 오디오와 연결해요.",
-  embed: "색인 — 검색용 임베딩을 만들고, 이어서 렌즈 추출과 요약이 돌아요.",
+  embed:
+    "색인 — 검색용 임베딩을 만들고, 이어서 할 일·결정·약속과 요약을 정리해요.",
 };
 
 export function stageNarration(stage: SimStage): string {
@@ -111,8 +112,8 @@ export function buildTourSteps(ctx: Ctx): TourStep[] {
       target: "meeting-list",
       title: "처리된 대화가 여기 쌓여요",
       description: ctx.hasUpload
-        ? "지금은 샘플 2건이에요. 각 대화는 화자별 발화·요약·렌즈까지 갖고 있어요."
-        : "각 대화는 화자별 발화·요약·렌즈까지 갖고 있어요.",
+        ? "지금은 샘플 2건이에요. 각 대화는 화자별 발화·요약·할 일까지 갖고 있어요."
+        : "각 대화는 화자별 발화·요약·할 일까지 갖고 있어요.",
       side: "top",
       prepare: async () => {
         ctx.navigate("/");
@@ -174,7 +175,7 @@ export function buildTourSteps(ctx: Ctx): TourStep[] {
     {
       id: "lens",
       target: "lens-section",
-      title: "렌즈 — 할 일·결정·약속",
+      title: "할 일·결정·약속",
       description:
         "대화에서 액션·결정·약속을 자동으로 뽑아요. 사람이 고치거나 지울 수 있고, 다시 뽑아도 손댄 항목은 남아요.",
       side: "left",

@@ -310,6 +310,7 @@ export function useResolveCluster() {
     },
     onSuccess: (_data, vars) => {
       queryClient.invalidateQueries({ queryKey: ["meeting", vars.meetingId] });
+      queryClient.invalidateQueries({ queryKey: ["meetings"] });
       queryClient.invalidateQueries({ queryKey: ["speakers"] });
     },
   });

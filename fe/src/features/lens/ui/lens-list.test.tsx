@@ -42,7 +42,6 @@ function renderList(pages: LensListPage[]) {
         onDismiss={() => {}}
         onJumpEvidence={() => {}}
         speakerName={() => null}
-        speakerTint={() => undefined}
       />
     </MemoryRouter>,
   );

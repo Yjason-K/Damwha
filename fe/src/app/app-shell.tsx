@@ -90,7 +90,7 @@ export function AppShell() {
     cmdSince
   );
   const {
-    data: hits = [],
+    data: search,
     isPending: searchPending,
     isError: searchError,
     refetch: refetchSearch,
@@ -105,6 +105,8 @@ export function AppShell() {
   // 임베딩 모델이 없으면 의미 검색이 서지 않는데, 그 말을 안 하면 사용자는 검색이 나빠졌다고 읽는다.
   const { data: settings } = useProcessingSettings();
   const keywordOnly = searchIsKeywordOnly(settings?.modelReadiness);
+  // 데모에는 임베딩 서비스가 없어 늘 낱말 검색이다 — "잠시 후 다시"가 맞지 않는다.
+  const searchDegraded = !env.demoMode && search?.degraded === true;
 
   React.useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -126,7 +128,7 @@ export function AppShell() {
   const dateOf = new Map((meetings ?? []).map((m) => [m.id, m.date]));
   // 발언은 회의별 그룹으로 묶는다. 같은 문장을 거르는 이유: 내용이 같은 회의를 여러 번
   // 올리면 같은 문장이 회의 수만큼 반복됐다.
-  const grouped = groupSearchHits(hits);
+  const grouped = groupSearchHits(search?.hits ?? []);
   const hitGroups: CommandGroup[] = grouped.map((g) => ({
     label: [g.meetingTitle ?? "제목 없는 회의", dateOf.get(g.meetingId)]
       .filter(Boolean)
@@ -169,7 +171,23 @@ export function AppShell() {
     }
   }
 
+  // 발언 검색은 본문만 본다. 이름을 넣으면 그 화자로 거르는 길을 맨 위에 둔다(이슈 294).
+  const name = q.normalize("NFC").toLowerCase();
+  const speakerItems: CommandItem[] =
+    name && !activeSpeaker
+      ? speakers
+          .filter((s) => s.name.normalize("NFC").toLowerCase().includes(name))
+          .slice(0, 5)
+          .map((s) => ({
+            id: `s:${s.id}`,
+            icon: <Icon name="users" size={15} />,
+            title: s.name,
+            meta: "발언 모두 보기",
+          }))
+      : [];
+
   const cmdGroups: CommandGroup[] = [
+    { label: "화자", items: speakerItems },
     ...hitGroups,
     { label: "제목이 맞는 회의", items: meetingItems.slice(0, 5) },
   ].filter((g) => g.items.length > 0);
@@ -276,7 +294,9 @@ export function AppShell() {
           notice={
             keywordOnly
               ? "검색 임베딩 모델을 아직 받는 중이라 지금은 단어가 그대로 들어간 발언만 찾아요. 모델이 준비되면 뜻이 비슷한 발언까지 찾아요."
-              : undefined
+              : searchDegraded
+                ? "키워드 일치 결과만 표시 중입니다. 의미 기반 검색은 잠시 후 다시 시도해 주세요."
+                : undefined
           }
           groups={cmdGroups}
           loading={searchPending}
@@ -284,8 +304,13 @@ export function AppShell() {
           onRetry={() => void refetchSearch()}
           onSelect={(item) => {
             if (!item.id) return;
-            setCmdOpen(false);
             const [kind, mid, uid] = item.id.split(":");
+            if (kind === "s") {
+              setCmdSpeaker(mid);
+              setCmdQuery("");
+              return;
+            }
+            setCmdOpen(false);
             if (kind === "u") navigate(`/meetings/${mid}?u=${uid}`);
             else if (kind === "m") navigate(`/meetings/${mid}`);
           }}

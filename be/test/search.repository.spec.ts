@@ -49,6 +49,26 @@ describe('SearchRepository', () => {
     expect(rows.map((r) => r.text)).not.toContain('점심 메뉴 이야기');
   });
 
+  // 임베딩이 빠지면 이 경로뿐이라, 원문과 표현이 조금 달라도 찾아야 한다 (이슈 290).
+  it('keyword arm matches by word, best match first', async () => {
+    const m = await seedMeeting('m', null);
+    await seedUtterance(m, 0, '아, 규정집 안 읽는 열정적인 인턴이요?', 'ok', null);
+    await seedUtterance(m, 1, '회사 규정집은 절대 안 읽는 자신감 넘치는 신입 인턴 같아요.', 'ok', null);
+    await seedUtterance(m, 2, '점심은 안 먹었어요.', 'ok', null);
+    const search = async (q: string) =>
+      (await repo.keyword(db.pool, { q, filters: noFilters, limit: 10 })).map((r) => r.text);
+
+    // 조사가 붙은 '규정집을'은 원문에 없다. 한 글자 '안'만 맞는 발화는 결과가 아니다.
+    expect(await search('규정집을 안 읽는 신입')).toEqual([
+      '회사 규정집은 절대 안 읽는 자신감 넘치는 신입 인턴 같아요.',
+    ]);
+    expect(await search('규정집 신입')).toEqual([
+      '회사 규정집은 절대 안 읽는 자신감 넘치는 신입 인턴 같아요.',
+      '아, 규정집 안 읽는 열정적인 인턴이요?',
+    ]);
+    expect(await search('바나나 케이크')).toEqual([]);
+  });
+
   it('keyword arm excludes silence/null-text utterances', async () => {
     const m = await seedMeeting('m', null);
     await seedUtterance(m, 0, null, 'silence', null);
@@ -63,9 +83,24 @@ describe('SearchRepository', () => {
     await seedEmbedding(u1, oneHot(0));
     await seedEmbedding(u2, oneHot(1));
     const rows = await repo.hybrid(db.pool, {
-      q: '배포', qvec: oneHot(0), filters: noFilters, limit: 10, candK: 50, rrfK: 60, model: MODEL, dim: DIM,
+      q: '배포', qvec: oneHot(0), filters: noFilters, limit: 10, candK: 50, rrfK: 60, model: MODEL, dim: DIM, maxDistance: 2,
     });
     expect(rows[0].utterance_id).toBe(u1); // 키워드+의미 둘 다 1등 → 최상위
+  });
+
+  // 거리순으로 자르기만 하면 무관한 질의에도 늘 결과가 나온다 (이슈 295).
+  it('hybrid drops semantic hits beyond maxDistance but keeps keyword matches', async () => {
+    const m = await seedMeeting('m', null);
+    const near = await seedUtterance(m, 0, '가까운 발화', 'ok', null);
+    const far = await seedUtterance(m, 1, '먼 발화', 'ok', null);
+    const farKeyword = await seedUtterance(m, 2, '멀지만 배포 이야기', 'ok', null);
+    await seedEmbedding(near, oneHot(0));
+    await seedEmbedding(far, oneHot(1)); // 직교 = 코사인 거리 1
+    await seedEmbedding(farKeyword, oneHot(2));
+    const rows = await repo.hybrid(db.pool, {
+      q: '배포', qvec: oneHot(0), filters: noFilters, limit: 10, candK: 50, rrfK: 60, model: MODEL, dim: DIM, maxDistance: 0.5,
+    });
+    expect(rows.map((r) => r.utterance_id).sort()).toEqual([near, farKeyword].sort());
   });
 
   it('semantic arm filters by model AND dimension', async () => {
@@ -75,11 +110,11 @@ describe('SearchRepository', () => {
     const u = await seedUtterance(m, 0, '내용', 'ok', null);
     await seedEmbedding(u, oneHot(0)); // 정상 저장 (model=MODEL, dimension=1024)
     const byModel = await repo.hybrid(db.pool, {
-      q: 'zzz', qvec: oneHot(0), filters: noFilters, limit: 10, candK: 50, rrfK: 60, model: 'other-model', dim: DIM,
+      q: 'zzz', qvec: oneHot(0), filters: noFilters, limit: 10, candK: 50, rrfK: 60, model: 'other-model', dim: DIM, maxDistance: 2,
     });
     expect(byModel.length).toBe(0); // 모델 불일치로 의미 arm 제외, 키워드도 미매치
     const byDim = await repo.hybrid(db.pool, {
-      q: 'zzz', qvec: oneHot(0), filters: noFilters, limit: 10, candK: 50, rrfK: 60, model: MODEL, dim: 512,
+      q: 'zzz', qvec: oneHot(0), filters: noFilters, limit: 10, candK: 50, rrfK: 60, model: MODEL, dim: 512, maxDistance: 2,
     });
     expect(byDim.length).toBe(0); // 차원 불일치로 의미 arm 제외
   });
@@ -141,7 +176,7 @@ describe('SearchRepository', () => {
         q: 'zzz', // 키워드 미매치 → 의미 arm만 기여
         qvec: oneHot(0),
         filters: { dateFrom: null, dateTo: null, speakerIds: null, meetingIds: [target], tagIds: null, folderIds: null },
-        limit: 10, candK, rrfK: 60, model: MODEL, dim: DIM,
+        limit: 10, candK, rrfK: 60, model: MODEL, dim: DIM, maxDistance: 2,
       });
       expect(rows.map((r) => r.utterance_id)).toEqual([tu]);
       await client.query('COMMIT');
@@ -187,7 +222,7 @@ describe('SearchRepository', () => {
     const kw = await repo.keyword(db.pool, { q: '배포', filters, limit: 10 });
     const br = await repo.browse(db.pool, { filters, limit: 10 });
     const hy = await repo.hybrid(db.pool, {
-      q: '배포', qvec: oneHot(0), filters, limit: 10, candK: 50, rrfK: 60, model: MODEL, dim: DIM,
+      q: '배포', qvec: oneHot(0), filters, limit: 10, candK: 50, rrfK: 60, model: MODEL, dim: DIM, maxDistance: 2,
     });
     for (const rows of [kw, br, hy]) expect(rows.map((r) => r.meeting_id)).toEqual([tagged]);
   });
@@ -206,7 +241,7 @@ describe('SearchRepository', () => {
     const kw = await repo.keyword(db.pool, { q: '배포', filters, limit: 10 });
     const br = await repo.browse(db.pool, { filters, limit: 10 });
     const hy = await repo.hybrid(db.pool, {
-      q: '배포', qvec: oneHot(0), filters, limit: 10, candK: 50, rrfK: 60, model: MODEL, dim: DIM,
+      q: '배포', qvec: oneHot(0), filters, limit: 10, candK: 50, rrfK: 60, model: MODEL, dim: DIM, maxDistance: 2,
     });
     for (const rows of [kw, br, hy]) expect(rows.map((r) => r.meeting_id)).toEqual([inside]);
   });

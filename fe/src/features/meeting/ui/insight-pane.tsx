@@ -2,6 +2,12 @@ import * as React from "react";
 
 import { Avatar } from "@/shared/ui/avatar";
 import { Checkbox } from "@/shared/ui/checkbox";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/shared/ui/dropdown-menu";
 import { IconButton } from "@/shared/ui/icon-button";
 import {
   Select,
@@ -109,18 +115,27 @@ function Section({
   );
 }
 
-function Attendees({ meeting }: { meeting: Meeting }) {
+function Attendees({
+  meeting,
+  onRename,
+  onReassign,
+}: {
+  meeting: Meeting;
+  onRename: (speakerId: string) => void;
+  onReassign: (speakerId: string) => void;
+}) {
   return (
     <Section last>
       <SecHead title="참석자" count={meeting.attendees.length} />
       <div className="grid grid-cols-2 gap-x-2 gap-y-[9px]">
         {meeting.attendees.map((a) => {
           const s = meeting.speakers[a];
-          return (
-            <div key={a} className="flex min-w-0 items-center gap-[7px]">
+          const { id } = s;
+          const person = (
+            <>
               <Avatar
                 name={s.name}
-                speaker={s.spk}
+                speaker={s.tint}
                 size="sm"
                 unconfirmed={(meeting.unverified ?? []).includes(a)}
               />
@@ -130,7 +145,32 @@ function Attendees({ meeting }: { meeting: Meeting }) {
               <span className="truncate text-2xs text-[color:var(--text-faint)]">
                 {s.role}
               </span>
-            </div>
+            </>
+          );
+          if (id === null) {
+            return (
+              <div key={a} className="flex min-w-0 items-center gap-[7px]">
+                {person}
+              </div>
+            );
+          }
+          return (
+            <DropdownMenu key={a}>
+              <DropdownMenuTrigger
+                aria-label={`${s.name} 화자 고치기`}
+                className="-mx-1 flex min-w-0 cursor-pointer items-center gap-[7px] rounded-sm px-1 py-0.5 text-left outline-none hover:bg-[var(--surface-hover)] focus-visible:[box-shadow:var(--focus-ring)] data-[state=open]:bg-[var(--surface-hover)]"
+              >
+                {person}
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="start">
+                <DropdownMenuItem onSelect={() => onRename(id)}>
+                  이름 바꾸기
+                </DropdownMenuItem>
+                <DropdownMenuItem onSelect={() => onReassign(id)}>
+                  다른 화자로 바꾸기
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
           );
         })}
       </div>
@@ -301,7 +341,6 @@ function Todos({
       <div className="flex flex-col gap-[11px]">
         {items.map((it) => {
           const w = it.who ? meeting.speakers[it.who] : null;
-          const k = w ? ((w.spk - 1) % 8) + 1 : null;
           return (
             <div key={it.id} className="group/entry flex items-start gap-[9px]">
               <span className="mt-px">
@@ -323,18 +362,18 @@ function Todos({
                 />
                 <EntryMeta entry={it} meeting={meeting} />
               </span>
-              {w && k && (
+              {w && (
                 <span className="inline-flex shrink-0 items-center gap-[5px]">
                   <span
                     className="inline-flex items-center gap-1 rounded-full py-0.5 pr-[7px] pl-0.5 text-2xs font-semibold"
                     style={{
-                      color: `var(--spk-${k}-text)`,
-                      background: `var(--spk-${k}-bg)`,
+                      color: `var(--spk-${w.tint}-text)`,
+                      background: `var(--spk-${w.tint}-bg)`,
                     }}
                   >
                     <span
                       className="inline-flex size-3.5 items-center justify-center rounded-full text-[8px] font-semibold text-white"
-                      style={{ background: `var(--spk-${k}-solid)` }}
+                      style={{ background: `var(--spk-${w.tint}-solid)` }}
                     >
                       {w.name.slice(-2, -1)}
                     </span>
@@ -631,6 +670,8 @@ type InsightPaneProps = {
   extracting: boolean;
   onCancelSummary: () => void;
   onCancelLenses: () => void;
+  onRenameSpeaker: (speakerId: string) => void;
+  onReassignSpeaker: (speakerId: string) => void;
 };
 
 export function InsightPane({
@@ -651,6 +692,8 @@ export function InsightPane({
   extracting,
   onCancelSummary,
   onCancelLenses,
+  onRenameSpeaker,
+  onReassignSpeaker,
 }: InsightPaneProps) {
   const settled = meeting.summaryStatus === "done" && !regenerating;
   return (
@@ -736,7 +779,11 @@ export function InsightPane({
               />
             </div>
             {settled && <TopicList topics={meeting.topics} />}
-            <Attendees meeting={meeting} />
+            <Attendees
+              meeting={meeting}
+              onRename={onRenameSpeaker}
+              onReassign={onReassignSpeaker}
+            />
             {meeting.status === "done" && (
               <div className="flex items-center gap-2 px-3 py-3">
                 <span className="text-xs whitespace-nowrap text-[color:var(--text-muted)]">

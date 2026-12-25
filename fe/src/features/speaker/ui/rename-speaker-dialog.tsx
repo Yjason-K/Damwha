@@ -6,6 +6,7 @@ import {
   Dialog,
   DialogClose,
   DialogContent,
+  DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
@@ -14,8 +15,10 @@ import { Input } from "@/shared/ui/input";
 import { toast } from "@/shared/ui/use-toast";
 import {
   useRenameSpeaker,
+  useSpeakers,
   type SpeakerItem,
 } from "@/features/speaker/api/speakers";
+import { findSameName } from "../lib/same-name";
 import { toErrorMessage } from "./error";
 
 type RenameSpeakerDialogProps = {
@@ -49,6 +52,9 @@ function RenameForm({
 }) {
   const [name, setName] = React.useState(speaker.name);
   const rename = useRenameSpeaker();
+  const speakers = useSpeakers();
+  const others = (speakers.data ?? []).filter((s) => s.id !== speaker.id);
+  const duplicated = findSameName(others, name) !== undefined;
 
   const trimmed = name.trim();
   const canSubmit = trimmed.length > 0 && !rename.isPending;
@@ -79,6 +85,9 @@ function RenameForm({
     <form onSubmit={handleSubmit} className="flex flex-col gap-4">
       <DialogHeader>
         <DialogTitle>이름 변경</DialogTitle>
+        <DialogDescription>
+          이 화자가 나온 모든 회의에 반영돼요.
+        </DialogDescription>
       </DialogHeader>
 
       <Input
@@ -86,9 +95,14 @@ function RenameForm({
         value={name}
         onChange={(e) => setName(e.target.value)}
         hint={
-          speaker.status === "provisional"
-            ? "이름을 저장하면 이 화자가 등록됨으로 확정돼요."
-            : undefined
+          duplicated ? (
+            <span className="text-warning-text">
+              이미 있는 이름이에요. 같은 사람이면 이름을 바꾸지 말고 그 화자로
+              병합하세요.
+            </span>
+          ) : speaker.status === "provisional" ? (
+            "이름을 저장하면 이 화자가 등록됨으로 확정돼요."
+          ) : undefined
         }
         autoFocus
       />
@@ -98,7 +112,7 @@ function RenameForm({
           <Button variant="ghost">취소</Button>
         </DialogClose>
         <Button type="submit" loading={rename.isPending} disabled={!canSubmit}>
-          변경
+          {duplicated ? "그래도 변경" : "변경"}
         </Button>
       </DialogFooter>
     </form>

@@ -23,9 +23,11 @@ import {
 } from "@/shared/ui/select";
 import { toast } from "@/shared/ui/use-toast";
 import { useSpeakers, type SpeakerItem } from "@/features/speaker/api/speakers";
+import { findSameName } from "@/features/speaker/lib/same-name";
 
 import { formatClock } from "../api/mappers";
 import { useResolveCluster } from "../api/meetings";
+import type { ResolveClusterRequest } from "../api/types";
 import { cn } from "@/shared/lib/utils";
 import { useSamplePlayer } from "@/shared/lib/use-sample-player";
 import { pickSample, type Sample } from "../model/sample";
@@ -50,16 +52,15 @@ function SampleRow({
   sample,
   playing,
   elapsed,
-  spk,
+  tint,
   onToggle,
 }: {
   sample: Sample;
   playing: boolean;
   elapsed: number;
-  spk: number;
+  tint: number;
   onToggle: () => void;
 }) {
-  const k = ((spk - 1) % 8) + 1;
   const length = sample.end - sample.start;
   const clamped = Math.min(elapsed, length);
   const pct = length > 0 ? Math.round((clamped / length) * 100) : 0;
@@ -81,8 +82,8 @@ function SampleRow({
         <span
           className="inline-flex size-6 shrink-0 items-center justify-center rounded-full"
           style={{
-            background: `var(--spk-${k}-bg)`,
-            color: `var(--spk-${k}-text)`,
+            background: `var(--spk-${tint}-bg)`,
+            color: `var(--spk-${tint}-text)`,
           }}
         >
           <Icon name={playing ? "pause" : "play"} size={13} />
@@ -105,7 +106,7 @@ function SampleRow({
         >
           <span
             className="block h-full rounded-full transition-[width] duration-150"
-            style={{ width: `${pct}%`, background: `var(--spk-${k}-text)` }}
+            style={{ width: `${pct}%`, background: `var(--spk-${tint}-text)` }}
           />
         </span>
       ) : null}
@@ -131,6 +132,7 @@ function ResolveRow({
   playing,
   elapsed,
   onToggleSample,
+  onConnected,
 }: {
   meetingId: string;
   cluster: ClusterInfo;
@@ -140,26 +142,30 @@ function ResolveRow({
   playing: boolean;
   elapsed: number;
   onToggleSample: (sample: Sample) => void;
+  onConnected: () => void;
 }) {
   const resolve = useResolveCluster();
   // 제안을 미리 골라 두는 것은 확인이 한 번의 클릭으로 끝나게 하려는 것이다.
   const [choice, setChoice] = React.useState(cluster.suggestedSpeakerId ?? "");
   const [newName, setNewName] = React.useState("");
 
-  const k = ((cluster.spk - 1) % 8) + 1;
   const label = cluster.speakerName ?? `화자 ${cluster.spk}`;
   const isNew = choice === NEW_SPEAKER;
   const canSubmit = isNew ? newName.trim().length > 0 : choice.length > 0;
+  const sameName = isNew
+    ? findSameName([...named, ...auto], newName)
+    : undefined;
   const hintId = `resolve-hint-${cluster.id}`;
   const hasHint = cluster.suggestedSpeakerId != null;
 
-  const submit = () => {
-    const body = isNew ? { new_name: newName.trim() } : { speaker_id: choice };
+  const connect = (body: ResolveClusterRequest) => {
     resolve.mutate(
       { meetingId, clusterId: cluster.id, body },
       {
-        onSuccess: () =>
-          toast({ variant: "success", title: `${label} 화자를 연결했어요.` }),
+        onSuccess: () => {
+          toast({ variant: "success", title: `${label} 화자를 연결했어요.` });
+          onConnected();
+        },
         onError: (err) => {
           if (isDemoBlocked(err)) return;
           toast({
@@ -180,10 +186,10 @@ function ResolveRow({
       )}
     >
       <div className="flex items-center gap-2.5">
-        <Avatar name={label} speaker={cluster.spk} unconfirmed size="md" />
+        <Avatar name={label} speaker={cluster.tint} unconfirmed size="md" />
         <div
           className="min-w-0 flex-1 truncate text-sm font-semibold"
-          style={{ color: `var(--spk-${k}-text)` }}
+          style={{ color: `var(--spk-${cluster.tint}-text)` }}
         >
           {label}
         </div>
@@ -194,7 +200,7 @@ function ResolveRow({
           sample={sample}
           playing={playing}
           elapsed={elapsed}
-          spk={cluster.spk}
+          tint={cluster.tint}
           onToggle={() => onToggleSample(sample)}
         />
       ) : null}
@@ -236,8 +242,14 @@ function ResolveRow({
                 {s.name}
               </SelectItem>
             ))}
-            {named.length + auto.length > 0 ? <SelectSeparator /> : null}
-            <SelectItem value={NEW_SPEAKER}>+ 새 화자로 등록</SelectItem>
+            {named.length + auto.length > 0 &&
+            cluster.speakerStatus !== "ready" ? (
+              <SelectSeparator />
+            ) : null}
+            {/* 등록된 화자의 클러스터에 새 이름을 보내면 서버가 409로 거절한다. */}
+            {cluster.speakerStatus === "ready" ? null : (
+              <SelectItem value={NEW_SPEAKER}>+ 새 화자로 등록</SelectItem>
+            )}
           </SelectContent>
         </Select>
         {isNew ? (
@@ -254,14 +266,38 @@ function ResolveRow({
         )}
         <Button
           size="sm"
-          onClick={submit}
+          onClick={() =>
+            connect(
+              isNew ? { new_name: newName.trim() } : { speaker_id: choice },
+            )
+          }
           loading={resolve.isPending}
           disabled={!canSubmit}
           className="shrink-0"
         >
-          연결
+          {sameName ? "다른 사람으로 등록" : "연결"}
         </Button>
       </div>
+
+      {sameName ? (
+        <div
+          role="status"
+          className="flex items-center justify-between gap-2 rounded-sm bg-warning-bg px-2.5 py-1.5 text-xs text-warning-text"
+        >
+          <span className="min-w-0">
+            이미 있는 이름이에요. 같은 사람인가요?
+          </span>
+          <Button
+            size="sm"
+            variant="secondary"
+            disabled={resolve.isPending}
+            onClick={() => connect({ speaker_id: sameName.id })}
+            className="shrink-0"
+          >
+            기존 화자에 연결
+          </Button>
+        </div>
+      ) : null}
     </div>
   );
 }
@@ -270,12 +306,15 @@ type ResolveDialogProps = {
   meeting: Meeting;
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  /** 넘기면 이미 이 화자에 연결된 클러스터를 다시 연결한다. 생략하면 확인이 필요한 화자를 보인다. */
+  speaker?: Pick<SpeakerItem, "id" | "name">;
 };
 
 export function ResolveDialog({
   meeting,
   open,
   onOpenChange,
+  speaker,
 }: ResolveDialogProps) {
   const { data: speakers } = useSpeakers();
   // provisional은 파이프라인이 자동으로 만든 화자다. 이것을 빼면 신규
@@ -287,7 +326,9 @@ export function ResolveDialog({
   );
   const named = settled.filter((s) => s.status === "ready");
   const auto = settled.filter((s) => s.status === "provisional");
-  const clusters = unresolvedClusters(meeting);
+  const clusters = speaker
+    ? meeting.clusters.filter((c) => c.resolvedSpeakerId === speaker.id)
+    : unresolvedClusters(meeting);
   const player = useSamplePlayer();
 
   const handleOpenChange = (next: boolean) => {
@@ -299,10 +340,13 @@ export function ResolveDialog({
     <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogContent className="max-w-[520px]">
         <DialogHeader>
-          <DialogTitle>화자 확인</DialogTitle>
+          <DialogTitle>
+            {speaker ? "다른 화자로 바꾸기" : "화자 확인"}
+          </DialogTitle>
           <DialogDescription>
-            목소리만으로는 누구인지 알아보지 못한 화자예요. 이미 등록된 화자를
-            고르거나 새 이름을 입력해 연결하세요.
+            {speaker
+              ? `이 회의에서 ${speaker.name}(으)로 표시된 발언을 고른 화자의 발언으로 바꿔요. 다른 회의는 그대로예요.`
+              : "목소리만으로는 누구인지 알아보지 못한 화자예요. 이미 등록된 화자를 고르거나 새 이름을 입력해 연결하세요."}
           </DialogDescription>
         </DialogHeader>
         {player.element}
@@ -325,6 +369,10 @@ export function ResolveDialog({
                   onToggleSample={(s) =>
                     player.toggle(c.id, { url: meeting.audioUrl, ...s })
                   }
+                  onConnected={() => {
+                    if (speaker && clusters.length === 1)
+                      handleOpenChange(false);
+                  }}
                 />
               </li>
             ))}
