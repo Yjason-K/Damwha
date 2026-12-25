@@ -28,6 +28,7 @@ import { SharesRepository } from '../shares/shares.repository';
 import { SharesService, type RevokeSummary } from '../shares/shares.service';
 import { toStages } from './meeting-stages';
 import * as fs from 'fs';
+import * as path from 'path';
 
 const AUDIO_MIME = /^audio\//;
 const SPEAKER_ID_RE = /^spk_[1-9][0-9]*$/;
@@ -130,6 +131,8 @@ export class MeetingsService {
 
     const meetingId = await nextId(this.db.pool, 'meeting');
     const originalName = decodeOriginalName(file.originalname);
+    // 파일명은 macOS에서 NFD로 온다. 제목 검색은 NFC라 맞춰 둔다.
+    const title = body.title?.trim() || path.parse(originalName).name.normalize('NFC').trim() || null;
     const audioKey = this.storage.meetingKey(meetingId, originalName);
     await this.storage.saveFromTemp(audioKey, file.path);
 
@@ -141,7 +144,7 @@ export class MeetingsService {
         `INSERT INTO meeting(id, title, original_filename, audio_key, recorded_at, status, folder_id)
          VALUES($1,$2,$3,$4,COALESCE($5::timestamptz, now()),'uploaded',
                 COALESCE($6, default_folder_id())) RETURNING *`,
-        [meetingId, body.title ?? null, originalName, audioKey, recordedAt ?? null, folderId ?? null],
+        [meetingId, title, originalName, audioKey, recordedAt ?? null, folderId ?? null],
       );
       const payload = buildProcessMeetingPayload({
         meetingId, audioKey, processingVersion: 0, reprocess: false, processing, followups, speakers,

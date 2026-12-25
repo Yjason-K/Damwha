@@ -28,7 +28,7 @@ export interface LensItem {
   due_at: string | null;
   created_at: string;
   updated_at: string;
-  /** 제목 없이 올린 회의는 title이 null이다 (be meeting.title). */
+  /** 제목을 지운 회의는 title이 null이다 (be meeting.title). */
   meeting: { id: string; title: string | null; recorded_at: string };
   evidence: LensEvidence[];
 }

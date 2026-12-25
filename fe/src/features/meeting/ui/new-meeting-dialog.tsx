@@ -719,7 +719,7 @@ export function NewMeetingDialog({
             placeholder={
               source === "live"
                 ? "비우면 녹음 날짜와 시간으로 저장돼요"
-                : "회의 제목"
+                : "비우면 파일 이름으로 저장돼요"
             }
             value={title}
             onChange={(e) => setTitle(e.target.value)}
