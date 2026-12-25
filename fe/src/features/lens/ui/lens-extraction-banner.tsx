@@ -10,7 +10,7 @@ export function LensExtractionBanner() {
     <div data-testid="banner-root" className="flex flex-col gap-1.5">
       {data.running > 0 && (
         <div className="rounded-sm bg-[var(--accent-1)] px-3 py-2 text-sm text-[color:var(--accent-text)]">
-          렌즈 추출 {data.running}건 진행 중…
+          회의 {data.running}건에서 할 일·결정·약속을 찾는 중…
         </div>
       )}
       {data.failed.map((f) => (

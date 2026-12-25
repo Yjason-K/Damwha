@@ -118,7 +118,7 @@ describe("summaryLines — 고르는 중인 값(pick)으로", () => {
     expect(lines).toMatchObject([
       { label: "전사", value: "large-v3 · GPU", status: "약 3.1 GB · 처음 쓸 때 받아요", row: v3 },
       { label: "요약", value: "qwen3.5 27B", row: q27 },
-      { label: "렌즈 추출", value: "qwen3.5 4B", status: "5.2 GB" },
+      { label: "할 일·결정·약속", value: "qwen3.5 4B", status: "5.2 GB" },
       { label: "기본" },
     ]);
   });
@@ -129,7 +129,7 @@ describe("summaryLines — 고르는 중인 값(pick)으로", () => {
       devices: { stt: "gpu" },
       summary_model: "mlx-community/Qwen3.5-4B-8bit",
     });
-    expect(lines.map((l) => l.label)).toEqual(["전사", "요약·렌즈 추출", "기본"]);
+    expect(lines.map((l) => l.label)).toEqual(["전사", "요약·할 일·결정·약속", "기본"]);
   });
 
   test("목록에 없는 모델(받아 둔 적 없는 CPU 전사)은 '안 받음' 행을 만들어 준다 — 미리 받기를 붙일 수 있게", () => {
@@ -152,7 +152,7 @@ describe("summaryLines", () => {
     expect(summaryLines(view([stt, sum9, lens4, ...FIXED]))).toMatchObject([
       { label: "전사", value: "large-v3-turbo · GPU", status: "1.6 GB" },
       { label: "요약", value: "qwen3.5 9B", status: "약 10.5 GB · 처음 쓸 때 받아요" },
-      { label: "렌즈 추출", value: "qwen3.5 4B", status: "5.2 GB" },
+      { label: "할 일·결정·약속", value: "qwen3.5 4B", status: "5.2 GB" },
       { label: "기본", value: "화자 분리 · 화자 식별 · 검색 임베딩", status: "2.4 GB" },
     ]);
   });
@@ -160,7 +160,7 @@ describe("summaryLines", () => {
   test("요약과 렌즈가 같은 행이면 한 줄", () => {
     const both = row({ ...lens4, inUseFor: ["summary", "lens"] });
     const lines = summaryLines(view([stt, both, ...FIXED]));
-    expect(lines.map((l) => l.label)).toEqual(["전사", "요약·렌즈 추출", "기본"]);
+    expect(lines.map((l) => l.label)).toEqual(["전사", "요약·할 일·결정·약속", "기본"]);
   });
 
   test("기본 모델 중 안 받은 것은 풀어 쓴다", () => {
@@ -174,7 +174,7 @@ describe("summaryLines", () => {
     const lensWorker = row({ role: "summary", name: "mlx-community/Qwen3.5-9B-8bit", backend: null, inUseFor: ["lens"], installed: "no", sizeBytes: null, approxBytes: 10_453_442_419 });
     const lensValues = (models: ModelRow[]) =>
       summaryLines(view([stt, ...models, ...FIXED]))
-        .filter((l) => l.label === "렌즈 추출")
+        .filter((l) => l.label === "할 일·결정·약속")
         .map((l) => l.value);
     // 같은 우선순위 안에서는 카탈로그(서버가 준 행) 순서 그대로
     expect(lensValues([lensBe, lensWorker])).toEqual(["qwen3.5 4B", "qwen3.5 9B"]);

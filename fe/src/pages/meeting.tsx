@@ -716,7 +716,7 @@ function MeetingView({ meetingId, speed, onSpeed }: MeetingViewProps) {
               className="text-[color:var(--text-faint)]"
             />
             <p className="mt-2 text-sm text-[color:var(--text-muted)]">
-              녹음이 끝나면 요약과 렌즈가 만들어져요
+              녹음이 끝나면 요약과 할 일·결정·약속을 정리해요
             </p>
           </aside>
         </>

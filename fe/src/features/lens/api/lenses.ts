@@ -202,7 +202,10 @@ export function useRetryExtraction() {
     },
     onError: (error) => {
       if (isDemoBlocked(error)) return;
-      toast({ variant: "error", title: "렌즈 찾기를 시작하지 못했어요." });
+      toast({
+        variant: "error",
+        title: "할 일·결정·약속 찾기를 시작하지 못했어요.",
+      });
     },
   });
 }
@@ -219,7 +222,10 @@ export function useCancelExtraction() {
     },
     onError: (error) => {
       if (isDemoBlocked(error)) return;
-      toast({ variant: "error", title: "렌즈 찾기를 취소하지 못했어요." });
+      toast({
+        variant: "error",
+        title: "할 일·결정·약속 찾기를 취소하지 못했어요.",
+      });
     },
   });
 }
