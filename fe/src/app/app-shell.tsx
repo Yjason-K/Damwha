@@ -171,7 +171,23 @@ export function AppShell() {
     }
   }
 
+  // 발언 검색은 본문만 본다. 이름을 넣으면 그 화자로 거르는 길을 맨 위에 둔다(이슈 294).
+  const name = q.normalize("NFC").toLowerCase();
+  const speakerItems: CommandItem[] =
+    name && !activeSpeaker
+      ? speakers
+          .filter((s) => s.name.normalize("NFC").toLowerCase().includes(name))
+          .slice(0, 5)
+          .map((s) => ({
+            id: `s:${s.id}`,
+            icon: <Icon name="users" size={15} />,
+            title: s.name,
+            meta: "발언 모두 보기",
+          }))
+      : [];
+
   const cmdGroups: CommandGroup[] = [
+    { label: "화자", items: speakerItems },
     ...hitGroups,
     { label: "제목이 맞는 회의", items: meetingItems.slice(0, 5) },
   ].filter((g) => g.items.length > 0);
@@ -288,8 +304,13 @@ export function AppShell() {
           onRetry={() => void refetchSearch()}
           onSelect={(item) => {
             if (!item.id) return;
-            setCmdOpen(false);
             const [kind, mid, uid] = item.id.split(":");
+            if (kind === "s") {
+              setCmdSpeaker(mid);
+              setCmdQuery("");
+              return;
+            }
+            setCmdOpen(false);
             if (kind === "u") navigate(`/meetings/${mid}?u=${uid}`);
             else if (kind === "m") navigate(`/meetings/${mid}`);
           }}

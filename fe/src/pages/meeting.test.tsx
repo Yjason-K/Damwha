@@ -1832,6 +1832,37 @@ test("연속된 같은 화자 발화는 한 블록으로 병합 렌더된다", a
   expect(log.querySelector('[data-uid="v3"]')).toBeNull();
 });
 
+test("검색창에 참석자 이름을 넣으면 그 화자가 맨 위에 나오고, 고르면 그 화자의 발언만 찾는다", async () => {
+  renderShell();
+  await screen.findByRole("heading", {
+    level: 1,
+    name: "기획회의 — UI 개선안",
+  });
+  fireEvent.keyDown(window, { key: "k", metaKey: true });
+  const input =
+    await screen.findByPlaceholderText("회의 · 발언 · 참석자 검색…");
+  fireEvent.change(input, { target: { value: "수민" } });
+  const person = await within(screen.getByRole("listbox")).findByRole(
+    "option",
+    { name: /이수민.*발언 모두 보기/ },
+  );
+  expect(within(screen.getByRole("listbox")).getAllByRole("option")[0]).toBe(
+    person,
+  );
+
+  fireEvent.click(person);
+  // 팔레트는 열린 채 그 화자의 발언 목록으로 바뀐다.
+  expect(input).toHaveValue("");
+  expect(screen.getByRole("combobox", { name: "화자" })).toHaveValue("sp_2");
+  await waitFor(() =>
+    expect(apiClient.post).toHaveBeenCalledWith("/search", {
+      q: "",
+      limit: 50,
+      filters: { speakerIds: ["sp_2"] },
+    }),
+  );
+});
+
 test("다른 회의의 병합 블록 중간 발화로 검색 점프하면 해당 시점으로 seek되고 블록이 하이라이트된다", async () => {
   const { container } = renderShell();
   await screen.findByRole("heading", {
