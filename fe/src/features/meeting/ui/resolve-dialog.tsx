@@ -132,6 +132,7 @@ function ResolveRow({
   playing,
   elapsed,
   onToggleSample,
+  onConnected,
 }: {
   meetingId: string;
   cluster: ClusterInfo;
@@ -141,6 +142,7 @@ function ResolveRow({
   playing: boolean;
   elapsed: number;
   onToggleSample: (sample: Sample) => void;
+  onConnected: () => void;
 }) {
   const resolve = useResolveCluster();
   // 제안을 미리 골라 두는 것은 확인이 한 번의 클릭으로 끝나게 하려는 것이다.
@@ -160,8 +162,10 @@ function ResolveRow({
     resolve.mutate(
       { meetingId, clusterId: cluster.id, body },
       {
-        onSuccess: () =>
-          toast({ variant: "success", title: `${label} 화자를 연결했어요.` }),
+        onSuccess: () => {
+          toast({ variant: "success", title: `${label} 화자를 연결했어요.` });
+          onConnected();
+        },
         onError: (err) => {
           if (isDemoBlocked(err)) return;
           toast({
@@ -238,8 +242,14 @@ function ResolveRow({
                 {s.name}
               </SelectItem>
             ))}
-            {named.length + auto.length > 0 ? <SelectSeparator /> : null}
-            <SelectItem value={NEW_SPEAKER}>+ 새 화자로 등록</SelectItem>
+            {named.length + auto.length > 0 &&
+            cluster.speakerStatus !== "ready" ? (
+              <SelectSeparator />
+            ) : null}
+            {/* 등록된 화자의 클러스터에 새 이름을 보내면 서버가 409로 거절한다. */}
+            {cluster.speakerStatus === "ready" ? null : (
+              <SelectItem value={NEW_SPEAKER}>+ 새 화자로 등록</SelectItem>
+            )}
           </SelectContent>
         </Select>
         {isNew ? (
@@ -296,12 +306,15 @@ type ResolveDialogProps = {
   meeting: Meeting;
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  /** 넘기면 이미 이 화자에 연결된 클러스터를 다시 연결한다. 생략하면 확인이 필요한 화자를 보인다. */
+  speaker?: Pick<SpeakerItem, "id" | "name">;
 };
 
 export function ResolveDialog({
   meeting,
   open,
   onOpenChange,
+  speaker,
 }: ResolveDialogProps) {
   const { data: speakers } = useSpeakers();
   // provisional은 파이프라인이 자동으로 만든 화자다. 이것을 빼면 신규
@@ -313,7 +326,9 @@ export function ResolveDialog({
   );
   const named = settled.filter((s) => s.status === "ready");
   const auto = settled.filter((s) => s.status === "provisional");
-  const clusters = unresolvedClusters(meeting);
+  const clusters = speaker
+    ? meeting.clusters.filter((c) => c.resolvedSpeakerId === speaker.id)
+    : unresolvedClusters(meeting);
   const player = useSamplePlayer();
 
   const handleOpenChange = (next: boolean) => {
@@ -325,10 +340,13 @@ export function ResolveDialog({
     <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogContent className="max-w-[520px]">
         <DialogHeader>
-          <DialogTitle>화자 확인</DialogTitle>
+          <DialogTitle>
+            {speaker ? "다른 화자로 바꾸기" : "화자 확인"}
+          </DialogTitle>
           <DialogDescription>
-            목소리만으로는 누구인지 알아보지 못한 화자예요. 이미 등록된 화자를
-            고르거나 새 이름을 입력해 연결하세요.
+            {speaker
+              ? `이 회의에서 ${speaker.name}(으)로 표시된 발언을 고른 화자의 발언으로 바꿔요. 다른 회의는 그대로예요.`
+              : "목소리만으로는 누구인지 알아보지 못한 화자예요. 이미 등록된 화자를 고르거나 새 이름을 입력해 연결하세요."}
           </DialogDescription>
         </DialogHeader>
         {player.element}
@@ -351,6 +369,10 @@ export function ResolveDialog({
                   onToggleSample={(s) =>
                     player.toggle(c.id, { url: meeting.audioUrl, ...s })
                   }
+                  onConnected={() => {
+                    if (speaker && clusters.length === 1)
+                      handleOpenChange(false);
+                  }}
                 />
               </li>
             ))}
