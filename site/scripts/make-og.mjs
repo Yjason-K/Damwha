@@ -11,7 +11,7 @@ const font = (f) => `url(data:font/woff2;base64,${readFileSync(join(siteRoot, "s
 const mark = readFileSync(join(siteRoot, "../fe/public/favicon.svg"), "utf8");
 const TITLES = {
   en: { title: "Wait, who said that?", sub: "Private, speaker-attributed conversation search for Mac", q: "system", line: "They lose the chance to fully understand the system." },
-  ko: { title: "그때 누가 뭐라고 했더라?", sub: "내 Mac에서 도는 화자별 대화 기록·검색", q: "시스템", line: "시스템을 온전히 이해할 기회를 빼앗긴다." },
+  ko: { title: "그때 누가 뭐라고 했더라?", sub: "내 Mac에서 동작하는 화자별 대화 기록·검색", q: "시스템", line: "시스템을 온전히 이해할 기회를 빼앗긴다." },
 };
 
 const html = ({ title, sub, q, line }) => `<!doctype html><html><head><meta charset="utf-8"><style>

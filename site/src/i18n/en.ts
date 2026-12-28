@@ -21,7 +21,6 @@ export const en = {
     requirements: "Apple Silicon (M1+) · macOS 15+",
     appSize: (size: string) => `${size} app`,
     modelsNote: "Plus 8–40 GB of models, downloaded on first use",
-    imageAlt: "Damwha's transcript view: conversation list, speaker-colored transcript and insight panel",
   },
   // 히어로 검색의 라벨. 발화는 src/data/sample.ts에 있다.
   search: {
