@@ -40,6 +40,23 @@ happens in the client because persist's membership check
 (`db/lenses.py`) would otherwise fail the whole run; that check stays as a
 safety net.
 
+**Long meetings (#176, #172).** `llm_windows.Prompt` checks both messages before
+the first generation. The local operating budget is 24,576 tokens including
+`max_tokens` and 256 for the chat template, not the model's advertised maximum.
+The catalog tokenizer is read from cache only; UTF-8 bytes are a conservative
+upper bound before download or without the model extra. Oversize prompts are
+bisected at utterance boundaries. A single turn that cannot fit fails permanently
+with `llm_context_exceeded`. No turn is silently truncated.
+
+Each window starts at index 1 and maps back to the original ids **before** merging.
+Lens windows include up to two preceding turns when they fit; the first window
+to return a `(kind, primary utterance)` wins across windows. Different tasks in
+the same reply can still cite the same utterance. Identical tasks (including
+assignee and due date) within a reply pool supporting evidence. Summary windows are disjoint:
+concatenate segments, keep topics in first-seen order and elect up to three tags
+by window count, breaking ties by first mention. A job uses one server and one
+guarded final write, never a write per window.
+
 **Conversation summary is a fourth job type.** `summarize_meeting`
 (`pipeline/summarize_meeting.py`) reads the same `status='ok'` utterances as
 `extract_lenses` and calls the same local LLM through `summary_client.py`,
@@ -98,10 +115,16 @@ the 4B model generates ~13 tokens/s, so a normal 3,671-token summary of a
 8192 tokens and trigger the re-ask. Lowering `max_tokens` to fit 300s
 (~3,000 tokens) would have truncated that normal summary. A stream that ends
 without a `finish_reason` means the server died mid-reply and is TRANSIENT.
-The lens client is not streamed; its timeout still covers the whole reply.
+Lens replies now use the same stream (`llm_chat.py`). Three consecutive complete
+items with identical kind, primary index, text, assignee and due date stop the
+stream early. Repetition or `length` re-asks only that window once at temperature
+0.3. If both attempts stall, **lenses only** can bisect the failed window once
+more, provided it contains at least two turns. These subwindows have the same
+two-attempt limit, never recurse and never expand via overlap to the original
+failed input. Neither a truncated prefix nor a failed window is treated as an
+empty extraction: that could archive unmatched AI items on re-extraction.
 
-**Neither LLM client retries (except the summary's one `length` re-ask above,
-which changes the temperature), and an LLM timeout is PERMANENT.** Both used to
+**Neither LLM client retries other failures, and an LLM timeout is PERMANENT.** Both used to
 requeue on `httpx.TimeoutException`, and `summary_client` additionally re-asked
 once with the validation error fed back. Both are gone: the prompt, the model,
 and `temperature=0` are all unchanged between attempts, so the reply is the

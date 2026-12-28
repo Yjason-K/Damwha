@@ -225,13 +225,14 @@ def test_client_treats_a_connection_error_as_transient(httpx_mock):
 
 def test_client_names_the_budget_when_the_reply_is_truncated(httpx_mock):
     # 잘린 items 배열은 "Invalid JSON"으로 보여서 모델 포맷 버그로 오진된다
-    httpx_mock.add_response(
-        json={
-            "choices": [
-                {"message": {"content": '{"items": [{"kind": "act'}, "finish_reason": "length"}
-            ]
-        }
-    )
+    for _ in range(2):
+        httpx_mock.add_response(
+            json={
+                "choices": [
+                    {"message": {"content": '{"items": [{"kind": "act'}, "finish_reason": "length"}
+                ]
+            }
+        )
     with pytest.raises(WorkerError) as exc:
         LensClient("http://localhost:11434/v1", None, 12.0, 8192).extract(
             output_language="transcript", model="job-model", utterances=[]
