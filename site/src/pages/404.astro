@@ -8,8 +8,8 @@ const ko = getDictionary("ko");
 ---
 <Base lang="en" release={release} noindex>
   <main class="mx-auto flex min-h-screen max-w-xl flex-col justify-center gap-6 px-4">
-    <h1 class="text-3xl font-semibold tracking-tight">{en.notFound.title}</h1>
-    <p class="text-ink-2">{en.notFound.body} <a class="text-link underline" href="/">{en.notFound.home}</a></p>
-    <p class="text-ink-2" lang="ko">{ko.notFound.body} <a class="text-link underline" href="/ko/">{ko.notFound.home}</a></p>
+    <h1 class="display">{en.notFound.title}</h1>
+    <p class="text-ink-2">{en.notFound.body} <a class="link text-ink font-semibold" href="/">{en.notFound.home}</a></p>
+    <p class="text-ink-2" lang="ko">{ko.notFound.body} <a class="link text-ink font-semibold" href="/ko/">{ko.notFound.home}</a></p>
   </main>
 </Base>

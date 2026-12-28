@@ -1,0 +1,233 @@
+---
+// 히어로의 검색. 테두리와 그림자는 감싸는 Window가 맡는다. 데모 대화 세 건을 실제로 검색하고, 고른 발화로 이동해 그 음성을 들려준다.
+import { CONVERSATIONS, FIRST, QUERIES, SPEAKER_TOKEN, clock } from "../data/sample";
+import peaks from "../data/sample-peaks.json";
+import type { Dictionary, Lang } from "../i18n";
+import { excerpt } from "../lib/excerpt";
+interface Props { t: Dictionary; lang: Lang }
+const { t, lang } = Astro.props;
+const lines = CONVERSATIONS.flatMap((c) =>
+  c.utterances.map((u) => ({
+    id: u.id, conv: c.id, title: c.title[lang], text: u[lang], name: t.search.speaker(u.speaker), speaker: u.speaker,
+    color: `var(--spk-${SPEAKER_TOKEN[u.speaker]}-solid)`, time: clock(u.start), peaks: (peaks as Record<string, number[]>)[u.id],
+  })),
+);
+const query = QUERIES[lang][0];
+const first = lines.find((l) => l.id === FIRST)!;
+const matches = lines.filter((l) => l.text.toLowerCase().includes(query));
+const data = JSON.stringify(lines).replaceAll("<", "\\u003c");
+---
+<div class="finder" data-search lang={lang}>
+  <form class="bar" role="search">
+    <svg aria-hidden="true" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"><circle cx="8.75" cy="8.75" r="5.75"/><path d="m13.2 13.2 4.3 4.3"/></svg>
+    <input type="search" value={query} placeholder={t.search.placeholder} aria-label={t.search.label} autocomplete="off" spellcheck="false" enterkeyhint="search" />
+    <div class="tries">
+      {QUERIES[lang].map((q) => <button type="button" data-try={q} aria-pressed={q === query ? "true" : "false"}>{q}</button>)}
+    </div>
+  </form>
+  <div class="panes">
+    <div class="results">
+      <ul data-results>
+        {matches.map((l) => {
+          const [a, m, z] = excerpt(l.text, query);
+          return (
+            <li><button type="button" data-id={l.id} aria-current={l.id === FIRST ? "true" : undefined}>
+              <span class="hit">{a}<mark>{m}</mark>{z}</span>
+              <span class="meta"><i style={`background:${l.color}`}></i>{l.name}<span class="time">{l.time}</span></span>
+            </button></li>
+          );
+        })}
+      </ul>
+      <p data-none hidden>{t.search.none}</p>
+    </div>
+    <div class="reader">
+      <p class="title" data-title>{first.title}</p>
+      <div class="scroll" data-scroll>
+        {CONVERSATIONS.map((c) => (
+          <ol data-conv={c.id} hidden={c.id !== first.conv}>
+            {lines.filter((l) => l.conv === c.id).map((l) => (
+              <li><button type="button" data-id={l.id} aria-current={l.id === FIRST ? "true" : undefined}>
+                <span class="time">{l.time}</span>
+                <span class="who"><i style={`background:${l.color}`}></i>{l.name}</span>
+                <span class="text">{l.text}</span>
+              </button></li>
+            ))}
+          </ol>
+        ))}
+      </div>
+    </div>
+  </div>
+  <div class="player" style={`--spk:${first.color}`} data-player>
+    <button type="button" class="play" data-play aria-label={t.search.play} data-label-play={t.search.play} data-label-pause={t.search.pause}>
+      <svg class="i-play" aria-hidden="true" viewBox="0 0 20 20" fill="currentColor"><path d="M6.5 3.9v12.2c0 .7.8 1.1 1.4.7l9-6.1c.5-.3.5-1.1 0-1.4l-9-6.1c-.6-.4-1.4 0-1.4.7Z"/></svg>
+      <svg class="i-pause" aria-hidden="true" viewBox="0 0 20 20" fill="currentColor"><rect x="5" y="3.5" width="3.6" height="13" rx="1"/><rect x="11.4" y="3.5" width="3.6" height="13" rx="1"/></svg>
+    </button>
+    <p class="now" aria-live="polite"><span data-name>{first.name}</span><span class="time" data-time>{first.time}</span></p>
+    <div class="wave" aria-hidden="true" data-wave>{first.peaks.map((p) => <i style={`height:${Math.max(8, p)}%`}></i>)}</div>
+  </div>
+  <audio preload="none" data-audio></audio>
+  <script is:inline type="application/json" data-lines set:html={data}></script>
+</div>
+
+<script>
+  import { excerpt } from "../lib/excerpt";
+  interface Line { id: string; conv: string; title: string; text: string; name: string; color: string; time: string; peaks: number[] }
+  const root = document.querySelector<HTMLElement>("[data-search]")!;
+  const $ = <T extends HTMLElement>(s: string) => root.querySelector<T>(s)!;
+  const lines: Line[] = JSON.parse($("[data-lines]").textContent!);
+  const input = $<HTMLInputElement>("input");
+  const list = $("[data-results]");
+  const scroll = $("[data-scroll]");
+  const audio = $<HTMLAudioElement>("[data-audio]");
+  const play = $<HTMLButtonElement>("[data-play]");
+  const bars = [...$("[data-wave]").children] as HTMLElement[];
+  const still = matchMedia("(prefers-reduced-motion: reduce)");
+  let now = root.querySelector<HTMLElement>(".reader [aria-current]")!.dataset.id!;
+
+  /** 찾은 말을 <mark>로 감싼다. 입력은 텍스트 노드로만 넣는다. */
+  const marked = (el: HTMLElement, text: string, q: string) => {
+    const [a, hit, z] = excerpt(text, q);
+    if (!hit) return el.replaceChildren(a);
+    const m = document.createElement("mark");
+    m.textContent = hit;
+    el.replaceChildren(a, m, z);
+  };
+  const center = (smooth: boolean) => {
+    const row = root.querySelector<HTMLElement>(`.reader [data-id="${now}"]`)!;
+    // 가운데에 가깝게 두되 윗줄이 잘리지 않게 줄 머리에 맞춘다.
+    const want = row.offsetTop - (scroll.clientHeight - row.offsetHeight) / 2;
+    const heads = [...row.closest("ol")!.querySelectorAll<HTMLElement>("[data-id]")].map((b) => b.offsetTop);
+    scroll.scrollTo({ top: want <= 0 ? 0 : (heads.find((y) => y >= want) ?? row.offsetTop), behavior: smooth && !still.matches ? "smooth" : "instant" });
+  };
+  const paint = () => {
+    const at = audio.duration ? audio.currentTime / audio.duration : 0;
+    bars.forEach((b, i) => b.classList.toggle("on", i / bars.length < at));
+    if (!audio.paused) requestAnimationFrame(paint);
+  };
+  const select = (id: string) => {
+    const l = lines.find((x) => x.id === id)!;
+    const same = lines.find((x) => x.id === now)!.conv === l.conv;
+    now = id;
+    audio.pause();
+    audio.removeAttribute("src");
+    root.querySelectorAll<HTMLElement>("button[data-id]").forEach((b) => (b.dataset.id === id ? b.setAttribute("aria-current", "true") : b.removeAttribute("aria-current")));
+    root.querySelectorAll<HTMLElement>("[data-conv]").forEach((o) => (o.hidden = o.dataset.conv !== l.conv));
+    $("[data-title]").textContent = l.title;
+    $("[data-name]").textContent = l.name;
+    $("[data-time]").textContent = l.time;
+    $("[data-player]").style.setProperty("--spk", l.color);
+    bars.forEach((b, i) => { b.style.height = `${Math.max(8, l.peaks[i])}%`; b.classList.remove("on"); });
+    center(same);
+  };
+  const search = (jump: boolean) => {
+    const q = input.value.trim().toLowerCase();
+    const hits = q ? lines.filter((l) => l.text.toLowerCase().includes(q)) : lines;
+    list.replaceChildren(...hits.map((l) => {
+      const li = document.createElement("li");
+      li.innerHTML = '<button type="button"><span class="hit"></span><span class="meta"><i></i><span></span><span class="time"></span></span></button>';
+      const b = li.firstElementChild as HTMLElement;
+      b.dataset.id = l.id;
+      if (l.id === now) b.setAttribute("aria-current", "true");
+      marked(b.querySelector(".hit")!, l.text, q);
+      b.querySelector("i")!.style.background = l.color;
+      b.querySelector(".meta span")!.textContent = l.name;
+      b.querySelector(".time")!.textContent = l.time;
+      return li;
+    }));
+    list.scrollTop = 0;
+    $("[data-none]").hidden = hits.length > 0;
+    root.querySelectorAll<HTMLElement>("[data-try]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.try === q)));
+    if (jump && hits.length) select(hits[0].id);
+  };
+
+  root.addEventListener("click", (e) => {
+    const b = (e.target as HTMLElement).closest<HTMLElement>("button");
+    if (b?.dataset.id) select(b.dataset.id);
+    if (b?.dataset.try) { input.value = b.dataset.try; search(true); }
+  });
+  input.addEventListener("input", () => search(false));
+  $("form").addEventListener("submit", (e) => { e.preventDefault(); search(true); });
+  play.addEventListener("click", () => {
+    if (!audio.paused) return audio.pause();
+    if (!audio.getAttribute("src")) audio.src = `/media/sample/${now}.m4a`;
+    audio.play().catch(() => sync());
+  });
+  const sync = () => {
+    const on = !audio.paused;
+    play.classList.toggle("playing", on);
+    play.setAttribute("aria-label", (on ? play.dataset.labelPause : play.dataset.labelPlay)!);
+    if (on) paint();
+  };
+  for (const ev of ["play", "pause", "ended"]) audio.addEventListener(ev, sync);
+  audio.addEventListener("ended", () => { audio.currentTime = 0; paint(); });
+  center(false);
+</script>
+
+{/* 결과 목록은 스크립트가 다시 그린다. Astro의 스코프 속성이 붙지 않으므로 전역으로 두고 .finder 안에 가둔다. */}
+<style is:global>
+  .finder {
+    .bar { display: flex; align-items: center; gap: 0.875rem; padding: 0 1rem 0 1.375rem; border-bottom: 1px solid var(--site-rule); }
+    .bar svg { flex: none; width: 1.375rem; color: var(--site-ink-2); }
+    input { flex: 1; min-width: 0; height: 4.25rem; background: none; font-size: 1.375rem; font-weight: 500; letter-spacing: -0.015em; outline: none; caret-color: var(--site-mint); }
+    input::placeholder { color: var(--site-ink-2); opacity: 1; }
+    input::-webkit-search-cancel-button { display: none; }
+    .bar:has(input:focus-visible) { box-shadow: inset 0 -2px var(--site-mint); }
+    .tries { display: flex; gap: 0.375rem; }
+    .tries button { height: 2.25rem; padding: 0 0.875rem; border-radius: 999px; background: var(--site-soft); font-size: 0.9375rem; font-weight: 500; transition: background-color 120ms; }
+    .tries button:hover, .tries [aria-pressed="true"] { background: var(--site-found); }
+    .dark & .tries button:not(:hover, [aria-pressed="true"]) { background: var(--site-rule); }
+    .panes { display: grid; grid-template-columns: minmax(0, 23rem) minmax(0, 1fr); height: 21.5rem; }
+    .results { position: relative; min-height: 0; overflow-y: auto; border-right: 1px solid var(--site-rule); padding: 0.625rem; }
+    .results button { display: block; width: 100%; padding: 0.875rem; border-radius: 10px; text-align: left; transition: background-color 120ms; }
+    .results button:hover { background: var(--site-soft); }
+    .results [aria-current] { background: var(--site-found) !important; }
+    .results p { padding: 0.875rem; color: var(--site-ink-2); }
+    .hit { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-height: 1.45; }
+    mark { background: none; color: inherit; font-weight: 700; text-decoration: underline 2px var(--site-mint); text-underline-offset: 0.2em; }
+    .meta { display: flex; align-items: center; gap: 0.5rem; margin-top: 0.5rem; font-size: 0.875rem; color: var(--site-ink-2); }
+    .meta .time { margin-left: auto; }
+    .results [aria-current] .meta { color: var(--site-ink); }
+    i { flex: none; width: 0.625rem; height: 0.625rem; border-radius: 50%; }
+    .time { font-variant-numeric: tabular-nums; }
+    .reader { display: flex; min-height: 0; flex-direction: column; }
+    .title { padding: 1rem 1.75rem 0.625rem; font-weight: 620; }
+    .scroll { position: relative; flex: 1; min-height: 0; overflow-y: auto; padding: 0 0.875rem 0.875rem; }
+    .reader li button { display: grid; width: 100%; grid-template-columns: 3.25rem 6.25rem 1fr; gap: 0 0.5rem; padding: 0.6875rem 0.875rem; border-radius: 10px; text-align: left; line-height: 1.55; transition: background-color 120ms; }
+    .reader li button:hover { background: var(--site-soft); }
+    .reader li .time, .who { font-size: 0.875rem; line-height: 1.55rem; color: var(--site-ink-2); }
+    .who { display: flex; align-items: center; gap: 0.5rem; height: 1.55rem; }
+    .text { max-width: 64ch; font-size: 1.0625rem; }
+    .reader [aria-current] { background: var(--site-found) !important; }
+    .reader [aria-current] .text { font-weight: 550; }
+    .reader [aria-current] .time, .reader [aria-current] .who { color: var(--site-ink); }
+    .player { display: flex; align-items: center; gap: 1.125rem; padding: 0.875rem 1.375rem; border-top: 1px solid var(--site-rule); }
+    .play { display: grid; flex: none; place-items: center; width: 2.875rem; height: 2.875rem; border-radius: 50%; background: var(--site-mint); color: var(--site-on-mint); transition: background-color 120ms; }
+    .play:hover { background: var(--site-mint-hover); }
+    .play svg { width: 1.25rem; }
+    .play .i-pause, .play.playing .i-play { display: none; }
+    .play.playing .i-pause { display: block; }
+    .now { display: flex; flex: none; flex-direction: column; width: 5.5rem; font-size: 0.875rem; line-height: 1.4; }
+    .now span:first-child { font-weight: 620; }
+    .now .time { color: var(--site-ink-2); }
+    .wave { display: flex; flex: 1; align-items: center; justify-content: space-between; min-width: 0; height: 2.5rem; }
+    .wave i { width: min(0.25rem, 0.5%); border-radius: 2px; background: color-mix(in oklab, var(--spk) var(--rest, 32%), var(--site-panel)); }
+    .dark & .wave { --rest: 55%; }
+    .dark & .wave i.on { background: color-mix(in oklab, var(--spk) 70%, white); }
+    .wave i.on { background: var(--spk); }
+    @media (max-width: 900px) {
+      .bar { flex-wrap: wrap; gap: 0 0.75rem; padding: 0 1rem 0.875rem; }
+      input { height: 3.75rem; font-size: 1.25rem; }
+      .tries { width: 100%; }
+      .tries button { height: 2.75rem; }
+      .panes { grid-template-columns: minmax(0, 1fr); height: auto; }
+      .results { max-height: 15.5rem; border-right: 0; border-bottom: 1px solid var(--site-rule); }
+      .scroll { height: 17rem; flex: none; padding-inline: 0.625rem; }
+      .title { padding-inline: 1.5rem; }
+      .reader li button { grid-template-columns: auto 1fr; }
+      .who { order: -1; }
+      .reader li .time { text-align: right; }
+      .text { grid-column: 1 / -1; font-size: 1rem; }
+      .player { gap: 0.875rem; padding-inline: 1rem; }
+    }
+  }
+</style>

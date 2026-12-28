@@ -15,7 +15,8 @@
 | 살아있는 예시                            | `/showcase` 라우트 (`src/pages/showcase.tsx`) |
 | 리톤이 참조한 외부 스펙                  | `docs/design-references/mintlify.md` (스냅샷) |
 
-**제품 사이트(`site/`)도 이 값을 쓴다.** `site/scripts/sync-from-fe.mjs`가 빌드 때 `src/index.css`의
+**제품 사이트(`site/`)는 화자 색(`--spk-*-solid`)과 모션 토큰만 이 값을 쓴다.** 나머지 색과 디자인 언어는
+`site/DESIGN.md`가 따로 정한다. `site/scripts/sync-from-fe.mjs`가 빌드 때 `src/index.css`의
 `:root`·`.dark` 블록과 `public/`의 마크 세 파일(`favicon.svg`·`favicon.ico`·`apple-touch-icon.png`)을
 가져간다. 사본은 커밋되지 않으므로 마크의 "여섯 군데"는 늘지 않는다. 두 블록의 선택자를 바꾸거나 블록 안에
 `}`를 넣으면 사이트 빌드가 멈춘다 — 의도된 실패다.

@@ -1,0 +1,25 @@
+---
+import type { Dictionary } from "../i18n";
+interface Props { t: Dictionary; class?: string }
+const { t, class: cls } = Astro.props;
+---
+<div role="group" aria-label={t.nav.theme} class:list={["border-rule bg-ground flex shrink-0 rounded-full border p-0.5", cls]}>
+  {(["system", "light", "dark"] as const).map((mode) => (
+    <button type="button" data-theme-set={mode} aria-pressed="false" aria-label={t.nav.themes[mode]} title={t.nav.themes[mode]}
+      class="text-ink-2 hover:text-ink aria-pressed:bg-panel aria-pressed:text-ink grid size-8 place-items-center rounded-full transition-colors max-md:size-11">
+      <svg aria-hidden="true" viewBox="0 0 20 20" class="size-4" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+        {mode === "system" && <path d="M3 4h14v9.5H3zM7.5 17h5M10 13.5V17" />}
+        {mode === "light" && <path d="M13.25 10a3.25 3.25 0 1 1-6.5 0 3.25 3.25 0 0 1 6.5 0ZM10 2v1.5M10 16.5V18M2 10h1.5M16.5 10H18M4.35 4.35 5.4 5.4M14.6 14.6l1.05 1.05M4.35 15.65 5.4 14.6M14.6 5.4l1.05-1.05" />}
+        {mode === "dark" && <path d="M16.5 11.6A6.75 6.75 0 0 1 8.4 3.5a6.75 6.75 0 1 0 8.1 8.1Z" />}
+      </svg>
+    </button>
+  ))}
+</div>
+<script>
+  // 고른 값의 적용은 Base.astro의 window.damwhaTheme이 한다. 여기서는 버튼만 맞춘다.
+  const theme = (window as unknown as { damwhaTheme: { get(): string; set(m: string): void } }).damwhaTheme;
+  const buttons = document.querySelectorAll<HTMLButtonElement>("[data-theme-set]");
+  const sync = () => buttons.forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.themeSet === theme.get())));
+  buttons.forEach((b) => b.addEventListener("click", () => { theme.set(b.dataset.themeSet!); sync(); }));
+  sync();
+</script>

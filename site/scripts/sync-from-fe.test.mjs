@@ -2,6 +2,7 @@ import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync, existsSync
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import { SPEAKER_TOKEN } from "../src/data/sample";
 import { extractTokenBlocks, syncFromFe } from "./sync-from-fe.mjs";
 
 const vars = (prefix, n) =>
@@ -110,30 +111,17 @@ describe("실제 fe 토큰과 사이트", () => {
     expect(declsOf(extractTokenBlocks(src), selector)).toEqual(declsOf(src, selector));
   });
 
-  it("site.css @theme inline은 전부 fe :root 토큰 하나를 가리킨다", () => {
+  it("site.css @theme inline은 전부 site.css의 --site-* 토큰 하나를 가리킨다", () => {
     const site = readFileSync(new URL("../src/styles/site.css", import.meta.url), "utf8");
-    const theme = declsOf(site, "@theme inline");
-    expect(Object.fromEntries(theme)).toEqual({
-      "--color-app": "var(--surface-app)",
-      "--color-card": "var(--surface-card)",
-      "--color-sunken": "var(--surface-sunken)",
-      "--color-ink": "var(--text-primary)",
-      "--color-ink-2": "var(--text-secondary)",
-      "--color-ink-3": "var(--text-muted)",
-      "--color-line": "var(--border-subtle)",
-      "--color-line-2": "var(--border-default)",
-      "--color-solid": "var(--accent-solid)",
-      "--color-solid-hover": "var(--accent-solid-hover)",
-      "--color-on-solid": "var(--text-on-accent)",
-      "--color-mint-bg": "var(--accent-bg)",
-      "--color-mint-text": "var(--accent-text)",
-      "--color-link": "var(--text-link)",
-    });
-    const root = declsOf(real(), ":root");
-    for (const [name, value] of theme) {
-      const ref = /^var\((--[a-z0-9-]+)\)$/.exec(value);
-      expect(ref, `${name}: ${value}`).not.toBeNull();
-      expect(root.has(ref[1]), `${name} → ${ref[1]}`).toBe(true);
+    const own = declsOf(site, ":root");
+    for (const [name, value] of declsOf(site, "@theme inline")) {
+      expect(value).toBe(`var(${name.replace("--color-", "--site-")})`);
+      expect(own.has(name.replace("--color-", "--site-")), name).toBe(true);
     }
+  });
+
+  it("화자 색(--spk-N-solid)은 fe 토큰에 있다", () => {
+    const root = declsOf(real(), ":root");
+    for (const n of Object.values(SPEAKER_TOKEN)) expect(root.has(`--spk-${n}-solid`), `--spk-${n}-solid`).toBe(true);
   });
 });

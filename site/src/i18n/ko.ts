@@ -10,9 +10,9 @@ export const ko = {
     ogLocale: "ko_KR",
     ogLocaleAlt: "en_US",
   },
-  nav: { home: "담화 홈", langSwitch: "English", langSwitchLabel: "View in English", github: "GitHub" },
+  nav: { home: "담화 홈", langSwitch: "English", langSwitchLabel: "View in English", github: "GitHub", features: "기능", privacy: "개인정보", questions: "질문", download: "다운로드", contents: "이 페이지의 내용", theme: "화면 모드", themes: { system: "시스템", light: "라이트", dark: "다크" } },
   hero: {
-    eyebrow: "무료 · 오픈소스 · macOS",
+    terms: "무료 · 오픈소스 · macOS",
     title: "그때 누가 뭐라고 했더라?",
     lede: "대화를 녹음하면 담화가 누가·언제·무슨 말을 했는지 정리해 둬요. 검색하면 그 말을 한 순간의 원본 음성으로 바로 가요.",
     download: "Mac용 다운로드",
@@ -24,6 +24,15 @@ export const ko = {
     appSize: (size: string) => `앱 ${size}`,
     modelsNote: "모델 8–40 GB는 처음 쓸 때 따로 받아요",
     imageAlt: "담화의 전사 화면: 회의 목록, 화자별 색으로 나뉜 발화, 인사이트 패널",
+  },
+  search: {
+    label: "샘플 대화 세 건에서 검색",
+    placeholder: "무슨 말을 했는지 검색",
+    speaker: (n: number) => `화자 ${n}`,
+    none: "이 샘플에는 그런 말이 없어요.",
+    play: "이 말 듣기",
+    pause: "멈추기",
+    source: "AI 음성으로 만든 샘플 대화예요",
   },
   problem: {
     title: "대화는 쌓이는데, 그때 한 말을 찾기는 여전히 어려워요.",
@@ -113,7 +122,6 @@ export const ko = {
       description:
         "damwha 명령을 설치하고 Claude Code나 Codex를 MCP로 연결하면, 내 Mac의 담화에서 회의를 검색하고 전사를 읽고 할 일을 뽑아 볼 수 있어요.",
     },
-    eyebrow: "CLI · MCP",
     title: "터미널과 코딩 에이전트에서 담화 쓰기",
     lede: "damwha 명령과 stdio MCP 서버가 앱에 들어 있어요. 내 Mac에서 돌고 있는 담화 앱에 연결해서 Claude Code·Codex·셸에서 대화를 검색하고 전사를 읽고 할 일을 뽑아 볼 수 있어요.",
     needsApp: "담화 앱이 실행 중이어야 해요. 명령과 MCP 서버는 앱에서 데이터를 읽어요. 앱이 꺼져 있으면 종료 코드 2로 끝나고 앱을 실행하라고 알려 줘요.",

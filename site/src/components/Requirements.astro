@@ -1,22 +1,23 @@
 ---
-import DownloadButton from "./DownloadButton.astro";
-import DownloadMeta from "./DownloadMeta.astro";
 import type { Dictionary } from "../i18n";
 import type { ReleaseInfo } from "../lib/release";
+import DownloadButton from "./DownloadButton.astro";
+import DownloadMeta from "./DownloadMeta.astro";
 interface Props { t: Dictionary; release: ReleaseInfo }
 const { t, release } = Astro.props;
 ---
-<section id="download" class="border-line border-t">
-  <div class="mx-auto max-w-6xl px-4 py-20 sm:px-6 sm:py-28">
-    <h2 class="text-2xl font-semibold tracking-tight sm:text-3xl">{t.requirements.title}</h2>
-    <dl class="border-line mt-10 divide-y divide-line border-y">
-      {t.requirements.rows.map(([k, v]) => (
-        <div class="grid gap-1 py-4 sm:grid-cols-[14rem_1fr] sm:gap-6">
-          <dt class="font-medium">{k}</dt>
-          <dd class="text-ink-2">{v}</dd>
-        </div>
-      ))}
-    </dl>
-    <div class="mt-10 flex flex-col items-start gap-2"><DownloadButton t={t} release={release} /><div class="flex flex-col items-start gap-1"><DownloadMeta t={t} release={release} /></div></div>
+<section id="download" class="wrap grid gap-10 pt-28 lg:grid-cols-12 lg:gap-16 lg:pt-40">
+  <div class="lg:col-span-5">
+    <h2 class="display">{t.requirements.title}</h2>
+    <div class="mt-8"><DownloadButton t={t} release={release} /></div>
+    <p class="text-ink-2 mt-4 flex flex-col text-sm leading-relaxed"><DownloadMeta t={t} release={release} /></p>
   </div>
+  <dl class="border-rule bg-panel divide-rule divide-y rounded-xl border px-5 lg:col-span-7 lg:px-7">
+    {t.requirements.rows.map(([k, v]) => (
+      <div class="grid gap-1 py-5 sm:grid-cols-[11rem_1fr] sm:gap-6">
+        <dt class="font-semibold">{k}</dt>
+        <dd class="text-ink-2 leading-relaxed">{v}</dd>
+      </div>
+    ))}
+  </dl>
 </section>
