@@ -20,7 +20,7 @@ class WorkerError(Exception):
         self.kind = kind
         self.stage = stage
 
-    def to_json(self, stage: str | None = None) -> dict:
+    def to_json(self, stage: str | None = None) -> dict[str, str | None]:
         out = {
             "code": self.code,
             "message": self.message,
@@ -62,6 +62,7 @@ IO_ERROR = "io_error"
 DB_ERROR = "db_error"
 LLM_REQUEST_FAILED = "llm_request_failed"
 LLM_INVALID_RESPONSE = "llm_invalid_response"
+LLM_CONTEXT_EXCEEDED = "llm_context_exceeded"
 # 워커가 소유한 LLM 서버를 못 띄웠다. 설정/설치 문제면 PERMANENT, 기동 실패면 TRANSIENT
 # (llm_server.py가 직접 kind를 정한다).
 LLM_SERVER_START_FAILED = "llm_server_start_failed"
@@ -90,7 +91,7 @@ _AUTH_STATUSES = (401, 403)
 _CHAIN_LIMIT = 8
 
 
-def _chain(exc: BaseException):
+def _chain(exc: BaseException | None):
     """예외와 그 원인 사슬. transformers는 hub 오류를 `OSError(...) from e`로 감싸 보낸다."""
     seen = set()
     while exc is not None and id(exc) not in seen and len(seen) < _CHAIN_LIMIT:
