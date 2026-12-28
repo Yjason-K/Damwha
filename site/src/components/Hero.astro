@@ -4,35 +4,31 @@ import type { ReleaseInfo } from "../lib/release";
 import DownloadButton from "./DownloadButton.astro";
 import DownloadMeta from "./DownloadMeta.astro";
 import Search from "./Search.astro";
+import Window from "./Window.astro";
 interface Props { t: Dictionary; lang: Lang; release: ReleaseInfo }
 const { t, lang, release } = Astro.props;
 ---
-<section class="hero">
-  <div class="wrap">
+<section class="wrap">
+  <div class="intro">
     <h1>{t.hero.title}</h1>
-    <div class="offer">
-      <p class="lede">{t.hero.lede}</p>
-      <div>
-        <div class="flex flex-wrap gap-3">
-          <DownloadButton t={t} release={release} />
-          <a href={t.hero.demoUrl} class="border-on-field-2/50 hover:bg-on-field/10 inline-flex h-12 items-center rounded-lg border px-5 font-semibold transition-colors">{t.hero.demo}</a>
-        </div>
-        <p class="notes"><span class="lg:hidden">{t.hero.terms}</span><DownloadMeta t={t} release={release} /><span>{t.hero.demoNote}</span></p>
-      </div>
+    <p class="lede text-ink-2">{t.hero.lede}</p>
+    <div class="actions">
+      <DownloadButton t={t} release={release} />
+      <a href={t.hero.demoUrl} class="border-ink-2/45 hover:bg-panel inline-flex h-12 items-center rounded-lg border px-5 font-semibold transition-colors">{t.hero.demo}</a>
     </div>
-    <Search t={t} lang={lang} />
-    <p class="source">{t.search.source}</p>
+    <p class="notes"><span>{t.hero.terms}</span><DownloadMeta t={t} release={release} /><span>{t.hero.demoNote}</span></p>
   </div>
+  <Window raised note={t.search.source}><Search t={t} lang={lang} /></Window>
 </section>
 <style>
-  .hero { padding-top: clamp(1.75rem, 2.6vw, 2.5rem); color: var(--site-on-field); background: linear-gradient(var(--site-field), var(--site-field)) top / 100% calc(100% - 15rem) no-repeat; }
-  h1 { font-size: clamp(2.875rem, 7.2vw, 6rem); font-weight: 620; line-height: 1; letter-spacing: -0.04em; }
-  h1:lang(ko) { font-size: clamp(2.625rem, 6.6vw, 5.5rem); line-height: 1.14; }
-  .offer { display: grid; gap: 1.75rem; margin: 1.5rem 0 2.25rem; }
-  .lede { max-width: 34rem; color: var(--site-on-field); }
-  .notes { display: flex; flex-direction: column; margin-top: 0.75rem; font-size: 0.875rem; line-height: 1.5; color: var(--site-on-field-2); }
-  .source { margin-top: 1.125rem; font-size: 0.875rem; color: var(--site-ink-2); }
-  @media (min-width: 1024px) {
-    .offer { grid-template-columns: 1fr auto; align-items: start; gap: 4rem; }
+  .intro { display: flex; flex-direction: column; align-items: center; padding: clamp(3.5rem, 6vw, 5.5rem) 0 clamp(2.5rem, 4vw, 3.5rem); text-align: center; }
+  h1 { font-size: clamp(2.875rem, 7vw, 6rem); font-weight: 600; line-height: 1; letter-spacing: -0.045em; }
+  h1:lang(ko) { font-size: clamp(2.5rem, 6.4vw, 5.5rem); line-height: 1.14; }
+  .lede { max-width: 43rem; margin-top: 1.25rem; text-wrap: balance; }
+  .lede:lang(ko) { max-width: 30rem; text-wrap: wrap; }
+  .actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.75rem; margin-top: 1.75rem; }
+  .notes { display: flex; flex-direction: column; margin-top: 1rem; font-size: 0.875rem; line-height: 1.55; color: var(--site-ink-2); }
+  @media (min-width: 768px) {
+    .notes { flex-flow: row wrap; justify-content: center; gap: 0 1.5rem; max-width: 40rem; }
   }
 </style>

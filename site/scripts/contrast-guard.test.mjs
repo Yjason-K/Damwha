@@ -8,7 +8,6 @@ const THEMES = { light: block(":root"), dark: block("\\.dark") };
 const TEXT_ON = [
   ...["ground", "soft", "panel", "found"].map((bg) => ["ink", bg]),
   ...["ground", "soft", "panel"].map((bg) => ["ink-2", bg]),
-  ["on-field", "field"], ["on-field-2", "field"],
   ["on-mint", "mint"], ["on-mint", "mint-hover"],
 ];
 

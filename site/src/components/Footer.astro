@@ -1,5 +1,6 @@
 ---
 import type { Dictionary } from "../i18n";
+import ThemeSwitch from "./ThemeSwitch.astro";
 interface Props { t: Dictionary }
 const { t } = Astro.props;
 const links = [
@@ -15,5 +16,6 @@ const links = [
     <ul class="-my-2 flex flex-wrap gap-x-6">
       {links.map(([label, href]) => <li><a class="inline-flex h-11 items-center decoration-1 underline-offset-[0.35em] hover:underline" href={href}>{label}</a></li>)}
     </ul>
+    <ThemeSwitch t={t} class="self-start md:hidden" />
   </div>
 </footer>

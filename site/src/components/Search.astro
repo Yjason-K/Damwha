@@ -1,5 +1,5 @@
 ---
-// 히어로의 검색. 데모 대화 세 건을 실제로 검색하고, 고른 발화로 이동해 그 음성을 들려준다.
+// 히어로의 검색. 테두리와 그림자는 감싸는 Window가 맡는다. 데모 대화 세 건을 실제로 검색하고, 고른 발화로 이동해 그 음성을 들려준다.
 import { CONVERSATIONS, FIRST, QUERIES, SPEAKER_TOKEN, clock } from "../data/sample";
 import peaks from "../data/sample-peaks.json";
 import type { Dictionary, Lang } from "../i18n";
@@ -165,8 +165,7 @@ const data = JSON.stringify(lines).replaceAll("<", "\\u003c");
 
 {/* 결과 목록은 스크립트가 다시 그린다. Astro의 스코프 속성이 붙지 않으므로 전역으로 두고 .finder 안에 가둔다. */}
 <style is:global>
-  .finder {    overflow: hidden; border-radius: 16px; background: var(--site-panel); color: var(--site-ink); box-shadow: 0 0 0 1px rgb(6 40 32 / 0.12), 0 2px 6px rgb(6 40 32 / 0.08), 0 28px 60px -16px rgb(6 40 32 / 0.38);
-    .dark & { box-shadow: 0 0 0 1px var(--site-rule), 0 28px 60px -16px rgb(0 0 0 / 0.6); }
+  .finder {
     .bar { display: flex; align-items: center; gap: 0.875rem; padding: 0 1rem 0 1.375rem; border-bottom: 1px solid var(--site-rule); }
     .bar svg { flex: none; width: 1.375rem; color: var(--site-ink-2); }
     input { flex: 1; min-width: 0; height: 4.25rem; background: none; font-size: 1.375rem; font-weight: 500; letter-spacing: -0.015em; outline: none; caret-color: var(--site-mint); }

@@ -10,7 +10,7 @@ export const ko = {
     ogLocale: "ko_KR",
     ogLocaleAlt: "en_US",
   },
-  nav: { home: "담화 홈", langSwitch: "English", langSwitchLabel: "View in English", github: "GitHub" },
+  nav: { home: "담화 홈", langSwitch: "English", langSwitchLabel: "View in English", github: "GitHub", features: "기능", privacy: "개인정보", questions: "질문", download: "다운로드", contents: "이 페이지의 내용", theme: "화면 모드", themes: { system: "시스템", light: "라이트", dark: "다크" } },
   hero: {
     terms: "무료 · 오픈소스 · macOS",
     title: "그때 누가 뭐라고 했더라?",

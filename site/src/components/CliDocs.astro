@@ -42,7 +42,7 @@ const tables = [
         {manual.map(([label, code, note]) => (
           <div>
             <p class="text-sm font-semibold">{label}</p>
-            <pre tabindex="0" aria-label={label} class="border-rule bg-soft mt-2 overflow-x-auto rounded-md border px-3 py-2.5 font-mono text-[13px] leading-relaxed"><code>{code}</code></pre>
+            <pre tabindex="0" aria-label={label} class="border-rule bg-panel mt-2 overflow-x-auto rounded-md border px-3 py-2.5 font-mono text-[13px] leading-relaxed"><code>{code}</code></pre>
             {note && <p class="text-ink-2 mt-1.5 text-sm">{note}</p>}
           </div>
         ))}

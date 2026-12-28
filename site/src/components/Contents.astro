@@ -1,0 +1,25 @@
+---
+// 히어로 아래 목차. 문구는 각 섹션 제목을 그대로 쓴다.
+import { getRelativeLocaleUrl } from "astro:i18n";
+import type { Dictionary, Lang } from "../i18n";
+interface Props { t: Dictionary; lang: Lang }
+const { t, lang } = Astro.props;
+const rows = [
+  { label: t.jump.title, id: "utterance-jump" },
+  ...t.features.items.map((f) => ({ label: f.title, id: f.image })),
+  { label: t.privacy.title, id: "privacy" },
+];
+const links = [...rows.map(({ label, id }) => ({ label, href: `#${id}` })), { label: t.cliPage.title, href: getRelativeLocaleUrl(lang, "cli/") }];
+---
+<nav class="wrap pt-14 lg:pt-20" aria-label={t.nav.contents}>
+  <ul class="border-rule grid border-t md:grid-flow-col md:grid-cols-2 md:grid-rows-4 md:gap-x-16">
+    {links.map(({ label, href }) => (
+      <li class="border-rule border-b">
+        <a href={href} class="group flex min-h-14 items-center justify-between gap-6 py-3.5 font-medium">
+          <span class="decoration-1 underline-offset-[0.3em] group-hover:underline">{label}</span>
+          <svg aria-hidden="true" viewBox="0 0 16 16" class="text-ink-2 size-4 shrink-0" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d={href.startsWith("#") ? "m3.5 6 4.5 4.5L12.5 6" : "m6 3.5 4.5 4.5L6 12.5"} /></svg>
+        </a>
+      </li>
+    ))}
+  </ul>
+</nav>

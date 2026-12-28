@@ -8,7 +8,7 @@ export const en = {
     ogLocale: "en_US",
     ogLocaleAlt: "ko_KR",
   },
-  nav: { home: "Damwha home", langSwitch: "한국어", langSwitchLabel: "한국어로 보기", github: "GitHub" },
+  nav: { home: "Damwha home", langSwitch: "한국어", langSwitchLabel: "한국어로 보기", github: "GitHub", features: "Features", privacy: "Privacy", questions: "Questions", download: "Download", contents: "On this page", theme: "Appearance", themes: { system: "System", light: "Light", dark: "Dark" } },
   hero: {
     terms: "Free and open source · macOS",
     title: "Wait, who said that?",

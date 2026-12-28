@@ -3,7 +3,7 @@ import type { Dictionary } from "../i18n";
 interface Props { t: Dictionary }
 const { t } = Astro.props;
 ---
-<section id="problem" class="wrap grid gap-6 pt-24 lg:grid-cols-12 lg:gap-16 lg:pt-36">
-  <h2 class="display lg:col-span-7 lg:max-w-[23ch]">{t.problem.title.replace("한 말", "한\u00a0말").replace("pile up", "pile\u00a0up")}</h2>
-  <p class="lede text-ink-2 max-w-[62ch] lg:col-span-5 lg:pt-3">{t.problem.body}</p>
+<section id="problem" class="wrap pt-28 lg:pt-40">
+  <h2 class="display max-w-[23ch]">{t.problem.title.replace("한 말", "한\u00a0말").replace("pile up", "pile\u00a0up")}</h2>
+  <p class="lede text-ink-2 mt-5 max-w-[58ch]">{t.problem.body}</p>
 </section>

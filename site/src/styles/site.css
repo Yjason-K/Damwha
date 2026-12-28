@@ -7,31 +7,25 @@
 
 /* 색의 원본(DESIGN.md). 초록 바탕과 민트는 브랜드 마크에서 왔고, 화자 색만 fe 토큰(--spk-N-solid)을 쓴다. */
 :root {
-  --site-ground: #ffffff;
-  --site-soft: #edf4f1;
+  --site-ground: #eceff0;
+  --site-soft: #f5f6f7;
   --site-panel: #ffffff;
-  --site-ink: #10211c;
-  --site-ink-2: #4f625b;
-  --site-rule: #d9e4df;
-  --site-field: #0c4a3d;
-  --site-on-field: #f4fbf8;
-  --site-on-field-2: #b5d6cb;
+  --site-ink: #14191b;
+  --site-ink-2: #50595d;
+  --site-rule: #d3d9db;
   --site-found: #cdf5e7;
   --site-mint: #1ddca5;
   --site-mint-hover: #45e6b8;
   --site-on-mint: #0b2a22;
 }
 .dark {
-  --site-ground: #0b1310;
-  --site-soft: #131e1a;
-  --site-panel: #111b17;
-  --site-ink: #edf5f1;
-  --site-ink-2: #9db1a9;
-  --site-rule: #25352f;
-  --site-field: #0a392f;
-  --site-on-field: #f4fbf8;
-  --site-on-field-2: #a9cabf;
-  --site-found: #124a3c;
+  --site-ground: #2a2e2d;
+  --site-soft: #242827;
+  --site-panel: #1c1f1e;
+  --site-ink: #f6f8f7;
+  --site-ink-2: #b7c0bc;
+  --site-rule: #434a47;
+  --site-found: #17473a;
   --site-mint: #1ddca5;
   --site-mint-hover: #45e6b8;
   --site-on-mint: #0b2a22;
@@ -44,9 +38,6 @@
   --color-ink: var(--site-ink);
   --color-ink-2: var(--site-ink-2);
   --color-rule: var(--site-rule);
-  --color-field: var(--site-field);
-  --color-on-field: var(--site-on-field);
-  --color-on-field-2: var(--site-on-field-2);
   --color-found: var(--site-found);
   --color-mint: var(--site-mint);
   --color-mint-hover: var(--site-mint-hover);
@@ -69,6 +60,10 @@
   ::selection {
     background: var(--site-mint);
     color: var(--site-on-mint);
+  }
+  /* 떠 있는 머리글에 가리지 않게 */
+  [id] {
+    scroll-margin-top: 5rem;
   }
   h1,
   h2,
@@ -94,13 +89,13 @@
 @layer components {
   .wrap {
     width: 100%;
-    max-width: 84rem;
+    max-width: 80rem;
     margin-inline: auto;
-    padding-inline: clamp(1.25rem, 4vw, 3rem);
+    padding-inline: clamp(1.25rem, 3vw, 2.5rem);
   }
   .display {
     font-size: clamp(2rem, 3.9vw, 3.5rem);
-    font-weight: 620;
+    font-weight: 600;
     line-height: 1.1;
     letter-spacing: -0.03em;
   }

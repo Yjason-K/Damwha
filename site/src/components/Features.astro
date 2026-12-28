@@ -1,42 +1,48 @@
 ---
 import { Picture } from "astro:assets";
 import type { Dictionary } from "../i18n";
+import Window from "./Window.astro";
 interface Props { t: Dictionary }
 const { t } = Astro.props;
 const shots = import.meta.glob<{ default: ImageMetadata }>("../assets/app/*.png", { eager: true });
 const shot = (name: string, theme: string) => shots[`../assets/app/${name}-${theme}.png`].default;
+const SIZES: Record<string, string> = { organize: "(min-width: 1280px) 1200px, 100vw", search: "(min-width: 1024px) 584px, 100vw", lenses: "(min-width: 1024px) 584px, 100vw" };
 ---
-<section id="features" class="wrap pt-24 lg:pt-36">
+<section id="features" class="wrap pt-28 lg:pt-40">
   <h2 class="display">{t.features.title}</h2>
-  <ul class="mt-10 grid gap-x-8 gap-y-16 lg:mt-14 lg:grid-cols-12 lg:gap-y-20">
+  <ul class="mt-10 grid gap-x-8 gap-y-20 lg:mt-14 lg:grid-cols-2 lg:gap-y-32">
     {t.features.items.map((item) => (
-      <li class={item.image}>
-        <div class="frame">
-          {["light", "dark"].map((theme) => (
-            <Picture src={shot(item.image, theme)} alt={item.alt} formats={["avif", "webp"]} widths={[640, 960, 1400, 2000]}
-              sizes={item.image === "organize" ? "(min-width: 1024px) 860px, 150vw" : "(min-width: 1024px) 700px, 150vw"}
-              loading="lazy" pictureAttributes={{ class: theme === "light" ? "dark:hidden" : "hidden dark:block" }} />
-          ))}
-        </div>
+      <li id={item.image} class={item.image}>
         <div class="text">
           <h3 class="heading">{item.title}</h3>
           <p class="text-ink-2 mt-3 max-w-[60ch] leading-relaxed">{item.body}</p>
         </div>
+        <Window class="shot">
+          {["light", "dark"].map((theme) => (
+            <Picture src={shot(item.image, theme)} alt={item.alt} formats={["avif", "webp"]} widths={[640, 960, 1400, 2000]}
+              sizes={SIZES[item.image] ?? "(min-width: 1024px) 780px, 100vw"}
+              loading="lazy" pictureAttributes={{ class: theme === "light" ? "dark:hidden" : "hidden dark:block" }} />
+          ))}
+        </Window>
       </li>
     ))}
   </ul>
 </section>
 <style>
-  .frame { overflow: hidden; border-radius: 16px; background: var(--site-soft); padding: clamp(1.25rem, 3vw, 2.5rem) 0 0 clamp(1.25rem, 3vw, 2.5rem); }
-  .frame :global(img) { display: block; width: 100%; height: 100%; object-fit: cover; object-position: left top; border-radius: 10px 0 0 0; box-shadow: 0 0 0 1px var(--site-rule), 0 16px 40px -12px rgb(6 40 32 / 0.22); }
-  .frame :global(picture) { height: 100%; }
-  .frame { height: clamp(17rem, 34vw, 27rem); }
-  .text { margin-top: 1.5rem; }
+  li { display: flex; min-width: 0; flex-direction: column; gap: 2rem; }
+  li :global(img) { display: block; width: 100%; height: auto; }
+  /* 이 캡처는 첫 줄이 위 끝에 붙어 있다. 캡처의 바탕색으로 숨을 띄운다. */
+  .lenses :global(picture) { padding-top: 0.75rem; background: #f7f7f7; }
+  :global(.dark) .lenses :global(picture) { background: #0c0c0d; }
   @media (min-width: 1024px) {
-    .organize { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr minmax(0, 2.2fr); gap: 4rem; align-items: center; }
-    .organize .frame { order: 1; height: 36rem; max-height: 46vw; }
-    .organize .text { margin: 0; }
-    .speakers, .settings { grid-column: span 5; }
-    .search, .lenses { grid-column: span 7; }
+    .organize, .speakers, .settings { grid-column: 1 / -1; }
+    .organize .text { display: grid; grid-template-columns: 1fr 1fr; gap: 2rem; }
+    .organize p { margin-top: 0.25rem; }
+    .speakers, .settings { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); gap: 4rem; align-items: center; }
+    .settings { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); }
+    .settings .text { order: 1; }
+    /* 나란한 두 창은 글 길이가 달라도 같은 높이에서 시작하고 끝난다. */
+    .search, .lenses { display: grid; grid-row: span 2; grid-template-rows: subgrid; }
+    .search :global(img), .lenses :global(img) { aspect-ratio: 1104 / 678; object-fit: cover; object-position: left top; }
   }
 </style>

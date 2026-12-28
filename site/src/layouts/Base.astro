@@ -46,13 +46,31 @@ const jsonLd = {
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <!-- 첫 페인트 전 다크 판정. 토글이 없으므로 localStorage는 읽지 않는다(스펙 §3.8). -->
+    <meta name="theme-color" content="#eceff0" />
+    <!-- 첫 페인트 전 다크 판정. 고른 화면 모드가 없으면 시스템을 따른다. 저장소를 막은 브라우저에서도 동작해야 한다. -->
     <script is:inline>
       (function () {
-        var dark = typeof matchMedia === "function" && matchMedia("(prefers-color-scheme: dark)").matches;
-        var root = document.documentElement;
-        if (dark) root.classList.add("dark");
-        root.style.colorScheme = dark ? "dark" : "light";
+        var KEY = "damwha-site.theme", mode = "system";
+        var media = matchMedia("(prefers-color-scheme: dark)");
+        try { mode = localStorage.getItem(KEY) || mode; } catch (e) {}
+        if (mode !== "light" && mode !== "dark") mode = "system";
+        function apply() {
+          var dark = mode === "dark" || (mode === "system" && media.matches);
+          var root = document.documentElement;
+          root.classList.toggle("dark", dark);
+          root.style.colorScheme = dark ? "dark" : "light";
+          document.querySelector('meta[name="theme-color"]').content = dark ? "#2a2e2d" : "#eceff0";
+        }
+        media.addEventListener("change", apply);
+        window.damwhaTheme = {
+          get: function () { return mode; },
+          set: function (next) {
+            mode = next;
+            try { next === "system" ? localStorage.removeItem(KEY) : localStorage.setItem(KEY, next); } catch (e) {}
+            apply();
+          },
+        };
+        apply();
       })();
     </script>
     <title>{t.meta.title}</title>
@@ -72,7 +90,6 @@ const jsonLd = {
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <link rel="preload" href={fontLatin} as="font" type="font/woff2" crossorigin />
     {lang === "ko" && <link rel="preload" href={fontKorean} as="font" type="font/woff2" crossorigin />}
-    <meta name="theme-color" content="#0C4A3D" />
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="Damwha" />
     <meta property="og:title" content={t.meta.title} />
