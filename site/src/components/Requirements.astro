@@ -6,17 +6,20 @@ import type { ReleaseInfo } from "../lib/release";
 interface Props { t: Dictionary; release: ReleaseInfo }
 const { t, release } = Astro.props;
 ---
-<section id="download" class="border-line border-t">
-  <div class="mx-auto max-w-6xl px-4 py-20 sm:px-6 sm:py-28">
-    <h2 class="text-2xl font-semibold tracking-tight sm:text-3xl">{t.requirements.title}</h2>
-    <dl class="border-line mt-10 divide-y divide-line border-y">
+<section id="download" class="bg-mint text-on-mint">
+  <div class="wrap grid gap-12 py-20 lg:grid-cols-12 lg:py-28">
+    <div class="lg:col-span-5">
+      <h2 class="display">{t.requirements.title}</h2>
+      <div class="mt-8"><DownloadButton t={t} release={release} onMint /></div>
+      <div class="mt-4 flex flex-col items-start gap-0.5 text-[15px] font-medium"><DownloadMeta t={t} release={release} onMint /></div>
+    </div>
+    <dl class="border-on-mint divide-on-mint divide-y-2 border-y-2 lg:col-span-7">
       {t.requirements.rows.map(([k, v]) => (
-        <div class="grid gap-1 py-4 sm:grid-cols-[14rem_1fr] sm:gap-6">
-          <dt class="font-medium">{k}</dt>
-          <dd class="text-ink-2">{v}</dd>
+        <div class="grid gap-1 py-5 sm:grid-cols-[12rem_1fr] sm:gap-6">
+          <dt class="font-bold">{k}</dt>
+          <dd class="leading-relaxed">{v}</dd>
         </div>
       ))}
     </dl>
-    <div class="mt-10 flex flex-col items-start gap-2"><DownloadButton t={t} release={release} /><div class="flex flex-col items-start gap-1"><DownloadMeta t={t} release={release} /></div></div>
   </div>
 </section>

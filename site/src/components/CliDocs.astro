@@ -22,59 +22,60 @@ const tables = [
 <Header lang={lang} path="cli/" />
 <main>
   <section>
-    <div class="mx-auto max-w-4xl px-4 py-16 sm:px-6 sm:py-24">
-      <p class="text-ink-2 font-mono text-[13px]">{c.eyebrow}</p>
-      <h1 class="mt-3 text-3xl font-semibold tracking-tight sm:text-4xl">{c.title}</h1>
-      <p class="text-ink-2 mt-4 max-w-2xl text-lg leading-relaxed">{c.lede}</p>
-      <p class="text-ink-2 mt-4 max-w-2xl leading-relaxed">{c.needsApp}</p>
+    <div class="wrap grid gap-6 py-16 lg:grid-cols-12 lg:gap-12 lg:py-24">
+      <h1 class="display lg:col-span-12 lg:max-w-[18ch]">{c.title}</h1>
+      <p class="lede max-w-[62ch] lg:col-span-7">{c.lede}</p>
+      <p class="text-ink-2 max-w-[62ch] leading-relaxed lg:col-span-5">{c.needsApp}</p>
     </div>
   </section>
 
-  <section id="install" class="border-line border-t">
-    <div class="mx-auto max-w-4xl px-4 py-14 sm:px-6 sm:py-20">
-      <h2 class="text-2xl font-semibold tracking-tight">{c.install.title}</h2>
-      <h3 class="mt-8 text-lg font-semibold">{c.install.oneClickTitle}</h3>
+  <section id="install" class="wrap">
+    <div class="border-line grid gap-6 border-t-4 py-12 lg:grid-cols-12 lg:gap-12 lg:py-16">
+      <h2 class="text-3xl font-bold tracking-tight lg:col-span-4">{c.install.title}</h2>
+      <div class="min-w-0 lg:col-span-8">
+      <h3 class="text-xl font-bold">{c.install.oneClickTitle}</h3>
       <p class="text-ink-2 mt-2 max-w-2xl leading-relaxed">{c.install.oneClickBody}</p>
       <p class="text-ink-2 mt-2 text-sm">{c.install.oneClickNote}</p>
-      <h3 class="mt-10 text-lg font-semibold">{c.install.manualTitle}</h3>
+      <h3 class="mt-10 text-xl font-bold">{c.install.manualTitle}</h3>
       <p class="text-ink-2 mt-2 max-w-2xl leading-relaxed">{c.install.manualBody}</p>
       <div class="mt-6 flex flex-col gap-5">
         {manual.map(([label, code, note]) => (
           <div>
-            <p class="text-sm font-medium">{label}</p>
-            <pre tabindex="0" aria-label={label} class="border-line-2 bg-card mt-2 overflow-x-auto rounded-md border px-3 py-2.5 font-mono text-[13px] leading-relaxed"><code>{code}</code></pre>
+            <p class="text-sm font-semibold">{label}</p>
+            <pre tabindex="0" aria-label={label} class="border-rule bg-panel mt-2 overflow-x-auto rounded-md border px-3 py-2.5 font-mono text-[13px] leading-relaxed"><code>{code}</code></pre>
             {note && <p class="text-ink-2 mt-1.5 text-sm">{note}</p>}
           </div>
         ))}
       </div>
-    </div>
+    </div></div>
   </section>
 
   {tables.map((tb) => (
-    <section id={tb.id} class="border-line border-t">
-      <div class="mx-auto max-w-4xl px-4 py-14 sm:px-6 sm:py-20">
-        <h2 class="text-2xl font-semibold tracking-tight">{tb.title}</h2>
-        <p class="text-ink-2 mt-3 max-w-2xl leading-relaxed"><Flags text={tb.lede} /></p>
+    <section id={tb.id} class="wrap">
+      <div class="border-line grid gap-6 border-t-4 py-12 lg:grid-cols-12 lg:gap-12 lg:py-16">
+        <h2 class="text-3xl font-bold tracking-tight lg:col-span-4">{tb.title}</h2>
+        <div class="min-w-0 lg:col-span-8">
+        <p class="text-ink-2 max-w-2xl leading-relaxed"><Flags text={tb.lede} /></p>
         <table class="mt-8 w-full text-left text-sm">
           <thead class="max-sm:sr-only">
-            <tr class="border-line border-b">
+            <tr class="border-line border-b-2">
               <th scope="col" class="py-2 pr-4 font-medium">{tb.head[0]}</th>
               <th scope="col" class="py-2 font-medium">{tb.head[1]}</th>
             </tr>
           </thead>
-          <tbody class="divide-line divide-y">
+          <tbody class="divide-rule divide-y">
             {tb.rows.map(([name, desc]) => (
               <tr class="align-top max-sm:flex max-sm:flex-col">
                 <th scope="row" class="py-3 pr-4 text-left font-mono text-[13px] font-normal whitespace-nowrap max-sm:pb-1">{name}</th>
-                <td class="text-ink-2 py-3 leading-relaxed max-sm:pt-0"><Flags text={desc} /></td>
+                <td class="text-ink-2 py-3 leading-relaxed max-sm:pt-0"><span class="block max-w-[64ch]"><Flags text={desc} /></span></td>
               </tr>
             ))}
           </tbody>
         </table>
         {tb.id === "commands" && (
           <>
-            <h3 class="mt-10 text-lg font-semibold">{c.commands.exitTitle}</h3>
-            <dl class="border-line mt-4 divide-y divide-line border-y">
+            <h3 class="mt-10 text-xl font-bold">{c.commands.exitTitle}</h3>
+            <dl class="border-rule mt-4 divide-y divide-rule border-y">
               {c.commands.exit.map(([code, desc]) => (
                 <div class="grid grid-cols-[3rem_1fr] gap-3 py-3 text-sm">
                   <dt class="font-mono">{code}</dt>
@@ -84,23 +85,25 @@ const tables = [
             </dl>
           </>
         )}
-      </div>
+      </div></div>
     </section>
   ))}
 
-  <section id="confirm" class="border-line border-t">
-    <div class="mx-auto max-w-4xl px-4 py-14 sm:px-6 sm:py-20">
-      <h2 class="text-2xl font-semibold tracking-tight">{c.confirm.title}</h2>
-      <p class="text-ink-2 mt-3 max-w-2xl leading-relaxed">{c.confirm.body}</p>
-    </div>
+  <section id="confirm" class="wrap">
+    <div class="border-line grid gap-6 border-t-4 py-12 lg:grid-cols-12 lg:gap-12 lg:py-16">
+      <h2 class="text-3xl font-bold tracking-tight lg:col-span-4">{c.confirm.title}</h2>
+      <div class="min-w-0 lg:col-span-8">
+      <p class="text-ink-2 max-w-2xl leading-relaxed">{c.confirm.body}</p>
+    </div></div>
   </section>
 
-  <section id="data" class="border-line border-t">
-    <div class="mx-auto max-w-4xl px-4 py-14 sm:px-6 sm:py-20">
-      <h2 class="text-2xl font-semibold tracking-tight">{c.trust.title}</h2>
-      <p class="mt-3 max-w-2xl text-lg leading-relaxed">{c.trust.body}</p>
+  <section id="data" class="wrap">
+    <div class="border-line grid gap-6 border-t-4 py-12 lg:grid-cols-12 lg:gap-12 lg:py-16">
+      <h2 class="text-3xl font-bold tracking-tight lg:col-span-4">{c.trust.title}</h2>
+      <div class="min-w-0 lg:col-span-8">
+      <p class="max-w-2xl text-lg leading-relaxed">{c.trust.body}</p>
       <p class="text-ink-2 mt-3 max-w-2xl leading-relaxed">{c.trust.untrusted}</p>
-    </div>
+    </div></div>
   </section>
 </main>
 <Footer t={t} />

@@ -10,7 +10,7 @@ export const en = {
   },
   nav: { home: "Damwha home", langSwitch: "한국어", langSwitchLabel: "한국어로 보기", github: "GitHub" },
   hero: {
-    eyebrow: "Free and open source · macOS",
+    terms: "Free and open source · macOS",
     title: "Wait, who said that?",
     lede: "Record a conversation and Damwha keeps track of who said what, and when. Search for it and jump straight to that moment in the original audio.",
     download: "Download for Mac",
@@ -22,6 +22,17 @@ export const en = {
     appSize: (size: string) => `${size} app`,
     modelsNote: "Plus 8–40 GB of models, downloaded on first use",
     imageAlt: "Damwha's transcript view: conversation list, speaker-colored transcript and insight panel",
+  },
+  // 히어로 노선도의 라벨. 발화 문장은 src/data/line-map.ts에 있다.
+  map: {
+    label: "Line map of three sample conversations",
+    hint: "Each speaker is a line. Each stop is something they said.",
+    speaker: (n: number) => `Speaker ${n}`,
+    prev: "Previous",
+    next: "Next",
+    play: "Play this moment",
+    pause: "Pause",
+    source: "Sample conversations with AI-generated voices",
   },
   problem: {
     title: "Conversations pile up. Finding what was said doesn't get easier.",
@@ -73,6 +84,8 @@ export const en = {
   privacy: {
     title: "Private by design",
     body: "No cloud ML. Transcription, speaker identification, search and summaries all run on your Mac, and voiceprints stay on disk. Models download once, the first time they're needed — your recordings never leave the machine. Only when you create a share link does an encrypted copy of what you chose go to the server, and the link stops working within 30 days. Audio is never shared.",
+    zone: "Your Mac",
+    exit: "Share link",
     pipelineLabel: "Processing pipeline",
     pipeline: ["Audio", "Normalize", "Voice activity", "Diarization", "Speaker ID", "Whisper", "Search index", "Lenses ∥ summary"],
   },
@@ -111,7 +124,6 @@ export const en = {
       description:
         "Install the damwha command and connect Claude Code or Codex over MCP to search meetings, read transcripts and list action items from Damwha on your Mac.",
     },
-    eyebrow: "CLI · MCP",
     title: "Use Damwha from the terminal and your coding agent",
     lede: "The damwha command and a stdio MCP server ship inside the app. They talk to the Damwha app running on your Mac, so Claude Code, Codex and your shell can search conversations, read transcripts and list action items.",
     needsApp: "The Damwha app has to be running — the command and the MCP server read from it. Until it is, they exit with code 2 and tell you to start it.",

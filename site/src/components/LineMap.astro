@@ -1,0 +1,321 @@
+---
+// 히어로 노선도와 역명판. 화자 = 노선, 발화 = 역. 도식 좌표라 역 간격은 시간에 비례하지 않는다.
+import type { Dictionary, Lang } from "../i18n";
+import { CONVERSATIONS, FIRST_STOP, SPEAKER_TOKEN, clock, type SpeakerNo } from "../data/line-map";
+import { offset, route, type Pt } from "../lib/route";
+interface Props { t: Dictionary; lang: Lang }
+const { t, lang } = Astro.props;
+
+const GAP = 17;
+/** 이보다 긴 발화는 글자를 줄여 역명판 높이가 출렁이지 않게 한다. */
+const LONG = { ko: 62, en: 105 };
+interface Strip { x: number; step: number; y: number; titleY: number; titleX?: number }
+interface Layout { name: string; w: number; h: number; r: number; lines: Record<SpeakerNo, Pt[]>; strips: Strip[] }
+
+// 화자 1·2는 앞의 두 대화를 함께 지나고, 3·4는 세 번째 대화만 지난다. 꺾임은 모두 45도다.
+const third: Pt[] = [[820, 900], [820, 400], [880, 340], [2400, 340]];
+const wide: Layout = {
+  name: "wide", w: 1440, h: 650, r: 34,
+  lines: {
+    1: [[-900, 566.5], [570, 566.5], [996, 140.5], [1396, 140.5], [2000, 744.5]],
+    2: [[-400, 1035], [51.5, 583.5], [490, 583.5], [950, 123.5], [2400, 123.5]],
+    3: offset(third, -GAP / 2),
+    4: offset(third, GAP / 2),
+  },
+  strips: [
+    { x: 92, step: 124, y: 575, titleY: 536 },
+    { x: 1034, step: 82, y: 132, titleY: 92 },
+    { x: 952, step: 124, y: 340, titleY: 300 },
+  ],
+};
+const snake = (w: number): Layout => {
+  const spine: Pt[] = [[-40, 74], [w - 24, 74], [w - 24, 162], [24, 162], [24, 258], [w + 40, 258]];
+  const last: Pt[] = [[-40, 442], [w + 40, 442]];
+  const step = (n: number) => (w - 100) / (n - 1);
+  return {
+    name: w > 500 ? "medium" : "narrow", w, h: 500, r: 24,
+    lines: { 1: offset(spine, -GAP / 2), 2: offset(spine, GAP / 2), 3: offset(last, -GAP / 2), 4: offset(last, GAP / 2) },
+    strips: [
+      { x: 44, step: (w - 116) / 3, y: 74, titleY: 34 },
+      { x: 54, step: step(5), y: 258, titleY: 218, titleX: 58 },
+      { x: 50, step: step(4), y: 442, titleY: 402 },
+    ],
+  };
+};
+const layouts = [wide, snake(800), snake(390)];
+
+const stopsOf = (c: number) => CONVERSATIONS[c].utterances.filter((u) => u.stop);
+const upper = (s: SpeakerNo) => s === 1 || s === 3;
+const laneY = (l: Layout, c: number, s: SpeakerNo) => {
+  const flipped = l.name === "wide" && c === 1; // 두 번째 대화에서는 2번 노선이 위로 올라와 있다
+  return l.strips[c].y + (upper(s) !== flipped ? -GAP / 2 : GAP / 2);
+};
+
+const byId = Object.fromEntries(
+  CONVERSATIONS.flatMap((c) =>
+    c.utterances.map((u, i) => {
+      const brief = (n?: (typeof c.utterances)[number]) => n && { id: n.stop ? n.id : null, time: clock(n.start), text: lang === "ko" ? n.ko : n.en };
+      return [u.id, {
+        id: u.id, speaker: u.speaker, color: SPEAKER_TOKEN[u.speaker], name: t.map.speaker(u.speaker), time: clock(u.start),
+        text: u[lang], original: lang === "ko" ? null : u.ko, title: c.title[lang], long: u[lang].length > LONG[lang], prev: brief(c.utterances[i - 1]), next: brief(c.utterances[i + 1]),
+      }] as const;
+    }),
+  ).filter(([id]) => CONVERSATIONS.some((c) => c.utterances.some((u) => u.id === id && u.stop))),
+);
+const now = byId[FIRST_STOP];
+const pct = (v: number, of: number) => `${+((v / of) * 100).toFixed(3)}%`;
+---
+<div class="linemap" data-linemap role="group" aria-label={t.map.label}>
+  <div class="legend">
+    <p class="hint">{t.map.hint}</p>
+    <ul>
+      {([1, 2, 3, 4] as const).map((n) => <li style={`--line:var(--spk-${SPEAKER_TOKEN[n]}-solid)`}><span class="roundel" aria-hidden="true">{n}</span>{t.map.speaker(n)}</li>)}
+    </ul>
+    <p class="source">{t.map.source}</p>
+  </div>
+  {layouts.map((l) => (
+    <div class={`map map-${l.name}`} data-map style={`aspect-ratio:${l.w}/${l.h}`}>
+      <svg viewBox={`0 0 ${l.w} ${l.h}`} aria-hidden="true">
+        {([4, 3, 2, 1] as const).map((s) => (
+          <path data-line={s} d={route(l.lines[s], l.r)} style={`stroke:var(--spk-${SPEAKER_TOKEN[s]}-solid)`} />
+        ))}
+        <g data-train class="train"><rect x="-19" y="-6" width="38" height="12" rx="6" /></g>
+      </svg>
+      {CONVERSATIONS.map((c, ci) => (
+        <>
+          <p class="conv" style={`left:${pct(l.strips[ci].titleX ?? l.strips[ci].x - 12, l.w)};top:${pct(l.strips[ci].titleY, l.h)}`}>{c.title[lang]}</p>
+          {stopsOf(ci).map((u, i) => {
+            const x = l.strips[ci].x + l.strips[ci].step * i;
+            const y = laneY(l, ci, u.speaker);
+            return (
+              <button
+                type="button"
+                class="stop"
+                data-stop={u.id}
+                data-x={x}
+                data-y={y}
+                aria-pressed={u.id === FIRST_STOP ? "true" : "false"}
+                aria-label={`${t.map.speaker(u.speaker)}, ${clock(u.start)}`}
+                style={`left:${pct(x, l.w)};top:${pct(y, l.h)};--drop:${+(((l.strips[ci].y + GAP / 2 - y) / l.w) * 100).toFixed(3)}cqw`}
+              >
+                <span class="dot" /><span class="time">{clock(u.start)}</span>
+              </button>
+            );
+          })}
+        </>
+      ))}
+    </div>
+  ))}
+
+  <div class="sign" data-sign style={`--line:var(--spk-${now.color}-solid)`}>
+    <div class="band" aria-hidden="true"><span class="band-fill" data-fill></span></div>
+    <div class="wrap sign-grid">
+      <button type="button" class="side side-prev" data-go="prev" disabled={!now.prev?.id}>
+        <span class="side-label"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3 5 8l5 5" /></svg>{t.map.prev} <span data-prev-time>{now.prev?.time}</span></span>
+        <span class="side-text" data-prev-text>{now.prev?.text}</span>
+      </button>
+      <div class="here">
+        <div class="top">
+        <p class="who"><span class="roundel" data-no aria-hidden="true">{now.speaker}</span><span data-name>{now.name}</span><span class="at" data-time>{now.time}</span><span class="from" data-title>{now.title}</span></p>
+        <button type="button" class="play" data-play data-play-label={t.map.play} data-pause-label={t.map.pause}>
+          <svg viewBox="0 0 16 16" aria-hidden="true"><path class="i-play" d="M4 2.5v11l9-5.5z" /><path class="i-pause" d="M4 3h3v10H4zM9 3h3v10H9z" /></svg><span data-play-text>{t.map.play}</span>
+        </button>
+        </div>
+        <div class="words" aria-live="polite">
+          <p class:list={["said", { long: now.long }]} data-text>{now.text}</p>
+          {now.original && <p class="original" lang="ko" data-original>{now.original}</p>}
+        </div>
+      </div>
+      <button type="button" class="side side-next" data-go="next" disabled={!now.next?.id}>
+        <span class="side-label">{t.map.next} <span data-next-time>{now.next?.time}</span><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m6 3 5 5-5 5" /></svg></span>
+        <span class="side-text" data-next-text>{now.next?.text}</span>
+      </button>
+    </div>
+  </div>
+  <script type="application/json" is:inline data-stops set:html={JSON.stringify(byId).replaceAll("<", "\\u003c")}></script>
+</div>
+
+<style>
+  .linemap { position: relative; }
+  .legend { padding-inline: clamp(1.25rem, 4.45vw, 5.35rem); padding-bottom: 1.75rem; }
+  .hint { font-size: 1.0625rem; font-weight: 650; line-height: 1.4; }
+  .legend ul { display: flex; flex-wrap: wrap; gap: 0.5rem 1.25rem; margin-top: 0.75rem; font-size: 0.9375rem; font-weight: 550; }
+  .legend li { display: flex; align-items: center; gap: 0.4rem; }
+  .source { margin-top: 0.75rem; font-size: 0.875rem; color: var(--site-ink-2); }
+  .map { position: relative; width: 100%; container-type: inline-size; }
+  .map-wide { display: none; }
+  .map-medium { display: none; }
+  .map > svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+  path[data-line] { fill: none; stroke-width: 13; }
+  .train rect { fill: var(--site-mint); stroke: var(--site-ink); stroke-width: 3; }
+  .train { opacity: 0; }
+  .train.on { opacity: 1; }
+  .conv { position: absolute; translate: 0 -50%; font-size: 14px; font-weight: 650; line-height: 1.25; white-space: nowrap; }
+
+  .stop { position: absolute; width: 44px; height: 44px; margin: -22px 0 0 -22px; cursor: pointer; }
+  .dot { position: absolute; inset: 14px; border-radius: 50%; background: #fff; border: 3px solid #0f161e; transition: inset 220ms var(--ease-out), background-color 120ms; }
+  .time { position: absolute; left: 50%; top: calc(34px + var(--drop)); translate: -50% 0; padding: 1px 6px; border-radius: 4px; font-size: 14px; font-weight: 550; font-variant-numeric: tabular-nums; line-height: 1.4; white-space: nowrap; color: var(--site-ink-2); transition: background-color 120ms, color 120ms; }
+  .stop:hover .dot { inset: 11px; }
+  .stop:hover .time { color: var(--site-ink); }
+  .stop[aria-pressed="true"] { z-index: 2; }
+  .stop[aria-pressed="true"] .dot { inset: 8px; background: var(--site-mint); border-width: 5px; }
+  .stop[aria-pressed="true"] .time { background: var(--site-line); color: var(--site-ground); }
+
+  /* 역명판 */
+  .sign { position: relative; z-index: 3; margin-inline: calc(50% - 50vw); background: var(--site-panel); border-block: 3px solid var(--site-line); }
+  .sign-grid { display: grid; gap: 1.25rem; padding-block: 1.5rem; }
+  .here { order: -1; grid-column: 1 / -1; min-height: 15.5rem; }
+  .top { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem 1.5rem; }
+  .who { display: flex; flex-wrap: wrap; align-items: center; gap: 0.35rem 0.6rem; font-size: 1rem; font-weight: 650; }
+  .roundel { display: grid; place-items: center; width: 1.75rem; height: 1.75rem; border-radius: 50%; border: 4px solid var(--line); font-size: 0.9375rem; font-weight: 800; line-height: 1; }
+  .at { font-variant-numeric: tabular-nums; }
+  .from { font-weight: 450; color: var(--site-ink-2); }
+  .said { margin-top: 0.65rem; font-size: clamp(1.25rem, 2.05vw, 1.875rem); font-weight: 700; line-height: 1.36; letter-spacing: -0.02em; }
+  .said.long { font-size: clamp(1.125rem, 1.6vw, 1.4375rem); }
+  .original { margin-top: 0.5rem; max-width: 68ch; line-height: 1.5; color: var(--site-ink-2); }
+  .play { display: inline-flex; flex-shrink: 0; align-items: center; gap: 0.6rem; height: 44px; padding-inline: 1rem 1.15rem; border-radius: 6px; border: 2px solid var(--site-line); font-weight: 650; cursor: pointer; transition: background-color 120ms, color 120ms; }
+  .play:hover, .play.playing { background: var(--site-line); color: var(--site-panel); }
+  .play svg { width: 16px; height: 16px; fill: currentColor; }
+  .i-pause, .playing .i-play { display: none; }
+  .playing .i-pause { display: inline; }
+  .side { display: flex; flex-direction: column; justify-content: flex-start; align-self: start; padding-top: 0.6rem; min-height: 44px; text-align: left; cursor: pointer; }
+  .side:disabled { cursor: default; }
+  .side-label { display: inline-flex; align-items: center; gap: 0.35rem; font-weight: 650; font-variant-numeric: tabular-nums; }
+  .side:disabled .side-label svg { visibility: hidden; }
+  .side-label svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; }
+  .side-text { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; margin-top: 0.25rem; font-size: 0.9375rem; line-height: 1.45; color: var(--site-ink-2); }
+  .side:enabled:hover .side-text { color: var(--site-ink); }
+  .side-next { align-items: flex-end; text-align: right; }
+  .side-next .side-label { justify-content: flex-end; }
+  .band { position: relative; height: 18px; background: var(--line); transition: background-color 220ms; }
+  .band-fill { position: absolute; inset: 0; background: var(--site-mint); transform: scaleX(0); transform-origin: left; }
+  .sign-grid { grid-template-columns: 1fr 1fr; }
+  @media (max-width: 1279px) {
+    .linemap { display: flex; flex-direction: column; }
+    .legend { order: 1; padding-block: 0.5rem 1.75rem; }
+    .sign { order: 2; }
+    .here { display: flex; flex-direction: column; align-items: flex-start; }
+    .top { display: contents; }
+    .play { order: 1; margin-top: 1rem; }
+  }
+
+  @media (min-width: 640px) { .map-narrow { display: none; } .map-medium { display: block; } .here { min-height: 13rem; } }
+  @media (min-width: 1280px) {
+    .map-medium { display: none; }
+    .map-wide { display: block; }
+    .legend { position: absolute; z-index: 1; left: 60.5%; top: calc(100cqw * 0.332); width: 37%; padding: 0; }
+    .legend ul { gap: 0.5rem 0.6rem; }
+    .sign-grid { grid-template-columns: minmax(0, 11rem) minmax(0, 1fr) minmax(0, 11rem); gap: 2.5rem; padding-block: 1.35rem; }
+    .here { order: 0; grid-column: auto; min-height: 11.5rem; }
+  }
+</style>
+
+<script>
+  type Side = { id: string | null; time: string; text: string } | undefined;
+  type Stop = { id: string; speaker: number; color: number; name: string; time: string; text: string; original: string | null; title: string; long: boolean; prev: Side; next: Side };
+
+  const root = document.querySelector<HTMLElement>("[data-linemap]");
+  if (root) {
+    const $ = <T extends Element = HTMLElement>(s: string) => root.querySelector(s) as unknown as T;
+    const stops: Record<string, Stop> = JSON.parse($("[data-stops]").textContent!);
+    const sign = $("[data-sign]");
+    const play = $<HTMLButtonElement>("[data-play]");
+    const fill = $("[data-fill]");
+    const audio = new Audio();
+    audio.preload = "none";
+    const calm = matchMedia("(prefers-reduced-motion: reduce)");
+    let current = $<HTMLElement>('[data-stop][aria-pressed="true"]').dataset.stop!;
+    let raf = 0;
+
+    const set = (s: string, v: string) => { $(s).textContent = v; };
+
+    /** 역에서 가장 가까운 노선 위 거리. 좌표가 도식이라 표본을 훑어 찾는다. */
+    const lengthAt = (path: SVGPathElement, x: number, y: number) => {
+      const total = path.getTotalLength();
+      let best = 0, dist = Infinity;
+      for (let l = 0; l <= total; l += 4) {
+        const p = path.getPointAtLength(l);
+        const d = (p.x - x) ** 2 + (p.y - y) ** 2;
+        if (d < dist) { dist = d; best = l; }
+      }
+      return best;
+    };
+
+    /** 열차가 도착 역의 노선을 타고 들어온다. 같은 구간이면 지금 역에서, 아니면 역 앞에서 출발한다. */
+    const ride = (from: string, to: string) => {
+      cancelAnimationFrame(raf);
+      root.querySelectorAll("[data-train]").forEach((g) => g.classList.remove("on"));
+      const map = [...root.querySelectorAll<HTMLElement>("[data-map]")].find((m) => m.offsetParent);
+      if (!map || calm.matches || from === to) return;
+      const at = (id: string) => map.querySelector<HTMLElement>(`[data-stop="${id}"]`)!.dataset;
+      const path = map.querySelector<SVGPathElement>(`[data-line="${stops[to].speaker}"]`)!;
+      const end = lengthAt(path, +at(to).x!, +at(to).y!);
+      const shared = Math.ceil(stops[from].speaker / 2) === Math.ceil(stops[to].speaker / 2);
+      const start = shared ? lengthAt(path, +at(from).x!, +at(from).y!) : Math.max(0, end - 420);
+      const train = map.querySelector<SVGGElement>("[data-train]")!;
+      const ms = Math.min(1100, 380 + Math.abs(end - start) * 0.7);
+      const t0 = performance.now();
+      train.classList.add("on");
+      const step = (now: number) => {
+        const p = Math.min(1, (now - t0) / ms);
+        const l = start + (end - start) * (1 - 2 ** (-9 * p)) / (1 - 2 ** -9);
+        const a = path.getPointAtLength(Math.max(0, l - 1)), b = path.getPointAtLength(l + 1);
+        train.setAttribute("transform", `translate(${(a.x + b.x) / 2} ${(a.y + b.y) / 2}) rotate(${(Math.atan2(b.y - a.y, b.x - a.x) * 180) / Math.PI})`);
+        if (p < 1) raf = requestAnimationFrame(step);
+        else train.classList.remove("on");
+      };
+      raf = requestAnimationFrame(step);
+    };
+
+    const side = (name: "prev" | "next", s: Side) => {
+      set(`[data-${name}-time]`, s?.time ?? "");
+      set(`[data-${name}-text]`, s?.text ?? "");
+      $<HTMLButtonElement>(`[data-go="${name}"]`).disabled = !s?.id;
+    };
+
+    const setPlaying = (on: boolean) => {
+      play.classList.toggle("playing", on);
+      set("[data-play-text]", on ? play.dataset.pauseLabel! : play.dataset.playLabel!);
+    };
+
+    const go = (id: string) => {
+      const s = stops[id];
+      ride(current, id);
+      current = id;
+      audio.pause();
+      audio.removeAttribute("src");
+      setPlaying(false);
+      fill.style.transform = "";
+      root.querySelectorAll<HTMLElement>("[data-stop]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.stop === id)));
+      sign.style.setProperty("--line", `var(--spk-${s.color}-solid)`);
+      set("[data-no]", String(s.speaker));
+      set("[data-name]", s.name);
+      set("[data-time]", s.time);
+      set("[data-title]", s.title);
+      set("[data-text]", s.text);
+      $("[data-text]").classList.toggle("long", s.long);
+      if (s.original) set("[data-original]", s.original);
+      side("prev", s.prev);
+      side("next", s.next);
+    };
+
+    root.addEventListener("click", (e) => {
+      const el = (e.target as Element).closest<HTMLElement>("[data-stop],[data-go]");
+      if (!el) return;
+      const id = el.dataset.stop ?? stops[current][el.dataset.go as "prev" | "next"]?.id;
+      if (id) go(id);
+    });
+    play.addEventListener("click", () => {
+      if (!audio.paused) return audio.pause();
+      if (!audio.getAttribute("src")) audio.src = `/media/line-map/${current}.m4a`;
+      audio.play().catch(() => setPlaying(false));
+    });
+    const tick = () => {
+      if (audio.duration) fill.style.transform = `scaleX(${audio.currentTime / audio.duration})`;
+      if (!audio.paused) requestAnimationFrame(tick);
+    };
+    audio.addEventListener("play", () => { setPlaying(true); tick(); });
+    audio.addEventListener("pause", () => setPlaying(false));
+    audio.addEventListener("ended", () => { setPlaying(false); fill.style.transform = ""; });
+  }
+</script>

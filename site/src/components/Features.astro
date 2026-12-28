@@ -1,34 +1,58 @@
 ---
+// 한 노선에 선 다섯 역. 캡처는 기능이 보이는 자리만 잘라 원본 크기에 가깝게 보여 준다.
 import { Picture } from "astro:assets";
-import speakers from "../assets/app-05-speakers.png";
-import search from "../assets/app-02-search.png";
-import lenses from "../assets/app-04-lenses.png";
-import settings from "../assets/app-06-settings.png";
-import organize from "../assets/app-03-organize.png";
+import speakers from "../assets/crop-speakers.png";
+import search from "../assets/crop-search.png";
+import lenses from "../assets/crop-lenses.png";
+import settings from "../assets/crop-settings.png";
+import organize from "../assets/crop-organize.png";
 import type { Dictionary } from "../i18n";
 interface Props { t: Dictionary }
 const { t } = Astro.props;
 const IMAGES = { organize, speakers, search, lenses, settings };
-const items = t.features.items;
 ---
-<section id="features" class="border-line border-t">
-  <div class="mx-auto max-w-6xl px-4 py-20 sm:px-6 sm:py-28">
-    <h2 class="text-2xl font-semibold tracking-tight sm:text-3xl">{t.features.title}</h2>
-    <div class="mt-12 grid gap-x-10 gap-y-16 md:grid-cols-2">
-      {items.map((f) => (
-        <article class={f.wide ? "md:col-span-2" : undefined}>
-          <Picture
-            src={IMAGES[f.image]}
-            alt={f.alt}
-            formats={["avif", "webp"]}
-            widths={f.wide ? [1120, 2240] : [560, 1120]}
-            sizes={f.wide ? "(min-width: 1152px) 1120px, 100vw" : "(min-width: 768px) 540px, 100vw"}
-            class="border-line h-auto w-full rounded-lg border"
-          />
-          <h3 class="mt-6 text-lg font-semibold">{f.title}</h3>
-          <p class="text-ink-2 mt-2 leading-relaxed">{f.body}</p>
-        </article>
-      ))}
-    </div>
-  </div>
+<section id="features" class="wrap py-24 lg:py-36">
+  <h2 class="display">{t.features.title}</h2>
+  <ol class="branch">
+    {t.features.items.map((f) => (
+      <li class:list={["station", f.wide && "wide"]}>
+        <div class="text">
+          <h3>{f.title}</h3>
+          <p class="text-ink-2 mt-3 text-[1.0625rem] leading-relaxed">{f.body}</p>
+        </div>
+        <div class="shot">
+        <Picture
+          src={IMAGES[f.image]}
+          alt={f.alt}
+          formats={["avif", "webp"]}
+          widths={[480, IMAGES[f.image].width]}
+          sizes={`(min-width: 1024px) ${f.wide ? 900 : 640}px, (max-width: 639px) 150vw, 90vw`}
+        />
+        </div>
+      </li>
+    ))}
+  </ol>
 </section>
+
+<style>
+  .branch { --x: 7px; position: relative; margin-top: 3rem; padding-left: 2.5rem; }
+  .branch::before { content: ""; position: absolute; left: 0; top: 0.75rem; bottom: 0; width: 14px; background: var(--site-line); }
+  .station { position: relative; display: grid; gap: 1.5rem; padding-bottom: 4.5rem; }
+  .station:last-child { padding-bottom: 0; }
+  .station::before { content: ""; position: absolute; left: calc(-2.5rem - 6px); top: 0.15rem; width: 26px; height: 26px; border-radius: 50%; z-index: 1; background: var(--site-ground); border: 5px solid var(--site-line); }
+  .station h3 { font-size: clamp(1.5rem, 2.2vw, 2rem); font-weight: 720; line-height: 1.2; letter-spacing: -0.022em; }
+  .shot { overflow: hidden; border: 1px solid var(--site-rule); border-radius: 8px; }
+  .shot :global(img) { display: block; width: 100%; height: auto; }
+  /* 좁은 화면에서는 왼쪽 위를 확대해 글자를 읽을 수 있게 한다 */
+  @media (max-width: 639px) { .shot { aspect-ratio: 5 / 4; } .shot :global(img) { width: 175%; max-width: none; } }
+  .text p { max-width: 62ch; }
+  /* 노선은 마지막 역에서 끝난다 */
+  .station:last-child::after { content: ""; position: absolute; left: -2.5rem; top: calc(0.15rem + 13px); bottom: 0; width: 14px; background: var(--site-ground); }
+  @media (min-width: 1024px) {
+    .branch { margin-top: 5rem; padding-left: 5rem; }
+    .station { grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 4rem; padding-bottom: 7rem; }
+    .station.wide { grid-template-columns: minmax(0, 4fr) minmax(0, 9fr); }
+    .station::before { left: calc(-5rem - 6px); }
+    .station:last-child::after { left: -5rem; }
+  }
+</style>

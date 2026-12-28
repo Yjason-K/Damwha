@@ -1,8 +1,8 @@
 ---
 // <head>의 모든 SEO 요소(스펙 §6.1)와 다크 모드·폰트.
-import "@fontsource-variable/inter";
 import "@fontsource/geist-mono/400.css";
-import interLatin from "@fontsource-variable/inter/files/inter-latin-wght-normal.woff2?url";
+import fontLatin from "../styles/fonts/wanted-sans-latin.woff2?url";
+import fontKorean from "../styles/fonts/wanted-sans-ko.woff2?url";
 import "../styles/site.css";
 import { getAbsoluteLocaleUrl } from "astro:i18n";
 import { getDictionary, type Lang } from "../i18n";
@@ -70,7 +70,8 @@ const jsonLd = {
     <link rel="icon" href="/favicon.ico" sizes="16x16 32x32 48x48" />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
-    <link rel="preload" href={interLatin} as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href={fontLatin} as="font" type="font/woff2" crossorigin />
+    {lang === "ko" && <link rel="preload" href={fontKorean} as="font" type="font/woff2" crossorigin />}
     <meta name="theme-color" content="#0F161E" />
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="Damwha" />
@@ -89,7 +90,7 @@ const jsonLd = {
     <meta name="twitter:image" content={ogImage} />
     <script type="application/ld+json" set:html={JSON.stringify(jsonLd)} />
   </head>
-  <body class="bg-app text-ink min-h-screen">
+  <body class="bg-ground text-ink min-h-screen">
     <slot />
   </body>
 </html>

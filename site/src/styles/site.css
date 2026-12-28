@@ -1,38 +1,83 @@
 @import "tailwindcss";
 @import "./tokens.generated.css";
+@import "./fonts.generated.css";
 
 /* fe와 같은 스위치: <html class="dark"> (Base.astro 인라인 스크립트가 붙인다) */
 @custom-variant dark (&:is(.dark *));
 
-/* 사이트가 쓰는 역할만 짧은 이름으로 연다(스펙 §3.8). */
+/* 사이트의 세계(DESIGN.md): 노선도와 역명판. 화자 색만 fe 토큰(--spk-N-solid)을 쓰고, 잉크와 민트는
+   브랜드 마크(fe/public/favicon.svg)의 두 색이다. */
+:root {
+  --site-ground: #f1f5f5;
+  --site-panel: #ffffff;
+  --site-ink: #0f161e;
+  --site-ink-2: #46535f;
+  --site-rule: #c9d3d6;
+  --site-line: #0f161e;
+  --site-zone: #cdf5e7;
+  --site-tunnel: #0f161e;
+  --site-on-tunnel: #f1f5f5;
+  --site-on-tunnel-2: #a9b6c0;
+  --site-mint: #1ddca5;
+  --site-mint-hover: #45e6b8;
+  --site-on-mint: #0f161e;
+}
+.dark {
+  --site-ground: #0f161e;
+  --site-panel: #1a242f;
+  --site-ink: #f1f5f5;
+  --site-ink-2: #a9b6c0;
+  --site-rule: #35434f;
+  --site-line: #dfe7ea;
+  --site-zone: #11362f;
+  --site-tunnel: #080c11;
+  --site-on-tunnel: #f1f5f5;
+  --site-on-tunnel-2: #a9b6c0;
+  --site-mint: #1ddca5;
+  --site-mint-hover: #45e6b8;
+  --site-on-mint: #0f161e;
+}
+
 @theme inline {
-  --color-app: var(--surface-app);
-  --color-card: var(--surface-card);
-  --color-sunken: var(--surface-sunken);
-  --color-ink: var(--text-primary);
-  --color-ink-2: var(--text-secondary);
-  --color-ink-3: var(--text-muted);
-  --color-line: var(--border-subtle);
-  --color-line-2: var(--border-default);
-  --color-solid: var(--accent-solid);
-  --color-solid-hover: var(--accent-solid-hover);
-  --color-on-solid: var(--text-on-accent);
-  --color-mint-bg: var(--accent-bg);
-  --color-mint-text: var(--accent-text);
-  --color-link: var(--text-link);
+  --color-ground: var(--site-ground);
+  --color-panel: var(--site-panel);
+  --color-ink: var(--site-ink);
+  --color-ink-2: var(--site-ink-2);
+  --color-rule: var(--site-rule);
+  --color-line: var(--site-line);
+  --color-zone: var(--site-zone);
+  --color-tunnel: var(--site-tunnel);
+  --color-on-tunnel: var(--site-on-tunnel);
+  --color-on-tunnel-2: var(--site-on-tunnel-2);
+  --color-mint: var(--site-mint);
+  --color-mint-hover: var(--site-mint-hover);
+  --color-on-mint: var(--site-on-mint);
 }
 
 @theme {
-  --font-sans: "Inter Variable", -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+  --font-sans: "Wanted Sans Variable", -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Segoe UI", system-ui, sans-serif;
   --font-mono: "Geist Mono", ui-monospace, "SF Mono", "Menlo", monospace;
 }
 
 @layer base {
   html {
-    background: var(--surface-app);
-    color: var(--text-primary);
+    background: var(--site-ground);
+    color: var(--site-ink);
     font-family: var(--font-sans);
     -webkit-font-smoothing: antialiased;
+    accent-color: var(--site-mint);
+  }
+  ::selection {
+    background: var(--site-mint);
+    color: var(--site-on-mint);
+  }
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
+  }
+  p {
+    text-wrap: pretty;
   }
   /* 한국어는 어절 단위로 줄을 바꾼다 — 기본값(break-all류)이면 "했더/라?"처럼 단어 중간이 끊긴다.
      긴 URL·경로가 넘치지 않게 overflow-wrap을 함께 둔다. */
@@ -41,14 +86,45 @@
     overflow-wrap: anywhere;
   }
   :focus-visible {
-    outline: none;
-    box-shadow: var(--focus-ring);
-    border-radius: 6px;
+    outline: 3px solid currentColor;
+    outline-offset: 3px;
+    border-radius: 4px;
+  }
+}
+
+@layer components {
+  .wrap {
+    width: 100%;
+    max-width: 1920px;
+    margin-inline: auto;
+    padding-inline: clamp(1.25rem, 4.45vw, 5.35rem);
+  }
+  .display {
+    font-size: clamp(2.25rem, 4.6vw, 4.25rem);
+    font-weight: 750;
+    line-height: 1.06;
+    letter-spacing: -0.03em;
+  }
+  .display:lang(ko) {
+    line-height: 1.18;
+    letter-spacing: -0.035em;
+  }
+  .lede {
+    font-size: clamp(1.125rem, 1.4vw, 1.3125rem);
+    line-height: 1.6;
+  }
+  .link {
+    text-decoration: underline;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 0.25em;
+  }
+  .link:hover {
+    text-decoration-thickness: 3px;
   }
 }
 
 /* 동작 줄이기를 켠 방문자에게는 전환·애니메이션을 끈다(코덱스 리뷰 #10). 영상 자동 재생은
-   UtteranceJump.astro의 인라인 스크립트가 따로 끈다. */
+   UtteranceJump.astro의, 열차 이동은 LineMap.astro의 스크립트가 따로 끈다. */
 @media (prefers-reduced-motion: reduce) {
   *,
   ::before,

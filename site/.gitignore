@@ -5,5 +5,8 @@ src/styles/tokens.generated.css
 public/favicon.svg
 public/favicon.ico
 public/apple-touch-icon.png
+# subset-font.mjs 산출물 — 원본은 @fontsource-variable/wanted-sans
+src/styles/fonts.generated.css
+src/styles/fonts/
 # record-utterance-jump.mjs 임시 녹화
 .recordings/

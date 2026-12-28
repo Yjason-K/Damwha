@@ -1,14 +1,13 @@
 // 언어별 OG 이미지(1200×630)를 Playwright로 한 번 렌더해 커밋한다(스펙 §6.1). 빌드에는 끼지 않는다.
 //   pnpm site og
-// 색은 fe 토큰이 아니라 브랜드 마크와 같은 고정값을 쓴다 — 미리보기는 라이트·다크와 무관하게 같게 보여야 한다.
+// 색은 고정값이다 — 미리보기는 라이트·다크와 무관하게 같게 보여야 한다. 노선 색은 fe의 --spk-N-solid(라이트)와 같다.
 import { readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
 
 const siteRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-// setContent 페이지는 about:blank 출처라 file:// 이미지를 막는다 — data URI로 넣는다.
-const hero = `data:image/png;base64,${readFileSync(join(siteRoot, "src/assets/00-hero.png")).toString("base64")}`;
+const font = (f) => `url(data:font/woff2;base64,${readFileSync(join(siteRoot, "src/styles/fonts", f)).toString("base64")})`;
 const mark = readFileSync(join(siteRoot, "../fe/public/favicon.svg"), "utf8");
 const TITLES = {
   en: { title: "Wait, who said that?", sub: "Private, speaker-attributed conversation search for Mac" },
@@ -16,22 +15,29 @@ const TITLES = {
 };
 
 const html = ({ title, sub }) => `<!doctype html><html><head><meta charset="utf-8"><style>
-  body{margin:0;width:1200px;height:630px;background:#0F161E;color:#F3F5F7;font-family:-apple-system,"Inter","Apple SD Gothic Neo",sans-serif;overflow:hidden;position:relative}
-  .text{position:absolute;left:72px;top:72px;width:560px}
-  .brand{display:flex;align-items:center;gap:14px;font-size:28px;font-weight:600}
-  .brand svg{width:44px;height:44px}
-  h1{word-break:keep-all;font-size:60px;line-height:1.08;letter-spacing:-0.02em;margin:56px 0 0;font-weight:650}
-  p{word-break:keep-all;font-size:24px;line-height:1.35;color:#9AA4AF;margin:24px 0 0}
-  img{position:absolute;left:640px;top:96px;width:720px}
+  @font-face{font-family:W;font-weight:400 1000;src:${font("wanted-sans-latin.woff2")};unicode-range:U+0-2FFF}
+  @font-face{font-family:W;font-weight:400 1000;src:${font("wanted-sans-ko.woff2")};unicode-range:U+3000-D7A3}
+  body{margin:0;width:1200px;height:630px;background:#f1f5f5;color:#0f161e;font-family:W,sans-serif;overflow:hidden;position:relative}
+  .brand{position:absolute;left:64px;top:56px;display:flex;align-items:center;gap:14px;font-size:30px;font-weight:700}
+  .brand svg{width:46px;height:46px}
+  h1{position:absolute;left:62px;top:132px;margin:0;width:606px;word-break:keep-all;font-size:100px;line-height:1.04;letter-spacing:-0.04em;font-weight:800}
+  p{position:absolute;left:64px;top:370px;margin:0;width:470px;word-break:keep-all;font-size:26px;line-height:1.4;color:#46535f}
+  svg.map{position:absolute;inset:0;fill:none;stroke-width:18}
 </style></head><body>
-  <div class="text"><div class="brand">${mark}Damwha</div><h1>${title}</h1><p>${sub}</p></div>
-  <img src="${hero}" alt="">
+  <svg class="map" viewBox="0 0 1200 630"><g stroke-linejoin="round">
+    <path stroke="#cf4f7e" d="M700 700V480L760 420H1300"/><path stroke="#b4790f" d="M724 700V490L770 444H1300"/>
+    <path stroke="#415fd7" d="M-20 574H420L800 194H1300"/><path stroke="#199137" d="M-20 550H510L842 218H1130L1300 388"/>
+  </g><g fill="#fff" stroke="#0f161e" stroke-width="5">
+    <circle cx="150" cy="574" r="11"/><circle cx="300" cy="550" r="11"/><circle cx="880" cy="194" r="11"/><circle cx="1100" cy="218" r="11"/><circle cx="850" cy="444" r="11"/><circle cx="1010" cy="420" r="11"/>
+    <circle cx="990" cy="194" r="20" fill="#1ddca5" stroke-width="8"/></g></svg>
+  <div class="brand">${mark}Damwha</div><h1>${title}</h1><p>${sub}</p>
 </body></html>`;
 
 const browser = await chromium.launch();
 const page = await browser.newPage({ viewport: { width: 1200, height: 630 }, deviceScaleFactor: 1 });
 for (const [lang, copy] of Object.entries(TITLES)) {
   await page.setContent(html(copy), { waitUntil: "load" });
+  await page.evaluate(() => document.fonts.ready);
   await page.screenshot({ path: join(siteRoot, `public/og-${lang}.png`) });
   console.log(`public/og-${lang}.png`);
 }

@@ -4,14 +4,16 @@ interface Props { t: Dictionary }
 const { t } = Astro.props;
 const v = t.jump.videoLang;
 ---
-<section id="utterance-jump" class="border-line border-t">
-  <div class="mx-auto max-w-6xl px-4 py-20 sm:px-6 sm:py-28">
-    <h2 class="text-2xl font-semibold tracking-tight sm:text-3xl">{t.jump.title}</h2>
-    <p class="text-ink-2 mt-4 max-w-2xl text-lg leading-relaxed">{t.jump.lede}</p>
-    <figure class="mt-10">
+<section id="utterance-jump" class="bg-tunnel text-on-tunnel">
+  <div class="wrap py-20 lg:py-28">
+    <div class="grid gap-5 lg:grid-cols-12 lg:items-end lg:gap-12">
+      <h2 class="display lg:col-span-6">{t.jump.title}</h2>
+      <p class="lede text-on-tunnel-2 max-w-[62ch] lg:col-span-6">{t.jump.lede}</p>
+    </div>
+    <figure class="mt-10 lg:mt-14">
       <video
         data-autoplay-in-view
-        class="border-line bg-sunken aspect-[1440/900] h-auto w-full rounded-lg border"
+        class="aspect-square h-auto w-full object-cover object-[46%_50%] sm:aspect-[1440/900] rounded-lg bg-black"
         muted
         loop
         playsinline
@@ -24,7 +26,7 @@ const v = t.jump.videoLang;
         <source src={`/media/utterance-jump.${v}.webm`} type="video/webm" />
         <source src={`/media/utterance-jump.${v}.mp4`} type="video/mp4" />
       </video>
-      <figcaption class="text-ink-2 mt-3 text-sm">{t.jump.caption}</figcaption>
+      <figcaption class="text-on-tunnel-2 mt-4">{t.jump.caption}</figcaption>
     </figure>
   </div>
 </section>
