@@ -4,16 +4,15 @@ interface Props { t: Dictionary }
 const { t } = Astro.props;
 const v = t.jump.videoLang;
 ---
-<section id="utterance-jump" class="bg-tunnel text-on-tunnel">
-  <div class="wrap py-20 lg:py-28">
-    <div class="grid gap-5 lg:grid-cols-12 lg:items-end lg:gap-12">
-      <h2 class="display lg:col-span-6">{t.jump.title}</h2>
-      <p class="lede text-on-tunnel-2 max-w-[62ch] lg:col-span-6">{t.jump.lede}</p>
+<section id="utterance-jump" class="wrap pt-24 lg:pt-36">
+    <div class="grid gap-5 lg:grid-cols-12 lg:gap-16">
+      <h2 class="display lg:col-span-7">{t.jump.title}</h2>
+      <p class="lede text-ink-2 max-w-[62ch] lg:col-span-5 lg:pt-3">{t.jump.lede}</p>
     </div>
     <figure class="mt-10 lg:mt-14">
       <video
         data-autoplay-in-view
-        class="aspect-square h-auto w-full object-cover object-[46%_50%] sm:aspect-[1440/900] rounded-lg bg-black"
+        class="aspect-square h-auto w-full object-cover object-[46%_50%] sm:aspect-[1440/900] rounded-2xl bg-black"
         muted
         loop
         playsinline
@@ -26,9 +25,8 @@ const v = t.jump.videoLang;
         <source src={`/media/utterance-jump.${v}.webm`} type="video/webm" />
         <source src={`/media/utterance-jump.${v}.mp4`} type="video/mp4" />
       </video>
-      <figcaption class="text-on-tunnel-2 mt-4">{t.jump.caption}</figcaption>
+      <figcaption class="text-ink-2 mt-4 text-sm">{t.jump.caption}</figcaption>
     </figure>
-  </div>
 </section>
 <script is:inline>
   // 화면에 들어오면 재생, 나가면 멈춤. reduce면 자동 재생하지 않고 controls를 준다(스펙 §7).

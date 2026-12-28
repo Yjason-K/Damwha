@@ -1,58 +1,42 @@
 ---
-// 한 노선에 선 다섯 역. 캡처는 기능이 보이는 자리만 잘라 원본 크기에 가깝게 보여 준다.
 import { Picture } from "astro:assets";
-import speakers from "../assets/crop-speakers.png";
-import search from "../assets/crop-search.png";
-import lenses from "../assets/crop-lenses.png";
-import settings from "../assets/crop-settings.png";
-import organize from "../assets/crop-organize.png";
 import type { Dictionary } from "../i18n";
 interface Props { t: Dictionary }
 const { t } = Astro.props;
-const IMAGES = { organize, speakers, search, lenses, settings };
+const shots = import.meta.glob<{ default: ImageMetadata }>("../assets/app/*.png", { eager: true });
+const shot = (name: string, theme: string) => shots[`../assets/app/${name}-${theme}.png`].default;
 ---
-<section id="features" class="wrap py-24 lg:py-36">
+<section id="features" class="wrap pt-24 lg:pt-36">
   <h2 class="display">{t.features.title}</h2>
-  <ol class="branch">
-    {t.features.items.map((f) => (
-      <li class:list={["station", f.wide && "wide"]}>
-        <div class="text">
-          <h3>{f.title}</h3>
-          <p class="text-ink-2 mt-3 text-[1.0625rem] leading-relaxed">{f.body}</p>
+  <ul class="mt-10 grid gap-x-8 gap-y-16 lg:mt-14 lg:grid-cols-12 lg:gap-y-20">
+    {t.features.items.map((item) => (
+      <li class={item.image}>
+        <div class="frame">
+          {["light", "dark"].map((theme) => (
+            <Picture src={shot(item.image, theme)} alt={item.alt} formats={["avif", "webp"]} widths={[640, 960, 1400, 2000]}
+              sizes={item.image === "organize" ? "(min-width: 1024px) 860px, 150vw" : "(min-width: 1024px) 700px, 150vw"}
+              loading="lazy" pictureAttributes={{ class: theme === "light" ? "dark:hidden" : "hidden dark:block" }} />
+          ))}
         </div>
-        <div class="shot">
-        <Picture
-          src={IMAGES[f.image]}
-          alt={f.alt}
-          formats={["avif", "webp"]}
-          widths={[480, IMAGES[f.image].width]}
-          sizes={`(min-width: 1024px) ${f.wide ? 900 : 640}px, (max-width: 639px) 150vw, 90vw`}
-        />
+        <div class="text">
+          <h3 class="heading">{item.title}</h3>
+          <p class="text-ink-2 mt-3 max-w-[60ch] leading-relaxed">{item.body}</p>
         </div>
       </li>
     ))}
-  </ol>
+  </ul>
 </section>
-
 <style>
-  .branch { --x: 7px; position: relative; margin-top: 3rem; padding-left: 2.5rem; }
-  .branch::before { content: ""; position: absolute; left: 0; top: 0.75rem; bottom: 0; width: 14px; background: var(--site-line); }
-  .station { position: relative; display: grid; gap: 1.5rem; padding-bottom: 4.5rem; }
-  .station:last-child { padding-bottom: 0; }
-  .station::before { content: ""; position: absolute; left: calc(-2.5rem - 6px); top: 0.15rem; width: 26px; height: 26px; border-radius: 50%; z-index: 1; background: var(--site-ground); border: 5px solid var(--site-line); }
-  .station h3 { font-size: clamp(1.5rem, 2.2vw, 2rem); font-weight: 720; line-height: 1.2; letter-spacing: -0.022em; }
-  .shot { overflow: hidden; border: 1px solid var(--site-rule); border-radius: 8px; }
-  .shot :global(img) { display: block; width: 100%; height: auto; }
-  /* 좁은 화면에서는 왼쪽 위를 확대해 글자를 읽을 수 있게 한다 */
-  @media (max-width: 639px) { .shot { aspect-ratio: 5 / 4; } .shot :global(img) { width: 175%; max-width: none; } }
-  .text p { max-width: 62ch; }
-  /* 노선은 마지막 역에서 끝난다 */
-  .station:last-child::after { content: ""; position: absolute; left: -2.5rem; top: calc(0.15rem + 13px); bottom: 0; width: 14px; background: var(--site-ground); }
+  .frame { overflow: hidden; border-radius: 16px; background: var(--site-soft); padding: clamp(1.25rem, 3vw, 2.5rem) 0 0 clamp(1.25rem, 3vw, 2.5rem); }
+  .frame :global(img) { display: block; width: 100%; height: 100%; object-fit: cover; object-position: left top; border-radius: 10px 0 0 0; box-shadow: 0 0 0 1px var(--site-rule), 0 16px 40px -12px rgb(6 40 32 / 0.22); }
+  .frame :global(picture) { height: 100%; }
+  .frame { height: clamp(17rem, 34vw, 27rem); }
+  .text { margin-top: 1.5rem; }
   @media (min-width: 1024px) {
-    .branch { margin-top: 5rem; padding-left: 5rem; }
-    .station { grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 4rem; padding-bottom: 7rem; }
-    .station.wide { grid-template-columns: minmax(0, 4fr) minmax(0, 9fr); }
-    .station::before { left: calc(-5rem - 6px); }
-    .station:last-child::after { left: -5rem; }
+    .organize { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr minmax(0, 2.2fr); gap: 4rem; align-items: center; }
+    .organize .frame { order: 1; height: 36rem; max-height: 46vw; }
+    .organize .text { margin: 0; }
+    .speakers, .settings { grid-column: span 5; }
+    .search, .lenses { grid-column: span 7; }
   }
 </style>

@@ -2,7 +2,7 @@ import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync, existsSync
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { SPEAKER_TOKEN } from "../src/data/line-map";
+import { SPEAKER_TOKEN } from "../src/data/sample";
 import { extractTokenBlocks, syncFromFe } from "./sync-from-fe.mjs";
 
 const vars = (prefix, n) =>
@@ -120,7 +120,7 @@ describe("실제 fe 토큰과 사이트", () => {
     }
   });
 
-  it("노선 색(--spk-N-solid)은 fe 토큰에 있다", () => {
+  it("화자 색(--spk-N-solid)은 fe 토큰에 있다", () => {
     const root = declsOf(real(), ":root");
     for (const n of Object.values(SPEAKER_TOKEN)) expect(root.has(`--spk-${n}-solid`), `--spk-${n}-solid`).toBe(true);
   });

@@ -1,52 +1,38 @@
 ---
-import DownloadButton from "./DownloadButton.astro";
-import DownloadMeta from "./DownloadMeta.astro";
-import LineMap from "./LineMap.astro";
 import type { Dictionary, Lang } from "../i18n";
 import type { ReleaseInfo } from "../lib/release";
+import DownloadButton from "./DownloadButton.astro";
+import DownloadMeta from "./DownloadMeta.astro";
+import Search from "./Search.astro";
 interface Props { t: Dictionary; lang: Lang; release: ReleaseInfo }
 const { t, lang, release } = Astro.props;
 ---
 <section class="hero">
-  <div class="stage">
-  <div class="copy wrap">
+  <div class="wrap">
     <h1>{t.hero.title}</h1>
     <div class="offer">
       <p class="lede">{t.hero.lede}</p>
-      <div class="mt-5 flex flex-wrap items-center gap-3">
-        <DownloadButton t={t} release={release} />
-        <a href={t.hero.demoUrl} class="border-line hover:bg-line hover:text-ground inline-flex h-12 items-center rounded-md border-2 px-5 font-semibold transition-colors">{t.hero.demo}</a>
-      </div>
-      <div class="mt-3 flex flex-col items-start gap-0.5 text-sm">
-        <span class="text-ink-2 lg:hidden">{t.hero.terms}</span>
-        <DownloadMeta t={t} release={release} />
-        <span class="text-ink-2">{t.hero.demoNote}</span>
+      <div>
+        <div class="flex flex-wrap gap-3">
+          <DownloadButton t={t} release={release} />
+          <a href={t.hero.demoUrl} class="border-on-field-2/50 hover:bg-on-field/10 inline-flex h-12 items-center rounded-lg border px-5 font-semibold transition-colors">{t.hero.demo}</a>
+        </div>
+        <p class="notes"><span class="lg:hidden">{t.hero.terms}</span><DownloadMeta t={t} release={release} /><span>{t.hero.demoNote}</span></p>
       </div>
     </div>
-  </div>
-  <LineMap t={t} lang={lang} />
+    <Search t={t} lang={lang} />
+    <p class="source">{t.search.source}</p>
   </div>
 </section>
-
 <style>
-  .hero { overflow: hidden; }
-  .stage { position: relative; max-width: 1920px; margin-inline: auto; container-type: inline-size; }
-  .copy { padding-block: 2.5rem 1.5rem; }
-  h1 { font-size: clamp(3rem, 12.6vw, 6rem); font-weight: 800; line-height: 0.95; letter-spacing: -0.04em; }
-  h1:lang(ko) { line-height: 1.08; }
-  .offer { margin-top: 1.5rem; max-width: 36rem; }
-  @media (min-width: 640px) and (max-width: 1279px) {
-    .copy { display: grid; grid-template-columns: 1fr 1fr; gap: 2rem; padding-block: 3.5rem 2.5rem; }
-    h1 { font-size: 8.4vw; }
-    h1:lang(ko) { font-size: 6.6vw; }
-    .offer { margin-top: 0; }
-  }
-  /* 넓은 화면에서는 노선이 헤드라인을 돌아 지나간다. 지도와 같은 좌표계(1440 폭)에 글을 얹는다. */
-  @media (min-width: 1280px) {
-    .copy { position: absolute; z-index: 1; inset: 0 auto auto 0; max-width: none; padding: 2cqw 0 0 4.45cqw; pointer-events: none; }
-    .copy > * { pointer-events: auto; }
-    h1 { width: 46cqw; font-size: 6.8cqw; }
-    h1:lang(ko) { font-size: 6.3cqw; }
-    .offer { margin-top: 1.4cqw; max-width: 33rem; }
+  .hero { padding-top: clamp(1.75rem, 2.6vw, 2.5rem); color: var(--site-on-field); background: linear-gradient(var(--site-field), var(--site-field)) top / 100% calc(100% - 15rem) no-repeat; }
+  h1 { font-size: clamp(2.875rem, 7.2vw, 6rem); font-weight: 620; line-height: 1; letter-spacing: -0.04em; }
+  h1:lang(ko) { font-size: clamp(2.625rem, 6.6vw, 5.5rem); line-height: 1.14; }
+  .offer { display: grid; gap: 1.75rem; margin: 1.5rem 0 2.25rem; }
+  .lede { max-width: 34rem; color: var(--site-on-field); }
+  .notes { display: flex; flex-direction: column; margin-top: 0.75rem; font-size: 0.875rem; line-height: 1.5; color: var(--site-on-field-2); }
+  .source { margin-top: 1.125rem; font-size: 0.875rem; color: var(--site-ink-2); }
+  @media (min-width: 1024px) {
+    .offer { grid-template-columns: 1fr auto; align-items: start; gap: 4rem; }
   }
 </style>

@@ -3,7 +3,7 @@ import type { Dictionary } from "../i18n";
 interface Props { t: Dictionary }
 const { t } = Astro.props;
 ---
-<section id="consent" class="wrap grid gap-4 pt-24 lg:grid-cols-12 lg:gap-12 lg:pt-32">
-  <h2 class="text-3xl font-bold tracking-tight lg:col-span-5 lg:text-4xl">{t.consent.title}</h2>
-  <p class="lede max-w-[62ch] lg:col-span-7">{t.consent.body}</p>
+<section id="consent" class="wrap grid gap-4 pt-24 lg:grid-cols-12 lg:gap-16 lg:pt-36">
+  <h2 class="heading lg:col-span-5">{t.consent.title}</h2>
+  <p class="lede text-ink-2 max-w-[62ch] lg:col-span-7">{t.consent.body}</p>
 </section>

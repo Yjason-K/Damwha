@@ -12,17 +12,17 @@ pnpm site check            # astro check + build + verify-seo (배포 전 이것
 pnpm site test             # vitest
 pnpm site record --lang ko   # 발화 점프 영상 재녹화 (Playwright + ffmpeg)
 pnpm site og               # OG 이미지 재생성
-pnpm site line-audio       # 히어로 노선도의 발화 음성을 데모 시드에서 다시 자른다 (ffmpeg)
+pnpm site sample-audio     # 히어로 검색의 음성·파형을 데모 시드에서 다시 만든다 (ffmpeg)
 ```
 
 ## 알아 둘 것
 
-- **디자인은 [`DESIGN.md`](DESIGN.md), 제품 사실은 [`PRODUCT.md`](PRODUCT.md)를 먼저 읽는다.** 화자는 노선, 발화는 역이다.
-  2026-12-28에 [impeccable](https://github.com/pbakaus/impeccable)로 다시 디자인했다. `.impeccable/surfaces/`가 그때의 방향 기록이다.
-- **히어로 노선도의 발화는 데모 시드의 실제 전사다.** `src/data/line-map.ts`가 원본이고 영어는 뜻풀이다. 데모 시드를 바꾸면
-  이 파일과 음성(`public/media/line-map/`)을 같이 고친다.
+- **디자인은 [`DESIGN.md`](DESIGN.md), 제품 사실은 [`PRODUCT.md`](PRODUCT.md)를 먼저 읽는다.**
+- **히어로 검색의 발화는 데모 시드의 실제 전사다.** `src/data/sample.ts`가 원본이고 영어는 옮긴 것이다. 데모 시드를 바꾸면
+  이 파일을 고치고 `pnpm site sample-audio`를 돌린다.
+- **기능 캡처(`src/assets/app/`)는 공개 데모를 라이트·다크로 찍은 것이다.** 두 테마를 같은 이름으로 함께 바꾼다.
 - **한글 글꼴은 빌드 때 문구에 나오는 글자만 남긴다**(`scripts/subset-font.mjs`, 1.1 MB → 약 60 KB). `src/i18n`과
-  `src/data/line-map.ts` 밖에 한글을 쓰면 그 글자는 시스템 글꼴로 나온다.
+  `src/data/sample.ts` 밖에 한글을 쓰면 그 글자는 시스템 글꼴로 나온다.
 
 - **문구는 `src/i18n/en.ts`·`ko.ts`에만 있다.** `ko.ts`가 `satisfies Dictionary`라 키가 빠지면 `astro check`가 실패한다. 용어는 `docs/superpowers/specs/2026-09-26-i18n-ko-en-design.md` §7을 따른다.
 - **화자 색과 마크는 `fe/`가 원본이다.** 나머지 색은 `src/styles/site.css`의 `--site-*`다. `scripts/sync-from-fe.mjs`가 빌드 때 `fe/src/index.css`의 `:root`·`.dark`와 `fe/public`의 마크 세 파일을 가져온다(gitignore). 직접 고치지 않는다.

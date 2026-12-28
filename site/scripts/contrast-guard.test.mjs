@@ -6,11 +6,10 @@ const css = readFileSync(new URL("../src/styles/site.css", import.meta.url), "ut
 const block = (sel) => Object.fromEntries([...new RegExp(`^${sel}\\s*\\{([^}]*)\\}`, "m").exec(css)[1].matchAll(/--site-([a-z0-9-]+):\s*(#[0-9a-f]{6})/g)].map((m) => [m[1], m[2]]));
 const THEMES = { light: block(":root"), dark: block("\\.dark") };
 const TEXT_ON = [
-  ["ink", "ground"], ["ink", "panel"], ["ink", "zone"],
-  ["ink-2", "ground"], ["ink-2", "panel"],
-  ["on-tunnel", "tunnel"], ["on-tunnel-2", "tunnel"],
+  ...["ground", "soft", "panel", "found"].map((bg) => ["ink", bg]),
+  ...["ground", "soft", "panel"].map((bg) => ["ink-2", bg]),
+  ["on-field", "field"], ["on-field-2", "field"],
   ["on-mint", "mint"], ["on-mint", "mint-hover"],
-  ["ground", "line"], ["panel", "line"], // 고른 역의 시각, 재생 버튼 hover
 ];
 
 const lum = (hex) => {

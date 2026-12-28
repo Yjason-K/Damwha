@@ -23,16 +23,15 @@ export const en = {
     modelsNote: "Plus 8–40 GB of models, downloaded on first use",
     imageAlt: "Damwha's transcript view: conversation list, speaker-colored transcript and insight panel",
   },
-  // 히어로 노선도의 라벨. 발화 문장은 src/data/line-map.ts에 있다.
-  map: {
-    label: "Line map of three sample conversations",
-    hint: "Each speaker is a line. Each stop is something they said.",
+  // 히어로 검색의 라벨. 발화는 src/data/sample.ts에 있다.
+  search: {
+    label: "Search three sample conversations",
+    placeholder: "Search what was said",
     speaker: (n: number) => `Speaker ${n}`,
-    prev: "Previous",
-    next: "Next",
-    play: "Play this moment",
+    none: "No one said that in these samples.",
+    play: "Play this line",
     pause: "Pause",
-    source: "Sample conversations with AI-generated voices",
+    source: "Sample conversations with AI-generated voices, translated from Korean",
   },
   problem: {
     title: "Conversations pile up. Finding what was said doesn't get easier.",
@@ -84,8 +83,6 @@ export const en = {
   privacy: {
     title: "Private by design",
     body: "No cloud ML. Transcription, speaker identification, search and summaries all run on your Mac, and voiceprints stay on disk. Models download once, the first time they're needed — your recordings never leave the machine. Only when you create a share link does an encrypted copy of what you chose go to the server, and the link stops working within 30 days. Audio is never shared.",
-    zone: "Your Mac",
-    exit: "Share link",
     pipelineLabel: "Processing pipeline",
     pipeline: ["Audio", "Normalize", "Voice activity", "Diarization", "Speaker ID", "Whisper", "Search index", "Lenses ∥ summary"],
   },

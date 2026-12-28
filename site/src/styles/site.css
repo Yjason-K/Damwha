@@ -5,50 +5,49 @@
 /* fe와 같은 스위치: <html class="dark"> (Base.astro 인라인 스크립트가 붙인다) */
 @custom-variant dark (&:is(.dark *));
 
-/* 사이트의 세계(DESIGN.md): 노선도와 역명판. 화자 색만 fe 토큰(--spk-N-solid)을 쓰고, 잉크와 민트는
-   브랜드 마크(fe/public/favicon.svg)의 두 색이다. */
+/* 색의 원본(DESIGN.md). 초록 바탕과 민트는 브랜드 마크에서 왔고, 화자 색만 fe 토큰(--spk-N-solid)을 쓴다. */
 :root {
-  --site-ground: #f1f5f5;
+  --site-ground: #ffffff;
+  --site-soft: #edf4f1;
   --site-panel: #ffffff;
-  --site-ink: #0f161e;
-  --site-ink-2: #46535f;
-  --site-rule: #c9d3d6;
-  --site-line: #0f161e;
-  --site-zone: #cdf5e7;
-  --site-tunnel: #0f161e;
-  --site-on-tunnel: #f1f5f5;
-  --site-on-tunnel-2: #a9b6c0;
+  --site-ink: #10211c;
+  --site-ink-2: #4f625b;
+  --site-rule: #d9e4df;
+  --site-field: #0c4a3d;
+  --site-on-field: #f4fbf8;
+  --site-on-field-2: #b5d6cb;
+  --site-found: #cdf5e7;
   --site-mint: #1ddca5;
   --site-mint-hover: #45e6b8;
-  --site-on-mint: #0f161e;
+  --site-on-mint: #0b2a22;
 }
 .dark {
-  --site-ground: #0f161e;
-  --site-panel: #1a242f;
-  --site-ink: #f1f5f5;
-  --site-ink-2: #a9b6c0;
-  --site-rule: #35434f;
-  --site-line: #dfe7ea;
-  --site-zone: #11362f;
-  --site-tunnel: #080c11;
-  --site-on-tunnel: #f1f5f5;
-  --site-on-tunnel-2: #a9b6c0;
+  --site-ground: #0b1310;
+  --site-soft: #131e1a;
+  --site-panel: #111b17;
+  --site-ink: #edf5f1;
+  --site-ink-2: #9db1a9;
+  --site-rule: #25352f;
+  --site-field: #0a392f;
+  --site-on-field: #f4fbf8;
+  --site-on-field-2: #a9cabf;
+  --site-found: #124a3c;
   --site-mint: #1ddca5;
   --site-mint-hover: #45e6b8;
-  --site-on-mint: #0f161e;
+  --site-on-mint: #0b2a22;
 }
 
 @theme inline {
   --color-ground: var(--site-ground);
+  --color-soft: var(--site-soft);
   --color-panel: var(--site-panel);
   --color-ink: var(--site-ink);
   --color-ink-2: var(--site-ink-2);
   --color-rule: var(--site-rule);
-  --color-line: var(--site-line);
-  --color-zone: var(--site-zone);
-  --color-tunnel: var(--site-tunnel);
-  --color-on-tunnel: var(--site-on-tunnel);
-  --color-on-tunnel-2: var(--site-on-tunnel-2);
+  --color-field: var(--site-field);
+  --color-on-field: var(--site-on-field);
+  --color-on-field-2: var(--site-on-field-2);
+  --color-found: var(--site-found);
   --color-mint: var(--site-mint);
   --color-mint-hover: var(--site-mint-hover);
   --color-on-mint: var(--site-on-mint);
@@ -86,7 +85,7 @@
     overflow-wrap: anywhere;
   }
   :focus-visible {
-    outline: 3px solid currentColor;
+    outline: 2px solid currentColor;
     outline-offset: 3px;
     border-radius: 4px;
   }
@@ -95,22 +94,27 @@
 @layer components {
   .wrap {
     width: 100%;
-    max-width: 1920px;
+    max-width: 84rem;
     margin-inline: auto;
-    padding-inline: clamp(1.25rem, 4.45vw, 5.35rem);
+    padding-inline: clamp(1.25rem, 4vw, 3rem);
   }
   .display {
-    font-size: clamp(2.25rem, 4.6vw, 4.25rem);
-    font-weight: 750;
-    line-height: 1.06;
+    font-size: clamp(2rem, 3.9vw, 3.5rem);
+    font-weight: 620;
+    line-height: 1.1;
     letter-spacing: -0.03em;
   }
   .display:lang(ko) {
-    line-height: 1.18;
-    letter-spacing: -0.035em;
+    line-height: 1.22;
+  }
+  .heading {
+    font-size: clamp(1.625rem, 2.3vw, 2.125rem);
+    font-weight: 620;
+    line-height: 1.2;
+    letter-spacing: -0.022em;
   }
   .lede {
-    font-size: clamp(1.125rem, 1.4vw, 1.3125rem);
+    font-size: clamp(1.0625rem, 1.3vw, 1.1875rem);
     line-height: 1.6;
   }
   .link {
@@ -119,12 +123,12 @@
     text-underline-offset: 0.25em;
   }
   .link:hover {
-    text-decoration-thickness: 3px;
+    text-decoration-thickness: 2px;
   }
 }
 
 /* 동작 줄이기를 켠 방문자에게는 전환·애니메이션을 끈다(코덱스 리뷰 #10). 영상 자동 재생은
-   UtteranceJump.astro의, 열차 이동은 LineMap.astro의 스크립트가 따로 끈다. */
+   UtteranceJump.astro의 스크립트가 따로 끈다. */
 @media (prefers-reduced-motion: reduce) {
   *,
   ::before,

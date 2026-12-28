@@ -12,7 +12,7 @@
     "check": "node scripts/sync-from-fe.mjs && node scripts/subset-font.mjs && astro check && astro build && node scripts/verify-seo.mjs",
     "test": "vitest run",
     "record": "node scripts/record-utterance-jump.mjs",
-    "line-audio": "node --experimental-strip-types scripts/cut-line-map-audio.mjs",
+    "sample-audio": "node --experimental-strip-types scripts/cut-sample-audio.mjs",
     "og": "node scripts/make-og.mjs"
   },
   "dependencies": {

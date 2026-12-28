@@ -1,4 +1,4 @@
-// Wanted Sans의 한글 파일은 1.1 MB라 그대로 못 싣는다. 사이트 문구와 노선도 발화에 나오는 글자만 남긴다.
+// Wanted Sans의 한글 파일은 1.1 MB라 그대로 못 싣는다. 사이트 문구와 히어로 검색 발화에 나오는 글자만 남긴다.
 // 빌드 때마다 다시 만든다(gitignore) — 문구를 고치면 글자도 따라간다.
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 import subsetFont from "subset-font";
 
 const siteRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const SOURCES = ["src/i18n/en.ts", "src/i18n/ko.ts", "src/data/line-map.ts"];
+const SOURCES = ["src/i18n/en.ts", "src/i18n/ko.ts", "src/data/sample.ts"];
 
 export function hangulIn(texts) {
   return [...new Set(texts.join("").match(/\p{Script=Hangul}/gu) ?? [])].sort().join("");

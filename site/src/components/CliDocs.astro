@@ -30,19 +30,19 @@ const tables = [
   </section>
 
   <section id="install" class="wrap">
-    <div class="border-line grid gap-6 border-t-4 py-12 lg:grid-cols-12 lg:gap-12 lg:py-16">
-      <h2 class="text-3xl font-bold tracking-tight lg:col-span-4">{c.install.title}</h2>
+    <div class="border-rule grid gap-6 border-t py-12 lg:grid-cols-12 lg:gap-12 lg:py-16">
+      <h2 class="heading lg:col-span-4">{c.install.title}</h2>
       <div class="min-w-0 lg:col-span-8">
-      <h3 class="text-xl font-bold">{c.install.oneClickTitle}</h3>
+      <h3 class="text-xl font-semibold">{c.install.oneClickTitle}</h3>
       <p class="text-ink-2 mt-2 max-w-2xl leading-relaxed">{c.install.oneClickBody}</p>
       <p class="text-ink-2 mt-2 text-sm">{c.install.oneClickNote}</p>
-      <h3 class="mt-10 text-xl font-bold">{c.install.manualTitle}</h3>
+      <h3 class="mt-10 text-xl font-semibold">{c.install.manualTitle}</h3>
       <p class="text-ink-2 mt-2 max-w-2xl leading-relaxed">{c.install.manualBody}</p>
       <div class="mt-6 flex flex-col gap-5">
         {manual.map(([label, code, note]) => (
           <div>
             <p class="text-sm font-semibold">{label}</p>
-            <pre tabindex="0" aria-label={label} class="border-rule bg-panel mt-2 overflow-x-auto rounded-md border px-3 py-2.5 font-mono text-[13px] leading-relaxed"><code>{code}</code></pre>
+            <pre tabindex="0" aria-label={label} class="border-rule bg-soft mt-2 overflow-x-auto rounded-md border px-3 py-2.5 font-mono text-[13px] leading-relaxed"><code>{code}</code></pre>
             {note && <p class="text-ink-2 mt-1.5 text-sm">{note}</p>}
           </div>
         ))}
@@ -52,13 +52,13 @@ const tables = [
 
   {tables.map((tb) => (
     <section id={tb.id} class="wrap">
-      <div class="border-line grid gap-6 border-t-4 py-12 lg:grid-cols-12 lg:gap-12 lg:py-16">
-        <h2 class="text-3xl font-bold tracking-tight lg:col-span-4">{tb.title}</h2>
+      <div class="border-rule grid gap-6 border-t py-12 lg:grid-cols-12 lg:gap-12 lg:py-16">
+        <h2 class="heading lg:col-span-4">{tb.title}</h2>
         <div class="min-w-0 lg:col-span-8">
         <p class="text-ink-2 max-w-2xl leading-relaxed"><Flags text={tb.lede} /></p>
         <table class="mt-8 w-full text-left text-sm">
           <thead class="max-sm:sr-only">
-            <tr class="border-line border-b-2">
+            <tr class="border-rule border-b">
               <th scope="col" class="py-2 pr-4 font-medium">{tb.head[0]}</th>
               <th scope="col" class="py-2 font-medium">{tb.head[1]}</th>
             </tr>
@@ -74,7 +74,7 @@ const tables = [
         </table>
         {tb.id === "commands" && (
           <>
-            <h3 class="mt-10 text-xl font-bold">{c.commands.exitTitle}</h3>
+            <h3 class="mt-10 text-xl font-semibold">{c.commands.exitTitle}</h3>
             <dl class="border-rule mt-4 divide-y divide-rule border-y">
               {c.commands.exit.map(([code, desc]) => (
                 <div class="grid grid-cols-[3rem_1fr] gap-3 py-3 text-sm">
@@ -90,16 +90,16 @@ const tables = [
   ))}
 
   <section id="confirm" class="wrap">
-    <div class="border-line grid gap-6 border-t-4 py-12 lg:grid-cols-12 lg:gap-12 lg:py-16">
-      <h2 class="text-3xl font-bold tracking-tight lg:col-span-4">{c.confirm.title}</h2>
+    <div class="border-rule grid gap-6 border-t py-12 lg:grid-cols-12 lg:gap-12 lg:py-16">
+      <h2 class="heading lg:col-span-4">{c.confirm.title}</h2>
       <div class="min-w-0 lg:col-span-8">
       <p class="text-ink-2 max-w-2xl leading-relaxed">{c.confirm.body}</p>
     </div></div>
   </section>
 
   <section id="data" class="wrap">
-    <div class="border-line grid gap-6 border-t-4 py-12 lg:grid-cols-12 lg:gap-12 lg:py-16">
-      <h2 class="text-3xl font-bold tracking-tight lg:col-span-4">{c.trust.title}</h2>
+    <div class="border-rule grid gap-6 border-t py-12 lg:grid-cols-12 lg:gap-12 lg:py-16">
+      <h2 class="heading lg:col-span-4">{c.trust.title}</h2>
       <div class="min-w-0 lg:col-span-8">
       <p class="max-w-2xl text-lg leading-relaxed">{c.trust.body}</p>
       <p class="text-ink-2 mt-3 max-w-2xl leading-relaxed">{c.trust.untrusted}</p>
