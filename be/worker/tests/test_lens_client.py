@@ -106,7 +106,7 @@ def test_client_sends_the_lens_extraction_contract_prompt_and_utterances(httpx_m
                 "Return a JSON object with only an items array. Each item must be an action, "
                 "decision, or promise and have exactly these fields: kind, text, "
                 "assignee_speaker_id (nullable), due_at (nullable), primary_index, "
-                "supporting_indexes, confidence. "
+                "supporting_indexes, confidence, due_text (nullable). "
                 "An action is a task someone is asked to do or agrees to do. A decision is a "
                 "choice the participants settle on about what they will do next, such as "
                 "adopting a plan, picking an option, or fixing a date; it must change what "
@@ -122,7 +122,11 @@ def test_client_sends_the_lens_extraction_contract_prompt_and_utterances(httpx_m
                 "Choose the exact primary utterance. primary_index and "
                 "every supporting index must be index values from the transcript, and "
                 "assignee_speaker_id must be a speaker_id from the Speakers section (not a "
-                "name) or null. Write due_at as a YYYY-MM-DD calendar date. When an utterance "
+                "name) or null. due_text is the deadline or the date the item is set for, "
+                "copied word for word "
+                'from the utterance without translating it, including words like "next week"; use '
+                "null when no date is stated. Write due_at as a YYYY-MM-DD calendar date. "
+                "When an utterance "
                 'states a relative deadline ("today", "next Thursday"), resolve it against '
                 "the Meeting date line at the top of the transcript; if it cannot be resolved, "
                 "use null. Do not "
@@ -351,12 +355,19 @@ def test_client_drops_low_confidence_items_and_keeps_the_hint(httpx_mock):
     content = json.dumps(
         {
             "items": [
-                {"kind": "decision", "text": "말이 많으면 손해", "primary_index": 1,
-                 "confidence": "low"},
-                {"kind": "decision", "text": "베타는 5월", "primary_index": 2,
-                 "confidence": "High"},
-                {"kind": "action", "text": "자료 공유", "primary_index": 2,
-                 "confidence": "sure"},
+                {
+                    "kind": "decision",
+                    "text": "말이 많으면 손해",
+                    "primary_index": 1,
+                    "confidence": "low",
+                },
+                {
+                    "kind": "decision",
+                    "text": "베타는 5월",
+                    "primary_index": 2,
+                    "confidence": "High",
+                },
+                {"kind": "action", "text": "자료 공유", "primary_index": 2, "confidence": "sure"},
             ]
         }
     )
@@ -413,7 +424,8 @@ def test_client_drops_only_the_out_of_range_supporting_indexes(httpx_mock):
     httpx_mock.add_response(json={"choices": [{"message": {"content": content}}]})
 
     items = LensClient("http://localhost:11434/v1", None, 12.0, 8192).extract(
-        output_language="transcript", model="job-model",
+        output_language="transcript",
+        model="job-model",
         utterances=[{"id": "utt_1", "text": "가"}, {"id": "utt_2", "text": "나"}],
     )
     assert items[0].primary_utterance_id == "utt_1"
@@ -441,7 +453,8 @@ def test_client_prompt_states_the_index_range(httpx_mock):
     httpx_mock.add_response(json={"choices": [{"message": {"content": '{"items": []}'}}]})
 
     LensClient("http://localhost:11434/v1", None, 12.0, 8192).extract(
-        output_language="transcript", model="job-model",
+        output_language="transcript",
+        model="job-model",
         utterances=[{"id": "utt_1", "text": "가"}, {"id": "utt_2", "text": "나"}],
     )
     sent = json.loads(httpx_mock.get_requests()[0].content)["messages"][1]["content"]
@@ -658,3 +671,35 @@ def test_client_drops_a_bare_unknown_kind_item_without_other_fields(httpx_mock):
         [{"id": "utt_1", "text": "가"}],
     )
     assert [item.text for item in items] == ["살아남을 것"]
+
+
+def test_client_resolves_a_spoken_weekday_instead_of_trusting_the_model_date(httpx_mock):
+    """이슈 316: 모델이 계산한 날짜가 틀려도 due_text의 요일로 고친다."""
+    item = {"kind": "action", "text": "환불 버튼 고치기", "primary_index": 1}
+    httpx_mock.add_response(
+        json={
+            "choices": [
+                {
+                    "message": {
+                        "content": json.dumps(
+                            {
+                                "items": [
+                                    {**item, "due_text": "수요일까지", "due_at": "2026-12-27"},
+                                    {**item, "due_text": "내일", "due_at": "2026-12-26"},
+                                ]
+                            }
+                        )
+                    }
+                }
+            ]
+        }
+    )
+
+    items = LensClient("http://localhost:11434/v1", None, 12.0, 8192).extract(
+        output_language="transcript",
+        model="job-model",
+        utterances=[{"id": "utt_1", "text": "수요일까지 고치겠습니다."}],
+        meeting_date=date(2026, 12, 25),
+    )
+
+    assert [i.due_at for i in items] == [date(2026, 12, 30), date(2026, 12, 26)]

@@ -6,6 +6,7 @@ from typing import Annotated, Any, Literal
 from pydantic import BaseModel, BeforeValidator, ConfigDict, ValidationError
 
 from .contracts import LensCandidate, NonEmptyText, SummaryLanguage
+from .due_phrase import resolve_due
 from .errors import (
     LLM_INVALID_RESPONSE,
     ErrorKind,
@@ -25,7 +26,7 @@ _EXTRACTION_SYSTEM_PROMPT_BASE = (
     "Return a JSON object with only an items array. Each item must be an action, "
     "decision, or promise and have exactly these fields: kind, text, "
     "assignee_speaker_id (nullable), due_at (nullable), primary_index, "
-    "supporting_indexes, confidence. "
+    "supporting_indexes, confidence, due_text (nullable). "
     "An action is a task someone is asked to do or agrees to do. A decision is a "
     "choice the participants settle on about what they will do next, such as "
     "adopting a plan, picking an option, or fixing a date; it must change what "
@@ -41,8 +42,10 @@ _EXTRACTION_SYSTEM_PROMPT_BASE = (
     "Choose the exact primary utterance. primary_index and "
     "every supporting index must be index values from the transcript, and "
     "assignee_speaker_id must be a speaker_id from the Speakers section (not a "
-    "name) or null. Write due_at as a YYYY-MM-DD calendar date. When an utterance "
-    'states a relative deadline ("today", "next Thursday"), resolve it against '
+    "name) or null. due_text is the deadline or the date the item is set for, copied word for word "
+    'from the utterance without translating it, including words like "next week"; use '
+    "null when no date is stated. Write due_at as a YYYY-MM-DD calendar date. "
+    'When an utterance states a relative deadline ("today", "next Thursday"), resolve it against '
     "the Meeting date line at the top of the transcript; if it cannot be resolved, "
     "use null. Do not "
     "speculate or return duplicates. "
@@ -144,7 +147,7 @@ def _drop_unknown_kinds(items: Any) -> Any:
     return kept
 
 
-def _assignee_text(v: Any) -> Any:
+def _text_or_none(v: Any) -> Any:
     return v if isinstance(v, str) else None
 
 
@@ -153,15 +156,17 @@ class _LlmLensItem(BaseModel):
 
     kind: Annotated[Literal["action", "decision", "promise"], BeforeValidator(_kind_text)]
     text: NonEmptyText
-    # nullable 두 필드는 기본값 None — response_format이 로컬 런타임에서 권고사항이라
+    # nullable 필드는 기본값 None — response_format이 로컬 런타임에서 권고사항이라
     # 모델이 null 필드를 통째로 생략한다(contracts.LensCandidate와 같은 이유).
-    assignee_speaker_id: Annotated[str | None, BeforeValidator(_assignee_text)] = None
+    assignee_speaker_id: Annotated[str | None, BeforeValidator(_text_or_none)] = None
     due_at: Annotated[date | None, BeforeValidator(_due_at_or_none)] = None
     primary_index: int
     supporting_indexes: list[int] = []
     confidence: Annotated[
         Literal["high", "medium", "low"] | None, BeforeValidator(_confidence_or_none)
     ] = None
+    # 프롬프트에서도 마지막 필드다. due_at 앞에 두면 4B가 날짜를 정한 결정을 통째로 빠뜨린다.
+    due_text: Annotated[str | None, BeforeValidator(_text_or_none)] = None
 
 
 class _LlmLensResponse(BaseModel):
@@ -171,7 +176,10 @@ class _LlmLensResponse(BaseModel):
 
 
 def _map_indexes(
-    parsed: _LlmLensResponse, ids: list[str], roster: frozenset[str]
+    parsed: _LlmLensResponse,
+    ids: list[str],
+    roster: frozenset[str],
+    meeting_date: date | None,
 ) -> list[LensCandidate]:
     """모델이 지목한 인덱스를 실제 id로 옮긴다. 범위 밖은 **그 항목만** 버린다.
 
@@ -215,13 +223,14 @@ def _map_indexes(
             assignee = None
         # 반복이 세 번 연속은 아니어도 같은 항목을 두 번 내기도 한다. 담당자나
         # 기한이 다르면 별개로 두고, 같은 항목이면 보조 근거만 모은다.
-        key = (item.kind, item.primary_index, item.text, assignee, item.due_at)
+        due_at = resolve_due(item.due_text, item.due_at, meeting_date)
+        key = (item.kind, item.primary_index, item.text, assignee, due_at)
         if key not in candidates:
             candidates[key] = LensCandidate(
                 kind=item.kind,
                 text=item.text,
                 assignee_speaker_id=assignee,
-                due_at=item.due_at,
+                due_at=due_at,
                 primary_utterance_id=ids[item.primary_index - 1],
                 supporting_utterance_ids=[],
                 confidence=item.confidence,
@@ -268,10 +277,17 @@ class LensClient(ChatClient):
         def render(rows: list[Utterance]) -> str:
             return _render_prompt(rows, meeting_date)
 
-        return extract_windows(prompt, utterances, render, self._extract_window)
+        def extract_window(prompt: Prompt, user: str, rows: list[Utterance]) -> list[LensCandidate]:
+            return self._extract_window(prompt, user, rows, meeting_date)
+
+        return extract_windows(prompt, utterances, render, extract_window)
 
     def _extract_window(
-        self, prompt: Prompt, user: str, utterances: list[Utterance]
+        self,
+        prompt: Prompt,
+        user: str,
+        utterances: list[Utterance],
+        meeting_date: date | None,
     ) -> list[LensCandidate]:
         ids = [u["id"] for u in utterances]
         content = self.complete(prompt, user, repeats=repeating_items)
@@ -285,6 +301,6 @@ class LensClient(ChatClient):
             if isinstance(parsed, dict) and "items" in parsed:
                 parsed = {**parsed, "items": _drop_unknown_kinds(parsed["items"])}
             roster = frozenset(s for u in utterances if (s := u.get("speaker_id")))
-            return _map_indexes(_LlmLensResponse.model_validate(parsed), ids, roster)
+            return _map_indexes(_LlmLensResponse.model_validate(parsed), ids, roster, meeting_date)
         except (json.JSONDecodeError, ValidationError) as exc:
             raise WorkerError(LLM_INVALID_RESPONSE, str(exc), ErrorKind.PERMANENT) from exc
