@@ -93,6 +93,12 @@ The shell (`AppShell`, `app/app-shell.tsx`) owns the nav rail `<nav>` (sized by 
   회의에 라이브 행이 남아 있으면 `TranscriptPane`의 `livePreview`로 읽기 전용 미리보기를 그리고,
   `audio_device_failed`는 재처리 버튼을 숨긴다(파일이 없다). 사이드바의 “새 회의 기록하기”가 오디오 파일/실시간 녹음 탭을 가진 통합 모달을 연다. 공통 입력과 파일·일시는 탭 전환 시 유지하고 닫으면 초기화하며, 마지막 탭은 로컬 저장소에 기억한다. 데모 빌드도 두 탭을 다 보여주지만 실시간 녹음은 화면만이다 — 캡처 게이트를 돌리지 않아 마이크 권한을 묻지 않고(공개 데모에서 프롬프트를 띄우지 않는다), 시작 버튼은 잠겨 있으며 Enter 제출도 막힌다. 모달이 열릴 때의 탭은 데모에서 늘 파일이다(`readSource`) — 투어가 그 전제로 단계를 짠다.
 
+- **"녹음 중"의 근거는 워커가 아니라 이 탭의 캡처다 (#327).** 레코더가 begun ACK에서 세우는 `captureStartedAt`이
+  있으면 배너는 `stage`가 null이어도 녹음 중과 시계를 보이고, 자막 준비는 따로 말한다. 다른 탭·새로고침 뒤에는
+  그 값이 없어 워커를 기다린다고 말한다. 처리 배너는 `startup_phase`로 모델 준비·오디오 변환을 가른다(재시도 문구가
+  이긴다). 새 회의 모달은 열린 동안 `api/worker-preparation.ts`로 준비 힌트를 보내고 닫히면 같은 토큰으로 거둔다 —
+  최선 노력이라 응답을 기다리거나 실패를 알리지 않는다.
+
 - **캡처를 먼저 준비하고, 성공한 뒤에야 회의를 만든다** (`lib/live-session.ts`, `lib/live-recorder.ts`).
   순서가 이 기능의 correctness다: 권한 거절·장치 부재·`AudioContext` 생성 실패·`addModule` 실패·
   `ready` ACK 미도착은 **전부 `POST /meetings/live` 이전에** 드러나야 한다. 그래야 실패가 빈
