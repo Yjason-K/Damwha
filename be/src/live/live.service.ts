@@ -4,6 +4,7 @@ import { StorageService } from '../storage/storage.service';
 import { LiveAudioService } from '../storage/live-audio.service';
 import { JobsRepository } from '../jobs/jobs.repository';
 import { JobRow, Queryable } from '../jobs/jobs.types';
+import { WorkerStartNotifier } from '../jobs/worker-start.notifier';
 import { MeetingsRepository, MeetingRow } from '../meetings/meetings.repository';
 import { SettingsService } from '../settings/settings.service';
 import { CapabilitiesService } from '../system/capabilities.service';
@@ -86,6 +87,7 @@ export class LiveService {
     private readonly settings: SettingsService,
     private readonly caps: CapabilitiesService,
     private readonly folders: FoldersRepository,
+    private readonly workerStart: WorkerStartNotifier,
   ) {}
 
   private intHeader(v: unknown, field: string): number {
@@ -271,6 +273,8 @@ export class LiveService {
       });
       throw new HttpException(err, 500);
     }
+    // 파일이 생긴 뒤에 깨운다 — 먼저 깨우면 worker가 아직 없는 live.wav를 연다.
+    this.workerStart.jobCommitted();
     return meeting;
   }
 

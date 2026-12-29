@@ -67,6 +67,40 @@ describe('GET /meetings/:id/status stages', () => {
     expect(await stages(mid)).toEqual({ process: 'done', summary: 'skipped', lens: 'skipped' });
   });
 
+  describe('startup_phase', () => {
+    const statusWithJob = async (
+      meetingStatus: string, job: { type?: string; status: string; stage?: string },
+    ) => {
+      const mid = await mk(meetingStatus);
+      const { rows } = await db.pool.query(
+        `INSERT INTO job(type,meeting_id,payload,status,stage) VALUES($1,$2,'{}',$3,$4) RETURNING id`,
+        [job.type ?? 'process_meeting', mid, job.status, job.stage ?? null],
+      );
+      await db.pool.query('UPDATE meeting SET current_job_id=$1 WHERE id=$2', [rows[0].id, mid]);
+      return (await request(srv()).get(`/meetings/${mid}/status`).expect(200)).body;
+    };
+
+    it.each([
+      ['queued job is still waiting', 'uploaded', { status: 'queued' }, null],
+      ['running before the meeting is processing', 'uploaded', { status: 'running' }, 'preparing'],
+      ['processing without a stage', 'processing', { status: 'running' }, 'normalizing'],
+      ['processing with a stage', 'processing', { status: 'running', stage: 'vad' }, null],
+      ['queued for a retry', 'processing', { status: 'queued' }, null],
+      ['live session', 'recording', { type: 'live_session', status: 'running' }, null],
+    ])('%s', async (_name, meetingStatus, job, expected) => {
+      const body = await statusWithJob(meetingStatus, job);
+      expect(body.startup_phase).toBe(expected);
+      expect(body.status).toBe(meetingStatus);
+      expect(body.stage).toBe('stage' in job ? job.stage : null);
+      expect(body.retry).toMatchObject({ failures: 0, interruptions: 0 });
+    });
+
+    it('is null without a current job', async () => {
+      const mid = await mk('uploaded');
+      expect((await request(srv()).get(`/meetings/${mid}/status`).expect(200)).body.startup_phase).toBeNull();
+    });
+  });
+
   it('keeps existing status fields', async () => {
     const mid = await mk('done');
     const body = (await request(srv()).get(`/meetings/${mid}/status`).expect(200)).body;
