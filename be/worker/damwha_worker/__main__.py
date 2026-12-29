@@ -15,6 +15,7 @@ from .llm_server import managed_llm_server
 from .llm_server import probe_models as check_lens_llm
 from .models import cache_scan, downloads
 from .reaper import run_reaper_loop
+from .startup import Startup, prepare_child
 from .storage import Storage
 
 # dispatch 진입점의 재수출 — 테스트가 `damwha_worker.__main__`에서 가져다 쓴다.
@@ -40,6 +41,7 @@ def run_single_job(
     llm_server_fn=None,
     build_live_models_fn=None,
     build_live_source_fn=None,
+    expected_type: str | None = None,
 ) -> int:
     """exit code: 0 = 처리 완료(성공/정상 fail/requeue/shutdown requeue), 3 = no job.
     자식은 재접속하지 않는다(spec §8) — connect 실패·미포착 예외는 전파해
@@ -47,7 +49,7 @@ def run_single_job(
     """
     conn = connect_fn()
     try:
-        job = db.claim(conn, settings.worker_id)
+        job = db.claim(conn, settings.worker_id, expected_type=expected_type)
         if job is None:
             return 3
         from .heartbeat import Heartbeat
@@ -167,7 +169,14 @@ def _clean_stale_downloads(settings) -> None:
 
 
 def run_supervisor(
-    settings, shutdown, *, connect_fn, spawn_fn, child_holder, monotonic=time.monotonic
+    settings,
+    shutdown,
+    *,
+    connect_fn,
+    spawn_fn,
+    child_holder,
+    monotonic=time.monotonic,
+    startup: Startup | None = None,
 ) -> None:
     """자식 exit code: 0=처리 완료(즉시 재peek), 3=no job(poll sleep),
     그 외(2 포함)=크래시(capped backoff + WARNING).
@@ -175,6 +184,8 @@ def run_supervisor(
     conn = _reconnect(connect_fn, shutdown)
     if conn is None:
         return
+    if startup:
+        startup.listen(conn)
     # 데스크톱 앱의 준비 계약. `supervisor <id> started`는 이 함수를 부르기 **전**에 찍히므로
     # 잘못된 DATABASE_URL이면 그 줄만 남고 여기 백오프 루프에 무기한 머문다. 이 줄만이
     # "실제로 붙었다"를 뜻하고, 앱은 이 줄을 보기 전까지 worker를 준비로 보지 않는다
@@ -190,6 +201,8 @@ def run_supervisor(
             spawned_after = db.db_now(conn) if has_job else None
         except Exception:  # DB 장애: 재접속 후 계속
             log.exception("supervisor peek error — reconnecting")
+            if startup:
+                startup.close()
             try:
                 conn.close()
             except Exception:  # noqa: BLE001
@@ -197,6 +210,8 @@ def run_supervisor(
             conn = _reconnect(connect_fn, shutdown)
             if conn is None:
                 return
+            if startup:
+                startup.listen(conn)
             # 한 번만 찍으면 degraded에서 ok로 돌아온 것을 앱이 관찰할 수 없다 (스펙 §6.6).
             log.info("supervisor %s ready (db connected)", settings.worker_id)
             # DB가 죽으면 그 job을 쥔 자식도 함께 죽는다. 그 행을 여기서 되돌리지 않으면
@@ -210,19 +225,26 @@ def run_supervisor(
             if monotonic() - last_stale_clean >= _stale_download_age(settings):
                 _clean_stale_downloads(settings)
                 last_stale_clean = monotonic()
-            if shutdown.wait(settings.poll_interval_seconds):
-                break
+            if startup:
+                startup.wait(conn, shutdown, settings.poll_interval_seconds)
+            else:
+                shutdown.wait(settings.poll_interval_seconds)
             continue
 
         # 위 쿼리 도중 온 종료 신호는 전달받을 자식이 없었다. 여기서 띄우면 새 자식은 신호를
         # 모른 채 job을 끝까지 돈다.
         if shutdown.is_set():
             break
-        proc = spawn_fn()
+        prepared = startup.take() if startup else None
+        if prepared is None and shutdown.is_set():
+            break
+        proc = prepared or spawn_fn()
         # spawn과 holder 할당 사이 시그널이 오면 자식에 SIGTERM이 전달되지 않아
         # 자식이 stage-boundary 없이 job을 끝까지 실행한다(부모는 대기). 창은
         # 바이트코드 몇 개 수준이고 결과도 graceful(정상 완료)이라 수용한다 (#230).
         child_holder["proc"] = proc
+        if prepared and shutdown.is_set():
+            proc.terminate()
         code = _wait_child(proc)
         child_holder["proc"] = None
         _clean_stale_downloads(settings)
@@ -236,7 +258,8 @@ def run_supervisor(
             consecutive_failures = 0
         elif code == 3:
             consecutive_failures = 0
-            if shutdown.wait(settings.poll_interval_seconds):
+            # 준비한 종류와 큐 맨 앞이 달랐으면 일반 자식이 즉시 다시 확인한다.
+            if prepared is None and shutdown.wait(settings.poll_interval_seconds):
                 break
         else:
             consecutive_failures += 1
@@ -253,6 +276,8 @@ def run_supervisor(
             )
             if shutdown.wait(delay):
                 break
+    if startup:
+        startup.close()
     try:
         conn.close()
     except Exception:  # noqa: BLE001
@@ -277,6 +302,12 @@ def run_child(settings, shutdown: threading.Event) -> int:
     # HF 다운로드 진행 훅 (스펙 §6.9) — 모델 스택은 job 안에서 wiring 빌더가 import하므로 그보다
     # 앞이다. writer는 WORKER_ID (R-9a). supervisor는 모델을 받지 않으므로 설치하지 않는다.
     downloads.install_hf_progress_hook(settings.worker_id)
+    expected_type = None
+    if "--prepare" in sys.argv:
+        i = sys.argv.index("--prepare")
+        expected_type = prepare_child(sys.argv[i + 1], int(sys.argv[i + 2]))
+        if expected_type is None:
+            return 3
 
     def _on_signal(signum, frame):
         log.info("signal %s received — stop at next stage boundary (send again to force)", signum)
@@ -300,6 +331,7 @@ def run_child(settings, shutdown: threading.Event) -> int:
         llm_server_fn=lambda model: managed_llm_server(model, settings),
         build_live_models_fn=wiring.build_live_models,
         build_live_source_fn=default_live_source,
+        expected_type=expected_type,
     )
 
 
@@ -427,6 +459,7 @@ def run_supervisor_main(settings, shutdown: threading.Event, *, run_id: str | No
     ).start()
     log_lens_llm_health(settings.lens_llm_base_url, managed=settings.lens_llm_managed)
     log.info("supervisor %s started", settings.worker_id)
+    startup = Startup(_once_argv(run_id))
     try:
         run_supervisor(
             settings,
@@ -434,8 +467,10 @@ def run_supervisor_main(settings, shutdown: threading.Event, *, run_id: str | No
             connect_fn=lambda: db.connect(settings.database_url),
             spawn_fn=_spawn,
             child_holder=child_holder,
+            startup=startup,
         )
     finally:
+        startup.close()
         shutdown.set()
         reaper_thread.join(timeout=5)
     log.info("supervisor %s stopped", settings.worker_id)

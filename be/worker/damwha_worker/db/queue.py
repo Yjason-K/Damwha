@@ -6,12 +6,14 @@
 from psycopg.types.json import Jsonb
 
 
-def claim(conn, worker_id: str) -> dict | None:
+def claim(conn, worker_id: str, *, expected_type: str | None = None) -> dict | None:
     """live_session은 사람이 회의 중이라 밀린 job보다 먼저 집는다.
 
     고르는 쿼리는 MATERIALIZED CTE로 한 번만 돌린다. `WHERE id IN (SELECT … LIMIT 1 FOR UPDATE
     SKIP LOCKED)`로 쓰면 계획에 따라 서브쿼리가 바깥 행마다 다시 실행되고, 실행될 때마다 다음
     행을 고른다 — claim 한 번이 여러 job을 running으로 만든다(#271).
+    준비 자식은 큐의 맨 앞이 자기 종류일 때만 선점한다. 종류 필터를 CTE 안에 넣으면
+    미리 뜬 업로드 자식이 더 급한 녹음이나 다른 선행 작업을 건너뛴다.
     """
     return conn.execute(
         """
@@ -24,10 +26,10 @@ def claim(conn, worker_id: str) -> dict | None:
         )
         UPDATE job SET status='running', locked_by=%s, locked_at=now(),
                attempts = attempts + 1, next_attempt_at=NULL, updated_at=now()
-        FROM next WHERE job.id = next.id
+        FROM next WHERE job.id = next.id AND job.type = COALESCE(%s::text, job.type)
         RETURNING job.*
         """,
-        (worker_id,),
+        (worker_id, expected_type),
     ).fetchone()
 
 
