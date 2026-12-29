@@ -1519,6 +1519,87 @@ test("앞 시도의 stage가 남아 있어도 재시도 대기가 이긴다 (스
   expect(screen.queryByText(/40%/)).toBeNull();
 });
 
+// #327: stage가 서기 전의 구간을 전부 "대기 중"으로 말하면, 워커가 모델을 올리거나 오디오를
+// 변환하는 시간이 순서를 기다리는 것처럼 읽힌다.
+const STARTUP_LABELS = ["모델 준비", "오디오 변환", "대기 중"] as const;
+
+test.each([
+  { phase: "preparing", label: "모델 준비" },
+  { phase: "normalizing", label: "오디오 변환" },
+  // 이 필드를 모르는 옛 API와, 정말로 순서를 기다리는 job.
+  { phase: undefined, label: "대기 중" },
+] as const)(
+  "stage가 서기 전 startup_phase가 $phase면 배너가 '$label'이라고 말한다",
+  async ({ phase, label }) => {
+    fx.setStatus({ stage: null, progress: null, startup_phase: phase });
+    renderShell("/meetings/m3");
+    await screen.findByText(/회의를 처리하고 있어요/);
+
+    expect(await screen.findByText(label)).toBeInTheDocument();
+    for (const other of STARTUP_LABELS.filter((l) => l !== label))
+      expect(screen.queryByText(other)).toBeNull();
+  },
+);
+
+test("앞 시도의 stage와 진행률이 남아 있어도 준비 구간이 이긴다", async () => {
+  // requeue는 stage·progress를 지우지 않는다 — 새 시도가 모델을 올리는 동안 그 값은 옛 시도의 것이다.
+  fx.setStatus({ stage: "stt", progress: 40, startup_phase: "preparing" });
+  renderShell("/meetings/m3");
+  await screen.findByText(/회의를 처리하고 있어요/);
+
+  expect(await screen.findByText("모델 준비")).toBeInTheDocument();
+  expect(screen.queryByText(/받아쓰기/)).toBeNull();
+  expect(screen.queryByText(/40%/)).toBeNull();
+});
+
+test("재시도 대기 중이면 startup_phase가 남아 있어도 재시도 문구가 이긴다", async () => {
+  fx.setStatus({
+    stage: null,
+    progress: null,
+    startup_phase: "preparing",
+    retry: {
+      failures: 2,
+      max_attempts: 5,
+      interruptions: 0,
+      next_attempt_at: new Date(Date.now() + 90_000).toISOString(),
+      error: null,
+    },
+  });
+  renderShell("/meetings/m3");
+  await screen.findByText(/회의를 처리하고 있어요/);
+
+  expect(await screen.findByText(/재시도 대기/)).toBeInTheDocument();
+  expect(screen.queryByText(/모델 준비/)).toBeNull();
+});
+
+test("준비 구간에서 모델을 받고 있으면 두 사실을 함께 말한다", async () => {
+  fx.setStatus({ stage: null, progress: null, startup_phase: "preparing" });
+  fx.setModelReadiness({
+    updatedAt: new Date().toISOString(),
+    entries: [
+      {
+        key: "mlx-community/whisper-large-v3-turbo",
+        state: "downloading",
+        bytesDone: 512,
+        bytesTotal: 2048,
+        startedAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+        writer: "worker-1",
+        attempt: 1,
+        error: null,
+        errorKind: null,
+      },
+    ],
+  });
+  renderShell("/meetings/m3");
+  await screen.findByText(/회의를 처리하고 있어요/);
+
+  expect(await screen.findByText("모델 준비")).toBeInTheDocument();
+  expect(
+    screen.getByText(/mlx-community\/whisper-large-v3-turbo 25%/),
+  ).toBeInTheDocument();
+});
+
 test("처리 중 배너의 취소 버튼은 POST /meetings/:id/cancel을 부른다", async () => {
   renderShell("/meetings/m3");
   await screen.findByText(/회의를 처리하고 있어요/);

@@ -23,6 +23,12 @@ import { makeWireMeeting } from "../api/wire-fixtures";
 import { NewMeetingDialog } from "./new-meeting-dialog";
 import { defaultLiveTitle } from "../lib/default-live-title";
 
+// 워커 준비 힌트(#327)는 new-meeting-dialog.preparation.test.tsx가 본다. 여기서는 꺼 두어
+// 아래의 POST 단언이 녹음 시작·종료 요청만 보게 한다.
+vi.mock("../api/worker-preparation", () => ({
+  announceWorkerPreparation: () => () => {},
+}));
+
 afterEach(async () => {
   // 토스트 store는 모듈 전역이라 cleanup()이 지우지 않는다 — 남겨 두면 다음 테스트가
   // 이전 테스트의 토스트를 자기 것으로 본다. 닫기 버튼이 store에서 빼 준다.

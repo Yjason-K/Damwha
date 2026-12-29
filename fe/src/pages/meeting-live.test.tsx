@@ -294,6 +294,47 @@ test("녹음 중인 회의는 라이브 배너와 라이브 전사를 그리고 
   ).toBeInTheDocument();
 });
 
+// #327: 워커가 세션을 집기 전(stage null)에도 이 탭의 마이크는 이미 돌고 있다. 예전에는 그동안
+// "작업 처리기를 기다리는 중"만 보여 녹음이 시작되지 않은 것처럼 읽혔다.
+test("이 탭이 녹음을 시작했으면 워커가 붙기 전에도 녹음 중과 캡처부터의 경과 시간을 보여준다", async () => {
+  // recorded_at에서 세면 10분대가 나온다 — 방금 시작한 캡처의 시계와 갈린다.
+  current = meeting({
+    recorded_at: new Date(Date.now() - 10 * 60_000).toISOString(),
+  });
+  live = { ...live, stage: null, heartbeat_at: null };
+  await stubMicAndStartRecorder("m1");
+  renderAt("/meetings/m1");
+
+  const banner = await screen.findByRole("status", { name: "녹음 상태" });
+  await waitFor(() => expect(banner).toHaveTextContent("녹음 중"));
+  expect(banner).toHaveTextContent(/00:0\d/);
+  expect(banner).toHaveTextContent("실시간 자막을 준비하고 있어요");
+  expect(within(banner).getByRole("button", { name: "종료" })).toBeEnabled();
+});
+
+// 회의에 붙은 캡처가 있다는 것만으로는 녹음이 아니다 — Worklet의 begun ACK 전에는 한 샘플도
+// 잡히지 않는다.
+test("시작 ACK 전에는 녹음 중으로 보이지 않다가 ACK가 오면 녹음 중이 된다", async () => {
+  live = { ...live, stage: null, heartbeat_at: null };
+  releaseStart = reserveLiveStart();
+  const capture = await stubMicAndStartRecorder("m1", { holdBegin: true });
+  renderAt("/meetings/m1");
+
+  const banner = await screen.findByRole("status", { name: "녹음 상태" });
+  // 화면이 이 탭의 레코더를 구독하는 효과까지 끝난 뒤에 본다.
+  await act(async () => {});
+  expect(banner).toHaveTextContent("작업 처리기를 기다리는 중");
+  expect(banner).not.toHaveTextContent("녹음 중");
+
+  await act(async () => {
+    capture.emit({ type: "begun" });
+    await capture.begun;
+    releaseStart?.();
+    releaseStart = null;
+  });
+  await waitFor(() => expect(banner).toHaveTextContent("녹음 중"));
+});
+
 test("종료를 누르면 recorder.stop()을 거쳐 오프셋·꼬리를 실은 stop을 보낸다", async () => {
   await stubMicAndStartRecorder("m1");
   const post = vi.spyOn(apiClient, "post").mockResolvedValue({

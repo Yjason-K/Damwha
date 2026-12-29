@@ -14,6 +14,12 @@ import { Toaster } from "@/shared/ui/toaster";
 import { makeWireMeeting } from "../api/wire-fixtures";
 import { NewMeetingDialog } from "./new-meeting-dialog";
 
+// 워커 준비 힌트(#327)는 new-meeting-dialog.preparation.test.tsx가 본다. 여기서는 꺼 두어
+// 아래의 POST 횟수·순서 단언이 업로드 요청만 세게 한다.
+vi.mock("../api/worker-preparation", () => ({
+  announceWorkerPreparation: () => () => {},
+}));
+
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();

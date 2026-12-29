@@ -255,6 +255,12 @@ export class MeetingsRepository {
   async findStatus(exec: Queryable, id: string) {
     const { rows } = await exec.query(
       `SELECT m.status, j.stage, j.progress, m.error, m.capture_error,
+              -- 첫 stage(vad) 전의 두 구간이다 (#327). worker는 claim 뒤 모델을 준비하고 나서야 회의를
+              -- processing으로 바꾸고, 그다음 stage를 쓰지 않은 채 오디오를 정규화한다.
+              CASE WHEN j.type='process_meeting' AND j.status='running' THEN
+                CASE WHEN m.status='uploaded' THEN 'preparing'
+                     WHEN m.status='processing' AND j.stage IS NULL THEN 'normalizing' END
+              END AS startup_phase,
               -- j.error는 m.error와 다른 사실이다 (Phase 5 스펙 §6). 재시도 대기 중인 회의는
               -- 아직 실패하지 않았으므로 m.error가 null이고, 화면이 "왜 기다리는지"를
               -- 말하려면 마지막 시도가 남긴 job 쪽 오류가 필요하다.

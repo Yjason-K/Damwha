@@ -4,6 +4,7 @@ import { StorageService } from '../storage/storage.service';
 import { decodeOriginalName } from '../storage/upload-options';
 import { JobsRepository } from '../jobs/jobs.repository';
 import { JobRow } from '../jobs/jobs.types';
+import { WorkerStartNotifier } from '../jobs/worker-start.notifier';
 import {
   buildProcessMeetingPayload, buildIndexMeetingPayload, Followups,
 } from '../contracts/job-payload.schema';
@@ -89,6 +90,7 @@ export class MeetingsService {
     private readonly folders: FoldersRepository,
     private readonly shares: SharesRepository,
     private readonly sharesService: SharesService,
+    private readonly workerStart: WorkerStartNotifier,
   ) {}
 
   // Validation scope (Plan 1): MIME + size only. Deep audio-integrity
@@ -136,7 +138,7 @@ export class MeetingsService {
     const audioKey = this.storage.meetingKey(meetingId, originalName);
     await this.storage.saveFromTemp(audioKey, file.path);
 
-    return this.db.withTransaction(async (c) => {
+    const created = await this.db.withTransaction(async (c) => {
       const meeting = await c.query(
         // DEFAULT는 컬럼을 생략했을 때만 걸린다. 값 바인딩을 유지하려면 COALESCE로
         // "미지정 = 등록 시각" 규칙을 SQL 한 곳에 둔다 (문장을 두 벌로 나누면
@@ -153,6 +155,8 @@ export class MeetingsService {
       const updated = await this.meetings.setCurrentJob(c, meetingId, job.id);
       return updated;
     });
+    this.workerStart.jobCommitted();
+    return created;
   }
 
   // multipart 필드는 전부 문자열이라 zod boolean을 쓸 수 없다. 생략은 false(=미루지

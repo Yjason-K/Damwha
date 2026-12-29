@@ -45,6 +45,13 @@ describe('demo read-only (e2e)', () => {
     expect(res.status).not.toBe(403);
   });
 
+  it('worker preparation hints are closed in demo mode', async () => {
+    const res = await request(srv()).post('/system/worker-preparation')
+      .send({ action: 'live', token: '7d9f2c52-6a0e-4c0b-9b57-0f2f4a1c9e11' });
+    expect(res.status).toBe(403);
+    expect(res.body.code).toBe('DEMO_READ_ONLY');
+  });
+
   it('live start/stop are closed in demo mode', async () => {
     expect((await request(srv()).post('/meetings/live').send({})).status).toBe(403);
     expect((await request(srv()).post('/meetings/mtg_1/live/stop')).status).toBe(403);

@@ -8,7 +8,8 @@ import { BACKLOG_WARN_MS, type RecorderFailure } from "../lib/live-recorder";
 import { Icon } from "./icons";
 
 /**
- * 경과 시간은 API가 첫 청크를 받을 때 찍은 recorded_at 기준이고, heartbeat(세션 job의
+ * 경과 시간은 이 탭이 캡처를 시작한 시각에서, 그 시각을 모르면(다른 탭·새로고침) API가 첫 청크를
+ * 받을 때 찍은 recorded_at에서 센다. heartbeat(세션 job의
  * locked_at)가 STALE_MS 넘게 멈추면 "신호 끊김"으로 바뀐다 — reaper의 stale 창(30분)이
  * 닫히기 전까지 거짓 "녹음 중"을 보여주지 않기 위한 최소 장치다 (설계 §8).
  */
@@ -54,6 +55,12 @@ type LiveBannerProps = {
    * 세션 job의 stage. null이면 워커가 아직 캡처 단계를 찍지 않았다(claim 전이거나 직후).
    */
   stage: string | null;
+  /**
+   * 이 탭의 레코더가 실제로 캡처를 시작한 시각(`RecorderStatus.captureStartedAt`). 다른 탭이나
+   * 새로고침 뒤에는 알 길이 없어 null이다. 워커보다 먼저 아는 녹음의 증거라, 있으면 stage가
+   * null이어도 "녹음 중"과 경과 시계를 바로 보여 준다 (이슈 327).
+   */
+  captureStartedAtMs?: number | null;
   heartbeatAt: string | null;
   onStop: () => void;
   /**
@@ -96,6 +103,7 @@ const RECORDER_FAILURE_MESSAGE: Record<RecorderFailure, string> = {
 export function LiveBanner({
   recordedAtIso,
   stage,
+  captureStartedAtMs = null,
   heartbeatAt,
   onStop,
   onCancel,
@@ -106,13 +114,21 @@ export function LiveBanner({
   backlogMs = 0,
   failed = null,
 }: LiveBannerProps) {
-  const queued = stage === null;
+  const captured = captureStartedAtMs !== null;
+  // 녹음의 증거가 아직 없다: 워커는 캡처 단계를 찍지 않았고 이 탭이 잡고 있는 캡처도 없다.
+  // 시작 ACK를 기다리는 중이거나 다른 탭·새로고침 뒤가 여기다 — 녹음 중이라고 말하지 않는다.
+  const waiting = stage === null && !captured;
+  // 녹음은 흐르는데 워커가 아직 붙지 않았다. 기다리는 것은 녹음이 아니라 실시간 자막이다.
+  const preparingTranscript =
+    stage === null && captured && !stopping && !finishing;
   // 마무리 중에도 틱은 계속 돈다. 아래 stale 판정이 이 값을 쓰므로 여기서 멈추면
   // 마무리 도중 워커가 죽어도 "신호 끊김" 배너가 영영 뜨지 않아, 유일한 탈출구인
   // 녹음 취소에 닿지 못한 채 reaper의 30분을 기다리게 된다.
-  const nowMs = useTick(now, !queued);
-  const stale = !queued && isHeartbeatStale(heartbeatAt, nowMs);
-  const started = new Date(recordedAtIso).getTime();
+  const nowMs = useTick(now, !waiting);
+  const stale = stage !== null && isHeartbeatStale(heartbeatAt, nowMs);
+  // 워커가 붙은 뒤에도 같은 기준을 쓴다. recorded_at은 첫 청크가 닿을 때 다시 찍혀, 그쪽으로
+  // 갈아타면 시계가 한 번 뒤로 간다.
+  const started = captureStartedAtMs ?? new Date(recordedAtIso).getTime();
   const elapsed = Number.isNaN(started) ? 0 : Math.max(0, nowMs - started);
 
   // 레코더가 스스로 멈춘 경우(버퍼 폭주·장치 끊김) — 워커 heartbeat는 여전히 정상일 수
@@ -198,7 +214,7 @@ export function LiveBanner({
       <span
         aria-hidden="true"
         className={
-          queued || finishing
+          waiting || finishing
             ? "size-2.5 shrink-0 rounded-full bg-[var(--text-faint)]"
             : "size-2.5 shrink-0 animate-pulse rounded-full bg-[var(--red-9)] motion-reduce:animate-none"
         }
@@ -206,12 +222,12 @@ export function LiveBanner({
       <span className="font-semibold text-[color:var(--accent-text)]">
         {finishing
           ? "녹음을 마무리하는 중"
-          : queued
+          : waiting
             ? "작업 처리기를 기다리는 중"
             : "녹음 중"}
       </span>
       {/* 마무리 중에는 경과 시계를 아예 지운다. 녹음은 이미 봉인돼 길이가 정해졌는데
-          recorded_at 기준의 이 값은 계속 자란다 — 얼려서 보여 줄 수도 있지만, 그러면
+          시작 시각에서 센 이 값은 계속 자란다 — 얼려서 보여 줄 수도 있지만, 그러면
           "봉인 시각"인 척하는 틀린 숫자가 된다. 그 자리에 무슨 일이 일어나는 중인지를
           쓰는 편이 기다림을 설명한다. 시계에는 tabular-nums — 1초마다 바뀌는 자리수가
           폭을 흔들면 옆 문구까지 같이 떤다. */}
@@ -224,11 +240,16 @@ export function LiveBanner({
       >
         {finishing
           ? "마지막 오디오를 저장하고 있어요. 곧 처리로 넘어가요."
-          : queued
-            ? "녹음은 계속되고 있어요. 작업 처리기가 준비되면 실시간 자막이 나타나요."
+          : waiting
+            ? "작업 처리기가 준비되면 실시간 자막이 나타나요."
             : formatClock(elapsed)}
       </span>
-      {!queued && !finishing && backlogMs > BACKLOG_WARN_MS ? (
+      {preparingTranscript ? (
+        <span className="text-[color:var(--text-secondary)]">
+          실시간 자막을 준비하고 있어요
+        </span>
+      ) : null}
+      {!waiting && !finishing && backlogMs > BACKLOG_WARN_MS ? (
         <span className="text-[color:var(--red-text)]">
           업로드가 밀리고 있어요
         </span>
@@ -241,7 +262,7 @@ export function LiveBanner({
         disabled={stopping}
         onClick={onStop}
       >
-        {stopping ? "종료 중…" : queued ? "취소" : "종료"}
+        {stopping ? "종료 중…" : waiting ? "취소" : "종료"}
       </Button>
     </div>
   );

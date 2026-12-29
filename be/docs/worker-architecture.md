@@ -184,11 +184,11 @@ flowchart TD
 ```mermaid
 flowchart TD
     connect["부모 시작: connect (_reconnect capped backoff 1→30s)"] --> peek{"peek: queued job 있음?"}
-    peek -->|"No"| pwait["poll 간격 대기 (interruptible)"]
+    peek -->|"No"| pwait["poll 간격 대기 (NOTIFY·shutdown이 깨운다)"]
     pwait --> pshut{"shutdown?"}
     pshut -->|"Yes"| stop["부모 종료"]
     pshut -->|"No"| peek
-    peek -->|"Yes"| spawn["자식 spawn (--once, start_new_session)"]
+    peek -->|"Yes"| spawn["준비된 자식 승인, 없으면 자식 spawn (--once, start_new_session)"]
     spawn --> waitc["자식 종료 대기 (_wait_child)"]
     waitc --> sh{"shutdown?"}
     sh -->|"Yes"| stop
@@ -207,6 +207,13 @@ flowchart TD
 - **stage 경계 소유권 guard**: `enter_stage`는 `process_meeting`뿐 아니라 `enroll_speaker`/`index_meeting`에도 job 소유권을 확인시킨다. 소유권을 잃으면 `lost_ownership`(TRANSIENT)로 처리된다.
 - **attempts 회계 요약**: crash/transient 오류 = 시도 1회 소비, 우아한 종료 = 소비하지 않음(attempts − 1로 복원), 소진된 in-flight = reaper에게 위임.
 - **Heartbeat 재접속**: 자식 내부의 heartbeat 스레드는 별도 DB 연결을 유지하며, 연결/beat 실패 후에도 재접속을 시도해 살아있다. 이는 부모의 재spawn 정책과 독립적으로 in-flight job의 `locked_at`을 계속 갱신한다.
+
+### 즉시 깨우기와 사전 준비 (#327)
+
+- **알림은 힌트고 큐가 진실이다.** API는 업로드·녹음 시작을 커밋한 뒤 채널 `damwha_start`에 `job`을 보내고, 부모는 `LISTEN`하며 idle 대기를 끝낸다. 재처리 등 다른 job은 알리지 않으므로 기존 poll 간격이 잡는다. `LISTEN`이나 알림이 실패해도 polling으로 계속 돈다. `LISTEN`은 접속·재접속 직후, 첫 peek보다 먼저 건다.
+- **준비 자식은 최대 하나다** (`startup.py`). 새 회의 모달이 `POST /system/worker-preparation`으로 `live|upload|cancel:<token>`을 보내면 부모가 idle일 때 `--once … --prepare <종류> <fd>` 자식을 띄워 라이브러리만 import시킨다. 모델 가중치와 DB는 열지 않는다. 승인(`G`)을 받기 전에는 claim할 수 없고, 승인 뒤에는 일반 자식과 똑같이 한 건만 처리하고 끝난다.
+- **메모리 보호**: macOS, 물리 메모리 16GiB 이상, 메모리 압력 정상일 때만 띄운다. 판정할 수 없으면 띄우지 않는다. 취소·30초 만료·압력 상승·재접속·종료 때 kill하고 거둔다. 만료와 압력은 2초마다 확인한다. 실측 RSS는 녹음 약 289MiB, 업로드 약 514MiB다(M4 Pro, 2026-12-29).
+- **순서를 바꾸지 않는다**: 준비 자식의 claim은 큐 맨 앞이 자기 종류일 때만 성공한다(`expected_type`). 다르면 exit 3이고, 부모는 기다리지 않고 다시 peek한다. job이 왔을 때 import가 끝나지 않았으면 기다리지 않고 버린 뒤 일반 자식을 띄운다.
 
 ### 라이브 세션 자식
 
