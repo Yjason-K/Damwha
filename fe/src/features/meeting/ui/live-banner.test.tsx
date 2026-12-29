@@ -1,4 +1,10 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+} from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 
 import {
@@ -7,7 +13,10 @@ import {
   isHeartbeatStale,
 } from "./live-banner";
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+});
 
 const T0 = new Date("2026-09-05T10:00:00.000Z").getTime();
 
@@ -45,6 +54,97 @@ test("job이 아직 queued면 워커를 기다린다고 알리고 버튼은 취�
   );
   fireEvent.click(screen.getByRole("button", { name: "취소" }));
   expect(onStop).toHaveBeenCalled();
+});
+
+// #327: 워커가 세션을 집기 전(stage null)에도 이 탭의 마이크는 이미 돌고 있다. 그 구간을
+// "작업 처리기를 기다리는 중"으로만 그리면 녹음이 시작되지 않은 것처럼 읽힌다.
+test("이 탭이 캡처를 시작했으면 워커가 붙기 전에도 녹음 중과 캡처부터의 경과 시간을 보여준다", () => {
+  const onStop = vi.fn();
+  const onCancel = vi.fn();
+  render(
+    <LiveBanner
+      recordedAtIso="2026-09-05T10:00:00.000Z"
+      stage={null}
+      captureStartedAtMs={T0 + 60_000}
+      heartbeatAt={null}
+      onStop={onStop}
+      onCancel={onCancel}
+      stopping={false}
+      now={() => T0 + 72_000}
+    />,
+  );
+  const banner = screen.getByRole("status");
+  expect(banner).toHaveTextContent("녹음 중");
+  // recorded_at(T0)에서 세면 01:12다 — 이 탭이 캡처를 시작한 시각에서 센다.
+  expect(banner).toHaveTextContent("00:12");
+  expect(banner).toHaveTextContent("실시간 자막을 준비하고 있어요");
+  expect(banner).not.toHaveTextContent("작업 처리기를 기다리는 중");
+  // 녹음이 흐르고 있으니 버튼은 취소가 아니라 종료다 — 누르면 지금까지의 녹음을 봉인한다.
+  fireEvent.click(screen.getByRole("button", { name: "종료" }));
+  expect(onStop).toHaveBeenCalledTimes(1);
+  expect(onCancel).not.toHaveBeenCalled();
+});
+
+test("워커가 붙기 전에도 경과 시계는 1초마다 흐른다", () => {
+  vi.useFakeTimers();
+  let nowMs = T0 + 5_000;
+  const now = () => nowMs;
+  render(
+    <LiveBanner
+      recordedAtIso="2026-09-05T10:00:00.000Z"
+      stage={null}
+      captureStartedAtMs={T0}
+      heartbeatAt={null}
+      onStop={() => {}}
+      onCancel={() => {}}
+      stopping={false}
+      now={now}
+    />,
+  );
+  expect(screen.getByRole("status")).toHaveTextContent("00:05");
+  nowMs += 1_000;
+  act(() => {
+    vi.advanceTimersByTime(1_000);
+  });
+  expect(screen.getByRole("status")).toHaveTextContent("00:06");
+});
+
+// 워커가 붙는 순간 기준을 recorded_at으로 갈아타면 시계가 그 자리에서 튄다.
+test("워커가 캡처 단계에 들어오면 자막 준비 문구는 내리고 시계는 같은 기준으로 잇는다", () => {
+  render(
+    <LiveBanner
+      recordedAtIso="2026-09-05T10:00:00.000Z"
+      stage="capture"
+      captureStartedAtMs={T0 + 60_000}
+      heartbeatAt="2026-09-05T10:01:10.000Z"
+      onStop={() => {}}
+      onCancel={() => {}}
+      stopping={false}
+      now={() => T0 + 72_000}
+    />,
+  );
+  const banner = screen.getByRole("status");
+  expect(banner).toHaveTextContent("00:12");
+  expect(banner).not.toHaveTextContent("실시간 자막을 준비하고 있어요");
+});
+
+test("종료를 누른 뒤에는 자막 준비 문구를 내린다", () => {
+  render(
+    <LiveBanner
+      recordedAtIso="2026-09-05T10:00:00.000Z"
+      stage={null}
+      captureStartedAtMs={T0}
+      heartbeatAt={null}
+      onStop={() => {}}
+      onCancel={() => {}}
+      stopping
+      now={() => T0 + 5_000}
+    />,
+  );
+  const banner = screen.getByRole("status");
+  expect(banner).toHaveTextContent("녹음 중");
+  expect(banner).not.toHaveTextContent("실시간 자막을 준비하고 있어요");
+  expect(screen.getByRole("button", { name: "종료 중…" })).toBeDisabled();
 });
 
 // 워커는 heartbeat 주기(30초)를 기다린 뒤에야 첫 박을 찍으므로 locked_at은 매 박

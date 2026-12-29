@@ -191,6 +191,11 @@ export interface RecorderStatus {
    */
   sealedByServer: boolean;
   phase: RecorderPhase;
+  /**
+   * begun ACK가 와 캡처가 실제로 시작된 시각(epoch ms). 회의에 붙은 뒤에도 ACK를 기다리는 동안은
+   * null이다 — 화면이 워커보다 먼저 "녹음 중"을 말하는 근거라, 캡처 전에 서면 안 된다 (이슈 327).
+   */
+  captureStartedAt: number | null;
   systemAudio: SystemAudioState;
   /**
    * 재생이 없거나 TCC 권한이 없을 때 같은 모양이라 장애가 아니라 확인 안내의 근거다
@@ -255,6 +260,7 @@ export class LiveRecorder {
     sealed: null,
     sealedByServer: false,
     phase: "idle",
+    captureStartedAt: null,
     systemAudio: "off",
     systemAudioSilent: false,
     micSwitches: 0,
@@ -479,6 +485,7 @@ export class LiveRecorder {
     this.startedAt = performance.now();
     this.captureTimer = setTimeout(() => void this.stop(), MAX_CAPTURE_MS);
     if (this.stream) this.watchMic(this.stream);
+    this.status = { ...this.status, captureStartedAt: Date.now() };
     this.setPhase("recording");
     this.watchSystemAudio();
   }
