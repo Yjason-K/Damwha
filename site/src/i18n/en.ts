@@ -66,10 +66,10 @@ export const en = {
         alt: "Command palette search results listing matching utterances and their conversation",
       },
       {
-        title: "Lenses: decisions, action items, promises",
+        title: "Action items, decisions and promises",
         body: "A local LLM pulls them out of each conversation, each with a link back to the evidence. Edit freely — re-extraction keeps what you touched.",
         image: "lenses" as const,
-        alt: "Decisions lens listing items across conversations",
+        alt: "Decisions gathered from several conversations",
       },
       {
         title: "Tuned to your Mac",
@@ -83,7 +83,7 @@ export const en = {
     title: "Private by design",
     body: "No cloud ML. Transcription, speaker identification, search and summaries all run on your Mac, and voiceprints stay on disk. Models download once, the first time they're needed — your recordings never leave the machine. Only when you create a share link does an encrypted copy of what you chose go to the server, and the link stops working within 30 days. Audio is never shared.",
     pipelineLabel: "Processing pipeline",
-    pipeline: ["Audio", "Normalize", "Voice activity", "Diarization", "Speaker ID", "Whisper", "Search index", "Lenses ∥ summary"],
+    pipeline: ["Audio normalization", "Voice activity", "Diarization", "Speaker ID", "Transcription", "Summary", "Search index", "Action items & decisions"],
   },
   requirements: {
     title: "Requirements",
