@@ -55,7 +55,7 @@ is a personal conversation memory, not a team monitoring tool.
    no Docker or Postgres to set up.
 
 **Requirements:** macOS 15.0+ on Apple Silicon. Models download on first use. The smallest
-setup needs about 8 GB of disk, and the largest about 35 GB. Sizes, locations, and
+setup needs about 8 GB of disk, and the largest about 40 GB. Sizes, locations, and
 how to pre-download or delete them: [`docs/MODELS.md`](docs/MODELS.md).
 
 Want to look before installing? The **[live demo](https://damwha-demo.0kimjae.dev)**
@@ -63,8 +63,9 @@ is read-only, needs no signup, and opens with a one-minute guided tour. Its thre
 sample conversations are Google NotebookLM Audio Overviews (AI-generated voices, not
 real people), processed by the real pipeline on an M2.
 
-> The app UI is available in **Korean and English**, and summaries can be written in
-> either. The design docs are in Korean. Code, API and this README are in English.
+> The app UI is in **Korean**. So far only the settings, CLI/MCP and sharing screens and
+> some error messages are also in English. Summaries can be written in either language.
+> The design docs are in Korean. Code, API and this README are in English.
 
 ## Features
 
@@ -72,8 +73,8 @@ real people), processed by the real pipeline on an M2.
 | --- | --- |
 | <img src="docs/images/01-transcript.png" alt="Three-pane transcript view"> | <img src="docs/images/02-search.png" alt="Command palette search"> |
 | **Speaker-attributed transcript.** Conversation list, transcript, and insight panel side by side. The bottom rail is a per-speaker timeline of the whole recording: click or drag anywhere to seek. | **⌘K search, everywhere.** Hybrid search (bge-m3 vectors + BM25/pg_bigm) over utterances *and* conversations. Every hit jumps straight to its moment. |
-| <img src="docs/images/03-lenses.png" alt="Global lens dashboard"> | <img src="docs/images/04-settings.png" alt="Processing settings"> |
-| **Lenses across every conversation.** Action items, decisions and promises extracted by a local LLM, each linked to its evidence. Editable, and re-extraction keeps anything you touched. | **Hardware-aware presets.** Damwha reads your Mac's actual spec and recommends a preset that fixes the Whisper size, the summary model and per-stage CPU/GPU placement. |
+| <img src="docs/images/03-lenses.png" alt="Action items, decisions and promises from every conversation"> | <img src="docs/images/04-settings.png" alt="Processing settings"> |
+| **Action items, decisions and promises from every conversation.** Extracted by a local LLM and gathered on one screen, each linked to its evidence. Editable, and re-extraction keeps anything you touched. | **Hardware-aware presets.** Damwha reads your Mac's actual spec and recommends a preset that fixes the Whisper size, the summary model and per-stage CPU/GPU placement. |
 
 Also included:
 
@@ -85,7 +86,11 @@ Also included:
   Turn it off with *Meeting detection* in the Damwha menu
 - per-conversation notes and tags
 - speaker enrollment
-- export
+- transcription language per meeting (auto, Korean, English, Japanese or Chinese)
+- Cohere Transcribe 2 as an alternative to Whisper (GPU only, tested only on Korean
+  recordings)
+- export: the transcript as TXT or SRT; the summary, action items, decisions, promises
+  and notes as Markdown
 - re-processing old recordings with newer models
 - **encrypted share links**: the server stores only ciphertext, and the key lives in
   the link's `#` fragment
@@ -115,8 +120,8 @@ client first. Full reference: [CLI docs](https://damwha.0kimjae.dev/cli/) ·
 | Stays on your Mac | Leaves your Mac |
 | --- | --- |
 | Audio, transcripts, voiceprints, summaries, search index (bundled PostgreSQL) | **Model downloads** from Hugging Face, on first use only |
-| Transcription (mlx-whisper), diarization (pyannote), speaker ID (ECAPA), embeddings (bge-m3) | **Share links**, only when you create one: an encrypted blob is uploaded, and the key never is |
-| Summary and lens LLM (`mlx_lm.server`, managed by the app) | **Update check**: once a day, the app asks the GitHub Releases API whether a newer version exists |
+| Transcription (Whisper or Cohere Transcribe 2), diarization (pyannote), speaker ID (ECAPA), embeddings (bge-m3) | **Share links**, only when you create one: an encrypted blob is uploaded, and the key never is |
+| LLM for summaries, action items, decisions and promises (`mlx_lm.server`, managed by the app) | **Update check**: once a day, the app asks the GitHub Releases API whether a newer version exists |
 
 No telemetry, no analytics, no account.
 
@@ -148,8 +153,8 @@ flowchart TB
 ```
 
 ```
-audio → ffmpeg → VAD → diarization → speaker ID (pgvector cosine) → STT (Whisper)
-      → structured JSON → search indexing → lens ∥ summary → store
+audio → ffmpeg → VAD → diarization → speaker ID (pgvector cosine) → STT (Whisper or Cohere)
+      → structured JSON → store → summary → search indexing → lenses (action items, decisions, promises)
 ```
 
 **The API and the ML worker never talk over HTTP.** The Postgres `job` table is the only
@@ -222,7 +227,7 @@ your own.
   `be/worker/.env`. `SUMMARY_LLM_MODEL` must be in the catalog in
   `packages/contracts/src/index.ts`, or the API refuses to boot.
 - **`SEARCH_EMBEDDING_MODEL` / `SEARCH_EMBEDDING_DIM`**: identical in both files, or search
-  quietly degrades to keyword-only.
+  degrades to keyword-only.
 - **`IDENTIFY_THRESHOLD` / `IDENTIFY_SUGGEST_THRESHOLD`**: measured with
   `be/worker/scripts/eval_speaker_id.py`. Re-measure with that script; don't eyeball them.
   `IDENTIFY_SUGGEST_THRESHOLD` must not exceed `IDENTIFY_THRESHOLD`, or the API refuses to boot.
@@ -244,8 +249,8 @@ pnpm embed             # bge-m3 on 127.0.0.1:8100, used only by the API for sear
 - **Diarization model:** `pyannote/speaker-diarization-community-1` is bundled in the app.
   Outside it, either accept the terms on Hugging Face and set `HF_TOKEN`, or point
   `DIARIZATION_MODEL_DIR` at the folder staged by `desktop/scripts/build-models.sh`.
-- **Embed service down?** Nothing crashes. Search silently falls back to BM25/pg_bigm, so
-  check `curl -s 127.0.0.1:8100/health` before judging search quality.
+- **Embed service down?** Nothing crashes. Search falls back to BM25/pg_bigm and the search
+  palette says semantic search is missing. Check `curl -s 127.0.0.1:8100/health` before judging search quality.
 - **Lens/summary LLM:** with the default `LENS_LLM_MANAGED=true`, the job starts
   `mlx_lm.server` just before it runs and stops it afterwards. A server you started
   yourself is detected and reused.
@@ -293,7 +298,7 @@ pnpm site:dev               # product site on :4321
   [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). It is redistributed
   unmodified inside the app, and its citations (Plaquet & Bredin, INTERSPEECH 2023, and
   others on the model card) are in the `NOTICE.txt` shipped next to it.
-- Whisper, the Qwen summary models, `bge-m3` and the ECAPA speaker embedder are **not**
+- Whisper, Cohere Transcribe 2, the Qwen summary models, `bge-m3` and the ECAPA speaker embedder are **not**
   redistributed. Each one downloads from its own repository under its own terms.
 - Built on [MLX](https://github.com/ml-explore/mlx), [pgvector](https://github.com/pgvector/pgvector),
   [pg_bigm](https://github.com/pgbigm/pg_bigm) and [FFmpeg](https://ffmpeg.org).

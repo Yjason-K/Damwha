@@ -51,14 +51,15 @@
    필요가 없다.
 
 **요구 사항:** macOS 15.0 이상, Apple Silicon. 모델은 처음 쓸 때 받는다. 디스크는 가장
-작은 구성이 약 8 GB, 가장 큰 구성이 약 35 GB다. 용량·저장 위치·미리 받기·지우기는
+작은 구성이 약 8 GB, 가장 큰 구성이 약 40 GB다. 용량·저장 위치·미리 받기·지우기는
 [`docs/MODELS.md`](docs/MODELS.md).
 
 설치 전에 보고 싶다면 **[공개 데모](https://damwha-demo.0kimjae.dev)** — 읽기 전용,
 가입 없음, 1분 둘러보기가 붙어 있다. 샘플 대화 3건은 Google NotebookLM Audio
 Overview(**AI 생성 음성, 실제 인물 아님**)를 M2에서 실제 파이프라인으로 처리한 결과다.
 
-> 앱 UI는 **한국어와 영어**를 지원하고 요약도 둘 중 하나로 쓸 수 있다.
+> 앱 UI는 **한국어**다. 영어는 아직 설정·CLI/MCP 연동·공유 화면과 일부 오류 안내에만
+> 나온다. 요약은 한국어와 영어 중 하나로 쓸 수 있다.
 
 ## 기능
 
@@ -66,8 +67,8 @@ Overview(**AI 생성 음성, 실제 인물 아님**)를 M2에서 실제 파이�
 | --- | --- |
 | <img src="docs/images/01-transcript.png" alt="3-pane 전사 화면"> | <img src="docs/images/02-search.png" alt="명령 팔레트 검색"> |
 | **화자가 붙은 전사.** 대화 목록·전사·인사이트 3-pane. 아래 레일은 녹음 전체의 화자별 타임라인이라, 아무 데나 클릭하거나 드래그하면 그 지점으로 이동한다. | **⌘K 검색은 어느 화면에나.** bge-m3 벡터 + BM25/pg_bigm 하이브리드로 발언과 대화를 함께 찾는다. 결과를 누르면 곧장 그 순간으로 뛴다. |
-| <img src="docs/images/03-lenses.png" alt="전역 렌즈 대시보드"> | <img src="docs/images/04-settings.png" alt="처리 설정"> |
-| **모든 대화를 가로지르는 렌즈.** 로컬 LLM이 뽑은 할 일·결정·약속을 근거 발언 링크와 함께 본다. 고칠 수 있고 재추출해도 사람이 손댄 항목은 남는다. | **머신에 맞춘 프리셋.** 맥의 실제 사양을 읽어 프리셋을 추천한다. 프리셋마다 Whisper 크기·요약 모델·단계별 CPU/GPU 배치가 정해져 있다. |
+| <img src="docs/images/03-lenses.png" alt="할 일·결정·약속 모아 보기"> | <img src="docs/images/04-settings.png" alt="처리 설정"> |
+| **모든 대화의 할 일·결정·약속.** 로컬 LLM이 뽑은 항목을 근거 발언 링크와 함께 한 화면에서 본다. 고칠 수 있고 재추출해도 사람이 손댄 항목은 남는다. | **머신에 맞춘 프리셋.** 맥의 실제 사양을 읽어 프리셋을 추천한다. 프리셋마다 Whisper 크기·요약 모델·단계별 CPU/GPU 배치가 정해져 있다. |
 
 이 밖에:
 
@@ -77,7 +78,10 @@ Overview(**AI 생성 음성, 실제 인물 아님**)를 M2에서 실제 파이�
   동안 화면 가장자리에 작은 알약이 남는다. 담화 메뉴의 *회의 감지*로 끈다
 - 대화별 메모와 태그
 - 화자 등록
-- 내보내기
+- 회의별 전사 언어 선택(자동·한국어·영어·일본어·중국어)
+- Whisper 대신 고를 수 있는 전사 모델 Cohere Transcribe 2 — GPU에서만 돌고 한국어 녹음으로만
+  검증했다
+- 내보내기 — 전사는 TXT·SRT로, 요약과 할 일·결정·약속·메모는 Markdown으로
 - 예전 녹음을 새 모델로 재처리
 - **암호화 공유 링크** — 서버에는 암호문만 남고, 키는 링크의 `#` 뒤에만 있다
 
@@ -105,8 +109,8 @@ damwha upload interview.m4a --wait
 | 맥 안에 남는 것 | 맥 밖으로 나가는 것 |
 | --- | --- |
 | 오디오·전사·성문·요약·검색 인덱스(번들 PostgreSQL) | **모델 다운로드** — Hugging Face에서, 처음 쓸 때만 |
-| 전사(mlx-whisper)·화자 분리(pyannote)·화자 식별(ECAPA)·임베딩(bge-m3) | **공유 링크** — 만들 때만. 암호화된 덩어리만 올라가고 키는 올라가지 않는다 |
-| 요약·렌즈 LLM(`mlx_lm.server`, 앱이 관리) | **업데이트 확인** — 하루 한 번 GitHub Releases API에 새 버전이 있는지 묻는다 |
+| 전사(Whisper 또는 Cohere Transcribe 2)·화자 분리(pyannote)·화자 식별(ECAPA)·임베딩(bge-m3) | **공유 링크** — 만들 때만. 암호화된 덩어리만 올라가고 키는 올라가지 않는다 |
+| 요약과 할 일·결정·약속을 뽑는 LLM(`mlx_lm.server`, 앱이 관리) | **업데이트 확인** — 하루 한 번 GitHub Releases API에 새 버전이 있는지 묻는다 |
 
 텔레메트리·분석·계정은 없다.
 
@@ -138,8 +142,8 @@ flowchart TB
 ```
 
 ```
-오디오 → ffmpeg → VAD → 화자 분리 → 화자 식별(pgvector 코사인) → STT(Whisper)
-      → 구조화 JSON → 검색 인덱싱 → 렌즈 ∥ 요약 → 저장
+오디오 → ffmpeg → VAD → 화자 분리 → 화자 식별(pgvector 코사인) → STT(Whisper 또는 Cohere)
+      → 구조화 JSON → 저장 → 요약 → 검색 인덱싱 → 렌즈(할 일·결정·약속)
 ```
 
 **API와 ML 워커는 HTTP로 대화하지 않는다.** 둘 사이의 계약은 Postgres `job` 테이블
@@ -207,7 +211,7 @@ pnpm desktop:dev                # 또는 전체를 Electron 앱으로
   같아야 한다. `SUMMARY_LLM_MODEL`이 `packages/contracts/src/index.ts`의 카탈로그에
   없으면 API가 부팅하지 않는다.
 - **`SEARCH_EMBEDDING_MODEL` / `SEARCH_EMBEDDING_DIM`** — 두 파일에서 같아야 한다.
-  어긋나면 검색이 조용히 키워드 전용으로 떨어진다.
+  어긋나면 검색이 키워드 전용으로 떨어진다.
 - **`IDENTIFY_THRESHOLD` / `IDENTIFY_SUGGEST_THRESHOLD`** —
   `be/worker/scripts/eval_speaker_id.py`로 측정한 값이다. 바꾸려면 그 스크립트로 다시
   잰다. 눈대중으로 고치지 않는다. `IDENTIFY_SUGGEST_THRESHOLD`가 `IDENTIFY_THRESHOLD`보다
@@ -231,8 +235,8 @@ pnpm embed             # 127.0.0.1:8100의 bge-m3. API의 검색 쿼리만 쓴�
   밖에서는 Hugging Face에서 조건에 동의하고 `HF_TOKEN`을 넣거나,
   `desktop/scripts/build-models.sh`가 스테이징한 폴더를 `DIARIZATION_MODEL_DIR`로
   가리킨다.
-- **임베드 서비스가 죽어 있으면** 아무것도 터지지 않고 검색이 BM25/pg_bigm으로 조용히
-  떨어진다. 검색 품질을 판단하기 전에 `curl -s 127.0.0.1:8100/health`로 확인한다.
+- **임베드 서비스가 죽어 있으면** 아무것도 터지지 않고 검색이 BM25/pg_bigm으로
+  떨어지며, 검색창이 의미 검색이 빠졌다고 알린다. 검색 품질을 판단하기 전에 `curl -s 127.0.0.1:8100/health`로 확인한다.
 - **렌즈/요약 LLM:** 기본값 `LENS_LLM_MANAGED=true`면 job 직전에 `mlx_lm.server`를
   띄우고 끝나면 내린다. 직접 띄운 서버가 있으면 감지해서 재사용한다.
 - **Apple이 아닌 하드웨어:** STT가 CPU의 `faster-whisper`로 떨어진다. `gpu`를 요구하는
@@ -278,6 +282,6 @@ pnpm site:dev               # 제품 사이트 :4321
   [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). 앱 안에 변경 없이 실어
   재배포하고, 인용(Plaquet & Bredin, INTERSPEECH 2023 외 모델 카드에 적힌 것)은 모델
   옆의 `NOTICE.txt`에 있다.
-- Whisper·Qwen 요약 모델·`bge-m3`·ECAPA 화자 임베더는 재배포하지 **않는다**. 각자
+- Whisper·Cohere Transcribe 2·Qwen 요약 모델·`bge-m3`·ECAPA 화자 임베더는 재배포하지 **않는다**. 각자
   저장소에서 각자의 약관으로 받는다.
 - [MLX](https://github.com/ml-explore/mlx)·[pgvector](https://github.com/pgvector/pgvector)·[pg_bigm](https://github.com/pgbigm/pg_bigm)·[FFmpeg](https://ffmpeg.org) 위에 만들었다.
