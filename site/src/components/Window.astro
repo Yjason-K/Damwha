@@ -1,0 +1,27 @@
+---
+// 화면을 담는 창. 제목 줄 가운데에 이름을, 오른쪽에 덧붙일 말을 둔다.
+interface Props { note?: string; /** 바탕에서 띄운다. 히어로 창에만 쓴다. */ raised?: boolean; class?: string }
+const { note, raised, class: cls } = Astro.props;
+---
+<div class:list={["window", { raised }, cls]}>
+  <div class="chrome">
+    <span class="dots" aria-hidden="true"><i></i><i></i><i></i></span>
+    <span class="name" aria-hidden="true">Damwha</span>
+    <span class="note">{note}</span>
+  </div>
+  <slot />
+</div>
+<style>
+  .window { overflow: hidden; border: 1px solid var(--site-rule); border-radius: 12px; background: var(--site-panel); color: var(--site-ink); }
+  .raised { box-shadow: 0 1px 2px rgb(20 25 27 / 0.05), 0 24px 56px -20px rgb(20 25 27 / 0.24); }
+  :global(.dark) .raised { box-shadow: 0 24px 56px -20px rgb(0 0 0 / 0.55); }
+  .chrome { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 1rem; min-height: 2.5rem; padding: 0.375rem 1rem; border-bottom: 1px solid var(--site-rule); background: var(--site-soft); font-size: 0.8125rem; line-height: 1.4; }
+  .dots { display: flex; gap: 0.5rem; }
+  .dots i { width: 0.6875rem; height: 0.6875rem; border-radius: 50%; background: var(--site-rule); }
+  .name { font-weight: 550; }
+  .note { color: var(--site-ink-2); text-align: right; }
+  @media (max-width: 640px) {
+    .chrome { grid-template-columns: auto 1fr; }
+    .name { display: none; }
+  }
+</style>

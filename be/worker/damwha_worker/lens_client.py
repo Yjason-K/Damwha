@@ -3,16 +3,18 @@ import logging
 from datetime import date, datetime
 from typing import Annotated, Any, Literal
 
-import httpx
 from pydantic import BaseModel, BeforeValidator, ConfigDict, ValidationError
 
 from .contracts import LensCandidate, NonEmptyText, SummaryLanguage
+from .due_phrase import resolve_due
 from .errors import (
     LLM_INVALID_RESPONSE,
-    LLM_REQUEST_FAILED,
     ErrorKind,
     WorkerError,
 )
+from .lens_windows import extract_windows, repeating_items
+from .llm_chat import ChatClient, strip_code_fence
+from .llm_windows import Prompt, Utterance, render_transcript
 from .output_language import output_language_instruction
 
 log = logging.getLogger("damwha_worker")
@@ -24,7 +26,7 @@ _EXTRACTION_SYSTEM_PROMPT_BASE = (
     "Return a JSON object with only an items array. Each item must be an action, "
     "decision, or promise and have exactly these fields: kind, text, "
     "assignee_speaker_id (nullable), due_at (nullable), primary_index, "
-    "supporting_indexes, confidence. "
+    "supporting_indexes, confidence, due_text (nullable). "
     "An action is a task someone is asked to do or agrees to do. A decision is a "
     "choice the participants settle on about what they will do next, such as "
     "adopting a plan, picking an option, or fixing a date; it must change what "
@@ -40,8 +42,10 @@ _EXTRACTION_SYSTEM_PROMPT_BASE = (
     "Choose the exact primary utterance. primary_index and "
     "every supporting index must be index values from the transcript, and "
     "assignee_speaker_id must be a speaker_id from the Speakers section (not a "
-    "name) or null. Write due_at as a YYYY-MM-DD calendar date. When an utterance "
-    'states a relative deadline ("today", "next Thursday"), resolve it against '
+    "name) or null. due_text is the deadline or the date the item is set for, copied word for word "
+    'from the utterance without translating it, including words like "next week"; use '
+    "null when no date is stated. Write due_at as a YYYY-MM-DD calendar date. "
+    'When an utterance states a relative deadline ("today", "next Thursday"), resolve it against '
     "the Meeting date line at the top of the transcript; if it cannot be resolved, "
     "use null. Do not "
     "speculate or return duplicates. "
@@ -78,7 +82,6 @@ def _extraction_system_prompt(output_language: SummaryLanguage) -> str:
 # 지목했고, all-or-nothing 검증이 mtg_1 추출 전체를 invalid_lens_candidate로
 # 떨궜다. temperature=0이라 재실행해도 같은 실패다. 연속 정수는 보간해도 항상
 # 실존 utterance에 떨어진다. 실제 id로의 역매핑은 이 클라이언트가 한다.
-_SPEAKER_KEYS = ("speaker_name", "speaker_id")
 
 
 def _due_at_or_none(v: Any) -> Any:
@@ -144,7 +147,7 @@ def _drop_unknown_kinds(items: Any) -> Any:
     return kept
 
 
-def _assignee_text(v: Any) -> Any:
+def _text_or_none(v: Any) -> Any:
     return v if isinstance(v, str) else None
 
 
@@ -153,15 +156,17 @@ class _LlmLensItem(BaseModel):
 
     kind: Annotated[Literal["action", "decision", "promise"], BeforeValidator(_kind_text)]
     text: NonEmptyText
-    # nullable 두 필드는 기본값 None — response_format이 로컬 런타임에서 권고사항이라
+    # nullable 필드는 기본값 None — response_format이 로컬 런타임에서 권고사항이라
     # 모델이 null 필드를 통째로 생략한다(contracts.LensCandidate와 같은 이유).
-    assignee_speaker_id: Annotated[str | None, BeforeValidator(_assignee_text)] = None
+    assignee_speaker_id: Annotated[str | None, BeforeValidator(_text_or_none)] = None
     due_at: Annotated[date | None, BeforeValidator(_due_at_or_none)] = None
     primary_index: int
     supporting_indexes: list[int] = []
     confidence: Annotated[
         Literal["high", "medium", "low"] | None, BeforeValidator(_confidence_or_none)
     ] = None
+    # 프롬프트에서도 마지막 필드다. due_at 앞에 두면 4B가 날짜를 정한 결정을 통째로 빠뜨린다.
+    due_text: Annotated[str | None, BeforeValidator(_text_or_none)] = None
 
 
 class _LlmLensResponse(BaseModel):
@@ -171,7 +176,10 @@ class _LlmLensResponse(BaseModel):
 
 
 def _map_indexes(
-    parsed: _LlmLensResponse, ids: list[str], roster: frozenset[str]
+    parsed: _LlmLensResponse,
+    ids: list[str],
+    roster: frozenset[str],
+    meeting_date: date | None,
 ) -> list[LensCandidate]:
     """모델이 지목한 인덱스를 실제 id로 옮긴다. 범위 밖은 **그 항목만** 버린다.
 
@@ -197,7 +205,7 @@ def _map_indexes(
     형식만 맞고 명단에 없는 `spk_98`은 persist의 회원 검사가 run째 죽이므로 정규식이 아니라
     명단과 대조한다. persist의 검사는 안전망으로 남는다.
     """
-    candidates: list[LensCandidate] = []
+    candidates: dict[tuple[str, int, str, str | None, date | None], LensCandidate] = {}
     for item in parsed.items:
         if item.confidence == _DROPPED_CONFIDENCE:
             log.info("lens item dropped: model rated it low confidence (%s)", item.kind)
@@ -209,26 +217,32 @@ def _map_indexes(
                 len(ids),
             )
             continue
-        supporting = [i for i in item.supporting_indexes if 1 <= i <= len(ids)]
         assignee = item.assignee_speaker_id
         if assignee is not None and assignee not in roster:
             log.warning("lens item assignee cleared: %r is not in the speaker roster", assignee)
             assignee = None
-        candidates.append(
-            LensCandidate(
+        # 반복이 세 번 연속은 아니어도 같은 항목을 두 번 내기도 한다. 담당자나
+        # 기한이 다르면 별개로 두고, 같은 항목이면 보조 근거만 모은다.
+        due_at = resolve_due(item.due_text, item.due_at, meeting_date)
+        key = (item.kind, item.primary_index, item.text, assignee, due_at)
+        if key not in candidates:
+            candidates[key] = LensCandidate(
                 kind=item.kind,
                 text=item.text,
                 assignee_speaker_id=assignee,
-                due_at=item.due_at,
+                due_at=due_at,
                 primary_utterance_id=ids[item.primary_index - 1],
-                supporting_utterance_ids=[ids[i - 1] for i in supporting],
+                supporting_utterance_ids=[],
                 confidence=item.confidence,
             )
-        )
-    return candidates
+        supporting = candidates[key].supporting_utterance_ids
+        for i in item.supporting_indexes:
+            if 1 <= i <= len(ids) and i != item.primary_index and ids[i - 1] not in supporting:
+                supporting.append(ids[i - 1])
+    return list(candidates.values())
 
 
-def _render_speakers(utterances: list[dict[str, Any]]) -> str:
+def _render_speakers(utterances: list[Utterance]) -> str:
     seen: dict[str, str] = {}
     for utterance in utterances:
         speaker_id = utterance.get("speaker_id")
@@ -239,23 +253,8 @@ def _render_speakers(utterances: list[dict[str, Any]]) -> str:
     return "\n".join(seen.values())
 
 
-def _render_transcript(utterances: list[dict[str, Any]]) -> str:
-    lines: list[str] = []
-    for index, utterance in enumerate(utterances, start=1):
-        # 발화문 안의 개행은 접는다 — 한 utterance가 여러 줄이 되면 인덱스와 줄이
-        # 어긋나 모델이 없는 경계를 지목한다
-        text = " ".join(str(utterance.get("text") or "").split())
-        speaker = next((utterance[k] for k in _SPEAKER_KEYS if utterance.get(k)), None)
-        lines.append(f"{index} {speaker}: {text}" if speaker else f"{index}: {text}")
-    # 고를 수 있는 인덱스를 마지막에 못 박는다 — 범위를 말해 주지 않으면 모델이 없는
-    # 번호를 지목한다(요약 쪽 mtg_16). 발화 줄 **뒤에** 붙여 줄 번호와 어긋나지 않게 한다.
-    lines.append("")
-    lines.append(f"Valid utterance indexes are 1..{len(utterances)}.")
-    return "\n".join(lines)
-
-
-def _render_prompt(utterances: list[dict[str, Any]], meeting_date: date | None) -> str:
-    transcript = _render_transcript(utterances)
+def _render_prompt(utterances: list[Utterance], meeting_date: date | None) -> str:
+    transcript = render_transcript(utterances)
     speakers = _render_speakers(utterances)
     body = f"Speakers:\n{speakers}\n\n{transcript}" if speakers else transcript
     if meeting_date is None:
@@ -264,106 +263,44 @@ def _render_prompt(utterances: list[dict[str, Any]], meeting_date: date | None) 
     return f"Meeting date: {meeting_date.isoformat()}\n\n{body}"
 
 
-def _strip_code_fence(content: str) -> str:
-    """Models wrap JSON despite response_format."""
-    text = content.strip()
-    if not text.startswith("```"):
-        return text
-    body = text[3:].removesuffix("```")
-    head, sep, rest = body.partition("\n")
-    return rest if sep and not head.strip().startswith("{") else body
-
-
-class LensClient:
-    def __init__(
-        self,
-        base_url: str,
-        api_key: str | None,
-        timeout_seconds: float,
-        max_tokens: int,
-    ) -> None:
-        self._base_url = base_url.rstrip("/")
-        self._api_key = api_key
-        self._timeout_seconds = timeout_seconds
-        self._max_tokens = max_tokens
-
+class LensClient(ChatClient):
     def extract(
         self,
         *,
         model: str,
-        utterances: list[dict[str, Any]],
+        utterances: list[Utterance],
         meeting_date: date | None = None,
         output_language: SummaryLanguage,
     ) -> list[LensCandidate]:
+        prompt = Prompt(model, _extraction_system_prompt(output_language), self.max_tokens)
+
+        def render(rows: list[Utterance]) -> str:
+            return _render_prompt(rows, meeting_date)
+
+        def extract_window(prompt: Prompt, user: str, rows: list[Utterance]) -> list[LensCandidate]:
+            return self._extract_window(prompt, user, rows, meeting_date)
+
+        return extract_windows(prompt, utterances, render, extract_window)
+
+    def _extract_window(
+        self,
+        prompt: Prompt,
+        user: str,
+        utterances: list[Utterance],
+        meeting_date: date | None,
+    ) -> list[LensCandidate]:
         ids = [u["id"] for u in utterances]
-        headers = {"Authorization": f"Bearer {self._api_key}"} if self._api_key else {}
-        payload = {
-            "model": model,
-            "messages": [
-                {
-                    "role": "system",
-                    "content": _extraction_system_prompt(output_language),
-                },
-                {"role": "user", "content": _render_prompt(utterances, meeting_date)},
-            ],
-            "response_format": {"type": "json_object"},
-            # Reasoning models spend minutes thinking before emitting the items
-            # array. Extraction needs the answer, not the deliberation. Two keys
-            # because runtimes disagree on which one they read: Ollama honors
-            # reasoning_effort, mlx_lm.server ignores it and only merges
-            # chat_template_kwargs over its --chat-template-args default.
-            # An unread key is silently dropped, so sending both is safe.
-            "reasoning_effort": "none",
-            "chat_template_kwargs": {"enable_thinking": False},
-            # The server's own default (512 on mlx_lm.server) truncates the items
-            # array mid-string, which surfaces as an unparseable-JSON PERMANENT
-            # failure — so the cap is stated here instead of inherited.
-            "max_tokens": self._max_tokens,
-        }
-        try:
-            with httpx.Client(timeout=self._timeout_seconds) as client:
-                response = client.post(
-                    f"{self._base_url}/chat/completions", headers=headers, json=payload
-                )
-        except httpx.TimeoutException as exc:
-            # 타임아웃은 TRANSIENT가 아니다 — summary_client와 같은 이유로, 같은
-            # 프롬프트를 다시 던지면 같은 자리에서 같은 시간을 쓰고 죽는다.
-            raise WorkerError(LLM_REQUEST_FAILED, str(exc), ErrorKind.PERMANENT) from exc
-        except httpx.RequestError as exc:
-            # 연결 실패는 다르다 — 서버가 아직 안 떴거나 재기동 중일 수 있다.
-            raise WorkerError(LLM_REQUEST_FAILED, str(exc), ErrorKind.TRANSIENT) from exc
-
-        if response.status_code in {408, 429} or response.status_code >= 500:
-            raise WorkerError(LLM_REQUEST_FAILED, response.text, ErrorKind.TRANSIENT)
-        if response.status_code >= 400:
-            raise WorkerError(LLM_REQUEST_FAILED, response.text, ErrorKind.PERMANENT)
+        content = self.complete(prompt, user, repeats=repeating_items)
 
         try:
-            choice = response.json()["choices"][0]
-            content = choice["message"]["content"]
-            finish_reason = choice.get("finish_reason")
-        except (IndexError, KeyError, TypeError, json.JSONDecodeError) as exc:
-            raise WorkerError(LLM_INVALID_RESPONSE, str(exc), ErrorKind.PERMANENT) from exc
-
-        if finish_reason == "length":
-            # 잘린 items 배열은 "Invalid JSON: expected `,` or `}`"로 나타나서 모델의
-            # 포맷 버그처럼 보인다. 실제 원인인 예산 소진을 이름으로 밝힌다.
-            raise WorkerError(
-                LLM_INVALID_RESPONSE,
-                f"response hit the {self._max_tokens}-token max_tokens budget "
-                f"before the JSON closed",
-                ErrorKind.PERMANENT,
-            )
-
-        try:
-            parsed = json.loads(_strip_code_fence(content))
+            parsed = json.loads(strip_code_fence(content))
             # response_format is advisory for local runtimes, so a model may emit the
             # items array on its own instead of the wrapper object.
             if isinstance(parsed, list):
                 parsed = {"items": parsed}
             if isinstance(parsed, dict) and "items" in parsed:
                 parsed = {**parsed, "items": _drop_unknown_kinds(parsed["items"])}
-            roster = frozenset(u["speaker_id"] for u in utterances if u.get("speaker_id"))
-            return _map_indexes(_LlmLensResponse.model_validate(parsed), ids, roster)
+            roster = frozenset(s for u in utterances if (s := u.get("speaker_id")))
+            return _map_indexes(_LlmLensResponse.model_validate(parsed), ids, roster, meeting_date)
         except (json.JSONDecodeError, ValidationError) as exc:
             raise WorkerError(LLM_INVALID_RESPONSE, str(exc), ErrorKind.PERMANENT) from exc

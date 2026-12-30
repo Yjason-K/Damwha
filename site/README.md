@@ -12,12 +12,20 @@ pnpm site check            # astro check + build + verify-seo (배포 전 이것
 pnpm site test             # vitest
 pnpm site record --lang ko   # 발화 점프 영상 재녹화 (Playwright + ffmpeg)
 pnpm site og               # OG 이미지 재생성
+pnpm site sample-audio     # 히어로 검색의 음성·파형을 데모 시드에서 다시 만든다 (ffmpeg)
 ```
 
 ## 알아 둘 것
 
+- **디자인은 [`DESIGN.md`](DESIGN.md), 제품 사실은 [`PRODUCT.md`](PRODUCT.md)를 먼저 읽는다.**
+- **히어로 검색의 발화는 데모 시드의 실제 전사다.** `src/data/sample.ts`가 원본이고 영어는 옮긴 것이다. 데모 시드를 바꾸면
+  이 파일을 고치고 `pnpm site sample-audio`를 돌린다.
+- **기능 캡처(`src/assets/app/`)는 공개 데모를 라이트·다크로 찍은 것이다.** 두 테마를 같은 이름으로 함께 바꾼다.
+- **한글 글꼴은 빌드 때 문구에 나오는 글자만 남긴다**(`scripts/subset-font.mjs`, 1.1 MB → 약 60 KB). `src/i18n`과
+  `src/data/sample.ts` 밖에 한글을 쓰면 그 글자는 시스템 글꼴로 나온다.
+
 - **문구는 `src/i18n/en.ts`·`ko.ts`에만 있다.** `ko.ts`가 `satisfies Dictionary`라 키가 빠지면 `astro check`가 실패한다. 용어는 `docs/superpowers/specs/2026-09-26-i18n-ko-en-design.md` §7을 따른다.
-- **색과 마크는 `fe/`가 원본이다.** `scripts/sync-from-fe.mjs`가 빌드 때 `fe/src/index.css`의 `:root`·`.dark`와 `fe/public`의 마크 세 파일을 가져온다(gitignore). 직접 고치지 않는다.
+- **화자 색과 마크는 `fe/`가 원본이다.** 나머지 색은 `src/styles/site.css`의 `--site-*`다. `scripts/sync-from-fe.mjs`가 빌드 때 `fe/src/index.css`의 `:root`·`.dark`와 `fe/public`의 마크 세 파일을 가져온다(gitignore). 직접 고치지 않는다.
 - **다운로드 버튼은 빌드 때 GitHub 최신 릴리스를 읽는다.** 실패하면 빌드는 성공하고 버튼이 릴리스 페이지를 가리킨다. 로그에 `[release]` 경고가 남는다.
 - **`pnpm site check`가 "@astrojs/check를 설치할까요?"에서 멈추면** 패키지가 없는 게 아니라 pnpm 설치 상태가
   어긋난 것이다. `@napi-rs/wasm-runtime`이 wasm32 선택 의존성 경로로 먼저 잡혀 "skipped"로 기억되면,

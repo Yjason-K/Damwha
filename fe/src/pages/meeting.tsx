@@ -25,6 +25,7 @@ import {
 import type {
   MeetingStatusResponse,
   SearchIndexStatus,
+  StartupPhase,
 } from "@/features/meeting/api/types";
 import type { RecorderStatus } from "@/features/meeting/lib/live-recorder";
 import { recentMeetings } from "@/features/meeting/lib/recent-meetings";
@@ -70,6 +71,12 @@ const STAGE_LABELS: Record<string, string> = {
   persist: "저장",
   embed: "색인",
 };
+
+/** stage가 서기 전의 준비 구간 (이슈 327). 선언 타입이 string인 것은 모르는 값이 와도 조회가 되어야 해서다. */
+const STARTUP_PHASE_LABELS: Record<string, string> = {
+  preparing: "모델 준비",
+  normalizing: "오디오 변환",
+} satisfies Record<StartupPhase, string>;
 
 type FailureCopy = { title: string; hint: string };
 
@@ -181,12 +188,17 @@ function ProcessingBanner({
     retryAt === null ? null : new Date(retryAt).getTime() - statusUpdatedAt;
   // 다운로드 안내는 stageLabel과 별도 span이라, 여기서 재시도를 빼야 두 문구가 겹치지 않는다.
   const showRetry = downloading.length === 0 && retryMs !== null && retryMs > 0;
+  // 워커가 job을 집어 모델을 올리거나 오디오를 변환하는 중이면 "대기 중"이 아니다 (이슈 327).
+  // requeue는 stage·progress를 지우지 않으므로, 새 시도가 준비 구간에 있는 동안 그 둘은 옛 시도의
+  // 값이다 — 준비 구간이 이긴다.
+  const startupPhase = status?.startup_phase ?? null;
+  const stage = startupPhase ? null : (status?.stage ?? null);
   const stageElapsedMs = useStageElapsed(
     status === undefined
       ? "loading"
       : showRetry
         ? "retry"
-        : (status.stage ?? "queued"),
+        : (stage ?? startupPhase ?? "queued"),
     statusUpdatedAt,
   );
 
@@ -219,10 +231,12 @@ function ProcessingBanner({
   // 내내 "전사 중"으로 보였다 (electron-phase-6b-attempts-split 스펙 §6.2).
   const stageLabel = showRetry
     ? `재시도 대기 · ${status!.retry!.failures}/${status!.retry!.max_attempts}회차 · 약 ${Math.max(1, Math.round(retryMs! / 60000))}분 뒤${retryErrorCode ? ` · 마지막 오류: ${retryErrorCode}` : ""}${retryInterruptions > 0 ? ` · 중단 ${retryInterruptions}회` : ""}`
-    : status?.stage
-      ? (STAGE_LABELS[status.stage] ?? "처리 중")
-      : "대기 중";
-  const raw = status?.progress ?? null;
+    : stage
+      ? (STAGE_LABELS[stage] ?? "처리 중")
+      : startupPhase
+        ? (STARTUP_PHASE_LABELS[startupPhase] ?? "처리 중")
+        : "대기 중";
+  const raw = startupPhase ? null : (status?.progress ?? null);
   const pct = raw == null ? null : Math.round(raw <= 1 ? raw * 100 : raw);
   const elapsedLabel =
     !showRetry && stageElapsedMs >= STAGE_ELAPSED_SHOW_MS
@@ -232,7 +246,7 @@ function ProcessingBanner({
   const showLongStage =
     !showRetry &&
     downloading.length === 0 &&
-    !!status?.stage &&
+    stage !== null &&
     stageElapsedMs >= LONG_STAGE_MS;
 
   return (
@@ -781,6 +795,7 @@ function MeetingView({ meetingId, speed, onSpeed }: MeetingViewProps) {
           <LiveBanner
             recordedAtIso={meeting.recordedAtIso}
             stage={liveState?.stage ?? null}
+            captureStartedAtMs={recorderStatus?.captureStartedAt ?? null}
             heartbeatAt={liveState?.heartbeatAt ?? null}
             onStop={handleStopLive}
             onCancel={() => cancelLive.mutate(meeting.id)}

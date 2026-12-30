@@ -1,5 +1,6 @@
 ---
 import type { Dictionary } from "../i18n";
+import ThemeSwitch from "./ThemeSwitch.astro";
 interface Props { t: Dictionary }
 const { t } = Astro.props;
 const links = [
@@ -9,11 +10,12 @@ const links = [
   [t.footer.license, "https://github.com/Yjason-K/Damwha/blob/main/LICENSE"],
 ] as const;
 ---
-<footer class="border-line border-t">
-  <div class="text-ink-2 mx-auto flex max-w-6xl flex-col gap-4 px-4 py-10 text-sm sm:flex-row sm:items-center sm:justify-between sm:px-6">
-    <p>Damwha · {t.footer.tagline}</p>
-    <ul class="flex flex-wrap gap-x-5 gap-y-2">
-      {links.map(([label, href]) => <li><a class="hover:text-ink" href={href}>{label}</a></li>)}
+<footer class="border-rule border-t">
+  <div class="wrap flex flex-col gap-6 py-12 md:flex-row md:items-center md:justify-between">
+    <p class="text-lg font-semibold">Damwha <span class="text-ink-2 block text-base font-normal sm:ml-3 sm:inline">{t.footer.tagline}</span></p>
+    <ul class="-my-2 flex flex-wrap gap-x-6">
+      {links.map(([label, href]) => <li><a class="inline-flex h-11 items-center decoration-1 underline-offset-[0.35em] hover:underline" href={href}>{label}</a></li>)}
     </ul>
+    <ThemeSwitch t={t} class="self-start md:hidden" />
   </div>
 </footer>

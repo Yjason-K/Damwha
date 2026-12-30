@@ -1,34 +1,48 @@
 ---
 import { Picture } from "astro:assets";
-import speakers from "../assets/app-05-speakers.png";
-import search from "../assets/app-02-search.png";
-import lenses from "../assets/app-04-lenses.png";
-import settings from "../assets/app-06-settings.png";
-import organize from "../assets/app-03-organize.png";
 import type { Dictionary } from "../i18n";
+import Window from "./Window.astro";
 interface Props { t: Dictionary }
 const { t } = Astro.props;
-const IMAGES = { organize, speakers, search, lenses, settings };
-const items = t.features.items;
+const shots = import.meta.glob<{ default: ImageMetadata }>("../assets/app/*.png", { eager: true });
+const shot = (name: string, theme: string) => shots[`../assets/app/${name}-${theme}.png`].default;
+const SIZES: Record<string, string> = { organize: "(min-width: 1280px) 1200px, 100vw", search: "(min-width: 1024px) 584px, 100vw", lenses: "(min-width: 1024px) 584px, 100vw" };
 ---
-<section id="features" class="border-line border-t">
-  <div class="mx-auto max-w-6xl px-4 py-20 sm:px-6 sm:py-28">
-    <h2 class="text-2xl font-semibold tracking-tight sm:text-3xl">{t.features.title}</h2>
-    <div class="mt-12 grid gap-x-10 gap-y-16 md:grid-cols-2">
-      {items.map((f) => (
-        <article class={f.wide ? "md:col-span-2" : undefined}>
-          <Picture
-            src={IMAGES[f.image]}
-            alt={f.alt}
-            formats={["avif", "webp"]}
-            widths={f.wide ? [1120, 2240] : [560, 1120]}
-            sizes={f.wide ? "(min-width: 1152px) 1120px, 100vw" : "(min-width: 768px) 540px, 100vw"}
-            class="border-line h-auto w-full rounded-lg border"
-          />
-          <h3 class="mt-6 text-lg font-semibold">{f.title}</h3>
-          <p class="text-ink-2 mt-2 leading-relaxed">{f.body}</p>
-        </article>
-      ))}
-    </div>
-  </div>
+<section id="features" class="wrap pt-28 lg:pt-40">
+  <h2 class="display">{t.features.title}</h2>
+  <ul class="mt-10 grid gap-x-8 gap-y-20 lg:mt-14 lg:grid-cols-2 lg:gap-y-32">
+    {t.features.items.map((item) => (
+      <li id={item.image} class={item.image}>
+        <div class="text">
+          <h3 class="heading">{item.title}</h3>
+          <p class="text-ink-2 mt-3 max-w-[60ch] leading-relaxed">{item.body}</p>
+        </div>
+        <Window class="shot">
+          {["light", "dark"].map((theme) => (
+            <Picture src={shot(item.image, theme)} alt={item.alt} formats={["avif", "webp"]} widths={[640, 960, 1400, 2000]}
+              sizes={SIZES[item.image] ?? "(min-width: 1024px) 780px, 100vw"}
+              loading="lazy" pictureAttributes={{ class: theme === "light" ? "dark:hidden" : "hidden dark:block" }} />
+          ))}
+        </Window>
+      </li>
+    ))}
+  </ul>
 </section>
+<style>
+  li { display: flex; min-width: 0; flex-direction: column; gap: 2rem; }
+  li :global(img) { display: block; width: 100%; height: auto; }
+  /* 이 캡처는 첫 줄이 위 끝에 붙어 있다. 캡처의 바탕색으로 숨을 띄운다. */
+  .lenses :global(picture) { padding-top: 0.75rem; background: #f7f7f7; }
+  :global(.dark) .lenses :global(picture) { background: #0c0c0d; }
+  @media (min-width: 1024px) {
+    .organize, .speakers, .settings { grid-column: 1 / -1; }
+    .organize .text { display: grid; grid-template-columns: 1fr 1fr; gap: 2rem; }
+    .organize p { margin-top: 0.25rem; }
+    .speakers, .settings { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); gap: 4rem; align-items: center; }
+    .settings { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); }
+    .settings .text { order: 1; }
+    /* 나란한 두 창은 글 길이가 달라도 같은 높이에서 시작하고 끝난다. */
+    .search, .lenses { display: grid; grid-row: span 2; grid-template-rows: subgrid; }
+    .search :global(img), .lenses :global(img) { aspect-ratio: 1104 / 678; object-fit: cover; object-position: left top; }
+  }
+</style>

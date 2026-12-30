@@ -41,6 +41,7 @@ import {
 } from "@/shared/ui/select";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/shared/ui/tabs";
 import { useStartLive } from "../api/live";
+import { announceWorkerPreparation } from "../api/worker-preparation";
 import { defaultLiveTitle } from "../lib/default-live-title";
 import {
   requestCaptureDevices,
@@ -308,6 +309,14 @@ export function NewMeetingDialog({
       current = false;
     };
   }, [open, source, systemAudioAvailable]);
+
+  // 모달이 실제로 열려 있는 동안만 워커에게 준비를 알린다 (이슈 327). 사이드바와 회의 목록이 이
+  // 모달을 하나씩 마운트해 두므로 닫힌 쪽은 아무것도 보내지 않는다. 탭을 바꾸거나 닫거나
+  // 언마운트되면 cleanup이 같은 토큰으로 거둔다.
+  React.useEffect(() => {
+    if (!open) return;
+    return announceWorkerPreparation(source === "live" ? "live" : "upload");
+  }, [open, source]);
 
   const changeIncludeSystemAudio = (e: React.ChangeEvent<HTMLInputElement>) => {
     setIncludeSystemAudio(e.target.checked);

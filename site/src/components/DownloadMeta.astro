@@ -5,7 +5,7 @@ import { formatSize, type ReleaseInfo } from "../lib/release";
 interface Props { t: Dictionary; release: ReleaseInfo }
 const { t, release } = Astro.props;
 ---
-<span class="text-ink-2 font-mono text-[13px]">
-  {release.kind === "asset" && <>v{release.version} · {t.hero.appSize(formatSize(release.sizeBytes))} · </>}{t.hero.requirements}
+<span class="tabular-nums">
+  {release.kind === "asset" && <>v{release.version}{"\u00a0· "}{t.hero.appSize(formatSize(release.sizeBytes))}{"\u00a0· "}</>}{t.hero.requirements.replace(/ (?=[\d·])/g, "\u00a0")}
 </span>
-<span class="text-ink-2 text-[13px]">{t.hero.modelsNote}</span>
+<span>{t.hero.modelsNote}</span>

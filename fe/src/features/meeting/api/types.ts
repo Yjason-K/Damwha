@@ -280,10 +280,18 @@ export type MeetingStages = {
   lens: StageState;
 };
 
+/**
+ * 워커가 job을 집은 뒤 첫 단계(stage)를 찍기 전의 준비 구간 (이슈 327). 값이 있으면 순서를 기다리는
+ * 것이 아니다 — `preparing`은 모델을 올리는 중, `normalizing`은 오디오를 변환하는 중이다.
+ */
+export type StartupPhase = "preparing" | "normalizing";
+
 /** GET /meetings/:id/status 응답. be가 싣는 lens_extraction·capture_error는 빠져 있다(이슈 240). */
 export type MeetingStatusResponse = {
   status: MeetingStatus;
   stage: string | null;
+  /** 이 필드를 모르는 옛 API는 싣지 않는다. */
+  startup_phase?: StartupPhase | null;
   progress: number | null;
   error: JsonError | null;
   summary: SummaryGenerationStatus | null;

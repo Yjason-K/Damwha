@@ -52,13 +52,13 @@ _PROBE_CODE = (
 )
 
 
-def _sysctl(name: str) -> str | None:
+def _sysctl(*names: str, timeout: float = _SYSCTL_TIMEOUT_SECONDS) -> str | None:
     try:
         r = subprocess.run(
-            [_SYSCTL, "-n", name],
+            [_SYSCTL, "-n", *names],
             capture_output=True,
             text=True,
-            timeout=_SYSCTL_TIMEOUT_SECONDS,
+            timeout=timeout,
         )
     except (OSError, subprocess.TimeoutExpired):
         return None
@@ -73,6 +73,16 @@ def _memory_bytes() -> int | None:
         return os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES")
     except (OSError, ValueError):
         return None
+
+
+def can_prepare_worker() -> bool:
+    """사전 준비는 여유 있는 Mac의 선택적 최적화다. 판정 불가도 건너뛴다."""
+    if sys.platform != "darwin":
+        return False
+    # 작업 인계 직전에도 확인한다. 기기 보고용 5초 제한을 쓰면 오히려 시작을 늦춘다.
+    raw = _sysctl("hw.memsize", "kern.memorystatus_vm_pressure_level", timeout=0.15)
+    size, _, pressure = (raw or "").partition("\n")
+    return pressure == "1" and size.isdigit() and int(size) >= 16 * 1024**3
 
 
 def probe_mps() -> bool | None:

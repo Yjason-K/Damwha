@@ -8,9 +8,9 @@ export const en = {
     ogLocale: "en_US",
     ogLocaleAlt: "ko_KR",
   },
-  nav: { home: "Damwha home", langSwitch: "한국어", langSwitchLabel: "한국어로 보기", github: "GitHub" },
+  nav: { home: "Damwha home", langSwitch: "한국어", langSwitchLabel: "한국어로 보기", github: "GitHub", features: "Features", privacy: "Privacy", questions: "Questions", download: "Download", contents: "On this page", theme: "Appearance", themes: { system: "System", light: "Light", dark: "Dark" } },
   hero: {
-    eyebrow: "Free and open source · macOS",
+    terms: "Free and open source · macOS",
     title: "Wait, who said that?",
     lede: "Record a conversation and Damwha keeps track of who said what, and when. Search for it and jump straight to that moment in the original audio.",
     download: "Download for Mac",
@@ -21,7 +21,16 @@ export const en = {
     requirements: "Apple Silicon (M1+) · macOS 15+",
     appSize: (size: string) => `${size} app`,
     modelsNote: "Plus 8–40 GB of models, downloaded on first use",
-    imageAlt: "Damwha's transcript view: conversation list, speaker-colored transcript and insight panel",
+  },
+  // 히어로 검색의 라벨. 발화는 src/data/sample.ts에 있다.
+  search: {
+    label: "Search three sample conversations",
+    placeholder: "Search what was said",
+    speaker: (n: number) => `Speaker ${n}`,
+    none: "No one said that in these samples.",
+    play: "Play this line",
+    pause: "Pause",
+    source: "Sample conversations with AI-generated voices, translated from Korean",
   },
   problem: {
     title: "Conversations pile up. Finding what was said doesn't get easier.",
@@ -111,7 +120,6 @@ export const en = {
       description:
         "Install the damwha command and connect Claude Code or Codex over MCP to search meetings, read transcripts and list action items from Damwha on your Mac.",
     },
-    eyebrow: "CLI · MCP",
     title: "Use Damwha from the terminal and your coding agent",
     lede: "The damwha command and a stdio MCP server ship inside the app. They talk to the Damwha app running on your Mac, so Claude Code, Codex and your shell can search conversations, read transcripts and list action items.",
     needsApp: "The Damwha app has to be running — the command and the MCP server read from it. Until it is, they exit with code 2 and tell you to start it.",

@@ -40,6 +40,23 @@ happens in the client because persist's membership check
 (`db/lenses.py`) would otherwise fail the whole run; that check stays as a
 safety net.
 
+**Long meetings (#176, #172).** `llm_windows.Prompt` checks both messages before
+the first generation. The local operating budget is 24,576 tokens including
+`max_tokens` and 256 for the chat template, not the model's advertised maximum.
+The catalog tokenizer is read from cache only; UTF-8 bytes are a conservative
+upper bound before download or without the model extra. Oversize prompts are
+bisected at utterance boundaries. A single turn that cannot fit fails permanently
+with `llm_context_exceeded`. No turn is silently truncated.
+
+Each window starts at index 1 and maps back to the original ids **before** merging.
+Lens windows include up to two preceding turns when they fit; the first window
+to return a `(kind, primary utterance)` wins across windows. Different tasks in
+the same reply can still cite the same utterance. Identical tasks (including
+assignee and due date) within a reply pool supporting evidence. Summary windows are disjoint:
+concatenate segments, keep topics in first-seen order and elect up to three tags
+by window count, breaking ties by first mention. A job uses one server and one
+guarded final write, never a write per window.
+
 **Conversation summary is a fourth job type.** `summarize_meeting`
 (`pipeline/summarize_meeting.py`) reads the same `status='ok'` utterances as
 `extract_lenses` and calls the same local LLM through `summary_client.py`,
@@ -98,10 +115,53 @@ the 4B model generates ~13 tokens/s, so a normal 3,671-token summary of a
 8192 tokens and trigger the re-ask. Lowering `max_tokens` to fit 300s
 (~3,000 tokens) would have truncated that normal summary. A stream that ends
 without a `finish_reason` means the server died mid-reply and is TRANSIENT.
-The lens client is not streamed; its timeout still covers the whole reply.
+Lens replies now use the same stream (`llm_chat.py`). Three consecutive complete
+items with identical kind, primary index, text, assignee and due date stop the
+stream early. Repetition or `length` re-asks only that window once at temperature
+0.3. If both attempts stall, **lenses only** can bisect the failed window once
+more, provided it contains at least two turns. These subwindows have the same
+two-attempt limit, never recurse and never expand via overlap to the original
+failed input. Neither a truncated prefix nor a failed window is treated as an
+empty extraction: that could archive unmatched AI items on re-extraction.
 
-**Neither LLM client retries (except the summary's one `length` re-ask above,
-which changes the temperature), and an LLM timeout is PERMANENT.** Both used to
+**The worker, not the model, computes weekday deadlines** (#316). The prompt
+gives the meeting date and used to leave "Wednesday" → `2026-12-30` to the
+model, which often got it wrong at every catalog size. The model now also
+copies the spoken date into `due_text`, and `due_phrase.resolve_due` computes
+weekdays, "내일"/"tomorrow" and "모레"/"the day after tomorrow" in Korean and
+English. Any other phrase (today, "1월 20일", "in a week", other languages)
+keeps the model's `due_at`. Reading rules:
+
+- Weeks start on Monday. "다음 주 월요일" and "next Monday" are in the next calendar week.
+- A bare weekday is its first occurrence after the meeting day; said on that same
+  weekday it means a week later ("이번 주 금요일"/"this Friday" means that day).
+- "before Thursday" is stored as Thursday.
+- A weekday that names no single date is null: "매주 월요일", "last Friday",
+  "다음 달 첫째 주 월요일", two weekdays, or an "이번 주" day that has passed.
+
+Measured 2026-12-28 on an M4 Pro through the real `LensClient`: five meeting
+dates × 20 one-line commitments (*list*), and × 12 commitments inside
+small talk (*dialogue*). The wording was tuned on *list* and the position of
+`due_text` on both, always with 4B. Correct / extracted:
+
+| Model | list before | list after | dialogue before | dialogue after |
+| --- | --- | --- | --- | --- |
+| Qwen3.5-4B-8bit | 56/100 | 100/100 | 20/54 | 51/54 |
+| Qwen3.5-9B-8bit | 62/100 | 100/100 | 34/60 | 58/60 |
+| Qwen3.5-27B-8bit | 74/100 | 100/100 | 43/60 | 60/60 |
+
+4B extracts 54 of the 60 dialogue items both before and after. Two wrong dates
+remain on 4B and 9B: "2월 3일" and "January 20th" said in September get the
+current year, which is the model's own date and not covered by `resolve_due` (#325).
+The third 4B error is a decision left without a date.
+
+What did not work on 4B (list): adding the weekday to the meeting date (58/100),
+adding a two-week date/weekday table (78/100, and it broke "tomorrow" and
+"1월 20일"). **Keep `due_text` last in the prompt's field list**: placed before
+`due_at`, 4B stopped extracting decisions that set a date ("데모는 다다음 주
+수요일에 하는 걸로 정합시다" 4/5 → 0/5).
+
+**Neither LLM client retries other failures, and an LLM timeout is PERMANENT.** Both used to
 requeue on `httpx.TimeoutException`, and `summary_client` additionally re-asked
 once with the validation error fed back. Both are gone: the prompt, the model,
 and `temperature=0` are all unchanged between attempts, so the reply is the

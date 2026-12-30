@@ -1,6 +1,7 @@
 ---
 import Header from "./Header.astro";
 import Hero from "./Hero.astro";
+import Contents from "./Contents.astro";
 import Problem from "./Problem.astro";
 import UtteranceJump from "./UtteranceJump.astro";
 import Features from "./Features.astro";
@@ -17,7 +18,8 @@ const t = getDictionary(lang);
 ---
 <Header lang={lang} />
 <main>
-  <Hero t={t} release={release} />
+  <Hero t={t} lang={lang} release={release} />
+  <Contents t={t} lang={lang} />
   <Problem t={t} />
   <UtteranceJump t={t} />
   <Features t={t} />

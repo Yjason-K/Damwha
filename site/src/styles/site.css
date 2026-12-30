@@ -1,38 +1,77 @@
 @import "tailwindcss";
 @import "./tokens.generated.css";
+@import "./fonts.generated.css";
 
 /* fe와 같은 스위치: <html class="dark"> (Base.astro 인라인 스크립트가 붙인다) */
 @custom-variant dark (&:is(.dark *));
 
-/* 사이트가 쓰는 역할만 짧은 이름으로 연다(스펙 §3.8). */
+/* 색의 원본(DESIGN.md). 초록 바탕과 민트는 브랜드 마크에서 왔고, 화자 색만 fe 토큰(--spk-N-solid)을 쓴다. */
+:root {
+  --site-ground: #eceff0;
+  --site-soft: #f5f6f7;
+  --site-panel: #ffffff;
+  --site-ink: #14191b;
+  --site-ink-2: #50595d;
+  --site-rule: #d3d9db;
+  --site-found: #cdf5e7;
+  --site-mint: #1ddca5;
+  --site-mint-hover: #45e6b8;
+  --site-on-mint: #0b2a22;
+}
+.dark {
+  --site-ground: #2a2e2d;
+  --site-soft: #242827;
+  --site-panel: #1c1f1e;
+  --site-ink: #f6f8f7;
+  --site-ink-2: #b7c0bc;
+  --site-rule: #434a47;
+  --site-found: #17473a;
+  --site-mint: #1ddca5;
+  --site-mint-hover: #45e6b8;
+  --site-on-mint: #0b2a22;
+}
+
 @theme inline {
-  --color-app: var(--surface-app);
-  --color-card: var(--surface-card);
-  --color-sunken: var(--surface-sunken);
-  --color-ink: var(--text-primary);
-  --color-ink-2: var(--text-secondary);
-  --color-ink-3: var(--text-muted);
-  --color-line: var(--border-subtle);
-  --color-line-2: var(--border-default);
-  --color-solid: var(--accent-solid);
-  --color-solid-hover: var(--accent-solid-hover);
-  --color-on-solid: var(--text-on-accent);
-  --color-mint-bg: var(--accent-bg);
-  --color-mint-text: var(--accent-text);
-  --color-link: var(--text-link);
+  --color-ground: var(--site-ground);
+  --color-soft: var(--site-soft);
+  --color-panel: var(--site-panel);
+  --color-ink: var(--site-ink);
+  --color-ink-2: var(--site-ink-2);
+  --color-rule: var(--site-rule);
+  --color-found: var(--site-found);
+  --color-mint: var(--site-mint);
+  --color-mint-hover: var(--site-mint-hover);
+  --color-on-mint: var(--site-on-mint);
 }
 
 @theme {
-  --font-sans: "Inter Variable", -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+  --font-sans: "Wanted Sans Variable", -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Segoe UI", system-ui, sans-serif;
   --font-mono: "Geist Mono", ui-monospace, "SF Mono", "Menlo", monospace;
 }
 
 @layer base {
   html {
-    background: var(--surface-app);
-    color: var(--text-primary);
+    background: var(--site-ground);
+    color: var(--site-ink);
     font-family: var(--font-sans);
     -webkit-font-smoothing: antialiased;
+    accent-color: var(--site-mint);
+  }
+  ::selection {
+    background: var(--site-mint);
+    color: var(--site-on-mint);
+  }
+  /* 떠 있는 머리글에 가리지 않게 */
+  [id] {
+    scroll-margin-top: 5rem;
+  }
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
+  }
+  p {
+    text-wrap: pretty;
   }
   /* 한국어는 어절 단위로 줄을 바꾼다 — 기본값(break-all류)이면 "했더/라?"처럼 단어 중간이 끊긴다.
      긴 URL·경로가 넘치지 않게 overflow-wrap을 함께 둔다. */
@@ -41,14 +80,50 @@
     overflow-wrap: anywhere;
   }
   :focus-visible {
-    outline: none;
-    box-shadow: var(--focus-ring);
-    border-radius: 6px;
+    outline: 2px solid currentColor;
+    outline-offset: 3px;
+    border-radius: 4px;
+  }
+}
+
+@layer components {
+  .wrap {
+    width: 100%;
+    max-width: 80rem;
+    margin-inline: auto;
+    padding-inline: clamp(1.25rem, 3vw, 2.5rem);
+  }
+  .display {
+    font-size: clamp(2rem, 3.9vw, 3.5rem);
+    font-weight: 600;
+    line-height: 1.1;
+    letter-spacing: -0.03em;
+  }
+  .display:lang(ko) {
+    line-height: 1.22;
+  }
+  .heading {
+    font-size: clamp(1.625rem, 2.3vw, 2.125rem);
+    font-weight: 620;
+    line-height: 1.2;
+    letter-spacing: -0.022em;
+  }
+  .lede {
+    font-size: clamp(1.0625rem, 1.3vw, 1.1875rem);
+    line-height: 1.6;
+  }
+  .link {
+    text-decoration: underline;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 0.25em;
+  }
+  .link:hover {
+    text-decoration-thickness: 2px;
   }
 }
 
 /* 동작 줄이기를 켠 방문자에게는 전환·애니메이션을 끈다(코덱스 리뷰 #10). 영상 자동 재생은
-   UtteranceJump.astro의 인라인 스크립트가 따로 끈다. */
+   UtteranceJump.astro의 스크립트가 따로 끈다. */
 @media (prefers-reduced-motion: reduce) {
   *,
   ::before,

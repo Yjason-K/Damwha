@@ -775,6 +775,25 @@ describe("LiveRecorder stop() waits for the flush ACK", () => {
     expect(w.posted).toEqual([{ type: "begin" }]);
     expect(r.status.phase).toBe("recording");
   });
+
+  // #327: 화면은 이 값으로 "녹음 중"과 경과 시계를 켠다. 회의에 붙었다는 것만으로 서면
+  // Worklet이 한 샘플도 내보내기 전부터 녹음 중이라고 말하게 된다.
+  it("stamps captureStartedAt only once the begun ACK arrives", async () => {
+    const w = stubWorkletGlobals({ begun: false });
+    const r = new LiveRecorder({ postChunk: vi.fn(), postStop: okStop() });
+    await r.prepare();
+    expect(r.status.captureStartedAt).toBeNull();
+    const beginning = r.begin("mtg_1");
+    expect(r.status.captureStartedAt).toBeNull();
+
+    const before = Date.now();
+    w.emit({ type: "begun" });
+    await beginning;
+    expect(r.status.phase).toBe("recording");
+    expect(r.status.captureStartedAt).toBeGreaterThanOrEqual(before);
+    expect(r.status.captureStartedAt).toBeLessThanOrEqual(Date.now());
+    await r.dispose();
+  });
 });
 
 describe("LiveRecorder failure endings share one release path", () => {

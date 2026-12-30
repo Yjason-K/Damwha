@@ -46,7 +46,7 @@ OLD_EXTRACTION_SYSTEM_PROMPT = (
     "Return a JSON object with only an items array. Each item must be an action, "
     "decision, or promise and have exactly these fields: kind, text, "
     "assignee_speaker_id (nullable), due_at (nullable), primary_index, "
-    "supporting_indexes, confidence. "
+    "supporting_indexes, confidence, due_text (nullable). "
     "An action is a task someone is asked to do or agrees to do. A decision is a "
     "choice the participants settle on about what they will do next, such as "
     "adopting a plan, picking an option, or fixing a date; it must change what "
@@ -62,7 +62,10 @@ OLD_EXTRACTION_SYSTEM_PROMPT = (
     "Choose the exact primary utterance. primary_index and "
     "every supporting index must be index values from the transcript, and "
     "assignee_speaker_id must be a speaker_id from the Speakers section (not a "
-    "name) or null. Write due_at as a YYYY-MM-DD calendar date. When an utterance "
+    "name) or null. due_text is the deadline or the date the item is set for, copied word for word "
+    'from the utterance without translating it, including words like "next week"; use '
+    "null when no date is stated. Write due_at as a YYYY-MM-DD calendar date. "
+    "When an utterance "
     'states a relative deadline ("today", "next Thursday"), resolve it against '
     "the Meeting date line at the top of the transcript; if it cannot be resolved, "
     "use null. Do not "

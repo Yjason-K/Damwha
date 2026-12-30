@@ -1,19 +1,30 @@
-import { readdirSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
-// --text-muted(text-ink-3)는 라이트 바탕에서 3.31:1로 WCAG AA(본문 4.5:1)에 못 미친다(2026-09-27 계산).
-// 그래서 사람이 읽어야 하는 글자에는 쓰지 않고, aria-hidden 장식(화살표·+)에만 남긴다(코덱스 리뷰 #5).
-const dir = new URL("../src/components/", import.meta.url).pathname;
+// 사이트 토큰은 site.css가 원본이다. 글자로 쓰는 짝은 두 테마 모두 WCAG AA(4.5:1)를 지킨다.
+const css = readFileSync(new URL("../src/styles/site.css", import.meta.url), "utf8");
+const block = (sel) => Object.fromEntries([...new RegExp(`^${sel}\\s*\\{([^}]*)\\}`, "m").exec(css)[1].matchAll(/--site-([a-z0-9-]+):\s*(#[0-9a-f]{6})/g)].map((m) => [m[1], m[2]]));
+const THEMES = { light: block(":root"), dark: block("\\.dark") };
+const TEXT_ON = [
+  ...["ground", "soft", "panel", "found"].map((bg) => ["ink", bg]),
+  ...["ground", "soft", "panel"].map((bg) => ["ink-2", bg]),
+  ["on-mint", "mint"], ["on-mint", "mint-hover"],
+];
+
+const lum = (hex) => {
+  const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+};
+const ratio = (a, b) => {
+  const [hi, lo] = [lum(a), lum(b)].sort((x, y) => y - x);
+  return (hi + 0.05) / (lo + 0.05);
+};
 
 describe("명도 대비", () => {
-  it("text-ink-3는 aria-hidden 장식에만 쓴다", () => {
-    const offenders = [];
-    for (const f of readdirSync(dir).filter((n) => n.endsWith(".astro"))) {
-      readFileSync(join(dir, f), "utf8").split("\n").forEach((line, i) => {
-        if (/\btext-ink-3\b/.test(line) && !/aria-hidden="true"/.test(line)) offenders.push(`${f}:${i + 1}`);
-      });
-    }
-    expect(offenders).toEqual([]);
+  it("다크는 라이트와 같은 토큰을 모두 다시 정한다", () => {
+    expect(Object.keys(THEMES.dark)).toEqual(Object.keys(THEMES.light));
+  });
+  it.each(Object.keys(THEMES).flatMap((t) => TEXT_ON.map(([fg, bg]) => [t, fg, bg])))("%s: %s / %s ≥ 4.5", (t, fg, bg) => {
+    expect(ratio(THEMES[t][fg], THEMES[t][bg])).toBeGreaterThanOrEqual(4.5);
   });
 });
