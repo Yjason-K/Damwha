@@ -75,6 +75,9 @@ def test_leaves_a_weekday_empty_without_a_meeting_date():
         ("10월 3일까지", date(2026, 10, 3), date(2026, 10, 3)),
         ("10월 3일까지", date(2027, 10, 3), date(2026, 10, 3)),
         ("9월 15일까지", SEPTEMBER, SEPTEMBER),
+        ("가져올 2월 3일 자료", date(2026, 2, 3), date(2027, 2, 3)),
+        ("2월 29일까지", date(2024, 2, 29), date(2028, 2, 29)),
+        ("2월 29일까지", date(2028, 2, 29), date(2028, 2, 29)),
     ],
 )
 def test_a_date_without_a_year_is_its_first_occurrence_from_the_meeting(
@@ -88,7 +91,11 @@ def test_a_date_without_a_year_is_its_first_occurrence_from_the_meeting(
     [
         ("지난 2월 3일", date(2026, 2, 3)),
         ("last February 3rd", date(2026, 2, 3)),
+        ("2월 3일 당시", date(2026, 2, 3)),
         ("올해 2월 3일", date(2026, 2, 3)),
+        ("올 2월 3일", date(2026, 2, 3)),
+        ("올 2 월 3 일", date(2026, 2, 3)),
+        ("올 이월 삼일", date(2026, 2, 3)),
         ("2026년 2월 3일", date(2026, 2, 3)),
         ("February 3, 2026", date(2026, 2, 3)),
         ("2028년 2월 3일", date(2028, 2, 3)),
@@ -103,11 +110,6 @@ def test_keeps_the_model_year_when_the_phrase_fixes_it(phrase, model_due):
 
 def test_keeps_the_model_year_without_a_meeting_date():
     assert resolve_due("2월 3일까지", date(2026, 2, 3), None) == date(2026, 2, 3)
-
-
-def test_keeps_a_leap_day_the_meeting_year_does_not_have():
-    due = date(2028, 2, 29)
-    assert resolve_due("2월 29일까지", due, date(2027, 9, 15)) == due
 
 
 @pytest.mark.parametrize(

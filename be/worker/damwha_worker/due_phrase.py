@@ -29,8 +29,11 @@ _MONTH_DAY = re.compile(
     rf"|{_EN_MONTH}\s+(?:the\s+)?\d{{1,2}}(?:st|nd|rd|th)?\b"
     rf"|\b\d{{1,2}}(?:st|nd|rd|th)?\s+(?:of\s+)?{_EN_MONTH}"
 )
-# 연도를 말했거나("내년", "2027년") 지난 날짜를 가리키면 연도를 다시 정하지 않는다.
-_YEAR_OR_PAST = re.compile(r"년|올해|지난|저번|\d{4}|\b(?:year|last|past)\b")
+# 연도를 말했거나("내년", "올 2월") 지난 날짜를 가리키면 연도를 다시 정하지 않는다.
+_YEAR_OR_PAST = re.compile(
+    r"년|올해|\b올\s*(?:\d+|[일이삼사오유칠팔구시십]+)\s*월|지난|저번|당시|\d{4}"
+    r"|\b(?:year|last|past)\b"
+)
 # 앞에서부터 맞춰 본다 — "다다음 주"가 "다음 주"로 읽히면 안 된다.
 _WEEKS = (
     (re.compile(r"다다음\s*주|다음\s*다음\s*주|\bweek after next\b"), 2),
@@ -82,13 +85,16 @@ def resolve_due(
 
 def _first_occurrence(due: date, meeting_date: date) -> date:
     """회의 당일이나 그 뒤로 처음 오는 같은 월·일."""
-    try:
-        this_year = due.replace(year=meeting_date.year)
-        if this_year >= meeting_date:
-            return this_year
-        return due.replace(year=meeting_date.year + 1)
-    except ValueError:  # 2월 29일이 없는 해
-        return due
+    year = meeting_date.year
+    while True:
+        try:
+            candidate = due.replace(year=year)
+        except ValueError:  # 2월 29일이 없는 해
+            pass
+        else:
+            if candidate >= meeting_date:
+                return candidate
+        year += 1
 
 
 def _weekday_date(weekday: int, rest: str, meeting_date: date) -> date | None:
