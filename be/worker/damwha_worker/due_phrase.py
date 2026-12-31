@@ -1,7 +1,9 @@
 """모델이 발화에서 옮긴 기한 표현(due_text)의 요일을 날짜로 바꾼다.
 
 이슈 316: 요일→날짜 계산을 모델에 맡기면 Qwen3.5-4B가 대부분 틀린다. 기준일에 요일을 붙이거나
-날짜표를 줘도 남아서, 요일과 "내일"·"모레"만 여기서 계산한다. 나머지는 모델의 due_at을 쓴다.
+날짜표를 줘도 남아서, 요일과 "내일"·"모레"는 여기서 계산한다. 연도 없이 말한 월·일은 모델이
+기준일의 연도를 붙여 지난 날짜로 만들므로(이슈 325) 연도만 다시 정한다.
+나머지는 모델의 due_at을 쓴다.
 """
 
 import re
@@ -13,12 +15,22 @@ _WEEKDAYS = {name: i for i, name in enumerate("월화수목금토일")} | {
     name: i for i, name in enumerate(("mon", "tues", "wednes", "thurs", "fri", "satur", "sun"))
 }
 
+_EN_MONTH = (
+    r"\b(?:january|february|march|april|may|june|july|august|september|october|november"
+    r"|december)\b"
+)
 # 달력 날짜가 같이 있으면("1월 8일 금요일") 요일은 덧붙인 말이다.
 _CALENDAR_DATE = re.compile(
     r"\d+\s*(?:월|일|st\b|nd\b|rd\b|th\b)|\d+[/.-]\d+|[일이삼사오육칠팔구십]+일"
-    r"|\b(?:january|february|march|april|may|june|july|august|september|october|november"
-    r"|december)\b"
+    rf"|{_EN_MONTH}"
 )
+_MONTH_DAY = re.compile(
+    r"(?:\d+|[일이삼사오유칠팔구시십]+)\s*월\s*(?:\d+|[일이삼사오육칠팔구십]+)\s*일"
+    rf"|{_EN_MONTH}\s+(?:the\s+)?\d{{1,2}}(?:st|nd|rd|th)?\b"
+    rf"|\b\d{{1,2}}(?:st|nd|rd|th)?\s+(?:of\s+)?{_EN_MONTH}"
+)
+# 연도를 말했거나("내년", "2027년") 지난 날짜를 가리키면 연도를 다시 정하지 않는다.
+_YEAR_OR_PAST = re.compile(r"년|올해|지난|저번|\d{4}|\b(?:year|last|past)\b")
 # 앞에서부터 맞춰 본다 — "다다음 주"가 "다음 주"로 읽히면 안 된다.
 _WEEKS = (
     (re.compile(r"다다음\s*주|다음\s*다음\s*주|\bweek after next\b"), 2),
@@ -43,12 +55,19 @@ _COUNTED_FROM = re.compile(r"부터|\b(?:from|days|weeks?)\b")
 def resolve_due(
     due_text: str | None, model_due: date | None, meeting_date: date | None
 ) -> date | None:
-    """요일이 있으면 계산한 날짜나 None, 없으면 모델이 낸 날짜."""
+    """요일은 계산한 날짜나 None, 연도 없는 월·일은 연도만 다시 정한 날짜, 나머지는 모델의 날짜."""
     phrase = (due_text or "").lower()
     names = _KO_WEEKDAY.findall(phrase) + _EN_WEEKDAY.findall(phrase)
     rest = _EN_WEEKDAY.sub(" ", _KO_WEEKDAY.sub(" ", phrase))
     if _CALENDAR_DATE.search(rest):
-        return model_due
+        if (
+            model_due is None
+            or meeting_date is None
+            or not _MONTH_DAY.search(rest)
+            or _YEAR_OR_PAST.search(rest)
+        ):
+            return model_due
+        return _first_occurrence(model_due, meeting_date)
     if names:
         weekdays = {_WEEKDAYS[name] for name in names}
         if meeting_date is None or len(weekdays) > 1:
@@ -59,6 +78,17 @@ def resolve_due(
             if pattern.search(phrase):
                 return meeting_date + timedelta(days=days)
     return model_due
+
+
+def _first_occurrence(due: date, meeting_date: date) -> date:
+    """회의 당일이나 그 뒤로 처음 오는 같은 월·일."""
+    try:
+        this_year = due.replace(year=meeting_date.year)
+        if this_year >= meeting_date:
+            return this_year
+        return due.replace(year=meeting_date.year + 1)
+    except ValueError:  # 2월 29일이 없는 해
+        return due
 
 
 def _weekday_date(weekday: int, rest: str, meeting_date: date) -> date | None:

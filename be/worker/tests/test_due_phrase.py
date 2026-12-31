@@ -7,6 +7,7 @@ from damwha_worker.due_phrase import resolve_due
 FRIDAY = date(2026, 12, 25)
 MONDAY = date(2026, 12, 28)
 MODEL_DUE = date(2026, 12, 27)
+SEPTEMBER = date(2026, 9, 15)
 
 
 @pytest.mark.parametrize(
@@ -62,6 +63,54 @@ def test_leaves_a_weekday_empty_without_a_meeting_date():
 
 
 @pytest.mark.parametrize(
+    ("phrase", "model_due", "expected"),
+    [
+        ("2월 3일까지", date(2026, 2, 3), date(2027, 2, 3)),
+        ("2 월 3 일까지", date(2026, 2, 3), date(2027, 2, 3)),
+        ("by January 20th", date(2026, 1, 20), date(2027, 1, 20)),
+        ("the 20th of January", date(2026, 1, 20), date(2027, 1, 20)),
+        ("이월 삼일까지", date(2026, 2, 3), date(2027, 2, 3)),
+        ("2월 3일 수요일", date(2026, 2, 3), date(2027, 2, 3)),
+        ("2월 3일까지", date(2027, 2, 3), date(2027, 2, 3)),
+        ("10월 3일까지", date(2026, 10, 3), date(2026, 10, 3)),
+        ("10월 3일까지", date(2027, 10, 3), date(2026, 10, 3)),
+        ("9월 15일까지", SEPTEMBER, SEPTEMBER),
+    ],
+)
+def test_a_date_without_a_year_is_its_first_occurrence_from_the_meeting(
+    phrase, model_due, expected
+):
+    assert resolve_due(phrase, model_due, SEPTEMBER) == expected
+
+
+@pytest.mark.parametrize(
+    ("phrase", "model_due"),
+    [
+        ("지난 2월 3일", date(2026, 2, 3)),
+        ("last February 3rd", date(2026, 2, 3)),
+        ("올해 2월 3일", date(2026, 2, 3)),
+        ("2026년 2월 3일", date(2026, 2, 3)),
+        ("February 3, 2026", date(2026, 2, 3)),
+        ("2028년 2월 3일", date(2028, 2, 3)),
+        ("내후년 2월 3일", date(2028, 2, 3)),
+        ("3일까지", date(2026, 9, 3)),  # 월이 없으면 내년이 아니라 다음 달일 수 있다
+        ("2월 3일까지", None),
+    ],
+)
+def test_keeps_the_model_year_when_the_phrase_fixes_it(phrase, model_due):
+    assert resolve_due(phrase, model_due, SEPTEMBER) == model_due
+
+
+def test_keeps_the_model_year_without_a_meeting_date():
+    assert resolve_due("2월 3일까지", date(2026, 2, 3), None) == date(2026, 2, 3)
+
+
+def test_keeps_a_leap_day_the_meeting_year_does_not_have():
+    due = date(2028, 2, 29)
+    assert resolve_due("2월 29일까지", due, date(2027, 9, 15)) == due
+
+
+@pytest.mark.parametrize(
     "phrase",
     [
         None,
@@ -69,9 +118,7 @@ def test_leaves_a_weekday_empty_without_a_meeting_date():
         "내일부터 사흘",
         "a week from tomorrow",
         "다음 달 십오일",
-        "1월 8일 금요일",
         "십오일 금요일",
-        "Friday, January 8",
     ],
 )
 def test_keeps_the_model_date_for_everything_else(phrase):
