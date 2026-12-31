@@ -129,8 +129,10 @@ gives the meeting date and used to leave "Wednesday" → `2026-12-30` to the
 model, which often got it wrong at every catalog size. The model now also
 copies the spoken date into `due_text`, and `due_phrase.resolve_due` computes
 weekdays, "내일"/"tomorrow" and "모레"/"the day after tomorrow" in Korean and
-English. Any other phrase (today, "1월 20일", "in a week", other languages)
-keeps the model's `due_at`. Reading rules:
+English. For a month and day said without a year ("2월 3일", "January 20th") it
+keeps the model's month and day and sets only the year (#325). Any other phrase
+(today, "in a week", a date with a year, other languages) keeps the model's
+`due_at`. Reading rules:
 
 - Weeks start on Monday. "다음 주 월요일" and "next Monday" are in the next calendar week.
 - A bare weekday is its first occurrence after the meeting day; said on that same
@@ -138,6 +140,9 @@ keeps the model's `due_at`. Reading rules:
 - "before Thursday" is stored as Thursday.
 - A weekday that names no single date is null: "매주 월요일", "last Friday",
   "다음 달 첫째 주 월요일", two weekdays, or an "이번 주" day that has passed.
+- A month and day without a year is its first occurrence on or after the meeting
+  date. The model's date stands when the phrase names a year ("내년", "2028년")
+  or points back ("지난 2월 3일", "last February 3rd").
 
 Measured 2026-12-28 on an M4 Pro through the real `LensClient`: five meeting
 dates × 20 one-line commitments (*list*), and × 12 commitments inside
@@ -150,10 +155,14 @@ small talk (*dialogue*). The wording was tuned on *list* and the position of
 | Qwen3.5-9B-8bit | 62/100 | 100/100 | 34/60 | 58/60 |
 | Qwen3.5-27B-8bit | 74/100 | 100/100 | 43/60 | 60/60 |
 
-4B extracts 54 of the 60 dialogue items both before and after. Two wrong dates
-remain on 4B and 9B: "2월 3일" and "January 20th" said in September get the
-current year, which is the model's own date and not covered by `resolve_due` (#325).
+4B extracts 54 of the 60 dialogue items both before and after. Two of the wrong
+dates on 4B and 9B were "2월 3일" and "January 20th" said in September, which got
+the current year; with the year rule (#325, checked 2026-12-31) both models give 2027.
 The third 4B error is a decision left without a date.
+
+Known gap: `resolve_due` sees only `due_text`. For "2월 3일에 나갔던 공지문은 제가
+다시 고쳐서 올리겠습니다" 4B copies just "2월 3일" as the deadline, so a past date
+marked only by tense becomes next year's.
 
 What did not work on 4B (list): adding the weekday to the meeting date (58/100),
 adding a two-week date/weekday table (78/100, and it broke "tomorrow" and
