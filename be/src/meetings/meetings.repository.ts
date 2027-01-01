@@ -136,7 +136,9 @@ const LIST_SELECT = `SELECT m.*, ${meetingTagsJson('m')} AS tags,
                     WHERE ler.meeting_id = m.id AND ler.processing_version = m.processing_version) f
              JOIN job fj ON fj.id = f.job_id AND fj.status IN ('queued','running')
             WHERE m.status = 'done'
-            ORDER BY (fj.status = 'running') DESC, f.run_order LIMIT 1
+            -- 기다리는 쪽은 워커의 claim과 같은 순서라야 다음에 실행될 일을 보인다.
+            ORDER BY (fj.status = 'running') DESC, fj.next_attempt_at NULLS FIRST, fj.created_at, f.run_order
+            LIMIT 1
          ) followup ON true`;
 
 @Injectable()

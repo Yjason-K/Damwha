@@ -84,11 +84,19 @@ describe('GET /meetings activity', () => {
   });
 
   describe('follow-ups after transcription', () => {
-    it('summary first while both are queued', async () => {
+    // 워커의 claim 순서(next_attempt_at NULLS FIRST, created_at)와 같아야 다음에 실행될 일을 보인다.
+    it.each<[string, { summary: Job; lens: Job; lensFirst?: boolean }, string, string]>([
+      ['the summary when it was registered first', { summary: { status: 'queued' }, lens: { status: 'queued' } }, 'queued', 'summary'],
+      ['the lens run when it was registered first', { summary: { status: 'queued' }, lens: { status: 'queued' }, lensFirst: true }, 'queued', 'lens'],
+      ['a ready lens run over a summary waiting for its retry', { summary: { status: 'queued', retryIn: '5 minutes' }, lens: { status: 'queued' } }, 'queued', 'lens'],
+      ['a fresh lens run over a summary due for its retry', { summary: { status: 'queued', retryIn: '-1 second' }, lens: { status: 'queued' } }, 'queued', 'lens'],
+      ['the sooner of two retries', { summary: { status: 'queued', retryIn: '5 minutes' }, lens: { status: 'queued', retryIn: '1 minute' } }, 'retrying', 'lens'],
+    ])('shows the next job to be claimed: %s', async (_name, { summary, lens, lensFirst }, state, step) => {
       const mid = await addMeeting('done');
-      await addLens(mid, 'queued', { status: 'queued' });
-      await addSummary(mid, 'queued', { status: 'queued' });
-      expect(await activity(mid)).toEqual({ state: 'queued', step: 'summary', progress: null });
+      if (lensFirst) await addLens(mid, 'queued', lens);
+      await addSummary(mid, 'queued', summary);
+      if (!lensFirst) await addLens(mid, 'queued', lens);
+      expect(await activity(mid)).toEqual({ state, step, progress: null });
     });
 
     it('the running one wins over a queued summary', async () => {
