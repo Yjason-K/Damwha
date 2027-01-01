@@ -144,6 +144,7 @@ test("녹음 중인 회의에는 '녹음 중' 뱃지가 붙는다", async () => 
         audio_key: "k",
         recorded_at: "2026-09-05T10:00:00.000Z",
         status: "recording",
+        activity: { state: "recording", step: null, progress: null },
         current_job_id: "job_1",
         processing_version: 0,
         created_at: "2026-09-05T10:00:00.000Z",
@@ -171,7 +172,8 @@ test("녹음 중인 회의에는 '녹음 중' 뱃지가 붙는다", async () => 
       </MemoryRouter>
     </QueryClientProvider>,
   );
-  expect(await screen.findByText("녹음 중")).toBeInTheDocument();
+  const recent = await screen.findByRole("list", { name: "회의 목록" });
+  expect(await within(recent).findByText("녹음 중")).toBeInTheDocument();
 });
 
 test("새 회의 기록하기 버튼은 잠겨 있지 않다", () => {
@@ -370,6 +372,60 @@ test("폴더를 누르면 그 폴더 목록으로 이동하고, 좌측은 그 �
 
     fireEvent.click(screen.getByRole("button", { name: /새 회의 기록하기/ }));
     expect(screen.getByText("모달 폴더: fld_2")).toBeInTheDocument();
+  } finally {
+    restore();
+  }
+});
+
+test("연 적 없는 회의도 진행 중이면 폴더를 골라도 진행 중 영역에 남고, 끝나면 영역이 사라진다", async () => {
+  const unseen = (id: string, title: string) => meetingRow(id, title, "fld_1");
+  let meetings: Wire[] = [
+    {
+      ...unseen("m8", "기다리는 회의"),
+      status: "uploaded",
+      activity: { state: "queued", step: null, progress: null },
+    },
+    {
+      ...unseen("m9", "처리하는 회의"),
+      status: "processing",
+      activity: { state: "running", step: "diarize", progress: 45 },
+    },
+  ];
+  const restore = await routeGet({
+    "/folders": () => [
+      folder("fld_1", "기본 폴더", true),
+      folder("fld_2", "기획팀"),
+    ],
+    "/meetings": () => meetings,
+  });
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
+  try {
+    render(
+      <QueryClientProvider client={client}>
+        <MemoryRouter>
+          <LeftNav
+            filter="recent"
+            onFilter={() => {}}
+            onOpenSearch={() => {}}
+          />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+    const list = await screen.findByRole("list", { name: "진행 중인 회의" });
+    expect(screen.getByText("진행 중 2")).toBeInTheDocument();
+
+    fireEvent.click(await within(folderList()).findByText("기획팀"));
+    const [running, queued] = within(list).getAllByRole("listitem");
+    expect(running).toHaveTextContent("처리하는 회의화자 분리 · 45%처리 중");
+    expect(queued).toHaveTextContent(/^기다리는 회의.*대기 중$/);
+
+    meetings = [unseen("m8", "기다리는 회의"), unseen("m9", "처리하는 회의")];
+    await act(() => client.refetchQueries({ queryKey: ["meetings"] }));
+    await waitFor(() =>
+      expect(screen.queryByRole("list", { name: "진행 중인 회의" })).toBeNull(),
+    );
   } finally {
     restore();
   }

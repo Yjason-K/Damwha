@@ -537,12 +537,13 @@ test("카드는 메타 줄·집계 배지·미리보기를 그리고, 0인 배�
       title: "처리 중 회의",
       recorded_at: "2026-08-31T10:00:00.000Z",
       status: "processing",
+      activity: { state: "running", step: "stt", progress: 62 },
       decision_count: 1,
     }),
   ];
   fx.speakers = [];
   renderList("/meetings");
-  const [full, bare, busy] = (await screen.findAllByTestId("meeting-card")).map(
+  const [busy, full, bare] = (await screen.findAllByTestId("meeting-card")).map(
     (card) => within(card),
   );
 
@@ -568,6 +569,70 @@ test("카드는 메타 줄·집계 배지·미리보기를 그리고, 0인 배�
 
   expect(busy.getByText("처리 중")).toBeInTheDocument();
   expect(busy.queryByText("결정 1")).not.toBeInTheDocument();
+  expect(busy.getByText("받아쓰기 · 62%")).toBeInTheDocument();
+  expect(busy.getByRole("progressbar")).toHaveAttribute("aria-valuenow", "62");
+  expect(full.queryByRole("progressbar")).not.toBeInTheDocument();
+});
+
+const activeSection = () =>
+  screen.queryByRole("region", { name: /^진행 중인 회의/ });
+
+test("진행 중인 회의는 탭·정렬·페이지와 상관없이 위에 고정되고 아래 목록에는 다시 나오지 않는다", async () => {
+  const QUEUED = { state: "queued", step: null, progress: null } as const;
+  fx.meetings = [
+    row("late", { status: "uploaded", activity: QUEUED }),
+    row("early", { status: "uploaded", activity: QUEUED }),
+    row("other", { status: "uploaded", activity: QUEUED, folder_id: "fld_2" }),
+    row("summary", {
+      recorded_at: "2020-01-01T10:00:00.000Z",
+      decision_count: 1,
+      activity: { state: "running", step: "summary", progress: null },
+    }),
+    ...Array.from({ length: 12 }, (_, i) =>
+      row(`done${i}`, { is_favorite: true }),
+    ),
+  ];
+  fx.speakers = [];
+  renderList("/folders/fld_1?tab=fav&page=2");
+
+  const section = within(
+    await screen.findByRole("region", { name: "진행 중인 회의 3" }),
+  );
+  // 실행 중이 먼저, 기다리는 것끼리는 먼저 등록한 것이 위(서버 목록은 최근 등록순).
+  expect(section.getAllByRole("link").map((a) => a.textContent)).toEqual([
+    "회의 summary",
+    "회의 early",
+    "회의 late",
+  ]);
+  expect(section.getByText("요약 중")).toBeInTheDocument();
+  expect(section.getByText("결정 1")).toBeInTheDocument();
+  expect(section.getAllByText("대기 중")).toHaveLength(2);
+  expect(cardTitles()).toHaveLength(3 + 2);
+
+  fireEvent.click(tab("전체"));
+  expect(screen.getByText(/총 12개 회의/)).toBeInTheDocument();
+  expect(activeSection()).toBeInTheDocument();
+});
+
+test("진행 중인 회의가 없으면 고정 영역이 없고, 모두 진행 중이면 빈 목록 안내가 없다", async () => {
+  fx.meetings = [
+    row("m1", {
+      status: "processing",
+      activity: { state: "retrying", step: null, progress: null },
+    }),
+  ];
+  fx.speakers = [];
+  const client = renderList("/meetings");
+  expect(await screen.findByText("재시도 대기")).toBeInTheDocument();
+  expect(screen.queryByText("조건에 맞는 회의가 없어요.")).toBeNull();
+  expect(screen.queryByRole("list", { name: "회의 목록" })).toBeNull();
+
+  fx.meetings = [row("m1")];
+  await client.refetchQueries({ queryKey: ["meetings"] });
+  await waitFor(() => expect(activeSection()).toBeNull());
+  expect(screen.getByRole("list", { name: "회의 목록" })).toHaveTextContent(
+    "회의 m1",
+  );
 });
 
 // 이슈 100: 처리 중인 회의가 있으면 목록은 3초마다 다시 읽는다. 그 백그라운드 재조회가

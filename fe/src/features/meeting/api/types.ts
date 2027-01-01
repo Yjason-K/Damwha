@@ -7,6 +7,8 @@
  * 변환한다.
  */
 
+import type { MeetingActivity } from "../model/types";
+
 export { ApiError, isApiError } from "@/shared/api/client";
 
 export type MeetingStatus =
@@ -88,6 +90,7 @@ export type WireMeeting = {
  * 없으면 서버가 0·false·null·빈 배열을 준다.
  */
 export type WireMeetingListFields = {
+  activity: MeetingActivity | null;
   tags: WireTag[];
   participant_count: number;
   /** 카드 아바타 — 현재 처리 버전에서 클러스터가 묶인 화자(중복 없이). */

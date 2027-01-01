@@ -1,6 +1,11 @@
 import { act, renderHook, waitFor } from "@testing-library/react";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import {
+  QueryClient,
+  QueryClientProvider,
+  type UseMutationResult,
+} from "@tanstack/react-query";
 import type { ReactNode } from "react";
+import type { MeetingActivity } from "../model/types";
 import type { MeetingStatusResponse } from "./types";
 import { afterEach, expect, test, vi } from "vitest";
 
@@ -11,8 +16,13 @@ vi.mock("@/shared/ui/use-toast", async (importOriginal) => {
   return { ...actual, toast: vi.fn() };
 });
 
+import {
+  useCancelExtraction,
+  useRetryExtraction,
+} from "@/features/lens/api/lenses";
 import { toast } from "@/shared/ui/use-toast";
 import {
+  useCancelSummary,
   useDeleteMeeting,
   useGenerateSummary,
   useMeetingStatus,
@@ -135,45 +145,85 @@ test.each([
   ["done", 1],
   ["failed", 1],
 ] as const)(
-  "회의 상태 %s의 상태 폴링: 목록과 같은 진행 상태 집합에서만 다시 부른다",
+  "회의 상태 %s의 상태 폴링: 진행 중일 때만 다시 부른다",
   async (status, calls) => {
     const ended = status === "done" || status === "failed";
     vi.useFakeTimers({ shouldAdvanceTime: true });
     try {
-      const get = vi.spyOn(apiClient, "get").mockImplementation((async (
-        url: string,
-      ) =>
-        url === "/meetings"
-          ? { data: [makeWireMeetingListRow({ status })] }
-          : {
-              data: {
-                status,
-                stage: null,
-                progress: 0,
-                error: null,
-                summary: null,
-                search_index: null,
-                retry: null,
-                // be meeting-stages.ts toStages와 같은 값(후속 행 없음)
-                stages: {
-                  process: PROCESS_STAGE[status],
-                  summary: ended ? "skipped" : "pending",
-                  lens: ended ? "skipped" : "pending",
-                },
-              } satisfies MeetingStatusResponse,
-            }) as never);
+      const get = vi.spyOn(apiClient, "get").mockResolvedValue({
+        data: {
+          status,
+          stage: null,
+          progress: 0,
+          error: null,
+          summary: null,
+          search_index: null,
+          retry: null,
+          // be meeting-stages.ts toStages와 같은 값(후속 행 없음)
+          stages: {
+            process: PROCESS_STAGE[status],
+            summary: ended ? "skipped" : "pending",
+            lens: ended ? "skipped" : "pending",
+          },
+        } satisfies MeetingStatusResponse,
+      } as never);
       const { wrapper } = setup();
-      const list = renderHook(() => useMeetings(), { wrapper });
       const one = renderHook(() => useMeetingStatus("m1", true), { wrapper });
       await waitFor(() => expect(one.result.current.isSuccess).toBe(true));
-      await waitFor(() => expect(list.result.current.isSuccess).toBe(true));
       await act(() => vi.advanceTimersByTimeAsync(3_100));
-      const count = (u: string) =>
-        get.mock.calls.filter(([url]) => url === u).length;
-      expect(count("/meetings/m1/status")).toBe(calls);
-      expect(count("/meetings")).toBe(calls);
+      expect(get).toHaveBeenCalledTimes(calls);
     } finally {
       vi.useRealTimers();
     }
+  },
+);
+
+test("목록 폴링: 전사가 끝나도 요약이 남아 있으면 이어 가고, 남은 일이 없으면 멈춘다", async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  try {
+    const reply = (activity: MeetingActivity | null) =>
+      ({
+        data: [makeWireMeetingListRow({ status: "done", activity })],
+      }) as never;
+    const get = vi
+      .spyOn(apiClient, "get")
+      .mockResolvedValue(reply(null))
+      .mockResolvedValueOnce(
+        reply({ state: "running", step: "summary", progress: null }),
+      );
+    const { wrapper } = setup();
+    const list = renderHook(() => useMeetings(), { wrapper });
+    await waitFor(() =>
+      expect(list.result.current.data?.[0].activity?.step).toBe("summary"),
+    );
+    await act(() => vi.advanceTimersByTimeAsync(3_100));
+    expect(get).toHaveBeenCalledTimes(2);
+    await waitFor(() =>
+      expect(list.result.current.data?.[0].activity).toBeNull(),
+    );
+    await act(() => vi.advanceTimersByTimeAsync(6_000));
+    expect(get).toHaveBeenCalledTimes(2);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+test.each([
+  ["요약 생성", () => useGenerateSummary(), { id: "m1" }],
+  ["요약 취소", () => useCancelSummary(), "m1"],
+  ["할 일 찾기", () => useRetryExtraction(), "m1"],
+  ["할 일 찾기 취소", () => useCancelExtraction(), "m1"],
+] as const)(
+  "%s에 성공하면 멈춰 있던 목록도 다시 읽는다",
+  async (_name, useAction, vars) => {
+    vi.spyOn(apiClient, "post").mockResolvedValue({ data: {} } as never);
+    const { wrapper, invalidate } = setup();
+    const { result } = renderHook(
+      () => useAction() as UseMutationResult<unknown, Error, unknown>,
+      { wrapper },
+    );
+    act(() => result.current.mutate(vars));
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: ["meetings"] });
   },
 );

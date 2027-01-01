@@ -35,6 +35,7 @@ export function makeWireMeetingListRow(
 ): WireMeetingListRow {
   return {
     ...makeWireMeeting(),
+    activity: null,
     tags: [],
     participant_count: 0,
     participants: [],

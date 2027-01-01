@@ -196,6 +196,7 @@ export function useRetryExtraction() {
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["lens-extraction-status"] });
       qc.invalidateQueries({ queryKey: ["lenses"] });
+      qc.invalidateQueries({ queryKey: ["meetings"] });
       // 회의 패널이 추출 상태(queued)를 바로 집어 폴링을 시작하게 한다 — 이게
       // 없으면 눌러도 화면이 그대로라 아무 일도 안 난 것처럼 보인다.
       qc.invalidateQueries({ queryKey: ["meeting-lenses"] });
@@ -217,6 +218,7 @@ export function useCancelExtraction() {
     mutationFn: (meetingId: string) =>
       apiClient.post(`/meetings/${meetingId}/lenses/cancel`),
     onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["meetings"] });
       qc.invalidateQueries({ queryKey: ["lens-extraction-status"] });
       qc.invalidateQueries({ queryKey: ["meeting-lenses"] });
     },
