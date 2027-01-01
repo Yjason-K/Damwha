@@ -19,8 +19,17 @@ export interface MeetingRow {
   created_at: Date;
 }
 
+/** 회의에 남은 일 (스펙 2027-01-01-active-meetings). 남은 일이 없으면 행의 activity가 null이다. */
+export interface MeetingActivity {
+  state: 'recording' | 'queued' | 'retrying' | 'running';
+  /** 준비 구간(preparing·normalizing)·job.stage, 전사 뒤에는 summary·lens. */
+  step: string | null;
+  progress: number | null;
+}
+
 /** GET /meetings 행 — 회의 목록 카드용 집계가 붙는다 (스펙 2026-10-04-folder-meeting-list §2.4). */
 export interface MeetingListRow extends MeetingRow {
+  activity: MeetingActivity | null;
   tags: { id: string; name: string }[];
   participant_count: number;
   // 카드 아바타용.
@@ -44,7 +53,38 @@ export interface ClusterRow {
   suggested_similarity: number | null;
 }
 
+// 첫 stage(vad) 전의 두 구간이다 (#327). worker는 claim 뒤 모델을 준비하고 나서야 회의를
+// processing으로 바꾸고, 그다음 stage를 쓰지 않은 채 오디오를 정규화한다. m·j는 회의와 그 current job.
+const STARTUP_PHASE = `CASE WHEN j.type='process_meeting' AND j.status='running' THEN
+                CASE WHEN m.status='uploaded' THEN 'preparing'
+                     WHEN m.status='processing' AND j.stage IS NULL THEN 'normalizing' END
+              END`;
+
+// 재시도 대기는 job에만 있다 — requeue는 회의·요약·추출 행의 status도, job의 stage·progress도 그대로 둔다.
+const jobState = (job: string) => `CASE WHEN ${job}.status='running' THEN 'running'
+                     WHEN ${job}.status='queued' AND ${job}.next_attempt_at > now() THEN 'retrying'
+                     ELSE 'queued' END`;
+
+const ACTIVITY = `CASE
+                WHEN m.status='recording' THEN
+                  jsonb_build_object('state', 'recording', 'step', NULL, 'progress', NULL)
+                WHEN m.status IN ('uploaded','processing') THEN
+                  CASE WHEN j.type='process_meeting' AND j.status='running' THEN
+                    jsonb_build_object(
+                      'state', 'running',
+                      'step', COALESCE(${STARTUP_PHASE}, j.stage),
+                      'progress', CASE WHEN ${STARTUP_PHASE} IS NULL THEN j.progress END)
+                  ELSE
+                    jsonb_build_object(
+                      'state', CASE WHEN j.type='process_meeting' THEN ${jobState('j')} ELSE 'queued' END,
+                      'step', NULL, 'progress', NULL)
+                  END
+                WHEN followup.step IS NOT NULL THEN
+                  jsonb_build_object('state', followup.state, 'step', followup.step, 'progress', NULL)
+              END`;
+
 const LIST_SELECT = `SELECT m.*, ${meetingTagsJson('m')} AS tags,
+              ${ACTIVITY} AS activity,
               (SELECT count(*)::int FROM meeting_cluster c
                 WHERE c.meeting_id = m.id AND c.processing_version = m.processing_version
               ) AS participant_count,
@@ -85,7 +125,19 @@ const LIST_SELECT = `SELECT m.*, ${meetingTagsJson('m')} AS tags,
                 WHERE ms.meeting_id = m.id AND ms.processing_version = m.processing_version
                   AND ms.status = 'done'
               ) AS preview_summary
-         FROM meeting m`;
+         FROM meeting m
+         LEFT JOIN job j ON j.id = m.current_job_id
+         LEFT JOIN LATERAL (
+           SELECT f.step, ${jobState('fj')} AS state
+             FROM (SELECT 'summary' AS step, 1 AS run_order, ms.job_id FROM meeting_summary ms
+                    WHERE ms.meeting_id = m.id AND ms.processing_version = m.processing_version
+                   UNION ALL
+                   SELECT 'lens', 2, ler.job_id FROM lens_extraction_run ler
+                    WHERE ler.meeting_id = m.id AND ler.processing_version = m.processing_version) f
+             JOIN job fj ON fj.id = f.job_id AND fj.status IN ('queued','running')
+            WHERE m.status = 'done'
+            ORDER BY (fj.status = 'running') DESC, f.run_order LIMIT 1
+         ) followup ON true`;
 
 @Injectable()
 export class MeetingsRepository {
@@ -255,12 +307,7 @@ export class MeetingsRepository {
   async findStatus(exec: Queryable, id: string) {
     const { rows } = await exec.query(
       `SELECT m.status, j.stage, j.progress, m.error, m.capture_error,
-              -- 첫 stage(vad) 전의 두 구간이다 (#327). worker는 claim 뒤 모델을 준비하고 나서야 회의를
-              -- processing으로 바꾸고, 그다음 stage를 쓰지 않은 채 오디오를 정규화한다.
-              CASE WHEN j.type='process_meeting' AND j.status='running' THEN
-                CASE WHEN m.status='uploaded' THEN 'preparing'
-                     WHEN m.status='processing' AND j.stage IS NULL THEN 'normalizing' END
-              END AS startup_phase,
+              ${STARTUP_PHASE} AS startup_phase,
               -- j.error는 m.error와 다른 사실이다 (Phase 5 스펙 §6). 재시도 대기 중인 회의는
               -- 아직 실패하지 않았으므로 m.error가 null이고, 화면이 "왜 기다리는지"를
               -- 말하려면 마지막 시도가 남긴 job 쪽 오류가 필요하다.
