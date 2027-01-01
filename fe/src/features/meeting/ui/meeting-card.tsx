@@ -6,6 +6,7 @@ import { Avatar } from "@/shared/ui/avatar";
 import { Badge } from "@/shared/ui/badge";
 import { Card } from "@/shared/ui/card";
 
+import { activityDetail } from "../lib/meeting-activity";
 import { dueDateLabel, meetingWhenLabel } from "../lib/meeting-when";
 import type { MeetingSummary } from "../model/types";
 import { Icon } from "./icons";
@@ -25,6 +26,33 @@ function PreviewLine({
       <Icon name={icon} size={14} className={tone} />
       <span className="truncate">{children}</span>
     </p>
+  );
+}
+
+function ProgressLine({
+  detail,
+}: {
+  detail: NonNullable<ReturnType<typeof activityDetail>>;
+}) {
+  return (
+    <div className="mt-2.5 flex items-center gap-2.5 text-xs text-[color:var(--text-secondary)]">
+      <span className="shrink-0 tabular-nums">{detail.text}</span>
+      {detail.progress !== null ? (
+        <span
+          role="progressbar"
+          aria-label={detail.label}
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={detail.progress}
+          className="h-1 flex-1 overflow-hidden rounded-full bg-[var(--gray-3)]"
+        >
+          <span
+            className="block h-full rounded-full bg-[var(--accent-solid)]"
+            style={{ width: `${detail.progress}%` }}
+          />
+        </span>
+      ) : null}
+    </div>
   );
 }
 
@@ -109,6 +137,7 @@ export function MeetingCard({
   ) : null;
   const hasPreview = m.preview.decision != null || secondLine != null;
   const processed = m.status === "done";
+  const detail = activityDetail(m.activity);
 
   return (
     <Card
@@ -168,11 +197,11 @@ export function MeetingCard({
                 </Badge>
               ) : null}
             </>
-          ) : (
-            <MeetingStatusBadge status={m.status} />
-          )}
+          ) : null}
+          <MeetingStatusBadge meeting={m} />
         </div>
       </div>
+      {detail ? <ProgressLine detail={detail} /> : null}
       {hasPreview ? (
         <div className="mt-3 flex flex-col gap-1 rounded-sm bg-[var(--surface-sunken)] px-3 py-2">
           {m.preview.decision != null ? (

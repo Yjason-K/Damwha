@@ -25,7 +25,6 @@ import {
 import type {
   MeetingStatusResponse,
   SearchIndexStatus,
-  StartupPhase,
 } from "@/features/meeting/api/types";
 import type { RecorderStatus } from "@/features/meeting/lib/live-recorder";
 import { recentMeetings } from "@/features/meeting/lib/recent-meetings";
@@ -52,6 +51,7 @@ import {
   adjacentUtterance,
   currentUtterance,
 } from "@/features/meeting/model/navigate";
+import { stepLabel } from "@/features/meeting/lib/meeting-activity";
 import { createPlaybackGuard } from "@/features/meeting/lib/playback-guard";
 import { PlayerBar } from "@/features/meeting/ui/player-bar";
 import { TranscriptPane } from "@/features/meeting/ui/transcript-pane";
@@ -61,22 +61,6 @@ import {
   modelProgressLabel,
 } from "@/features/settings/lib/model-readiness";
 import type { SummaryModel } from "@/features/settings/api/types";
-
-const STAGE_LABELS: Record<string, string> = {
-  vad: "음성 구간 감지",
-  diarize: "화자 분리",
-  identify: "화자 식별",
-  stt: "받아쓰기",
-  align: "정렬",
-  persist: "저장",
-  embed: "색인",
-};
-
-/** stage가 서기 전의 준비 구간 (이슈 327). 선언 타입이 string인 것은 모르는 값이 와도 조회가 되어야 해서다. */
-const STARTUP_PHASE_LABELS: Record<string, string> = {
-  preparing: "모델 준비",
-  normalizing: "오디오 변환",
-} satisfies Record<StartupPhase, string>;
 
 type FailureCopy = { title: string; hint: string };
 
@@ -193,12 +177,9 @@ function ProcessingBanner({
   // 값이다 — 준비 구간이 이긴다.
   const startupPhase = status?.startup_phase ?? null;
   const stage = startupPhase ? null : (status?.stage ?? null);
+  const step = startupPhase ?? stage;
   const stageElapsedMs = useStageElapsed(
-    status === undefined
-      ? "loading"
-      : showRetry
-        ? "retry"
-        : (stage ?? startupPhase ?? "queued"),
+    status === undefined ? "loading" : showRetry ? "retry" : (step ?? "queued"),
     statusUpdatedAt,
   );
 
@@ -231,11 +212,9 @@ function ProcessingBanner({
   // 내내 "전사 중"으로 보였다 (electron-phase-6b-attempts-split 스펙 §6.2).
   const stageLabel = showRetry
     ? `재시도 대기 · ${status!.retry!.failures}/${status!.retry!.max_attempts}회차 · 약 ${Math.max(1, Math.round(retryMs! / 60000))}분 뒤${retryErrorCode ? ` · 마지막 오류: ${retryErrorCode}` : ""}${retryInterruptions > 0 ? ` · 중단 ${retryInterruptions}회` : ""}`
-    : stage
-      ? (STAGE_LABELS[stage] ?? "처리 중")
-      : startupPhase
-        ? (STARTUP_PHASE_LABELS[startupPhase] ?? "처리 중")
-        : "대기 중";
+    : step
+      ? stepLabel(step)
+      : "대기 중";
   const raw = startupPhase ? null : (status?.progress ?? null);
   const pct = raw == null ? null : Math.round(raw <= 1 ? raw * 100 : raw);
   const elapsedLabel =

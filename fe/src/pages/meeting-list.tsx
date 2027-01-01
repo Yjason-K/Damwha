@@ -24,6 +24,7 @@ import {
   type MeetingListSort,
   type MeetingListTab,
 } from "@/features/meeting/lib/meeting-list";
+import { activeMeetings } from "@/features/meeting/lib/meeting-activity";
 import { CenterState, Spinner } from "@/features/meeting/ui/center-state";
 import { Icon } from "@/features/meeting/ui/icons";
 import { MeetingCard } from "@/features/meeting/ui/meeting-card";
@@ -173,8 +174,11 @@ export function MeetingListPage() {
     : meetings.data;
   const noMe =
     tab === "mine" && speakers.isSuccess && !speakers.data.some((s) => s.isMe);
+  const pinned = activeMeetings(scoped);
+  const matched = scoped.filter((m) => matchesTab(m, tab));
+  // 위에 고정한 회의는 아래 목록에서 두 번 그리지 않는다.
   const rows = sortMeetings(
-    scoped.filter((m) => matchesTab(m, tab)),
+    matched.filter((m) => !m.activity),
     sort,
   );
   const lastPage = Math.max(1, Math.ceil(rows.length / size));
@@ -242,6 +246,26 @@ export function MeetingListPage() {
 
         {scoped.length === 0 ? null : (
           <>
+            {pinned.length > 0 ? (
+              <section
+                aria-labelledby="active-meetings"
+                className="flex flex-col gap-2"
+              >
+                <h2
+                  id="active-meetings"
+                  className="text-base font-semibold text-foreground"
+                >
+                  진행 중인 회의 {pinned.length}
+                </h2>
+                <ul className="flex flex-col gap-2">
+                  {pinned.map((m) => (
+                    <li key={m.id}>
+                      <MeetingCard meeting={m} now={now} />
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            ) : null}
             <LensOverview folderId={folderId} />
             {noMe ? (
               <EmptyNote>
@@ -253,13 +277,13 @@ export function MeetingListPage() {
                   화자 관리로 가기
                 </Link>
               </EmptyNote>
-            ) : visible.length === 0 ? (
+            ) : matched.length === 0 ? (
               <EmptyNote>
                 <p className="text-sm text-[color:var(--text-muted)]">
                   조건에 맞는 회의가 없어요.
                 </p>
               </EmptyNote>
-            ) : (
+            ) : rows.length === 0 ? null : (
               <>
                 <ul
                   aria-label="회의 목록"

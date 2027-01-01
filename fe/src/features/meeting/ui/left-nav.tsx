@@ -13,8 +13,9 @@ import { ThemeMenu } from "@/features/theme/ui/theme-menu";
 import { useFolders } from "../api/folders";
 import { useMeetings } from "../api/meetings";
 import { useTags, type TagSummary } from "../api/tags";
+import { activeMeetings, activityDetail } from "../lib/meeting-activity";
 import { useRecentMeetingIds } from "../lib/recent-meetings";
-import type { MeetingFilter } from "../model/types";
+import type { MeetingFilter, MeetingSummary } from "../model/types";
 import { FolderSection } from "./folder-section";
 import { Icon } from "./icons";
 import { MeetingStatusBadge } from "./meeting-status-badge";
@@ -126,6 +127,34 @@ function TagPills({
   );
 }
 
+function MeetingNavItem({
+  meeting: m,
+  active,
+}: {
+  meeting: MeetingSummary;
+  active: boolean;
+}) {
+  return (
+    <SidebarItem
+      label={m.title}
+      sub={activityDetail(m.activity)?.text ?? m.sub}
+      meta={
+        m.activity || m.status === "failed" ? (
+          <span className="font-sans tracking-normal">
+            <MeetingStatusBadge meeting={m} />
+          </span>
+        ) : (
+          m.dur
+        )
+      }
+      active={active}
+      asChild
+    >
+      <Link to={`/meetings/${m.id}`} />
+    </SidebarItem>
+  );
+}
+
 type LeftNavProps = {
   filter: MeetingFilter;
   onFilter: (f: MeetingFilter) => void;
@@ -208,6 +237,7 @@ export function LeftNav({ filter, onFilter, onOpenSearch }: LeftNavProps) {
       (activeFolder ? m.folderId === activeFolder : true) &&
       (activeTag ? m.tags.some((t) => t.id === activeTag) : true),
   );
+  const inProgress = activeMeetings(meetings ?? []);
   const narrowed = activeFolder !== null || activeTag !== null;
   const emptyText =
     filter === "fav"
@@ -287,6 +317,22 @@ export function LeftNav({ filter, onFilter, onOpenSearch }: LeftNavProps) {
           onSelectAll={selectAllMeetings}
         />
 
+        {inProgress.length > 0 && (
+          <>
+            <SectionLabel>진행 중 {inProgress.length}</SectionLabel>
+            <ul
+              aria-label="진행 중인 회의"
+              className="flex max-h-[168px] shrink-0 flex-col gap-0.5 overflow-y-auto overscroll-contain"
+            >
+              {inProgress.map((m) => (
+                <li key={m.id}>
+                  <MeetingNavItem meeting={m} active={meetingId === m.id} />
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
+
         <SectionLabel>필터</SectionLabel>
         <FilterPills value={filter} onChange={onFilter} />
         {tags.length > 0 && (
@@ -320,21 +366,7 @@ export function LeftNav({ filter, onFilter, onOpenSearch }: LeftNavProps) {
           ) : (
             filtered.map((m) => (
               <li key={m.id}>
-                <SidebarItem
-                  label={m.title}
-                  sub={m.sub}
-                  meta={
-                    m.status === "done" ? (
-                      m.dur
-                    ) : (
-                      <MeetingStatusBadge status={m.status} />
-                    )
-                  }
-                  active={meetingId === m.id}
-                  asChild
-                >
-                  <Link to={`/meetings/${m.id}`} />
-                </SidebarItem>
+                <MeetingNavItem meeting={m} active={meetingId === m.id} />
               </li>
             ))
           )}

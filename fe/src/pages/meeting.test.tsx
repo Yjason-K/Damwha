@@ -110,7 +110,13 @@ const fx = await vi.hoisted(async () => {
   });
 
   const meetingsList: WireMeetingListRow[] = [m1, m2, m3, mErr, m4].map((m) =>
-    makeWireMeetingListRow(m),
+    makeWireMeetingListRow({
+      ...m,
+      activity:
+        m.status === "processing"
+          ? { state: "running", step: "align", progress: 90 }
+          : null,
+    }),
   );
 
   const m1Detail: WireMeetingDetail = {
@@ -1141,7 +1147,8 @@ test("처리 중인 회의는 목록에 처리 중 뱃지를 보여준다", asyn
     level: 1,
     name: "기획회의 — UI 개선안",
   });
-  expect(screen.getByText("처리 중")).toBeInTheDocument();
+  const active = within(screen.getByRole("list", { name: "진행 중인 회의" }));
+  expect(active.getByText("처리 중")).toBeInTheDocument();
 });
 
 test("색인 실패한 회의는 색인 실패 배너와 다시 색인 버튼을 보여준다", async () => {
