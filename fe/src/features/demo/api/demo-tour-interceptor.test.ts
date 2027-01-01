@@ -124,7 +124,7 @@ test("시뮬레이션 중: 목록의 status와 /status 응답을 덮어쓴다", 
   const list = client([{ id: TOUR, status: "done" }, { id: "mtg_5", status: "done" }]);
   install(list, { uploaded: true, view });
   expect((await list.get("/meetings")).data).toEqual([
-    { id: TOUR, status: "processing", preview_decision: null, preview_action: null, preview_summary: null },
+    { id: TOUR, status: "processing", activity: { state: "running", step: "stt", progress: 80 }, preview_decision: null, preview_action: null, preview_summary: null },
     { id: "mtg_5", status: "done" },
   ]);
 
@@ -156,6 +156,7 @@ test("시뮬레이션 중: 목록 카드의 미리보기를 비운다", async ()
     {
       id: TOUR,
       status: "processing",
+      activity: { state: "running", step: "stt", progress: 80 },
       preview_decision: null,
       preview_action: null,
       preview_summary: null,

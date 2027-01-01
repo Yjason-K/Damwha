@@ -90,6 +90,7 @@ export function toMeetingSummary(
     sub: localShortDate(start),
     fav: wire.is_favorite,
     status: wire.status,
+    activity: wire.activity ?? null,
     tags: wire.tags ?? [],
     folderId: wire.folder_id,
     startIso,

@@ -1,5 +1,6 @@
 import type { AxiosInstance, AxiosRequestConfig, AxiosResponse } from "axios";
 
+import type { MeetingActivity } from "@/features/meeting/model/types";
 import { stripApiPrefix } from "@/shared/api/demo-read-only";
 
 import type { SimView } from "../model/upload-simulation";
@@ -104,9 +105,13 @@ export function installDemoTour(client: AxiosInstance, opts: Opts): void {
 
     if (path === "/meetings" && Array.isArray(data)) {
       // 카드는 처리 중 회의의 집계 배지를 스스로 숨기지만 미리보기는 그대로 그리므로 함께 비운다.
+      const activity: MeetingActivity =
+        view.stage === "queued"
+          ? { state: "queued", step: null, progress: null }
+          : { state: "running", step: view.stage, progress: view.progress };
       res.data = data.map((m) =>
         isRecord(m) && isTour(m.id)
-          ? { ...m, status: "processing", preview_decision: null, preview_action: null, preview_summary: null }
+          ? { ...m, status: "processing", activity, preview_decision: null, preview_action: null, preview_summary: null }
           : m,
       );
     } else if (path === `/meetings/${tour}` && isRecord(data)) {

@@ -40,7 +40,7 @@ export function useMeetings(): UseQueryResult<MeetingSummary[]> {
       return data.map(toMeetingSummary);
     },
     refetchInterval: (query) =>
-      query.state.data?.some((m) => isActive(m.status)) ? 3000 : false,
+      query.state.data?.some((m) => m.activity) ? 3000 : false,
   });
 }
 
@@ -328,6 +328,7 @@ export function useCancelSummary() {
       return data;
     },
     onSuccess: (_data, id) => {
+      queryClient.invalidateQueries({ queryKey: ["meetings"] });
       queryClient.invalidateQueries({ queryKey: ["meeting", id] });
       queryClient.invalidateQueries({ queryKey: ["meeting-status", id] });
     },
@@ -354,6 +355,8 @@ export function useGenerateSummary() {
       return data;
     },
     onSuccess: (_data, vars) => {
+      // 다 끝난 회의뿐이면 목록은 폴링하지 않는다 — 여기서 깨워야 "요약 대기"가 보인다.
+      queryClient.invalidateQueries({ queryKey: ["meetings"] });
       queryClient.invalidateQueries({ queryKey: ["meeting", vars.id] });
       queryClient.invalidateQueries({ queryKey: ["meeting-status", vars.id] });
     },

@@ -214,6 +214,7 @@ describe("toMeetingSummary", () => {
       sub: expShort(recordedAt),
       fav: true,
       status: "done",
+      activity: null,
       tags: [],
       folderId: "fld_1",
       startIso: recordedAt,

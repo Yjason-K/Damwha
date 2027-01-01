@@ -106,6 +106,15 @@ export type ClusterInfo = {
   suggestedSimilarity: number | null;
 };
 
+/** 회의에 남은 일. 서버가 job으로 판정한다 — `status`만으로는 재시도 대기와 전사 뒤 작업을 알 수 없다. */
+export type MeetingActivity = {
+  state: "recording" | "queued" | "retrying" | "running";
+  /** `preparing`·`normalizing`·워커 단계, 전사 뒤에는 `summary`·`lens`. */
+  step: string | null;
+  /** 0~100. */
+  progress: number | null;
+};
+
 export type MeetingSummary = {
   id: string;
   title: string;
@@ -115,6 +124,8 @@ export type MeetingSummary = {
   sub: string;
   fav: boolean;
   status: MeetingStatus;
+  /** 남은 일이 없으면 null. */
+  activity: MeetingActivity | null;
   tags: MeetingTag[];
   /** 회의가 들어 있는 폴더. */
   folderId: string | null;
