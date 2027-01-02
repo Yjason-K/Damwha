@@ -361,6 +361,7 @@ const fx = await vi.hoisted(async () => {
     progress: 0.5,
     error: null,
     summary: null,
+    lens_extraction: null,
     search_index: null,
     retry: null,
     stages: { process: "running", summary: "pending", lens: "pending" },
@@ -592,7 +593,8 @@ const fx = await vi.hoisted(async () => {
       return Promise.resolve({
         data: {
           items: meetingLensesOf(ml[1]),
-          extraction_status: ml[1] === "m4" ? "done" : null,
+          extraction_status:
+            ml[1] === "m4" ? "done" : (status.lens_extraction?.status ?? null),
         },
       });
     }
@@ -2060,6 +2062,22 @@ test("렌즈를 미뤄둔 회의는 지금 찾기 버튼으로 추출을 걸 수
   await waitFor(() =>
     expect(apiClient.post).toHaveBeenCalledWith("/meetings/m1/lenses/extract"),
   );
+});
+
+test("추출이 실패한 회의는 상태 응답의 이유를 인사이트 패널에 보여준다 (#320)", async () => {
+  fx.setStatus({
+    status: "done",
+    lens_extraction: {
+      status: "failed",
+      model: null,
+      error: { code: "llm_context_exceeded", message: "too long" },
+      finished_at: null,
+    },
+  });
+  renderShell("/meetings/m1");
+  expect(
+    await screen.findByText(/녹음을 나눠 새로 올려 주세요/),
+  ).toBeInTheDocument();
 });
 
 test("플레이바의 다음 발언 버튼은 다음 블록으로 seek하고 하이라이트한다", async () => {

@@ -20,6 +20,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/shared/ui/tabs";
 import { cn } from "@/shared/lib/utils";
 
 import type { LensExtractionStatus } from "../api/lenses";
+import type { JsonError } from "../api/types";
 import type { SummaryModel } from "@/features/settings/api/types";
 import { SUMMARY_MODEL_OPTIONS } from "@/features/settings/lib/presets";
 import type {
@@ -484,6 +485,33 @@ function SummarySegments({
   );
 }
 
+const LENS_OUT_OF_MEMORY =
+  "메모리가 부족했을 수 있어요. 다른 앱을 닫고 다시 찾아 주세요.";
+const LENS_INTERRUPTED = "찾는 도중 작업이 중단됐어요. 다시 찾아 주세요.";
+
+/**
+ * 추출 실패 코드(worker `errors.py`, be `jobs.repository.ts`) → 이유와 할 일. 없는 코드는
+ * 실패했다고만 말한다 — 서버의 message는 녹취나 내부 오류를 담을 수 있어 보이지 않는다.
+ */
+const LENS_FAILURE_HINT: Partial<Record<string, string>> = {
+  llm_context_exceeded:
+    "끊기지 않고 이어진 말이 너무 길어 AI 모델이 한 번에 읽지 못했어요. 녹음을 나눠 새로 올려 주세요.",
+  llm_invalid_response:
+    "AI 모델이 답을 끝까지 만들지 못했어요. 다시 찾으면 될 수도 있어요.",
+  llm_request_failed:
+    "AI 모델이 제대로 응답하지 않았어요. 잠시 뒤 다시 찾아 주세요.",
+  llm_server_start_failed:
+    "AI 모델을 시작하지 못했어요. 잠시 뒤 다시 찾아 주세요.",
+  model_download_failed:
+    "AI 모델을 받지 못했어요. 인터넷 연결을 확인하고 다시 찾아 주세요.",
+  DISK_FULL:
+    "디스크 공간이 부족해요. 다른 파일을 정리해 공간을 만든 뒤 다시 찾아 주세요.",
+  oom: LENS_OUT_OF_MEMORY,
+  worker_crashed: LENS_OUT_OF_MEMORY,
+  app_restarted: LENS_INTERRUPTED,
+  stale_worker: LENS_INTERRUPTED,
+};
+
 /**
  * 렌즈 섹션이 비어 있는 이유를 설명하고 실행 길을 준다. `extractionStatus`가
  * null이면 이 처리 버전에서 추출을 돌린 적이 없다는 뜻 — 업로드에서 미뤘거나
@@ -493,12 +521,14 @@ function SummarySegments({
 function LensState({
   meetingStatus,
   status,
+  error,
   onExtract,
   extracting,
   onCancel,
 }: {
   meetingStatus: Meeting["status"];
   status: LensExtractionStatus | null;
+  error: JsonError | null;
   onExtract: () => void;
   extracting: boolean;
   onCancel: () => void;
@@ -530,24 +560,42 @@ function LensState({
   }
   // 처리 전 409 안내는 요약 블록이 이미 한다.
   if (meetingStatus !== "done") return null;
+  const failed = status === "failed";
+  const hint = failed ? LENS_FAILURE_HINT[error?.code ?? ""] : undefined;
+  // 같은 녹음이면 다시 찾아도 같은 자리에서 진다.
+  const retryable = !failed || error?.code !== "llm_context_exceeded";
   return (
     <Section>
       <div
         className="flex flex-col items-start gap-2"
-        {...(status === "failed" ? { role: "alert" } : {})}
+        {...(failed ? { role: "alert" } : {})}
       >
-        <p className="text-sm text-[color:var(--text-faint)]">
-          {status === "failed"
-            ? "할 일과 결정을 찾지 못했어요."
-            : "아직 할 일과 결정을 찾지 않았어요."}
-        </p>
-        <button
-          type="button"
-          onClick={onExtract}
-          className="cursor-pointer rounded-xs text-xs font-medium text-[color:var(--text-link)] outline-none hover:underline active:translate-y-[0.5px] focus-visible:[box-shadow:var(--focus-ring)]"
+        <p
+          className={cn(
+            "text-sm",
+            failed
+              ? "text-[color:var(--text-secondary)]"
+              : "text-[color:var(--text-faint)]",
+          )}
         >
-          {status === "failed" ? "다시 찾기" : "지금 찾기"}
-        </button>
+          {!failed
+            ? "아직 할 일과 결정을 찾지 않았어요."
+            : error?.code === "cancelled"
+              ? "할 일과 결정 찾기를 취소했어요."
+              : "할 일과 결정을 찾지 못했어요."}
+        </p>
+        {hint && (
+          <p className="text-xs text-[color:var(--text-secondary)]">{hint}</p>
+        )}
+        {retryable && (
+          <button
+            type="button"
+            onClick={onExtract}
+            className="cursor-pointer rounded-xs text-xs font-medium text-[color:var(--text-link)] outline-none hover:underline active:translate-y-[0.5px] focus-visible:[box-shadow:var(--focus-ring)]"
+          >
+            {failed ? "다시 찾기" : "지금 찾기"}
+          </button>
+        )}
       </div>
     </Section>
   );
@@ -666,6 +714,8 @@ type InsightPaneProps = {
   regenerating: boolean;
   /** 현재 처리 버전의 렌즈 추출 상태. null = 이 버전에서 돌린 적 없음. */
   lensExtractionStatus: LensExtractionStatus | null;
+  /** 마지막 추출이 실패·취소된 이유. 상태 응답이 아직 없거나 실패가 아니면 null. */
+  lensExtractionError: JsonError | null;
   onExtractLenses: () => void;
   extracting: boolean;
   onCancelSummary: () => void;
@@ -688,6 +738,7 @@ export function InsightPane({
   onSummaryModelChange,
   regenerating,
   lensExtractionStatus,
+  lensExtractionError,
   onExtractLenses,
   extracting,
   onCancelSummary,
@@ -773,6 +824,7 @@ export function InsightPane({
               <LensState
                 meetingStatus={meeting.status}
                 status={lensExtractionStatus}
+                error={lensExtractionError}
                 onExtract={onExtractLenses}
                 extracting={extracting}
                 onCancel={onCancelLenses}

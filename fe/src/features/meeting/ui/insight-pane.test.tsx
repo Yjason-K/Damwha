@@ -69,6 +69,7 @@ function renderPane(
     // 기본은 "이 버전에서 추출을 이미 돌렸고 끝났다" — 대부분의 케이스가
     // 렌즈 실행 안내와 무관하므로 그 블록이 끼어들지 않게 한다.
     lensExtractionStatus: "done" as const,
+    lensExtractionError: null,
     onExtractLenses: vi.fn(),
     extracting: false,
     onCancelSummary: vi.fn(),
@@ -383,6 +384,70 @@ describe("InsightPane", () => {
     fireEvent.click(screen.getByRole("button", { name: "다시 찾기" }));
     expect(props.onExtractLenses).toHaveBeenCalled();
   });
+
+  it.each([
+    ["llm_invalid_response", /답을 끝까지 만들지 못했어요/],
+    ["llm_request_failed", /제대로 응답하지 않았어요/],
+    ["llm_server_start_failed", /AI 모델을 시작하지 못했어요/],
+    ["model_download_failed", /인터넷 연결을 확인/],
+    ["DISK_FULL", /디스크 공간이 부족해요/],
+    ["oom", /메모리가 부족/],
+    ["worker_crashed", /메모리가 부족/],
+    ["app_restarted", /작업이 중단됐어요/],
+    ["stale_worker", /작업이 중단됐어요/],
+  ])("추출이 %s로 실패하면 이유와 다시 찾기를 준다", (code, hint) => {
+    renderPane({
+      lensExtractionStatus: "failed",
+      lensExtractionError: { code, message: "raw server text" },
+    });
+    const alert = screen.getByRole("alert");
+    expect(alert).toHaveTextContent("할 일과 결정을 찾지 못했어요.");
+    expect(alert).toHaveTextContent(hint);
+    expect(alert).not.toHaveTextContent("raw server text");
+    expect(
+      within(alert).getByRole("button", { name: "다시 찾기" }),
+    ).toBeInTheDocument();
+  });
+
+  it("발화가 입력 한도를 넘으면 녹음을 나누라고 하고, 소용없는 다시 찾기는 주지 않는다", () => {
+    renderPane({
+      lensExtractionStatus: "failed",
+      lensExtractionError: { code: "llm_context_exceeded", message: "raw" },
+    });
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      /녹음을 나눠 새로 올려 주세요/,
+    );
+    expect(
+      screen.queryByRole("button", { name: "다시 찾기" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("추출을 취소했으면 실패가 아니라 취소로 보여준다", () => {
+    renderPane({
+      lensExtractionStatus: "failed",
+      lensExtractionError: {
+        code: "cancelled",
+        message: "cancelled by operator",
+      },
+    });
+    const alert = screen.getByRole("alert");
+    expect(alert).toHaveTextContent("할 일과 결정 찾기를 취소했어요.");
+    expect(alert).not.toHaveTextContent("찾지 못했어요");
+    expect(alert).not.toHaveTextContent("cancelled by operator");
+    expect(
+      within(alert).getByRole("button", { name: "다시 찾기" }),
+    ).toBeInTheDocument();
+  });
+
+  it.each([null, { code: "uncategorized", message: "Traceback: secret" }])(
+    "원인을 모르는 추출 실패는 실패 문구와 다시 찾기만 준다 (%j)",
+    (lensExtractionError) => {
+      renderPane({ lensExtractionStatus: "failed", lensExtractionError });
+      expect(screen.getByRole("alert")).toHaveTextContent(
+        /^할 일과 결정을 찾지 못했어요\.다시 찾기$/,
+      );
+    },
+  );
 
   it("추출이 도는 동안에는 버튼 대신 진행 상태만 보여준다", () => {
     renderPane({ lensExtractionStatus: "queued" });

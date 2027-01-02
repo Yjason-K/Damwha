@@ -75,7 +75,7 @@ export function useMeetingStatus(
       return data;
     },
     enabled: enabled && !!id,
-    // 처리/요약/색인 중 하나라도 진행 중일 때만 폴링 — done 회의에서도 색인
+    // 처리/요약/추출/색인 중 하나라도 진행 중일 때만 폴링 — done 회의에서도 색인
     // 실패를 한 번은 조회해야 하므로 enabled는 열어 두고 여기서 멈춘다.
     // recording이 빠지면 안 된다: 판정을 이 쿼리 자신의 마지막 응답으로 하는데,
     // 녹음 중에는 그 응답이 늘 recording이라 폴링이 그 자리에서 멈추고 아무도
@@ -88,6 +88,8 @@ export function useMeetingStatus(
         isActive(d.status) ||
         d.summary?.status === "queued" ||
         d.summary?.status === "running" ||
+        d.lens_extraction?.status === "queued" ||
+        d.lens_extraction?.status === "running" ||
         d.search_index?.status === "queued" ||
         d.search_index?.status === "running";
       return active ? 2000 : false;
