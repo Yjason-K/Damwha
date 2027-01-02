@@ -146,6 +146,7 @@ function getResponse(url: string) {
         progress: 0,
         error: current.error,
         summary: null,
+        lens_extraction: null,
         search_index: null,
         retry: null,
         stages: toStagesForTest(current.status),

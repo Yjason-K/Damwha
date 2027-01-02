@@ -157,6 +157,7 @@ test.each([
           progress: 0,
           error: null,
           summary: null,
+          lens_extraction: null,
           search_index: null,
           retry: null,
           // be meeting-stages.ts toStages와 같은 값(후속 행 없음)
@@ -177,6 +178,54 @@ test.each([
     }
   },
 );
+
+test("상태 폴링: 추출만 남아도 이어 가서 실패 이유를 받고 멈춘다 (#320)", async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  try {
+    const reply = (lens_extraction: MeetingStatusResponse["lens_extraction"]) =>
+      ({ data: { status: "done", lens_extraction } }) as never;
+    const error = { code: "llm_context_exceeded", message: "too long" };
+    const get = vi
+      .spyOn(apiClient, "get")
+      .mockResolvedValue(
+        reply({ status: "failed", model: null, error, finished_at: null }),
+      )
+      .mockResolvedValueOnce(
+        reply({
+          status: "running",
+          model: null,
+          error: null,
+          finished_at: null,
+        }),
+      );
+    const { wrapper } = setup();
+    const one = renderHook(() => useMeetingStatus("m1", true), { wrapper });
+    await waitFor(() =>
+      expect(one.result.current.data?.lens_extraction?.status).toBe("running"),
+    );
+    await act(() => vi.advanceTimersByTimeAsync(2_100));
+    await waitFor(() =>
+      expect(one.result.current.data?.lens_extraction?.error).toEqual(error),
+    );
+    await act(() => vi.advanceTimersByTimeAsync(6_000));
+    expect(get).toHaveBeenCalledTimes(2);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+test.each([
+  ["할 일 찾기", () => useRetryExtraction()],
+  ["할 일 찾기 취소", () => useCancelExtraction()],
+] as const)("%s는 회의 상태를 다시 읽게 한다 (#320)", async (_name, hook) => {
+  vi.spyOn(apiClient, "post").mockResolvedValue({ data: {} } as never);
+  const { wrapper, invalidate } = setup();
+  const { result } = renderHook(hook, { wrapper });
+  await act(() => result.current.mutateAsync("m1"));
+  expect(invalidate).toHaveBeenCalledWith({
+    queryKey: ["meeting-status", "m1"],
+  });
+});
 
 test("목록 폴링: 전사가 끝나도 요약이 남아 있으면 이어 가고, 남은 일이 없으면 멈춘다", async () => {
   vi.useFakeTimers({ shouldAdvanceTime: true });

@@ -248,6 +248,14 @@ export type SummaryGenerationStatus = {
   error: JsonError | null;
 };
 
+/** 상태 엔드포인트의 lens_extraction — 현재 processing_version의 마지막 추출 run. */
+export type LensExtractionRunStatus = {
+  status: "queued" | "running" | "done" | "failed";
+  model: string | null;
+  error: JsonError | null;
+  finished_at: string | null;
+};
+
 /** 재시도 대기 상태. job이 없으면 null. */
 export type RetryStatus = {
   /**
@@ -289,7 +297,7 @@ export type MeetingStages = {
  */
 export type StartupPhase = "preparing" | "normalizing";
 
-/** GET /meetings/:id/status 응답. be가 싣는 lens_extraction·capture_error는 빠져 있다(이슈 240). */
+/** GET /meetings/:id/status 응답. be가 싣는 capture_error는 빠져 있다(이슈 240). */
 export type MeetingStatusResponse = {
   status: MeetingStatus;
   stage: string | null;
@@ -298,6 +306,7 @@ export type MeetingStatusResponse = {
   progress: number | null;
   error: JsonError | null;
   summary: SummaryGenerationStatus | null;
+  lens_extraction: LensExtractionRunStatus | null;
   search_index: SearchIndexStatus | null;
   retry: RetryStatus | null;
   stages: MeetingStages;

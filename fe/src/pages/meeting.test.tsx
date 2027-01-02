@@ -361,6 +361,7 @@ const fx = await vi.hoisted(async () => {
     progress: 0.5,
     error: null,
     summary: null,
+    lens_extraction: null,
     search_index: null,
     retry: null,
     stages: { process: "running", summary: "pending", lens: "pending" },
