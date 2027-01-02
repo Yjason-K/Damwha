@@ -747,6 +747,7 @@ function MeetingView({ meetingId, speed, onSpeed }: MeetingViewProps) {
           onSummaryModelChange={setSummaryModel}
           regenerating={generateSummary.isPending}
           lensExtractionStatus={meetingLensData?.extractionStatus ?? null}
+          lensExtractionError={procStatus?.lens_extraction?.error ?? null}
           onExtractLenses={() => extractLenses.mutate(meeting.id)}
           extracting={extractLenses.isPending}
           onCancelSummary={() => cancelSummary.mutate(meeting.id)}
